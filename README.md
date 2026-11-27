@@ -58,4 +58,6 @@ On the main menu, press **Enter** to start or **T** for the tutorial.
 | Continue dialogue / confirm a choice | Space or Enter |
 | Change dialogue selection | Up / Down arrows |
 
-Defeat enemies to fill the experience bar and choose upgrades. The game ends when your health reaches 0; press **Enter** to start a new run.
+The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. Every 5th round also offers a Wizard or Cybernetic ascension (up to four per run). Rounds are endless and get harder. The game ends when your health reaches 0; press **Enter** to start a new run.
+
+The opening story plays only the first time. After that, a new run just asks you to choose your starting set. To see the story again, delete the `intro_seen` file in the game's LÖVE save folder (on macOS, `~/Library/Application Support/LOVE/SiliconSorcery/`).

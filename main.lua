@@ -42,14 +42,10 @@ local MAX_DASH_DISTANCE = 150
 local BASE_SHOOT_RATE = 0.5         -- seconds between shots
 local BASE_SPEED = 200
 
-local UPGRADE_INTERVAL_START = 5        -- score per upgrade at the start
-local UPGRADE_INTERVAL_MAX = 50         -- the interval never grows past this
-local UPGRADE_INTERVAL_STEP = 5         -- how much the interval grows each time
-local UPGRADES_PER_STEP = 4             -- upgrades taken before the interval grows
 local DOUBLE_UPGRADE_CHANCE = 0.05   -- chance per offered minor upgrade to be doubled
 
 local MAX_MAJOR = 4
-local MAJOR_UPGRADE_SCORES = { 50, 150, 300, 500 } --score for major upgrades 1, 2, and 3
+local MAJOR_EVERY_ROUNDS = 5           -- an ascension is offered after every 5th round
 local GIANT_FIREBALL_SCALE = 2.5
 local GIANT_FIREBALL_RADIUS = 40
 local GIANT_FIREBALL_INTERVAL = 10       -- seconds between casts
@@ -90,10 +86,26 @@ local PORTAL_BUFF_TIME = 1        -- seconds that reduction lasts
 local PORTAL_BLAST_TIME = 0.25    -- how long the blast flash stays on screen
 
 -- Enemies
-local BASE_SPAWNS_PER_SECOND = 2         -- same as the old 1 enemy per 0.5s
-local SPAWN_RAMP_START_SCORE = 50        -- enemy spawn rate stays flat until 50 score
-local SPAWN_RATE_GROWTH = 0.01           -- extra spawns per second, gained every second
+-- Rounds
+local WAVE_BASE_SIZE = 10                -- enemies in round 1
+local WAVE_SIZE_STEP = 5                 -- extra enemies each round
+local BASE_SPAWNS_PER_SECOND = 2         -- spawn rate in round 1
+local SPAWN_RATE_PER_ROUND = 0.15        -- extra spawns per second each round
 local MAX_SPAWNS_PER_SECOND = 8          -- cap so it can't flood the screen
+local ENEMY_BASE_HP = 15
+local ENEMY_HP_PER_ROUND = 2
+local ENEMY_BASE_DAMAGE = 10
+local ROUNDS_PER_DAMAGE_POINT = 2        -- enemies gain 1 damage every this many rounds
+-- Swarming
+local ENEMY_SPEED = 150
+local ENEMY_SPEED_VARIATION = 0.15       -- each enemy is up to this much faster or slower
+local ENEMY_MAX_FLANK = math.rad(75)     -- widest angle an enemy curves in at
+local ENEMY_MAX_LEAD = 0.6               -- seconds ahead of the player an enemy may aim
+local ENEMY_COMMIT_DIST = 60             -- closer than this, they head straight for the player
+local ENEMY_FLANK_DIST = 250             -- farther than this, flank and lead apply in full
+local ENEMY_SPACING = 36                 -- closest two enemies can be (center to center)
+local ENEMY_PLAYER_SPACING = 26          -- closest to the player; must stay under both radii (32) so they can hit
+local SEPARATION_PASSES = 2
 local DAMAGE_NUMBER_TIME = 0.7     -- seconds a damage number stays on screen
 local DAMAGE_NUMBER_RISE = 40      -- pixels per second it floats upward
 local MAGIC_NUMBER_COLOR = { 0.4, 0.6, 1 }
@@ -125,6 +137,44 @@ end
 -- Helper function to find the distance between two points
 local function getDistance(x1, y1, x2, y2)
     return math.sqrt((x2 - x1)^2 + (y2 - y1)^2)
+end
+
+-- Pushes overlapping enemies apart, and off the player's center, so they surround instead of stacking
+local function separateEnemies()
+    -- Unit vector from (x1, y1) to (x2, y2), and the distance; random direction if they coincide
+    local function direction(x1, y1, x2, y2)
+        local dx, dy = x2 - x1, y2 - y1
+        local d = math.sqrt(dx * dx + dy * dy)
+        if d > 0 then return dx / d, dy / d, d end
+        local a = math.random() * 2 * math.pi
+        return math.cos(a), math.sin(a), 0
+    end
+
+    for _ = 1, SEPARATION_PASSES do
+        for i = 1, #enemies - 1 do
+            local a = enemies[i]
+            for j = i + 1, #enemies do
+                local b = enemies[j]
+                -- cheap check first, since most pairs are far apart
+                if math.abs(a.x - b.x) < ENEMY_SPACING and math.abs(a.y - b.y) < ENEMY_SPACING then
+                    local nx, ny, d = direction(a.x, a.y, b.x, b.y)
+                    if d < ENEMY_SPACING then
+                        local push = (ENEMY_SPACING - d) / 2
+                        a.x, a.y = a.x - nx * push, a.y - ny * push
+                        b.x, b.y = b.x + nx * push, b.y + ny * push
+                    end
+                end
+            end
+        end
+
+        for _, e in ipairs(enemies) do
+            local nx, ny, d = direction(player.x, player.y, e.x, e.y)
+            if d < ENEMY_PLAYER_SPACING then
+                e.x = player.x + nx * ENEMY_PLAYER_SPACING
+                e.y = player.y + ny * ENEMY_PLAYER_SPACING
+            end
+        end
+    end
 end
 
 -- Poisons the closest unpoisoned enemy to a point. Returns false if there is none.
@@ -178,15 +228,9 @@ local function getDamageReduction()
     return math.min(0.95, r)
 end
 
--- Score needed for the next minor upgrade, based on how many have been taken
-local function getUpgradeInterval(upgradesTaken)
-    local steps = math.floor(upgradesTaken / UPGRADES_PER_STEP)
-    return math.min(UPGRADE_INTERVAL_MAX, UPGRADE_INTERVAL_START + UPGRADE_INTERVAL_STEP * steps)
-end
-
--- Seconds between enemy spawns, shrinking as the game goes on. Capped at a minimum spawn interval.
+-- Seconds between enemy spawns, shrinking each round. Capped at a minimum spawn interval.
 local function getSpawnInterval()
-    local rate = math.min(MAX_SPAWNS_PER_SECOND, BASE_SPAWNS_PER_SECOND + SPAWN_RATE_GROWTH * spawnRampTime)
+    local rate = math.min(MAX_SPAWNS_PER_SECOND, BASE_SPAWNS_PER_SECOND + SPAWN_RATE_PER_ROUND * (round - 1))
     return 1 / rate
 end
 
@@ -881,6 +925,86 @@ local function startEndingScript()
 end
  
 --
+-- Save data ------------------------------------------------------------------
+--
+
+-- Written to LÖVE's save folder once the opening story has been finished
+local INTRO_SEEN_FILE = "intro_seen"
+
+local function hasSeenIntro()
+    return love.filesystem.getInfo(INTRO_SEEN_FILE) ~= nil
+end
+
+local function markIntroSeen()
+    -- if the write fails, the story just plays again next time
+    love.filesystem.write(INTRO_SEEN_FILE, "1")
+end
+
+-- The intro with the story removed, leaving only the starting set choice.
+-- Built from intro.ink so the choice labels and values stay in one place.
+local function buildStartChoiceScript()
+    local lines = { 'VAR origin = ""', "", "Choose your starting set.", "" }
+    for line in love.filesystem.lines("scripts/intro.ink") do
+        if line:match("^%s*%*") or line:match("^%s*~") then
+            table.insert(lines, line)
+        elseif line:match("^%s*%->") then
+            table.insert(lines, line)
+            table.insert(lines, "")
+        end
+    end
+    return table.concat(lines, "\n")
+end
+
+--
+-- Rounds ---------------------------------------------------------------------
+--
+
+-- Sets up the next wave
+local function startRound()
+    round = round + 1
+    waveSize = WAVE_BASE_SIZE + WAVE_SIZE_STEP * (round - 1)
+    toSpawn = waveSize
+    enemySpawnTimer = math.huge   -- the first enemy appears right away
+    shootTimer = 0
+
+    bullets = {}
+    strikes = {}
+    blasts = {}
+    player.dashing = false
+end
+
+-- Opens the next upgrade earned this round, or starts the next round when none are left
+local function nextReward()
+    while #pendingRewards > 0 do
+        local reward = table.remove(pendingRewards, 1)
+
+        if reward == "minor" then
+            startUpgrade(pickUpgrades(3), "Power surges through you. Choose your boon.")
+            return
+        end
+
+        if #player.majorUpgrades < MAX_MAJOR then
+            local choices = pickMajorUpgrades()
+            if #choices > 0 then
+                startUpgrade(choices, "A greater power calls to you. Choose your path.")
+                return
+            end
+        end
+    end
+
+    startRound()
+    love.update = love.gameplay
+end
+
+-- Queues the rewards for the wave that was just cleared
+local function finishRound()
+    if round % MAJOR_EVERY_ROUNDS == 0 then table.insert(pendingRewards, "major") end
+    table.insert(pendingRewards, "minor")
+    damageNumbers = {}
+    nextReward()
+end
+
+--
 -- Input ----------------------------------------------------------------------
 --
  
@@ -947,8 +1071,13 @@ function love.keypressed(key)
                     return
                 end
                 inEnding = false
+                nextReward()
+            else
+                -- the intro just closed
+                markIntroSeen()
+                startRound()
+                love.update = love.gameplay
             end
-            love.update = love.gameplay
         end
     elseif key == "up" or key == "wu" then
         narrator:prevOption()
@@ -967,7 +1096,10 @@ function love.load()
     camera = require 'libraries/camera'
  
     math.randomseed(os.time())
- 
+
+    -- Names the save folder, so it doesn't depend on what the game folder is called
+    love.filesystem.setIdentity("SiliconSorcery")
+
     cam = camera()
  
     -- Get the screen dimensions so we know where to spawn things
@@ -1036,13 +1168,7 @@ function resetGame()
 
         hitFlashTimer = 0,          -- Time left for hit flash effect
         invulnTimer = 0,            -- Time left before player can be hit again (after taking damage)
-        -- EXP BAR
-        barStart = 0,               -- score at which the last upgrade happened
-
         --Upgrade variables
-        minorUpgradeCount = 0,
-        nextUpgradeScore = UPGRADE_INTERVAL_START,  -- score needed for the next minor upgrade
-        nextMajorIndex = 1,         -- which entry of MAJOR_UPGRADE_SCORES comes next
         majorUpgrades = {},         -- list of major upgrades the player has chosen
         giantFireballTimer = 0,     -- timer for casting giant fireball if the player has that major upgrade
         frostbiteTimer = 0,         -- timer for casting frostbite 
@@ -1089,7 +1215,12 @@ function resetGame()
  
     -- Timers for enemies
     enemySpawnTimer = 0
-    spawnRampTime = 0 -- seconds spent at or above SPAWN_RAMP_START_SCORE
+
+    -- Round progress; startRound() moves to round 1 when the intro closes
+    round = 0
+    waveSize = 0
+    toSpawn = 0                 -- enemies of this wave that haven't appeared yet
+    pendingRewards = {}
  
     shootTimer = 0
  
@@ -1128,6 +1259,8 @@ end
 function love.introDialogue(dt)
     if not narrator:isOpen() then
         narrator:startScript("intro", {
+            -- nil makes the narrator read the full intro.ink
+            content = hasSeenIntro() and buildStartChoiceScript() or nil,
             observe = {
                 origin = function(value)
                     if value == "wizard" then
@@ -1155,9 +1288,6 @@ function love.gameplay(dt)
         return
     end
  
-    if score >= SPAWN_RAMP_START_SCORE then
-        spawnRampTime = spawnRampTime + dt
-    end
     playerSprites[player.spriteKey].animation:update(dt)
     fireballAnimation:update(dt)
     bulletAnimation:update(dt)
@@ -1183,29 +1313,6 @@ function love.gameplay(dt)
     
     updateDamageNumbers(dt)
     
-    -- Major upgrades at the scores in MAJOR_UPGRADE_SCORES (>= so a score jump can't skip one)
-    local majorScore = MAJOR_UPGRADE_SCORES[player.nextMajorIndex]
-    if majorScore and score >= majorScore then
-        player.nextMajorIndex = player.nextMajorIndex + 1
-
-        if #player.majorUpgrades < MAX_MAJOR then
-            local majorChoices = pickMajorUpgrades()
-            if #majorChoices > 0 then
-                startUpgrade(majorChoices, "A greater power calls to you. Choose your path.")
-                return
-            end
-        end
-    end
-
-    --minor upgrades
-    if score >= player.nextUpgradeScore then
-        player.minorUpgradeCount = player.minorUpgradeCount + 1
-        player.nextUpgradeScore = score + getUpgradeInterval(player.minorUpgradeCount)
-        player.barStart = score
-        startUpgrade(pickUpgrades(3), "Power surges through you. Choose your boon.")
-        return
-    end
- 
     -- Health regeneration
     if player.regen > 0 then
         player.hp = math.min(player.maxHp, player.hp + player.regen * dt)
@@ -1282,10 +1389,11 @@ function love.gameplay(dt)
     player.x = math.max(0, math.min(player.x, screenWidth - player.radius))
     player.y = math.max(0, math.min(player.y, screenHeight - player.radius))
  
-    -- Spawn enemies
+    -- Spawn the rest of this wave
     enemySpawnTimer = enemySpawnTimer + dt
-    if enemySpawnTimer >= getSpawnInterval() then
+    if toSpawn > 0 and enemySpawnTimer >= getSpawnInterval() then
         enemySpawnTimer = 0
+        toSpawn = toSpawn - 1
  
         -- Randomize which side the enemies come from
         local side = math.random(1, 4)
@@ -1308,9 +1416,11 @@ function love.gameplay(dt)
         local newEnemy = {
             x = spawnX,
             y = spawnY,
-            enemy_hp = 15 + math.max(0, math.floor((score - 25) / 10)),  -- enemy hp grows with score
-            damage = 10 + math.max(0, math.floor((score - 50) / 25)),   -- enemy damage grows with score
-            speed = 150,
+            enemy_hp = ENEMY_BASE_HP + ENEMY_HP_PER_ROUND * (round - 1),
+            damage = ENEMY_BASE_DAMAGE + math.floor((round - 1) / ROUNDS_PER_DAMAGE_POINT),
+            speed = ENEMY_SPEED * (1 + (math.random() * 2 - 1) * ENEMY_SPEED_VARIATION),
+            flank = (math.random() * 2 - 1) * ENEMY_MAX_FLANK,   -- which side it curves in from
+            lead = math.random() * ENEMY_MAX_LEAD,               -- how far ahead of the player it aims
             radius = 16,
 
             slowTimer = 0,                          -- time left on the frostbite slow
@@ -1321,7 +1431,8 @@ function love.gameplay(dt)
         table.insert(enemies, newEnemy)
     end
  
-    -- Enemy movement (loop backwards so removing entries is safe)
+    -- Enemy movement
+    local playerVX, playerVY = moveX * player.speed, moveY * player.speed
     for i = #enemies, 1, -1 do
         local e = enemies[i]
         e.animation:update(dt)
@@ -1337,10 +1448,22 @@ function love.gameplay(dt)
             speedMult = FROST_SLOW_MULT
         end
 
-        local angle = math.atan2(player.y - e.y, player.x - e.x)
+        -- 0 when close (charge straight in), 1 when far (flank and cut the player off)
+        local spread = (getDistance(player.x, player.y, e.x, e.y) - ENEMY_COMMIT_DIST)
+            / (ENEMY_FLANK_DIST - ENEMY_COMMIT_DIST)
+        spread = math.max(0, math.min(1, spread))
+
+        local targetX = math.max(0, math.min(screenWidth, player.x + playerVX * e.lead * spread))
+        local targetY = math.max(0, math.min(screenHeight, player.y + playerVY * e.lead * spread))
+        local angle = math.atan2(targetY - e.y, targetX - e.x) + e.flank * spread
         e.x = e.x + math.cos(angle) * e.speed * speedMult * dt
         e.y = e.y + math.sin(angle) * e.speed * speedMult * dt
+    end
 
+    separateEnemies()
+
+    -- Contact damage
+    for _, e in ipairs(enemies) do
         -- Check if enemy touched the player (only if the player isn't locked out)
         if player.invulnTimer <= 0
             and getDistance(player.x, player.y, e.x, e.y) < player.radius + e.radius then
@@ -1480,6 +1603,11 @@ function love.gameplay(dt)
             end
         end
     end
+
+    -- Wave cleared (a player who died on this frame gets the game over screen instead)
+    if player.hp > 0 and toSpawn == 0 and #enemies == 0 then
+        finishRound()
+    end
 end
  
 --
@@ -1543,8 +1671,8 @@ local function drawTutorial()
 
     y = y + 8
     heading("UPGRADES")
-    entry("Experience bar", "The green bar at the bottom fills as you defeat enemies. When it fills, you gain a choice of 3 upgrades.")
-    entry("Ascensions", "After defeating enough enemies, ascend - choosing between a Wizard and a Cybernetic upgrade that changes how you fight.")
+    entry("Rounds", "Defeat every enemy in the wave to clear the round, then choose 1 of 3 upgrades. The green bar shows your progress.")
+    entry("Ascensions", "After every 5th round, ascend - choosing between a Wizard and a Cybernetic upgrade that changes how you fight.")
 
     y = y + 8
     heading("STATS")
@@ -1624,7 +1752,7 @@ function love.draw()
         love.graphics.setColor(1, 0, 0)
         love.graphics.printf("GAME OVER", 0, screenHeight / 2 - 30, screenWidth, "center")
         love.graphics.setColor(1, 1, 1)
-        love.graphics.printf("Score: " .. score, 0, screenHeight / 2, screenWidth, "center")
+        love.graphics.printf("Reached round " .. round .. "  -  Kills: " .. score, 0, screenHeight / 2, screenWidth, "center")
         love.graphics.printf("Press Enter to continue", 0, screenHeight / 2 + 30, screenWidth, "center")
         return
     end
@@ -1754,17 +1882,19 @@ function love.draw()
     love.graphics.setColor(0, 0, 0)
     love.graphics.print("HP: " .. math.floor(math.max(0, player.hp)) .. " / " .. fmt(player.maxHp), 10, 10)
     love.graphics.print("Kills: " .. score, 10, 42)
+    if round > 0 then
+        love.graphics.printf("Round " .. round, 0, 10, screenWidth - 10, "right")
+        love.graphics.printf("Enemies left: " .. (toSpawn + #enemies), 0, 42, screenWidth - 10, "right")
+    end
     love.graphics.setFont(defaultFont)
 
-    -- Experience bar along the bottom of the screen (fills toward the next minor upgrade)
+    -- Round progress bar along the bottom of the screen (fills as the wave is defeated)
     do
         local barX, barH = 10, 18
         local barW = screenWidth - 20
         local barY = screenHeight - barH - 10
 
-        local from = player.barStart
-        local to = player.nextUpgradeScore
-        local frac = (to > from) and math.max(0, math.min(1, (score - from) / (to - from))) or 0
+        local frac = (waveSize > 0) and (waveSize - toSpawn - #enemies) / waveSize or 0
 
         love.graphics.setColor(0, 0, 0, 0.6)                  -- background
         love.graphics.rectangle("fill", barX, barY, barW, barH, 4, 4)
