@@ -38,6 +38,21 @@ end
 
 local HIT_FLASH_TIME = 0.1          -- seconds to flash red when player, enemy is hit
 local PLAYER_INVULN_TIME = 0.5      -- seconds of invulnerability after being hit
+local PLAYER_NUMBER_COLOR = { 0.9, 0, 0 }   -- damage taken by the player
+-- Health potions: a killed enemy leaves at most one. heal is a share of max HP,
+-- chance is per kill, scale is the sprite size, glow is the halo color. Listed rarest first.
+local HEALTH_DROPS = {
+    { heal = 1.00, chance = 0.003, scale = 2.0, glow = { 1, 0.8, 0.1 }, rays = true },
+    { heal = 0.50, chance = 0.01,  scale = 1.5, glow = { 0.2, 0.5, 1 } },
+    { heal = 0.25, chance = 0.03,  scale = 1.0 },
+}
+local HEALTH_DROP_RADIUS = 14       -- pickup size at scale 1
+local HEAL_NUMBER_COLOR = { 0.2, 1, 0.3 }
+local CRITICAL_HP_PCT = 0.3         -- at or below this share of max HP, hits flash the screen
+local SCREEN_FLASH_TIME = 0.3       -- seconds the screen flash takes to fade
+local SCREEN_FLASH_TINT = 0.22      -- opacity of the red over the whole screen
+local SCREEN_FLASH_EDGE = 0.7       -- opacity of the red at the screen edges
+local SCREEN_FLASH_EDGE_WIDTH = 60  -- how far the edge glow reaches in (pixels)
 local MAX_DASH_DISTANCE = 150
 local BASE_SHOOT_RATE = 0.5         -- seconds between shots
 local BASE_SPEED = 200
@@ -88,24 +103,40 @@ local PORTAL_BLAST_TIME = 0.25    -- how long the blast flash stays on screen
 -- Enemies
 -- Rounds
 local WAVE_BASE_SIZE = 10                -- enemies in round 1
-local WAVE_SIZE_STEP = 5                 -- extra enemies each round
+local WAVE_SIZE_STEP = 3                 -- extra enemies each round
 local BASE_SPAWNS_PER_SECOND = 2         -- spawn rate in round 1
-local SPAWN_RATE_PER_ROUND = 0.15        -- extra spawns per second each round
+local SPAWN_RATE_PER_ROUND = 0.08        -- extra spawns per second each round
 local MAX_SPAWNS_PER_SECOND = 8          -- cap so it can't flood the screen
 local ENEMY_BASE_HP = 15
 local ENEMY_HP_PER_ROUND = 2
 local ENEMY_BASE_DAMAGE = 10
 local ROUNDS_PER_DAMAGE_POINT = 2        -- enemies gain 1 damage every this many rounds
 -- Swarming
-local ENEMY_SPEED = 150
 local ENEMY_SPEED_VARIATION = 0.15       -- each enemy is up to this much faster or slower
 local ENEMY_MAX_FLANK = math.rad(75)     -- widest angle an enemy curves in at
 local ENEMY_MAX_LEAD = 0.6               -- seconds ahead of the player an enemy may aim
 local ENEMY_COMMIT_DIST = 60             -- closer than this, they head straight for the player
 local ENEMY_FLANK_DIST = 250             -- farther than this, flank and lead apply in full
-local ENEMY_SPACING = 36                 -- closest two enemies can be (center to center)
-local ENEMY_PLAYER_SPACING = 26          -- closest to the player; must stay under both radii (32) so they can hit
+local ENEMY_GAP = 4                      -- space kept between two enemies, beyond their radii
+local ENEMY_PLAYER_OVERLAP = 6           -- how far into the player an enemy may press, so it can hit
 local SEPARATION_PASSES = 2
+
+-- Enemy types. hp and damage multiply the round's grunt values.
+-- A type joins waves at firstRound, taking `share` of the wave, growing by shareStep up to maxShare.
+local ENEMY_TYPES = {
+    grunt   = { hp = 1,   damage = 1, speed = 150, radius = 16, tint = { 1, 1, 1 } },
+    shooter = { hp = 0.8, damage = 1, speed = 120, radius = 16, tint = { 0.85, 0.45, 1 },
+                firstRound = 3, share = 0.10, shareStep = 0.02, maxShare = 0.25 },
+    tank    = { hp = 8,   damage = 2, speed = 60,  radius = 36, tint = { 0.8, 0.35, 0.35 },
+                firstRound = 6, share = 0.05, shareStep = 0.01, maxShare = 0.15 },
+}
+local SHOOTER_RANGE = 250                -- shooters approach until about this close
+local SHOOTER_RETREAT_RANGE = 180        -- and back away when the player is closer than this
+local SHOOTER_STRAFE_MULT = 0.5          -- sideways speed while holding range
+local SHOOTER_FIRE_INTERVAL = 2.5        -- seconds between shots
+local SHOOTER_FIRST_SHOT_MIN = 1.0       -- shortest wait before the first shot
+local ENEMY_SHOT_SPEED = 220
+local ENEMY_SHOT_RADIUS = 7
 local DAMAGE_NUMBER_TIME = 0.7     -- seconds a damage number stays on screen
 local DAMAGE_NUMBER_RISE = 40      -- pixels per second it floats upward
 local MAGIC_NUMBER_COLOR = { 0.4, 0.6, 1 }
@@ -155,24 +186,37 @@ local function separateEnemies()
             local a = enemies[i]
             for j = i + 1, #enemies do
                 local b = enemies[j]
+                local spacing = a.radius + b.radius + ENEMY_GAP
                 -- cheap check first, since most pairs are far apart
-                if math.abs(a.x - b.x) < ENEMY_SPACING and math.abs(a.y - b.y) < ENEMY_SPACING then
+                if math.abs(a.x - b.x) < spacing and math.abs(a.y - b.y) < spacing then
                     local nx, ny, d = direction(a.x, a.y, b.x, b.y)
-                    if d < ENEMY_SPACING then
-                        local push = (ENEMY_SPACING - d) / 2
-                        a.x, a.y = a.x - nx * push, a.y - ny * push
-                        b.x, b.y = b.x + nx * push, b.y + ny * push
+                    if d < spacing then
+                        -- bigger enemies are heavier, so they move less
+                        local massA, massB = a.radius^2, b.radius^2
+                        local pushA = (spacing - d) * massB / (massA + massB)
+                        local pushB = (spacing - d) - pushA
+                        a.x, a.y = a.x - nx * pushA, a.y - ny * pushA
+                        b.x, b.y = b.x + nx * pushB, b.y + ny * pushB
                     end
                 end
             end
         end
 
         for _, e in ipairs(enemies) do
+            local spacing = e.radius + player.radius - ENEMY_PLAYER_OVERLAP
             local nx, ny, d = direction(player.x, player.y, e.x, e.y)
-            if d < ENEMY_PLAYER_SPACING then
-                e.x = player.x + nx * ENEMY_PLAYER_SPACING
-                e.y = player.y + ny * ENEMY_PLAYER_SPACING
+            if d < spacing then
+                e.x = player.x + nx * spacing
+                e.y = player.y + ny * spacing
             end
+        end
+    end
+
+    -- A shooter that has walked on screen stays there, so it can always be reached
+    for _, e in ipairs(enemies) do
+        if e.entered then
+            e.x = math.max(e.radius, math.min(screenWidth - e.radius, e.x))
+            e.y = math.max(e.radius, math.min(screenHeight - e.radius, e.y))
         end
     end
 end
@@ -188,6 +232,71 @@ local function poisonClosest(x, y)
     end
     if best then best.poisoned = true end
     return best ~= nil
+end
+
+-- Maybe leaves a potion where an enemy died, kept on screen and above the bottom bar
+local function rollHealthDrop(x, y)
+    local roll = math.random()
+    for _, kind in ipairs(HEALTH_DROPS) do
+        if roll < kind.chance then
+            table.insert(healthDrops, {
+                kind = kind,
+                x = math.max(30, math.min(screenWidth - 30, x)),
+                y = math.max(30, math.min(screenHeight - 60, y)),
+            })
+            return
+        end
+        roll = roll - kind.chance
+    end
+end
+
+-- Drinks any potion the player is touching. At full health it stays on the ground.
+local function collectHealthDrops()
+    for i = #healthDrops, 1, -1 do
+        local drop = healthDrops[i]
+        local reach = player.radius + HEALTH_DROP_RADIUS * drop.kind.scale
+        local dx, dy = drop.x - player.x, drop.y - player.y
+        if player.hp < player.maxHp and dx * dx + dy * dy < reach * reach then
+            local healed = math.min(player.maxHp - player.hp, player.maxHp * drop.kind.heal)
+            player.hp = player.hp + healed
+            table.insert(damageNumbers, {
+                x = player.x,
+                y = player.y - 50,
+                text = "+" .. math.ceil(healed),
+                stat = "heal",
+                timer = 0,
+            })
+            table.remove(healthDrops, i)
+        end
+    end
+end
+
+local function drawHealthDrops()
+    local time = love.timer.getTime()
+    for _, drop in ipairs(healthDrops) do
+        local kind = drop.kind
+        if kind.glow then
+            local r, g, b = kind.glow[1], kind.glow[2], kind.glow[3]
+            local radius = 13 * kind.scale * (1 + 0.15 * math.sin(time * 5))
+            if kind.rays then
+                love.graphics.setColor(r, g, b, 0.9)
+                love.graphics.setLineWidth(3)
+                for i = 0, 7 do
+                    local a = time + i * math.pi / 4
+                    love.graphics.line(drop.x + math.cos(a) * radius, drop.y + math.sin(a) * radius,
+                        drop.x + math.cos(a) * radius * 1.6, drop.y + math.sin(a) * radius * 1.6)
+                end
+            end
+            love.graphics.setColor(r, g, b, 0.45)
+            love.graphics.circle("fill", drop.x, drop.y, radius)
+            love.graphics.setColor(r, g, b, 1)
+            love.graphics.setLineWidth(2)
+            love.graphics.circle("line", drop.x, drop.y, radius)
+            love.graphics.setLineWidth(1)
+        end
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.draw(healthDropImage, drop.x, drop.y, 0, kind.scale, kind.scale, 16, 16)
+    end
 end
 
 local function damageEnemy(index, amount, stat)
@@ -206,6 +315,7 @@ local function damageEnemy(index, amount, stat)
     if e.enemy_hp <= 0 then
         table.remove(enemies, index)
         score = score + 1
+        rollHealthDrop(e.x, e.y)
         -- the poison moves to the closest unpoisoned enemy
         if e.poisoned and player.hasPlague then poisonClosest(e.x, e.y) end
     end
@@ -232,6 +342,90 @@ end
 local function getSpawnInterval()
     local rate = math.min(MAX_SPAWNS_PER_SECOND, BASE_SPAWNS_PER_SECOND + SPAWN_RATE_PER_ROUND * (round - 1))
     return 1 / rate
+end
+
+-- A hit on the player from an enemy's touch or shot. Ignored while invulnerable.
+local function hurtPlayer(amount)
+    if player.invulnTimer > 0 then return end
+
+    -- percent reduction first, then flat defense (minimum 1)
+    local damage = math.max(1, amount * (1 - getDamageReduction()) - player.defense)
+    player.hp = player.hp - damage
+    player.hitFlashTimer = HIT_FLASH_TIME
+    player.invulnTimer = PLAYER_INVULN_TIME
+
+    table.insert(damageNumbers, {
+        x = player.x,
+        y = player.y - 50,
+        text = "-" .. math.floor(damage),
+        stat = "player",
+        timer = 0,
+    })
+    if player.hp <= player.maxHp * CRITICAL_HP_PCT then
+        player.screenFlashTimer = SCREEN_FLASH_TIME
+    end
+
+    -- The hit that breaks the cloak is still reduced; the cloak fades 1 second later
+    if player.cloakActive and not player.cloakExpiring then
+        player.cloakExpiring = true
+        player.cloakExpireTimer = CLOAK_EXPIRE_DELAY
+    end
+end
+
+-- Shooters walk on screen, hold their range while drifting sideways, and fire at the player
+local function updateShooter(e, dt, speed)
+    if not e.entered then
+        e.entered = e.x >= e.radius and e.x <= screenWidth - e.radius
+            and e.y >= e.radius and e.y <= screenHeight - e.radius
+    end
+
+    local toPlayer = math.atan2(player.y - e.y, player.x - e.x)
+    local dist = getDistance(player.x, player.y, e.x, e.y)
+    local angle
+
+    if not e.entered then
+        -- head for the middle of the screen, which is sure to bring it into view
+        angle = math.atan2(screenHeight / 2 - e.y, screenWidth / 2 - e.x)
+    elseif dist < SHOOTER_RETREAT_RANGE then
+        angle = toPlayer + math.pi
+    elseif dist > SHOOTER_RANGE then
+        angle = toPlayer
+    else
+        angle = toPlayer + e.strafeDir * math.pi / 2
+        speed = speed * SHOOTER_STRAFE_MULT
+    end
+
+    e.x = e.x + math.cos(angle) * speed * dt
+    e.y = e.y + math.sin(angle) * speed * dt
+
+    if not e.entered then return end
+    e.fireTimer = e.fireTimer - dt
+    if e.fireTimer <= 0 then
+        e.fireTimer = SHOOTER_FIRE_INTERVAL
+        local aim = math.atan2(player.y - e.y, player.x - e.x)
+        table.insert(enemyShots, {
+            x = e.x,
+            y = e.y,
+            dx = math.cos(aim),
+            dy = math.sin(aim),
+            damage = e.damage,
+        })
+    end
+end
+
+local function updateEnemyShots(dt)
+    for i = #enemyShots, 1, -1 do
+        local shot = enemyShots[i]
+        shot.x = shot.x + shot.dx * ENEMY_SHOT_SPEED * dt
+        shot.y = shot.y + shot.dy * ENEMY_SHOT_SPEED * dt
+
+        if getDistance(player.x, player.y, shot.x, shot.y) < player.radius + ENEMY_SHOT_RADIUS then
+            hurtPlayer(shot.damage)
+            table.remove(enemyShots, i)
+        elseif shot.x < 0 or shot.x > screenWidth or shot.y < 0 or shot.y > screenHeight then
+            table.remove(enemyShots, i)
+        end
+    end
 end
 
 -- Fires 2 bullets at the closest enemy, each dealing 100% of the player's attack
@@ -959,18 +1153,40 @@ end
 -- Rounds ---------------------------------------------------------------------
 --
 
+-- The types in a wave, in random spawn order
+local function buildSpawnQueue(size)
+    local queue = {}
+    for _, name in ipairs({ "shooter", "tank" }) do
+        local t = ENEMY_TYPES[name]
+        if round >= t.firstRound then
+            local share = math.min(t.maxShare, t.share + t.shareStep * (round - t.firstRound))
+            for _ = 1, math.max(1, math.floor(size * share + 0.5)) do table.insert(queue, name) end
+        end
+    end
+    while #queue < size do table.insert(queue, "grunt") end
+
+    for i = #queue, 2, -1 do
+        local j = math.random(i)
+        queue[i], queue[j] = queue[j], queue[i]
+    end
+    return queue
+end
+
 -- Sets up the next wave
 local function startRound()
     round = round + 1
     waveSize = WAVE_BASE_SIZE + WAVE_SIZE_STEP * (round - 1)
     toSpawn = waveSize
+    spawnQueue = buildSpawnQueue(waveSize)
     enemySpawnTimer = math.huge   -- the first enemy appears right away
     shootTimer = 0
 
     bullets = {}
     strikes = {}
     blasts = {}
+    enemyShots = {}
     player.dashing = false
+    player.screenFlashTimer = 0
 end
 
 -- Opens the next upgrade earned this round, or starts the next round when none are left
@@ -1132,11 +1348,13 @@ function love.load()
     giantFireballImage, giantFireballAnimation, giantFireballW, giantFireballH = loadFireball("sprites/giant_fireball.png", 0.1)
     bigHurtyImage, bigHurtyAnimation, bigHurtyW, bigHurtyH = loadThreeFrameSheet("sprites/big_hurty.png", 0.1)
     background = love.graphics.newImage("sprites/background.png")
+    healthDropImage = love.graphics.newImage("sprites/potion.png")
 
     defaultFont = love.graphics.getFont()
     menuFont = love.graphics.newFont(24)
     hudFont = love.graphics.newFont(24)
     damageFont = love.graphics.newFont(14)
+    playerDamageFont = love.graphics.newFont(24)
     tutorialFont = love.graphics.newFont(14)
 
     narrator:init()
@@ -1168,6 +1386,7 @@ function resetGame()
 
         hitFlashTimer = 0,          -- Time left for hit flash effect
         invulnTimer = 0,            -- Time left before player can be hit again (after taking damage)
+        screenFlashTimer = 0,       -- time left on the critical-health screen flash
         --Upgrade variables
         majorUpgrades = {},         -- list of major upgrades the player has chosen
         giantFireballTimer = 0,     -- timer for casting giant fireball if the player has that major upgrade
@@ -1212,6 +1431,9 @@ function resetGame()
     strikes = {}
     damageNumbers = {}
     blasts = {}
+    enemyShots = {}
+    spawnQueue = {}
+    healthDrops = {}
  
     -- Timers for enemies
     enemySpawnTimer = 0
@@ -1297,6 +1519,10 @@ function love.gameplay(dt)
     -- Update the hit flash timer
     if player.hitFlashTimer > 0 then
         player.hitFlashTimer = player.hitFlashTimer - dt
+    end
+
+    if player.screenFlashTimer > 0 then
+        player.screenFlashTimer = player.screenFlashTimer - dt
     end
 
     -- Update the invulnerability timer
@@ -1389,6 +1615,8 @@ function love.gameplay(dt)
     player.x = math.max(0, math.min(player.x, screenWidth - player.radius))
     player.y = math.max(0, math.min(player.y, screenHeight - player.radius))
  
+    collectHealthDrops()
+
     -- Spawn the rest of this wave
     enemySpawnTimer = enemySpawnTimer + dt
     if toSpawn > 0 and enemySpawnTimer >= getSpawnInterval() then
@@ -1398,30 +1626,41 @@ function love.gameplay(dt)
         -- Randomize which side the enemies come from
         local side = math.random(1, 4)
         local spawnX, spawnY
+
+        local kind = table.remove(spawnQueue) or "grunt"
+        local enemyType = ENEMY_TYPES[kind]
+        local margin = 14 + enemyType.radius   -- far enough out that big enemies don't pop into view
  
         if side == 1 then       -- Top
             spawnX = math.random(0, screenWidth)
-            spawnY = -30
+            spawnY = -margin
         elseif side == 2 then   -- Bottom
             spawnX = math.random(0, screenWidth)
-            spawnY = screenHeight + 30
+            spawnY = screenHeight + margin
         elseif side == 3 then   -- Left
-            spawnX = -30
+            spawnX = -margin
             spawnY = math.random(0, screenHeight)
         else                    -- Right
-            spawnX = screenWidth + 30
+            spawnX = screenWidth + margin
             spawnY = math.random(0, screenHeight)
         end
  
         local newEnemy = {
+            kind = kind,
             x = spawnX,
             y = spawnY,
-            enemy_hp = ENEMY_BASE_HP + ENEMY_HP_PER_ROUND * (round - 1),
-            damage = ENEMY_BASE_DAMAGE + math.floor((round - 1) / ROUNDS_PER_DAMAGE_POINT),
-            speed = ENEMY_SPEED * (1 + (math.random() * 2 - 1) * ENEMY_SPEED_VARIATION),
-            flank = (math.random() * 2 - 1) * ENEMY_MAX_FLANK,   -- which side it curves in from
-            lead = math.random() * ENEMY_MAX_LEAD,               -- how far ahead of the player it aims
-            radius = 16,
+            enemy_hp = (ENEMY_BASE_HP + ENEMY_HP_PER_ROUND * (round - 1)) * enemyType.hp,
+            damage = (ENEMY_BASE_DAMAGE + math.floor((round - 1) / ROUNDS_PER_DAMAGE_POINT)) * enemyType.damage,
+            speed = enemyType.speed * (1 + (math.random() * 2 - 1) * ENEMY_SPEED_VARIATION),
+            -- only grunts flank and cut the player off
+            flank = kind == "grunt" and (math.random() * 2 - 1) * ENEMY_MAX_FLANK or 0,
+            lead = kind == "grunt" and math.random() * ENEMY_MAX_LEAD or 0,
+            radius = enemyType.radius,
+
+            -- shooters only
+            entered = false,
+            strafeDir = math.random() < 0.5 and -1 or 1,
+            fireTimer = SHOOTER_FIRST_SHOT_MIN + math.random() * (SHOOTER_FIRE_INTERVAL - SHOOTER_FIRST_SHOT_MIN),
 
             slowTimer = 0,                          -- time left on the frostbite slow
             hitFlash = 0,                           -- Time left for hit flash effect
@@ -1448,38 +1687,32 @@ function love.gameplay(dt)
             speedMult = FROST_SLOW_MULT
         end
 
-        -- 0 when close (charge straight in), 1 when far (flank and cut the player off)
-        local spread = (getDistance(player.x, player.y, e.x, e.y) - ENEMY_COMMIT_DIST)
-            / (ENEMY_FLANK_DIST - ENEMY_COMMIT_DIST)
-        spread = math.max(0, math.min(1, spread))
+        if e.kind == "shooter" then
+            updateShooter(e, dt, e.speed * speedMult)
+        else
+            -- 0 when close (charge straight in), 1 when far (flank and cut the player off)
+            local spread = (getDistance(player.x, player.y, e.x, e.y) - ENEMY_COMMIT_DIST)
+                / (ENEMY_FLANK_DIST - ENEMY_COMMIT_DIST)
+            spread = math.max(0, math.min(1, spread))
 
-        local targetX = math.max(0, math.min(screenWidth, player.x + playerVX * e.lead * spread))
-        local targetY = math.max(0, math.min(screenHeight, player.y + playerVY * e.lead * spread))
-        local angle = math.atan2(targetY - e.y, targetX - e.x) + e.flank * spread
-        e.x = e.x + math.cos(angle) * e.speed * speedMult * dt
-        e.y = e.y + math.sin(angle) * e.speed * speedMult * dt
+            local targetX = math.max(0, math.min(screenWidth, player.x + playerVX * e.lead * spread))
+            local targetY = math.max(0, math.min(screenHeight, player.y + playerVY * e.lead * spread))
+            local angle = math.atan2(targetY - e.y, targetX - e.x) + e.flank * spread
+            e.x = e.x + math.cos(angle) * e.speed * speedMult * dt
+            e.y = e.y + math.sin(angle) * e.speed * speedMult * dt
+        end
     end
 
     separateEnemies()
 
     -- Contact damage
     for _, e in ipairs(enemies) do
-        -- Check if enemy touched the player (only if the player isn't locked out)
-        if player.invulnTimer <= 0
-            and getDistance(player.x, player.y, e.x, e.y) < player.radius + e.radius then
-            -- percent reduction first, then flat defense (minimum 1)
-            local damage = math.max(1, e.damage * (1 - getDamageReduction()) - player.defense)
-            player.hp = player.hp - damage
-            player.hitFlashTimer = HIT_FLASH_TIME
-            player.invulnTimer = PLAYER_INVULN_TIME
-
-            -- The hit that breaks the cloak is still reduced; the cloak fades 1 second later
-            if player.cloakActive and not player.cloakExpiring then
-                player.cloakExpiring = true
-                player.cloakExpireTimer = CLOAK_EXPIRE_DELAY
-            end
+        if getDistance(player.x, player.y, e.x, e.y) < player.radius + e.radius then
+            hurtPlayer(e.damage)
         end
     end
+
+    updateEnemyShots(dt)
  
     -- Automatic shooting toward the mouse
     shootTimer = shootTimer + dt
@@ -1671,7 +1904,7 @@ local function drawTutorial()
 
     y = y + 8
     heading("UPGRADES")
-    entry("Rounds", "Defeat every enemy in the wave to clear the round, then choose 1 of 3 upgrades. The green bar shows your progress.")
+    entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Defeated enemies sometimes drop potions: walk over one to heal.")
     entry("Ascensions", "After every 5th round, ascend - choosing between a Wizard and a Cybernetic upgrade that changes how you fight.")
 
     y = y + 8
@@ -1793,6 +2026,9 @@ function love.draw()
         love.graphics.circle("line", player.x, player.y, CLOAK_RADIUS)
     end
 
+    drawHealthDrops()
+    love.graphics.setColor(1, 1, 1, 1)
+
     -- Draw player (light blue while the cloak is active, red flash on top when hit)
     local flash = player.hitFlashTimer / HIT_FLASH_TIME
     local tr, tg, tb = 1, 1, 1
@@ -1818,11 +2054,22 @@ function love.draw()
         if e.poisoned and e.slowTimer > 0 then r, g, b = 0.3, 0.9, 0.9        -- poisoned and slowed: teal
         elseif e.poisoned then r, g, b = 0.5, 1, 0.5                          -- poisoned: green
         elseif e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                -- slowed: blue
-        love.graphics.setColor(r, g * (1 - 0.8 * flash), b * (1 - 0.8 * flash), 1)
-        e.animation:draw(cyborgImage, e.x, e.y, 0, 1.5, 1.5, 16, 16)
+        local enemyType = ENEMY_TYPES[e.kind]
+        local tint = enemyType.tint
+        local scale = 1.5 * enemyType.radius / ENEMY_TYPES.grunt.radius
+        love.graphics.setColor(r * tint[1], g * tint[2] * (1 - 0.8 * flash), b * tint[3] * (1 - 0.8 * flash), 1)
+        e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
     end
     love.graphics.setColor(1, 1, 1, 1)
  
+    -- Enemy shots: red orbs with a pale core
+    for _, shot in ipairs(enemyShots) do
+        love.graphics.setColor(0.9, 0.1, 0.2, 1)
+        love.graphics.circle("fill", shot.x, shot.y, ENEMY_SHOT_RADIUS)
+        love.graphics.setColor(1, 0.85, 0.85, 1)
+        love.graphics.circle("fill", shot.x, shot.y, ENEMY_SHOT_RADIUS * 0.4)
+    end
+
     -- Draw bullets (yellow)
     love.graphics.setColor(1, 1, 1, 1)
     for _, b in ipairs(bullets) do
@@ -1867,16 +2114,55 @@ function love.draw()
     -- Floating damage numbers (blue for magic, red for physical)
     love.graphics.setFont(damageFont)
     for _, n in ipairs(damageNumbers) do
-        local alpha = 1 - (n.timer / DAMAGE_NUMBER_TIME)
-        local c = (n.stat == "magic") and MAGIC_NUMBER_COLOR or PHYSICAL_NUMBER_COLOR
-        love.graphics.setColor(0, 0, 0, alpha * 0.8)              -- shadow, so the number reads on any background
-        love.graphics.print(n.text, n.x + 1, n.y + 1)
-        love.graphics.setColor(c[1], c[2], c[3], alpha)
-        love.graphics.print(n.text, n.x, n.y)
+        if n.stat ~= "player" and n.stat ~= "heal" then
+            local alpha = 1 - (n.timer / DAMAGE_NUMBER_TIME)
+            local c = (n.stat == "magic") and MAGIC_NUMBER_COLOR or PHYSICAL_NUMBER_COLOR
+            love.graphics.setColor(0, 0, 0, alpha * 0.8)              -- shadow, so the number reads on any background
+            love.graphics.print(n.text, n.x + 1, n.y + 1)
+            love.graphics.setColor(c[1], c[2], c[3], alpha)
+            love.graphics.print(n.text, n.x, n.y)
+        end
     end
     love.graphics.setFont(defaultFont)
     love.graphics.setColor(1, 1, 1, 1)
  
+    -- Red flash when hit at critical health (under the HUD, so HP stays readable)
+    if player.screenFlashTimer > 0 and love.update == love.gameplay then
+        local strength = player.screenFlashTimer / SCREEN_FLASH_TIME
+        love.graphics.setColor(1, 0, 0, SCREEN_FLASH_TINT * strength)
+        love.graphics.rectangle("fill", 0, 0, screenWidth, screenHeight)
+
+        -- Edge glow: nested outlines that get fainter toward the middle
+        local step = 4
+        love.graphics.setLineWidth(step)
+        for inset = 0, SCREEN_FLASH_EDGE_WIDTH - step, step do
+            local fade = 1 - inset / SCREEN_FLASH_EDGE_WIDTH
+            love.graphics.setColor(0.8, 0, 0, SCREEN_FLASH_EDGE * fade * strength)
+            love.graphics.rectangle("line", inset + step / 2, inset + step / 2,
+                screenWidth - 2 * inset - step, screenHeight - 2 * inset - step)
+        end
+        love.graphics.setLineWidth(1)
+    end
+
+    -- Damage taken and healing: large, outlined, and drawn over the flash
+    love.graphics.setFont(playerDamageFont)
+    for _, n in ipairs(damageNumbers) do
+        if n.stat == "player" or n.stat == "heal" then
+            local color = n.stat == "heal" and HEAL_NUMBER_COLOR or PLAYER_NUMBER_COLOR
+            -- stays solid for the first half, then fades
+            local alpha = math.min(1, 2 * (1 - n.timer / DAMAGE_NUMBER_TIME))
+            local x, y = n.x - 50, n.y
+            love.graphics.setColor(0, 0, 0, alpha)
+            for ox = -2, 2, 2 do
+                for oy = -2, 2, 2 do
+                    love.graphics.printf(n.text, x + ox, y + oy, 100, "center")
+                end
+            end
+            love.graphics.setColor(color[1], color[2], color[3], alpha)
+            love.graphics.printf(n.text, x, y, 100, "center")
+        end
+    end
+
     -- Draw UI/text (black)
     love.graphics.setFont(hudFont)
     love.graphics.setColor(0, 0, 0)
