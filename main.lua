@@ -1,6 +1,10 @@
 -- Made with help from AI - Claude
 
 anim8 = require 'libraries/anim8'
+local Skills = require 'skills'
+local Relics = require 'relics'
+local Progression = require 'progression'
+local Music = require 'music'
  
 local function loadSheet(path, frameTime)
     local image = love.graphics.newImage(path)
@@ -48,7 +52,8 @@ local HEALTH_DROPS = {
 }
 local HEALTH_DROP_RADIUS = 14       -- pickup size at scale 1
 local HEAL_NUMBER_COLOR = { 0.2, 1, 0.3 }
-local CRITICAL_HP_PCT = 0.3         -- at or below this share of max HP, hits flash the screen
+local CRITICAL_HP_PCT = 0.3         -- at or below this share of max HP, hits flash harder
+local SCREEN_FLASH_NORMAL = 0.6     -- strength of the flash above that, as a share of the critical one
 local SCREEN_FLASH_TIME = 0.3       -- seconds the screen flash takes to fade
 local SCREEN_FLASH_TINT = 0.22      -- opacity of the red over the whole screen
 local SCREEN_FLASH_EDGE = 0.7       -- opacity of the red at the screen edges
@@ -59,16 +64,17 @@ local BASE_SPEED = 200
 
 local DOUBLE_UPGRADE_CHANCE = 0.05   -- chance per offered minor upgrade to be doubled
 
-local MAX_MAJOR = 4
-local MAJOR_EVERY_ROUNDS = 5           -- an ascension is offered after every 5th round
+local SKILL_EVERY_ROUNDS = 5           -- a skill or augment is offered after every 5th round
+local ENDING_AT_SKILLS = 4             -- the story ending plays after this many skills
+-- Keys (and mouse buttons 1 and 2) that cast the active skills, in the order learned
+local CAST_KEYS = { ["1"] = 1, ["2"] = 2, ["3"] = 3, ["4"] = 4, ["5"] = 5, q = 3, r = 4, f = 5 }
+local CAST_LABELS = { "LMB / 1", "RMB / 2", "Q / 3", "R / 4", "F / 5" }
 local GIANT_FIREBALL_SCALE = 2.5
 local GIANT_FIREBALL_RADIUS = 40
-local GIANT_FIREBALL_INTERVAL = 10       -- seconds between casts
 local CLOAK_REDUCTION = 0.5          -- extra damage reduction while the cloak is active
 local CLOAK_DAMAGE_PCT = 1.5        -- aura damage per second, as a fraction of magic power
 local CLOAK_RADIUS = 90              -- how far the aura reaches (pixels)
 local CLOAK_EXPIRE_DELAY = 1         -- seconds the cloak lasts after the player is hit
-local CLOAK_RECAST_INTERVAL = 10     -- seconds until it returns after expiring
 local CLOAK_TINT = { 0.6, 0.85, 1 }  -- light blue
 local ORBIT_COUNT = 3
 local ORBIT_RADIUS = 120            -- distance from the player (pixels)
@@ -77,7 +83,6 @@ local ORBIT_ORB_RADIUS = 24        -- hitbox size of each orb
 local ORBIT_SPRITE_SCALE = 1.5    -- placeholder sprite scale
 local ORBIT_DAMAGE_PCT = 2.0       -- 2x magic damage
 local ORBIT_HIT_COOLDOWN = 0.5     -- seconds before the same orb can hit the same enemy again
-local FROSTBITE_INTERVAL = 5       -- seconds between casts
 local ICICLE_COUNT = 7
 local ICICLE_CONE = math.rad(60)   -- total width of the cone
 local ICICLE_SPEED = 450
@@ -86,7 +91,6 @@ local ICICLE_RADIUS = 12           -- hitbox
 local FROST_SLOW_MULT = 0.7        -- 30% slower
 local FROST_SLOW_DURATION = 2      -- seconds
 local ORBITAL_STRIKE_COUNT = 3     -- strikes per cast
-local ORBITAL_INTERVAL = 15        -- seconds between strikes at 100% attack speed
 local ORBITAL_FALL_TIME = 1.0      -- seconds from cast to impact
 local ORBITAL_RADIUS = 75          -- blast radius (pixels)
 local ORBITAL_DAMAGE_PCT = 3.0     -- 3x attack power
@@ -361,9 +365,9 @@ local function hurtPlayer(amount)
         stat = "player",
         timer = 0,
     })
-    if player.hp <= player.maxHp * CRITICAL_HP_PCT then
-        player.screenFlashTimer = SCREEN_FLASH_TIME
-    end
+    player.screenFlashTimer = SCREEN_FLASH_TIME
+    player.screenFlashStrength = player.hp <= player.maxHp * CRITICAL_HP_PCT and 1 or SCREEN_FLASH_NORMAL
+    Music.hurt()
 
     -- The hit that breaks the cloak is still reduced; the cloak fades 1 second later
     if player.cloakActive and not player.cloakExpiring then
@@ -428,7 +432,36 @@ local function updateEnemyShots(dt)
     end
 end
 
--- Fires 2 bullets at the closest enemy, each dealing 100% of the player's attack
+local function hasSkill(id)
+    return Skills.find(player, id) ~= nil
+end
+
+-- Angles for `count` shots fanned around a center, `step` apart
+local function fanAngles(center, count, step)
+    local angles = {}
+    for i = 1, count do angles[i] = center + (i - (count + 1) / 2) * step end
+    return angles
+end
+
+local function addProjectile(kind, x, y, angle, speed, radius, damageMult, extra)
+    local proj = PROJECTILES[kind]
+    local b = {
+        kind = kind,
+        x = x,
+        y = y,
+        dx = math.cos(angle),
+        dy = math.sin(angle),
+        angle = angle,
+        speed = speed,
+        radius = radius,
+        stat = proj.stat,
+        damagePct = proj.pct * damageMult,
+    }
+    for k, v in pairs(extra or {}) do b[k] = v end
+    table.insert(bullets, b)
+end
+
+-- Rapid-fire Boots: bullets at the closest enemy
 local function fireBulletVolley()
     local target, shortest = nil, math.huge
     for _, e in ipairs(enemies) do
@@ -440,131 +473,90 @@ local function fireBulletVolley()
     end
     if not target then return end
 
+    local mods = Skills.mods(player, "rapid_boots")
     local angle = math.atan2(target.y - player.y, target.x - player.x)
     local dirX, dirY = math.cos(angle), math.sin(angle)
 
-    -- Spawn the pair side by side so they don't overlap
-    for _, offset in ipairs({ -6, 6 }) do
-        table.insert(bullets, {
-            kind = "bullet",
-            x = player.x - dirY * offset,
-            y = player.y + dirX * offset,
-            dx = dirX,
-            dy = dirY,
-            angle = angle,
-            speed = 500,
-            radius = 4,
-            stat = PROJECTILES.bullet.stat,
-            damagePct = PROJECTILES.bullet.pct,
-        })
+    -- Spawn side by side so they don't overlap
+    for _, offset in ipairs(fanAngles(0, 2 + mods.projectiles, 12)) do
+        addProjectile("bullet", player.x - dirY * offset, player.y + dirX * offset, angle, 500, 4, mods.damage)
     end
 end
 
--- Upgrade for Pulse Cannon. When a bullet hits an enemy, split into 2 fireballs
+-- Pulse Cannon: when a bullet hits an enemy, split into fireballs
 local function spawnPulseFireballs(b, hitEnemy)
-    for _, offset in ipairs({ -math.pi / 3, math.pi / 3 }) do  -- +/- 60 degrees
-        local a = b.angle + offset
-        table.insert(bullets, {
-            kind = "fireball",
-            x = b.x,
-            y = b.y,
-            dx = math.cos(a),
-            dy = math.sin(a),
-            angle = a,
-            speed = 400,
-            radius = 5,
-            stat = PROJECTILES.fireball.stat,
-            damagePct = PROJECTILES.fireball.pct,
-            ignoreEnemy = hitEnemy,  -- so they don't instantly hit the enemy they came from
-        })
+    local mods = Skills.mods(player, "pulse_cannon")
+    local count = 2 + mods.projectiles
+    -- spread across 120 degrees
+    for _, a in ipairs(fanAngles(b.angle, count, math.rad(120) / (count - 1))) do
+        addProjectile("fireball", b.x, b.y, a, 400, 5, mods.damage,
+            { ignoreEnemy = hitEnemy })  -- so they don't instantly hit the enemy they came from
     end
 end
 
--- Fires the giant fireball toward a point; it bursts when it gets there
+-- Giant fireballs toward a point; each bursts when it has gone that far
 local function castGiantFireball(aimX, aimY)
+    local mods = Skills.mods(player, "giant_fireball")
     local dx, dy = aimX - player.x, aimY - player.y
     local dist = math.sqrt(dx * dx + dy * dy)
-    local angle = math.atan2(dy, dx)
 
-    table.insert(bullets, {
-        kind = "giant_fireball",
-        x = player.x,
-        y = player.y,
-        dx = math.cos(angle),
-        dy = math.sin(angle),
-        angle = angle,
-        speed = 300,
-        radius = GIANT_FIREBALL_RADIUS,
-        stat = PROJECTILES.giant_fireball.stat,
-        damagePct = PROJECTILES.giant_fireball.pct,
-        travelRemaining = dist,  -- distance to where the mouse was
-        hitEnemies = {},         -- enemies already damaged, so each is hit only once
-    })
+    for _, a in ipairs(fanAngles(math.atan2(dy, dx), 1 + mods.projectiles, math.rad(18))) do
+        addProjectile("giant_fireball", player.x, player.y, a, 300, GIANT_FIREBALL_RADIUS * mods.area, mods.damage, {
+            scale = GIANT_FIREBALL_SCALE * mods.area,
+            travelRemaining = dist,  -- distance to where the mouse was
+            hitEnemies = {},         -- enemies already damaged, so each is hit only once
+        })
+    end
 end
 
 -- On impact, release 8 regular fireballs in a ring
 local function spawnFireballRing(b, hitEnemy)
+    local mods = Skills.mods(player, "giant_fireball")
     for i = 0, 7 do
-        local a = i * (math.pi / 4)  -- 8 directions
-        table.insert(bullets, {
-            kind = "fireball",
-            x = b.x,
-            y = b.y,
-            dx = math.cos(a),
-            dy = math.sin(a),
-            angle = a,
-            speed = 400,
-            radius = 5,
-            stat = PROJECTILES.fireball.stat,
-            damagePct = PROJECTILES.fireball.pct,
-            ignoreEnemy = hitEnemy,  -- so they don't instantly hit the enemy they came from
-        })
+        addProjectile("fireball", b.x, b.y, i * (math.pi / 4), 400, 5, mods.damage, { ignoreEnemy = hitEnemy })
     end
 end
 
--- Celestial Cloak: aura damage, expiry after a hit, and recasting
+-- Celestial Cloak: aura damage and fading after a hit
 local function updateCloak(dt)
-    if not player.hasCloak then return end
+    if not player.cloakActive then return end
+    local mods = Skills.mods(player, "celestial_cloak")
 
-    if player.cloakActive then
-        -- Once per second, hit every enemy in range
-        player.cloakAuraTimer = player.cloakAuraTimer + dt
-        if player.cloakAuraTimer >= 1 then
-            player.cloakAuraTimer = player.cloakAuraTimer - 1
-            local damage = getPower("magic") * CLOAK_DAMAGE_PCT
-            for i = #enemies, 1, -1 do
-                local e = enemies[i]
-                if getDistance(player.x, player.y, e.x, e.y) < CLOAK_RADIUS then
-                    damageEnemy(i, damage, "magic")
-                end
+    -- Once per second, hit every enemy in range
+    player.cloakAuraTimer = player.cloakAuraTimer + dt
+    if player.cloakAuraTimer >= 1 then
+        player.cloakAuraTimer = player.cloakAuraTimer - 1
+        local damage = getPower("magic") * CLOAK_DAMAGE_PCT * mods.damage
+        for i = #enemies, 1, -1 do
+            local e = enemies[i]
+            if getDistance(player.x, player.y, e.x, e.y) < CLOAK_RADIUS * mods.area then
+                damageEnemy(i, damage, "magic")
             end
-        end
-
-        -- After the player is hit, the cloak fades once the delay runs out
-        if player.cloakExpiring then
-            player.cloakExpireTimer = player.cloakExpireTimer - dt
-            if player.cloakExpireTimer <= 0 then
-                player.cloakActive = false
-                player.cloakExpiring = false
-                player.cloakRecastTimer = 0
-            end
-        end
-    else
-        -- Recharging. The interval is checked every frame, so cooldown reduction
-        -- picked up mid-recharge applies right away.
-        player.cloakRecastTimer = player.cloakRecastTimer + dt
-        if player.cloakRecastTimer >= CLOAK_RECAST_INTERVAL / player.castSpeed then
-            player.cloakActive = true
-            player.cloakAuraTimer = 0
         end
     end
+
+    -- After the player is hit, the cloak fades once the delay runs out
+    if player.cloakExpiring then
+        player.cloakExpireTimer = player.cloakExpireTimer - dt
+        if player.cloakExpireTimer <= 0 then
+            player.cloakActive = false
+            player.cloakExpiring = false
+        end
+    end
+end
+
+local function castCloak()
+    player.cloakActive = true
+    player.cloakExpiring = false
+    player.cloakAuraTimer = 0
 end
 
 -- Current position of each orb
 local function getOrbPositions()
+    local count = ORBIT_COUNT + Skills.mods(player, "arcane_orbit").projectiles
     local list = {}
-    for i = 0, ORBIT_COUNT - 1 do
-        local a = player.orbitAngle + i * (2 * math.pi / ORBIT_COUNT)
+    for i = 0, count - 1 do
+        local a = player.orbitAngle + i * (2 * math.pi / count)
         list[i + 1] = {
             x = player.x + math.cos(a) * ORBIT_RADIUS,
             y = player.y + math.sin(a) * ORBIT_RADIUS,
@@ -576,24 +568,26 @@ end
 -- Arcane Orbit: spin the orbs and damage enemies they touch
 local function updateOrbit(dt)
     if not player.hasOrbit then return end
+    local mods = Skills.mods(player, "arcane_orbit")
 
     player.orbitAngle = player.orbitAngle + ORBIT_SPEED * player.castSpeed * dt
 
-    -- Tick down each orb's per-enemy hit cooldowns
-    for i = 1, ORBIT_COUNT do
-        for enemy, t in pairs(player.orbitHits[i]) do
-            t = t - dt
-            player.orbitHits[i][enemy] = (t > 0) and t or nil
-        end
-    end
-
-    local damage = getPower("magic") * ORBIT_DAMAGE_PCT
+    local damage = getPower("magic") * ORBIT_DAMAGE_PCT * mods.damage
     for i, orb in ipairs(getOrbPositions()) do
+        -- weak keys, so dead enemies don't pile up in the table
+        local hits = player.orbitHits[i] or setmetatable({}, { __mode = "k" })
+        player.orbitHits[i] = hits
+
+        -- tick down this orb's per-enemy hit cooldowns
+        for enemy, t in pairs(hits) do
+            t = t - dt
+            hits[enemy] = (t > 0) and t or nil
+        end
+
         for e_idx = #enemies, 1, -1 do
             local e = enemies[e_idx]
-            if not player.orbitHits[i][e]
-                and getDistance(orb.x, orb.y, e.x, e.y) < ORBIT_ORB_RADIUS + e.radius then
-                player.orbitHits[i][e] = ORBIT_HIT_COOLDOWN
+            if not hits[e] and getDistance(orb.x, orb.y, e.x, e.y) < ORBIT_ORB_RADIUS * mods.area + e.radius then
+                hits[e] = ORBIT_HIT_COOLDOWN
                 damageEnemy(e_idx, damage, "magic")
             end
         end
@@ -602,23 +596,13 @@ end
 
 -- Sprays a cone of icicles centered on the aim point
 local function castIcicles(aimX, aimY)
+    local mods = Skills.mods(player, "frostbite")
     local center = math.atan2(aimY - player.y, aimX - player.x)
-    local step = ICICLE_CONE / (ICICLE_COUNT - 1)
+    local count = ICICLE_COUNT + mods.projectiles
 
-    for i = 0, ICICLE_COUNT - 1 do
-        local a = center + (i - (ICICLE_COUNT - 1) / 2) * step
-        table.insert(bullets, {
-            kind = "icicle",
-            x = player.x,
-            y = player.y,
-            dx = math.cos(a),
-            dy = math.sin(a),
-            angle = a,
-            speed = ICICLE_SPEED,
-            radius = ICICLE_RADIUS,
-            stat = PROJECTILES.icicle.stat,
-            damagePct = PROJECTILES.icicle.pct,
-        })
+    for _, a in ipairs(fanAngles(center, count, ICICLE_CONE / (count - 1))) do
+        addProjectile("icicle", player.x, player.y, a, ICICLE_SPEED, ICICLE_RADIUS * mods.area, mods.damage,
+            { scale = ICICLE_SCALE * mods.area })
     end
 end
 
@@ -626,28 +610,34 @@ end
 -- No strike's center may sit inside another strike's radius (the radii can overlap).
 -- Casts one extra strike for every full 100% of attack speed above the base.
 local function castOrbitalStrike()
+    local mods = Skills.mods(player, "orbital_strike")
     local extra = math.floor(math.max(0, player.attackSpeed - 1) + 1e-6)
-    local count = ORBITAL_STRIKE_COUNT + extra
+    local count = ORBITAL_STRIKE_COUNT + extra + mods.projectiles
+    local radius = ORBITAL_RADIUS * mods.area
 
-    local margin = ORBITAL_RADIUS   -- keeps the blast circle mostly on screen
+    -- keeps the blast circle mostly on screen, however large it gets
+    local marginX = math.min(radius, screenWidth / 3)
+    local marginY = math.min(radius, screenHeight / 3)
     local centers = {}
 
     for _ = 1, count do
-        for _ = 1, 50 do   -- retry a limited number of times so it can never loop forever
-            local x = margin + math.random() * (screenWidth - 2 * margin)
-            local y = margin + math.random() * (screenHeight - 2 * margin)
+        for attempt = 1, 50 do   -- retry a limited number of times so it can never loop forever
+            local x = marginX + math.random() * (screenWidth - 2 * marginX)
+            local y = marginY + math.random() * (screenHeight - 2 * marginY)
 
             local ok = true
             for _, c in ipairs(centers) do
-                if getDistance(x, y, c.x, c.y) < ORBITAL_RADIUS then
+                if getDistance(x, y, c.x, c.y) < radius then
                     ok = false
                     break
                 end
             end
 
-            if ok then
+            -- on the last attempt, overlap rather than lose a strike
+            if ok or attempt == 50 then
                 table.insert(centers, { x = x, y = y })
-                table.insert(strikes, { x = x, y = y, timer = 0, landed = false, blastTimer = 0 })
+                table.insert(strikes, { x = x, y = y, radius = radius, damageMult = mods.damage,
+                                        timer = 0, landed = false, blastTimer = 0 })
                 break
             end
         end
@@ -663,10 +653,10 @@ local function updateStrikes(dt)
                 -- Impact: damage everything in the blast radius
                 s.landed = true
                 s.blastTimer = ORBITAL_BLAST_TIME
-                local damage = getPower("attack") * ORBITAL_DAMAGE_PCT
+                local damage = getPower("attack") * ORBITAL_DAMAGE_PCT * s.damageMult
                 for e_idx = #enemies, 1, -1 do
                     local e = enemies[e_idx]
-                    if getDistance(s.x, s.y, e.x, e.y) < ORBITAL_RADIUS + e.radius then
+                    if getDistance(s.x, s.y, e.x, e.y) < s.radius + e.radius then
                         damageEnemy(e_idx, damage, "physical")
                     end
                 end
@@ -678,24 +668,26 @@ local function updateStrikes(dt)
     end
 end
 
--- Spreading Plague: keep 5 enemies poisoned and damage them once per second
+-- Spreading Plague: poison the closest enemies. Returns false if there was no one to poison.
+local function castPlague()
+    local count = PLAGUE_COUNT + Skills.mods(player, "spreading_plague").projectiles
+    local poisoned = false
+    for _ = 1, count do
+        if not poisonClosest(player.x, player.y) then break end
+        poisoned = true
+    end
+    return poisoned
+end
+
+-- Damages poisoned enemies once per second
 local function updatePlague(dt)
     if not player.hasPlague then return end
-
-    -- top up to PLAGUE_COUNT, choosing the enemies closest to the player
-    local count = 0
-    for _, e in ipairs(enemies) do
-        if e.poisoned then count = count + 1 end
-    end
-    while count < PLAGUE_COUNT do
-        if not poisonClosest(player.x, player.y) then break end
-        count = count + 1
-    end
 
     player.plagueTimer = player.plagueTimer + dt * player.castSpeed
     if player.plagueTimer < 1 then return end
     player.plagueTimer = player.plagueTimer - 1
 
+    local damageMult = Skills.mods(player, "spreading_plague").damage
     local hosts = {}
     for _, e in ipairs(enemies) do
         if e.poisoned then table.insert(hosts, e) end
@@ -704,7 +696,7 @@ local function updatePlague(dt)
     local function hit(host, stat)
         for i, e in ipairs(enemies) do
             if e == host then
-                damageEnemy(i, getPower(stat) * PLAGUE_PCT, stat)
+                damageEnemy(i, getPower(stat) * PLAGUE_PCT * damageMult, stat)
                 return
             end
         end
@@ -718,16 +710,60 @@ end
 
 -- Portal Jump: blast around the landing spot
 local function portalBlast()
-    local damage = getPower("magic") * PORTAL_DAMAGE_PCT
+    local mods = Skills.mods(player, "portal_jump")
+    local radius = PORTAL_RADIUS * mods.area
+    local damage = getPower("magic") * PORTAL_DAMAGE_PCT * mods.damage
     for i = #enemies, 1, -1 do
         local e = enemies[i]
-        if getDistance(player.x, player.y, e.x, e.y) < PORTAL_RADIUS + e.radius then
+        if getDistance(player.x, player.y, e.x, e.y) < radius + e.radius then
             damageEnemy(i, damage, "magic")
         end
     end
     player.portalBuffTimer = PORTAL_BUFF_TIME
-    table.insert(blasts, { x = player.x, y = player.y, radius = PORTAL_RADIUS,
+    table.insert(blasts, { x = player.x, y = player.y, radius = radius,
                            timer = PORTAL_BLAST_TIME, color = { 0.7, 0.4, 1 } })
+end
+
+-- Active skills -------------------------------------------------------------
+
+local function activeSkills()
+    local list = {}
+    for _, s in ipairs(player.skills) do
+        if Skills.byId[s.id].type == "active" then table.insert(list, s) end
+    end
+    return list
+end
+
+-- Seconds to recharge. Read every frame, so bonuses picked up mid-recharge apply right away.
+local function cooldownTime(id)
+    local def = Skills.byId[id]
+    return def.cooldown * Skills.mods(player, id).cooldown / player[def.speedStat or "castSpeed"]
+end
+
+local function updateCharges(dt)
+    for _, s in ipairs(activeSkills()) do
+        -- the cloak only starts recharging once it has faded
+        if not (s.id == "celestial_cloak" and player.cloakActive) then
+            s.charge = math.min(1, s.charge + dt / cooldownTime(s.id))
+        end
+    end
+end
+
+-- Each returns false if nothing happened, so the cooldown isn't spent
+local casts = {
+    giant_fireball = castGiantFireball,
+    frostbite = castIcicles,
+    celestial_cloak = castCloak,
+    orbital_strike = castOrbitalStrike,
+    spreading_plague = castPlague,
+}
+
+local function castSlot(slot)
+    local s = activeSkills()[slot]
+    if not s or s.charge < 1 or player.hp <= 0 then return end
+
+    local mouseX, mouseY = love.mouse.getPosition()
+    if casts[s.id](mouseX, mouseY) ~= false then s.charge = 0 end
 end
 
 local function updateBlasts(dt)
@@ -756,7 +792,7 @@ local function addDamageMult(amount)
     player.magicMult = roundTo(player.magicMult + amount, 3)
 end
 
-local pendingEnding = false  -- true after the final major pick, until the ending screen is shown
+local pendingEnding = false  -- true after the 4th skill pick, until the ending screen is shown
 local inEnding = false       -- true while the ending screen is open
 
 -- Adds to attack or magic power.
@@ -830,64 +866,8 @@ local upgradePool = {
       apply = function(v) player.castSpeed = roundTo(player.castSpeed + v / 100, 2) end },
 }
 
--- The effects aren't implemented yet; the text lines are placeholder flavor.
-local majorPools = {
-    { name = "Wizard", upgrades = {
-        { id = "frostbite",      name = "Frostbite Staff",        
-          text = "Cold creeps along your staff.", 
-          desc = "Every 5 seconds, cast a cone of icicles that deal damage and slow enemies"},
-        { id = "giant_fireball", name = "Giant fireball",   
-          text = "Your flames swell beyond reason.",
-          desc = "Every 10 seconds, cast a giant fireball that pierces enemies and bursts into a ring of fireballs" },
-        { id = "celestial_cloak", name = "Celestial Cloak",
-          text = "Starlight settles over your shoulders.",
-          desc = "Conjure a cloak that reduces damage and deals magic damage to nearby enemies, lingering for 1 second after you take damage. Replenishes after 10 seconds." },
-        { id = "mana_siphon", name = "Mana Siphon",
-          text = "The magic around you begins to flow into you.",
-          desc = "Increase the rate at which you cast spells. Upgrades now also grant 1 magic power." },
-        { id = "arcane_orbit", name = "Arcane Orbit",
-          text = "Orbs of power circle you.",
-          desc = "Conjure three orbs around you, dealing magic damage to enemies they touch." },
-        { id = "spreading_plague", name = "Spreading Plague",
-          text = "A sickly green mist clings to your hands.",
-          desc = "Poisons the 5 closest enemies, dealing magic and physical damage over time. When a poisoned enemy dies, the poison spreads to another enemy." },
-        { id = "portal_jump", name = "Portal Jump",
-          text = "Space folds open wherever you point.",
-          desc = "Your dash becomes a teleport spell that blasts enemies around where you land with magic damage. Gain damage reduction for a moment after teleporting." },
-    }},
-    { name = "Cybernetic", upgrades = {
-        { id = "pulse_cannon",   name = "Pulse Cannon arm",  
-          text = "Your arm whirs and splits into a cannon.",
-          desc = "Deal 25% reduced damage. Bullets that hit an enemy split into 2 fireballs. Swap your primary weapon is now the blaster" },
-        { id = "titanium_bio",   name = "Titanium Bioskeleton", 
-          text = "Metal laces through your bones.",
-          desc = "Take less damage and gain health and physical power." },
-        { id = "orbital_strike", name = "Orbital Strike Uplink",
-          text = "Somewhere above, a satellite wakes.",
-          desc = "Periodically calls down random strikes, dealing large physical damage to enemies in the blasts. Attack speed increases the rate and number of strikes." },        
-        { id = "overclocked_servos", name = "Overclocked Servos",
-          text = "Your joints whine as the limiters come off.",
-          desc = "Dramatically increase your attack and movement speed." },
-        { id = "rapid_boots", name = "Rapid-fire Boots",
-          text = "Your boots hum with restless energy.",
-          desc = "Dash more often, and fire 2 bullets at the closest enemy when you dash." },
-        { id = "extra_arms", name = "Extra Arms",
-          text = "You wave your new appendages around.",
-          desc = "Deal 25% reduced damage. Your basic attack fires 2 additional projectiles." },
-        { id = "reinforced_bullets", name = "Reinforced Bullets",
-          text = "You load in your new ammunition.",
-          desc = "Your physical power is increased by your armor. Gain 15 Armor." },
-    }},
-}
-
-local function hasMajor(id)
-    for _, m in ipairs(player.majorUpgrades) do
-        if m.id == id then return true end
-    end
-    return false
-end
--- Effects that run once, when a major upgrade is picked
-local majorEffects = {
+-- Effects that run once, when a skill is learned. `order` is how many skills the player now has.
+local skillEffects = {
     rapid_boots = function()
         player.dashDelay = player.dashDelay * 0.5
     end,
@@ -898,7 +878,7 @@ local majorEffects = {
     titanium_bio = function(order)
         -- +30% damage reduction, capped at 95%
         player.damageReduction = math.min(0.95, roundTo(player.damageReduction + 0.30, 3))
-        -- +25 max HP
+        -- +50 max HP
         player.maxHp = player.maxHp + 50
         player.hp = math.min(player.maxHp, player.hp + 50)
         -- Attack power scales with when the upgrade was picked
@@ -908,32 +888,13 @@ local majorEffects = {
         player.attackSpeed = player.attackSpeed + 1.0            -- +100% attack speed
         player.speed = player.speed + BASE_SPEED                 -- +100% movement speed
     end,
-    giant_fireball = function()
-        player.giantFireballTimer = GIANT_FIREBALL_INTERVAL
-    end,
     mana_siphon = function()
         player.castSpeed = player.castSpeed + 1.0                -- + 100% cast speed
-    end,
-    celestial_cloak = function()
-        player.hasCloak = true
-        player.cloakActive = true
-        player.cloakAuraTimer = 0
-        player.cloakExpiring = false
     end,
     arcane_orbit = function()
         player.hasOrbit = true
         player.orbitAngle = 0
         player.orbitHits = {}
-        for i = 1, ORBIT_COUNT do
-            -- weak keys, so dead enemies don't pile up in the table
-            player.orbitHits[i] = setmetatable({}, { __mode = "k" })
-        end
-    end,
-    frostbite = function()
-        player.frostbiteTimer = FROSTBITE_INTERVAL
-    end,
-    orbital_strike = function()
-        player.orbitalTimer = ORBITAL_INTERVAL
     end,
     extra_arms = function()
         addDamageMult(-0.25)
@@ -946,43 +907,102 @@ local majorEffects = {
         player.hasPlague = true
         player.plagueTimer = 0
     end,
-    portal_jump = function() end,   -- no setup; the dash code checks for the upgrade
 }
 
--- One random not-yet-owned upgrade from each pool
-local function pickMajorUpgrades()
+-- What each repeatable augment of a "stat" skill adds
+local statAugments = {
+    mana_siphon = function() player.castSpeed = roundTo(player.castSpeed + 0.25, 2) end,
+    titanium_bio = function()
+        player.damageReduction = math.min(0.95, roundTo(player.damageReduction + 0.05, 3))
+        player.maxHp = player.maxHp + 20
+        player.hp = math.min(player.maxHp, player.hp + 20)
+    end,
+    overclocked_servos = function()
+        player.attackSpeed = roundTo(player.attackSpeed + 0.20, 2)
+        player.speed = player.speed + BASE_SPEED * 0.20
+    end,
+    reinforced_bullets = function() player.defense = player.defense + 8 end,
+}
+
+local function learnSkill(id)
+    local def = Skills.byId[id]
+    table.insert(player.skills, Skills.newEntry(id))
+    local order = #player.skills
+
+    -- The first skill decides the player's look
+    if order == 1 then player.spriteKey = def.pool end
+    -- Every skill also grants 5% to its pool's multiplier
+    if def.pool == "Cybernetic" then
+        player.attackMult = roundTo(player.attackMult + 0.05, 3)
+    else
+        player.magicMult = roundTo(player.magicMult + 0.05, 3)
+    end
+    if skillEffects[id] then skillEffects[id](order) end
+
+    if order == ENDING_AT_SKILLS then pendingEnding = true end
+end
+
+local function augmentSkill(skill, kind)
+    skill.augments[kind] = skill.augments[kind] + 1
+    if kind == "stat" then statAugments[skill.id]() end
+end
+
+local function unlearnedSkills(pool)
+    local list = {}
+    for _, def in ipairs(Skills.list) do
+        if (not pool or def.pool == pool) and not hasSkill(def.id) then table.insert(list, def) end
+    end
+    return list
+end
+
+-- One random unlearned skill from each pool
+local function pickNewSkills()
     local choices = {}
-    for _, pool in ipairs(majorPools) do
-        local available = {}
-        for _, u in ipairs(pool.upgrades) do
-            if not hasMajor(u.id) then table.insert(available, u) end
-        end
+    for _, pool in ipairs({ "Wizard", "Cybernetic" }) do
+        local available = unlearnedSkills(pool)
         if #available > 0 then
-            local u = available[math.random(#available)]
+            local def = available[math.random(#available)]
+            local kind = def.type == "active" and "Active" or "Passive"
             table.insert(choices, {
-                id = u.id,
-                label = u.name .. (u.desc and (" - " .. u.desc) or ""),
-                text = u.text,
-                apply = function()
-                    table.insert(player.majorUpgrades, { id = u.id, name = u.name, pool = pool.name })
-                    -- The first major upgrade decides the player's look
-                    if #player.majorUpgrades == 1 then
-                        player.spriteKey = pool.name
-                    end
-                    -- Every major upgrade also grants 5% to its pool's multiplier
-                    if pool.name == "Cybernetic" then
-                        player.attackMult = roundTo(player.attackMult + 0.05, 3)
-                    elseif pool.name == "Wizard" then
-                        player.magicMult = roundTo(player.magicMult + 0.05, 3)
-                    end
-                    if majorEffects[u.id] then majorEffects[u.id](#player.majorUpgrades) end
-                    -- After the final major upgrade, show the ending text
-                    if #player.majorUpgrades >= MAX_MAJOR then
-                        pendingEnding = true
-                    end
-                end,
+                id = def.id,
+                label = def.name .. " - " .. kind .. " (" .. table.concat(def.tags, ", ") .. "): " .. def.desc,
+                text = def.text,
+                apply = function() learnSkill(def.id) end,
             })
         end
+    end
+    return choices
+end
+
+local function pickAugments(n)
+    local options = Skills.augmentOptions(player)
+    local choices = {}
+    while #choices < n and #options > 0 do
+        local o = table.remove(options, math.random(#options))
+        table.insert(choices, {
+            id = o.skill.id .. ":" .. o.kind,
+            label = o.label,
+            text = "Your power sharpens.",
+            apply = function() augmentSkill(o.skill, o.kind) end,
+        })
+    end
+    return choices
+end
+
+local function pickRelics(n)
+    local choices = {}
+    for i, r in ipairs(Relics.roll(n)) do
+        table.insert(choices, {
+            id = "relic" .. i,
+            label = r.size.name .. " relic - " .. r.relic.name .. ": " .. r.relic.effect,
+            text = "You pocket the " .. r.relic.name .. ".",
+            color = r.size.color,
+            noSiphon = true,
+            apply = function()
+                r.relic.apply(player)
+                table.insert(player.relics, r.relic.name)
+            end,
+        })
     end
     return choices
 end
@@ -1063,8 +1083,12 @@ local function buildUpgradeScript(choices, intro)
     return table.concat(lines, "\n")
 end
  
+local quietNextMenu = false   -- set when the next menu isn't a new reward, so it shouldn't chime
+
 local function startUpgrade(choices, intro)
     pendingUpgrade = nil
+    if not quietNextMenu then Music.chime() end
+    quietNextMenu = false
 
     local byId, colors = {}, {}
     for _, u in ipairs(choices) do
@@ -1084,21 +1108,21 @@ local function startUpgrade(choices, intro)
     love.update = love.upgrade
 end
 
--- Shown after the final major upgrade; the text depends on which pools the player chose from
+-- Shown after the 4th skill; the text depends on which pools the player chose from
 local function startEndingScript()
     local wizards, cybers = 0, 0
-    for _, m in ipairs(player.majorUpgrades) do
-        if m.pool == "Wizard" then wizards = wizards + 1 else cybers = cybers + 1 end
+    for i = 1, ENDING_AT_SKILLS do
+        if Skills.byId[player.skills[i].id].pool == "Wizard" then wizards = wizards + 1 else cybers = cybers + 1 end
     end
 
     local text
-    if wizards >= MAX_MAJOR then
+    if wizards >= ENDING_AT_SKILLS then
         text = {
             "TEXT FOR FOUR WIZARDRY UPGRADES",
             "You walked the old path to its end, and the magic answered every time.",
             "The machines have never seen anything like you.",
         }
-    elseif cybers >= MAX_MAJOR then
+    elseif cybers >= ENDING_AT_SKILLS then
         text = {
             "TEXT FOR FOUR CYBERNETIC UPGRADES",
             "You gave yourself to the machines piece by piece, and they took everything you offered.",
@@ -1113,6 +1137,7 @@ local function startEndingScript()
     end
 
     inEnding = true
+    quietNextMenu = true      -- story text, nothing to choose
     startUpgrade({
         { id = "continue", label = "Continue", text = "You press on, changed.", apply = function() end },
     }, table.concat(text, "\n"))
@@ -1189,22 +1214,50 @@ local function startRound()
     player.screenFlashTimer = 0
 end
 
--- Opens the next upgrade earned this round, or starts the next round when none are left
+-- Offers a new skill or an augment, asking which first when both are possible
+local function startSkillReward()
+    local canLearn = #unlearnedSkills() > 0
+    local canAugment = #Skills.augmentOptions(player) > 0
+
+    if canLearn and canAugment then
+        local function route(id, label, text)
+            return { id = id, label = label, text = text, noSiphon = true,
+                     apply = function()
+                         quietNextMenu = true      -- second step of the same reward
+                         table.insert(pendingRewards, 1, id)
+                     end }
+        end
+        startUpgrade({
+            route("learn", "Learn a new skill", "You reach for something new."),
+            route("augment", "Augment a skill you have", "You turn your focus inward."),
+        }, "A greater power calls to you. Choose your path.")
+        return true
+    end
+
+    if canLearn then table.insert(pendingRewards, 1, "learn")
+    elseif canAugment then table.insert(pendingRewards, 1, "augment") end
+    return false
+end
+
+-- Opens the next reward earned this round, or starts the next round when none are left
 local function nextReward()
     while #pendingRewards > 0 do
         local reward = table.remove(pendingRewards, 1)
 
-        if reward == "minor" then
+        if reward == "skill" then
+            if startSkillReward() then return end
+        elseif reward == "learn" then
+            startUpgrade(pickNewSkills(), "Choose a new skill.")
+            return
+        elseif reward == "augment" then
+            startUpgrade(pickAugments(3), "Choose an augment.")
+            return
+        elseif reward == "minor" then
             startUpgrade(pickUpgrades(3), "Power surges through you. Choose your boon.")
             return
-        end
-
-        if #player.majorUpgrades < MAX_MAJOR then
-            local choices = pickMajorUpgrades()
-            if #choices > 0 then
-                startUpgrade(choices, "A greater power calls to you. Choose your path.")
-                return
-            end
+        elseif reward == "relic" then
+            startUpgrade(pickRelics(3), "Something glints in the wreckage. Take one relic.")
+            return
         end
     end
 
@@ -1214,8 +1267,9 @@ end
 
 -- Queues the rewards for the wave that was just cleared
 local function finishRound()
-    if round % MAJOR_EVERY_ROUNDS == 0 then table.insert(pendingRewards, "major") end
+    if round % SKILL_EVERY_ROUNDS == 0 then table.insert(pendingRewards, "skill") end
     table.insert(pendingRewards, "minor")
+    if math.random() < Relics.CHANCE then table.insert(pendingRewards, "relic") end
     damageNumbers = {}
     nextReward()
 end
@@ -1225,6 +1279,9 @@ end
 --
  
 function love.keypressed(key)
+    -- mute and volume work on every screen
+    if Music.keypressed(key) then return end
+
     --Game over: Enter returns to the main menu
     if love.update == love.gameover then
         if key == "return" or key == "kpenter" then
@@ -1255,12 +1312,23 @@ function love.keypressed(key)
     if key == "escape" or key == "e" then
         if love.update == love.gameplay then
             love.update = love.paused
+            pauseTab = "stats"
         elseif love.update == love.paused then
             love.update = love.gameplay
         end
         return
     end
-    if love.update == love.paused then return end
+    if love.update == love.paused then
+        if key == "tab" or key == "left" or key == "right" or key == "a" or key == "d" then
+            switchPauseTab()
+        end
+        return
+    end
+
+    if love.update == love.gameplay then
+        if CAST_KEYS[key] then castSlot(CAST_KEYS[key]) end
+        return
+    end
  
     -- Dialogue controls (intro and upgrade screens)
     local inDialogue = (love.update == love.introDialogue or love.update == love.upgrade)
@@ -1273,14 +1341,14 @@ function love.keypressed(key)
             if love.update == love.upgrade then
                 if pendingUpgrade then
                     -- checked first, and skipped on the conversion screen, so neither pays out Mana Siphon
-                    local siphon = hasMajor("mana_siphon") and not inEnding
+                    local siphon = hasSkill("mana_siphon") and not inEnding and not pendingUpgrade.noSiphon
                     pendingUpgrade.apply()
                     pendingUpgrade = nil
                     if siphon then addPower("magic", 1) end
                 end
                 ignoreDash = true
 
-                -- The last major upgrade was just picked: show the ending text before returning to the game
+                -- The 4th skill was just picked: show the ending text before returning to the game
                 if pendingEnding and not inEnding then
                     pendingEnding = false
                     startEndingScript()
@@ -1295,13 +1363,24 @@ function love.keypressed(key)
                 love.update = love.gameplay
             end
         end
-    elseif key == "up" or key == "wu" then
+    elseif key == "w" then
         narrator:prevOption()
-    elseif key == "down" or key == "wd" then
+    elseif key == "s" then
         narrator:nextOption()
     end
 end
  
+function love.mousepressed(x, y, button)
+    if love.update == love.paused then
+        if button == 1 then clickPauseTab(x, y) end
+    elseif love.update == love.gameplay then
+        if button == 1 or button == 2 then castSlot(button) end
+    elseif button == 1 and (love.update == love.introDialogue or love.update == love.upgrade)
+        and narrator:isOpen() and narrator:onClick(x, y) then
+        love.keypressed("space")   -- confirm exactly as the keyboard does
+    end
+end
+
 --
 -- Setup ----------------------------------------------------------------------
 --
@@ -1315,6 +1394,7 @@ function love.load()
 
     -- Names the save folder, so it doesn't depend on what the game folder is called
     love.filesystem.setIdentity("SiliconSorcery")
+    Music.load()
 
     cam = camera()
  
@@ -1334,7 +1414,7 @@ function love.load()
         return { image = image, animation = animation }
     end
 
-    -- Keys match the major upgrade pool names ("Wizard" and "Cybernetic")
+    -- Keys match the skill pool names ("Wizard" and "Cybernetic")
     playerSprites = {
         starter    = newSprite("sprites/starter_wizard.png"),
         Wizard     = newSprite("sprites/wizard.png"),
@@ -1386,24 +1466,21 @@ function resetGame()
 
         hitFlashTimer = 0,          -- Time left for hit flash effect
         invulnTimer = 0,            -- Time left before player can be hit again (after taking damage)
-        screenFlashTimer = 0,       -- time left on the critical-health screen flash
+        screenFlashTimer = 0,       -- time left on the red screen flash from a hit
+        screenFlashStrength = 1,    -- stronger at critical health
         --Upgrade variables
-        majorUpgrades = {},         -- list of major upgrades the player has chosen
-        giantFireballTimer = 0,     -- timer for casting giant fireball if the player has that major upgrade
-        frostbiteTimer = 0,         -- timer for casting frostbite 
+        skills = {},                -- learned skills, in order (see skills.lua)
+        relics = {},                -- names of relics taken
+        relicBonus = Relics.newBonus(),
         -- Celestial Cloak
-        hasCloak = false,
         cloakActive = false,
         cloakAuraTimer = 0,
         cloakExpiring = false,      -- true once the player has been hit while it was active
         cloakExpireTimer = 0,
-        cloakRecastTimer = 0,
         -- Arcane Orbit
         hasOrbit = false,
         orbitAngle = 0,
-        orbitHits = {},   -- one table per orb, filled when the upgrade is picked
-        -- Orbital Strike
-        orbitalTimer = 0,
+        orbitHits = {},   -- one table per orb, filled as the orbs appear
         -- Armored Bullets
         armoredBullets = false,
         -- Spreading Plague
@@ -1423,6 +1500,7 @@ function resetGame()
 
         spriteKey = "starter",  -- which entry of playerSprites to draw
         weapon = "fireball",  -- fireball or bullet; set by the intro choice
+        startWeapon = "fireball",  -- the intro choice, shown at the root of the skill tree
     }
  
     -- Lists to keep track of all active objects on screen
@@ -1451,6 +1529,8 @@ function resetGame()
     pendingEnding = false
     inEnding = false
     ignoreDash = false
+    pauseTab = "stats"
+    Music.set("stop")     -- a new run starts the track from the beginning
 end
  
 --
@@ -1488,9 +1568,11 @@ function love.introDialogue(dt)
                     if value == "wizard" then
                         player.spriteKey = "starter"
                         player.weapon = "fireball"
+                        player.startWeapon = "fireball"
                     elseif value == "cyber" then
                         player.spriteKey = "Cybernetic"
                         player.weapon = "bullet"
+                        player.startWeapon = "bullet"
                     end
                 end,
             },
@@ -1530,6 +1612,7 @@ function love.gameplay(dt)
         player.invulnTimer = player.invulnTimer - dt
     end
 
+    updateCharges(dt)
     updateCloak(dt)
     updateOrbit(dt)
     updateStrikes(dt)
@@ -1579,19 +1662,19 @@ function love.gameplay(dt)
 
         if dist > 1 then  -- ignore the dash if the cursor is right on top of the player
             local travel = math.min(dist, MAX_DASH_DISTANCE)
-            if hasMajor("portal_jump") then
+            if hasSkill("portal_jump") then
                 -- teleport straight to the cursor (or the max distance toward it)
                 player.x = math.max(0, math.min(player.x + dx / dist * travel, screenWidth - player.radius))
                 player.y = math.max(0, math.min(player.y + dy / dist * travel, screenHeight - player.radius))
-                player.dashCooldown = player.dashDelay / player.castSpeed
+                player.dashCooldown = player.dashDelay * Skills.dashCooldownMult(player) / player.castSpeed
                 portalBlast()
-                if hasMajor("rapid_boots") then fireBulletVolley() end
+                if hasSkill("rapid_boots") then fireBulletVolley() end
             else
                 player.dashing = true
                 player.dashDirX = dx / dist
                 player.dashDirY = dy / dist
                 player.dashRemaining = travel
-                player.dashCooldown = player.dashDelay
+                player.dashCooldown = player.dashDelay * Skills.dashCooldownMult(player)
             end
         end
     end
@@ -1604,8 +1687,8 @@ function love.gameplay(dt)
 
         if player.dashRemaining <= 0 then
             player.dashing = false
-            --if the player has the rapid boots major upgrade, fire a pair of bullets at the closest enemy after dashing
-            if hasMajor("rapid_boots") then
+            --with Rapid-fire Boots, fire bullets at the closest enemy after dashing
+            if hasSkill("rapid_boots") then
                 fireBulletVolley()
             end
         end
@@ -1720,55 +1803,20 @@ function love.gameplay(dt)
         shootTimer = 0
  
         local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
-        local proj = PROJECTILES[player.weapon]
+        local mods = Skills.mods(player, "basic")
+        local angles = fanAngles(aimAngle, 1 + mods.projectiles, math.rad(10))
 
-        -- Extra Arms: two more shots, 30 degrees to either side of the aim direction
-        local angles = { aimAngle }
-        if hasMajor("extra_arms") then
-            table.insert(angles, aimAngle - math.rad(30))
-            table.insert(angles, aimAngle + math.rad(30))
+        -- Extra Arms: more shots out to either side, 30 degrees and then wider
+        local arms = Skills.find(player, "extra_arms")
+        if arms then
+            for i = 1, 2 + arms.augments.projectile do
+                local side = (i % 2 == 1) and -1 or 1
+                table.insert(angles, aimAngle + side * math.rad(30 + 15 * math.floor((i - 1) / 2)))
+            end
         end
 
         for _, a in ipairs(angles) do
-            table.insert(bullets, {
-                kind = player.weapon,
-                x = player.x,
-                y = player.y,
-                dx = math.cos(a),
-                dy = math.sin(a),
-                angle = a,
-                speed = 400,
-                radius = 5,
-                stat = proj.stat,
-                damagePct = proj.pct,
-            })
-        end
-    end
-
-    -- Giant fireball cast automatically every 10 seconds
-    if hasMajor("giant_fireball") then
-        player.giantFireballTimer = player.giantFireballTimer + dt
-        if player.giantFireballTimer >= GIANT_FIREBALL_INTERVAL / player.castSpeed then
-            player.giantFireballTimer = 0
-            castGiantFireball(mouseX, mouseY)
-        end
-    end
-
-    -- Frostbite Staff: spray icicles every 5 seconds
-    if hasMajor("frostbite") then
-        player.frostbiteTimer = player.frostbiteTimer + dt
-        if player.frostbiteTimer >= FROSTBITE_INTERVAL / player.castSpeed then
-            player.frostbiteTimer = 0
-            castIcicles(mouseX, mouseY)
-        end
-    end
-
-    -- Orbital Strike: call down a strike every 15 seconds (sooner with attack speed)
-    if hasMajor("orbital_strike") then
-        player.orbitalTimer = player.orbitalTimer + dt
-        if player.orbitalTimer >= ORBITAL_INTERVAL / player.attackSpeed then
-            player.orbitalTimer = 0
-            castOrbitalStrike()
+            addProjectile(player.weapon, player.x, player.y, a, 400, 5, mods.damage)
         end
     end
  
@@ -1816,7 +1864,7 @@ function love.gameplay(dt)
                     if e ~= b.ignoreEnemy
                         and getDistance(b.x, b.y, e.x, e.y) < b.radius + e.radius then
                         -- Pulse Cannon: bullets split into 2 fireballs on impact
-                        if b.kind == "bullet" and hasMajor("pulse_cannon") then
+                        if b.kind == "bullet" and hasSkill("pulse_cannon") then
                             spawnPulseFireballs(b, e)
                         end
 
@@ -1899,26 +1947,24 @@ local function drawTutorial()
     entry("Move", "WASD.")
     entry("Aim and attack", "Aim with the mouse. You attack automatically toward your cursor.")
     entry("Dash", "Space dashes toward your cursor, stopping there if it is close. It has a short cooldown.")
-    entry("Pause", "Escape or E pauses the game and shows your stats and major upgrades.")
-    entry("Dialogue", "Space or Enter continues. Up and Down or mouse wheel to change selection.")
+    entry("Cast skills", "Left click, right click, Q, R and F (or 1 to 5) cast your active skills at the cursor.")
+    entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
+    entry("Dialogue", "Click a choice, or use W and S then Space or Enter.")
+    entry("Music", "M mutes. The - and = keys change the volume.")
 
     y = y + 8
     heading("UPGRADES")
     entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Defeated enemies sometimes drop potions: walk over one to heal.")
-    entry("Ascensions", "After every 5th round, ascend - choosing between a Wizard and a Cybernetic upgrade that changes how you fight.")
+    entry("Skills", "After every 5th round, learn a new skill or augment one you have. Actives are cast by you; passives are always on.")
+    entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
 
     y = y + 8
     heading("STATS")
-    entry("Health", "How much damage you can take. You lose when it reaches 0.")
-    entry("Health regen", "Restore health every second.")
-    entry("Speed", "How fast you move.")
-    entry("Armor", "Flat damage removed from every hit you take, after applying damage reduction. Cannot reduce damage below 1.")
-    entry("Damage reduction", "Percent of incoming damage ignored, before applying armor. Damage reduction cannot exceed 95%.")
-    entry("Physical power", "The base damage of physical attacks, such as bullets and many other cybernetic weapons.")
-    entry("Magic power", "The base damage of magic attacks, such as fireballs and many other wizard spells.")
-    entry("Physical and magic multipliers", "A percent bonus applied to that type of power.")
-    entry("Attack speed", "How fast you fire your basic attack.")
-    entry("Cast speed", "How fast your timed spells recharge.")
+    entry("Health", "You lose when it reaches 0. Health regen restores some every second.")
+    entry("Armor", "Flat damage removed from every hit, after damage reduction. Hits always deal at least 1.")
+    entry("Damage reduction", "Percent of incoming damage ignored, up to 95%.")
+    entry("Physical and magic power", "The base damage of physical and magic attacks. Multipliers add a percent bonus.")
+    entry("Attack and cast speed", "How fast you fire your basic attack, and how fast your spells recharge.")
 
     love.graphics.setColor(1, 1, 1, 0.8)
     love.graphics.printf("Press Escape to return", 0, screenHeight - 40, screenWidth, "center")
@@ -1927,12 +1973,55 @@ local function drawTutorial()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
+-- The two pause screens and where their tab buttons sit
+local PAUSE_TABS = {
+    { id = "stats", name = "Stats", x = 36, w = 80 },
+    { id = "tree", name = "Skill tree", x = 122, w = 100 },
+}
+local PAUSE_TAB_Y, PAUSE_TAB_H = 20, 24
+
+function switchPauseTab()
+    pauseTab = pauseTab == "stats" and "tree" or "stats"
+end
+
+function clickPauseTab(x, y)
+    for _, tab in ipairs(PAUSE_TABS) do
+        if x >= tab.x and x <= tab.x + tab.w and y >= PAUSE_TAB_Y and y <= PAUSE_TAB_Y + PAUSE_TAB_H then
+            pauseTab = tab.id
+        end
+    end
+end
+
+-- One box per active skill: its key, name, and how far it has recharged
+function drawSkillBar()
+    local actives = activeSkills()
+    local w, h, gap = 66, 36, 6
+    local x = (screenWidth - (#actives * (w + gap) - gap)) / 2
+    local y = screenHeight - 28 - h - 6
+
+    love.graphics.setFont(defaultFont)
+    for i, s in ipairs(actives) do
+        local ready = s.charge >= 1
+        love.graphics.setColor(0.1, 0.1, 0.15, 0.85)
+        love.graphics.rectangle("fill", x, y, w, h, 4, 4)
+        love.graphics.setColor(0.25, 0.55, 0.9, ready and 0.9 or 0.45)
+        love.graphics.rectangle("fill", x, y + h * (1 - s.charge), w, h * s.charge)
+        love.graphics.setColor(1, 1, 1, ready and 1 or 0.4)
+        love.graphics.rectangle("line", x, y, w, h, 4, 4)
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.printf(Skills.byId[s.id].short, x, y + 3, w, "center")
+        love.graphics.printf(CAST_LABELS[i], x, y + 19, w, "center")
+        x = x + w + gap
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
 function drawPauseMenu()
     -- Dim the frozen game underneath
     love.graphics.setColor(0, 0, 0, 0.6)
     love.graphics.rectangle("fill", 0, 0, screenWidth, screenHeight)
 
-    local boxW, boxH = 380, 560
+    local boxW, boxH = 760, 580
     local boxX = (screenWidth - boxW) / 2
     local boxY = (screenHeight - boxH) / 2
     love.graphics.setColor(0.1, 0.1, 0.15, 0.95)
@@ -1941,12 +2030,29 @@ function drawPauseMenu()
     love.graphics.rectangle("line", boxX, boxY, boxW, boxH, 8, 8)
 
     love.graphics.setFont(menuFont)
-    love.graphics.printf("PAUSED", boxX, boxY + 15, boxW, "center")
+    love.graphics.printf("PAUSED", boxX, boxY + 10, boxW, "center")
     love.graphics.setFont(defaultFont)
+
+    for _, tab in ipairs(PAUSE_TABS) do
+        local selected = tab.id == pauseTab
+        love.graphics.setColor(0.25, 0.55, 0.9, selected and 0.9 or 0.15)
+        love.graphics.rectangle("fill", tab.x, PAUSE_TAB_Y, tab.w, PAUSE_TAB_H, 5, 5)
+        love.graphics.setColor(1, 1, 1, selected and 1 or 0.6)
+        love.graphics.rectangle("line", tab.x, PAUSE_TAB_Y, tab.w, PAUSE_TAB_H, 5, 5)
+        love.graphics.printf(tab.name, tab.x, PAUSE_TAB_Y + 5, tab.w, "center")
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+
+    local footer = "Tab or Left / Right to switch screens  -  Escape or E to resume"
+    if pauseTab == "tree" then
+        Progression.draw(player, boxX, boxY + 45, boxW)
+        love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
+        return
+    end
 
     local function pct(x) return fmt(x * 100) .. "%" end
 
-    local lines = {
+    local stats = {
         "Health: " .. math.floor(math.max(0, player.hp)) .. " / " .. fmt(player.maxHp),
         string.format("Health regen: %.1f HP/s", player.regen),
         "Speed: " .. pct(player.speed / BASE_SPEED),
@@ -1955,28 +2061,81 @@ function drawPauseMenu()
         "    Armor: " .. fmt(player.defense),
         "    Damage reduction: " .. pct(getDamageReduction()),
         "",
-        "Damage",     
-        "    Physical power: " .. fmt(player.attackPower + (player.armoredBullets and player.defense or 0)),            "    Magic power: " .. fmt(player.magicPower),
+        "Damage",
+        "    Physical power: " .. fmt(player.attackPower + (player.armoredBullets and player.defense or 0)),
+        "    Magic power: " .. fmt(player.magicPower),
         "    Physical multiplier: " .. pct(player.attackMult),
         "    Magic multiplier: " .. pct(player.magicMult),
         "    Attack speed: " .. pct(player.attackSpeed),
-        "    Cast speed: " .. pct(player.castSpeed), 
+        "    Cast speed: " .. pct(player.castSpeed),
+        "",
+        "Relics (" .. #player.relics .. ")",
     }
-    table.insert(lines, "")
-    table.insert(lines, "Major upgrades")
-    for i = 1, MAX_MAJOR do
-        local m = player.majorUpgrades[i]
-        table.insert(lines, "    " .. i .. ". " .. (m and (m.pool .. " - " .. m.name) or "(empty)"))
+    local bonus = player.relicBonus
+    local function relicLine(value, text)
+        if value > 0.0001 then table.insert(stats, "    " .. text) end
+    end
+    for _, tag in ipairs({ "all", "magic", "physical", "projectile" }) do
+        relicLine(bonus.damage[tag], "+" .. pct(bonus.damage[tag]) .. " " .. tag .. " damage")
+    end
+    relicLine(bonus.area, "+" .. pct(bonus.area) .. " skill size")
+    relicLine(1 - bonus.cooldown, pct(1 - bonus.cooldown) .. " shorter cooldowns")
+    relicLine(bonus.projectiles, "+" .. bonus.projectiles .. " projectile")
+
+    for i, line in ipairs(stats) do
+        love.graphics.print(line, boxX + 24, boxY + 55 + (i - 1) * 18)
     end
 
-    for i, line in ipairs(lines) do
-        love.graphics.print(line, boxX + 24, boxY + 65 + (i - 1) * 20)
+    -- Skills, actives first: name and tags, then any augments on a second line
+    local x, y = boxX + 270, boxY + 45
+    local width = boxW - 270 - 16
+    local augmentNames = { damage = "damage", area = "size", cooldown = "cooldown", projectile = "projectile", stat = "boost" }
+
+    local function section(kind, title)
+        love.graphics.setColor(0.6, 0.85, 1, 1)
+        love.graphics.print(title, x, y)
+        y = y + 16
+        love.graphics.setColor(1, 1, 1, 1)
+        local slot, count = 0, 0
+        for _, s in ipairs(player.skills) do
+            local def = Skills.byId[s.id]
+            if def.type == kind then
+                slot, count = slot + 1, count + 1
+                local line = def.name
+                if kind == "active" then line = CAST_LABELS[slot] .. "  " .. line end
+                love.graphics.print(line, x, y)
+                love.graphics.setColor(0.65, 0.65, 0.7, 1)
+                love.graphics.printf(table.concat(def.tags, ", "), x, y, width, "right")
+                y = y + 15
+
+                local augments = {}
+                for _, key in ipairs({ "projectile", "damage", "area", "cooldown", "stat" }) do
+                    if s.augments[key] > 0 then
+                        table.insert(augments, augmentNames[key] .. " x" .. s.augments[key])
+                    end
+                end
+                if #augments > 0 then
+                    love.graphics.setColor(1, 0.85, 0.4, 1)
+                    love.graphics.print("augments: " .. table.concat(augments, ", "), x + 16, y)
+                    y = y + 15
+                end
+                love.graphics.setColor(1, 1, 1, 1)
+            end
+        end
+        if count == 0 then
+            love.graphics.print("(none yet)", x, y)
+            y = y + 15
+        end
+        y = y + 8
     end
 
-    love.graphics.printf("Press Escape to resume", boxX, boxY + boxH - 35, boxW, "center")
+    section("active", "Active skills")
+    section("passive", "Passive skills")
+
+    love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
 end
 
-function love.draw()
+local function drawScreen()
     love.graphics.setFont(defaultFont)
 
     --draw game over screen if player is dead
@@ -2012,18 +2171,19 @@ function love.draw()
         if not s.landed then
             local p = s.timer / ORBITAL_FALL_TIME
             love.graphics.setColor(0, 0, 0, 0.25 + 0.3 * p)   -- gets darker as the strike nears
-            love.graphics.circle("fill", s.x, s.y, ORBITAL_RADIUS)
+            love.graphics.circle("fill", s.x, s.y, s.radius)
             love.graphics.setColor(0, 0, 0, 0.8)
-            love.graphics.circle("line", s.x, s.y, ORBITAL_RADIUS)
+            love.graphics.circle("line", s.x, s.y, s.radius)
         end
     end
  
     -- Celestial Cloak damage radius
     if player.cloakActive then
+        local radius = CLOAK_RADIUS * Skills.mods(player, "celestial_cloak").area
         love.graphics.setColor(CLOAK_TINT[1], CLOAK_TINT[2], CLOAK_TINT[3], 0.15)
-        love.graphics.circle("fill", player.x, player.y, CLOAK_RADIUS)
+        love.graphics.circle("fill", player.x, player.y, radius)
         love.graphics.setColor(CLOAK_TINT[1], CLOAK_TINT[2], CLOAK_TINT[3], 0.6)
-        love.graphics.circle("line", player.x, player.y, CLOAK_RADIUS)
+        love.graphics.circle("line", player.x, player.y, radius)
     end
 
     drawHealthDrops()
@@ -2041,9 +2201,10 @@ function love.draw()
     -- Arcane Orbit orbs (giant fireball sprite as a placeholder)
     if player.hasOrbit then
         love.graphics.setColor(1, 1, 1, 1)
+        local orbScale = ORBIT_SPRITE_SCALE * Skills.mods(player, "arcane_orbit").area
         for _, orb in ipairs(getOrbPositions()) do
             giantFireballAnimation:draw(giantFireballImage, orb.x, orb.y, 0,
-                ORBIT_SPRITE_SCALE, ORBIT_SPRITE_SCALE, giantFireballW / 2, giantFireballH / 2)
+                orbScale, orbScale, giantFireballW / 2, giantFireballH / 2)
         end
     end
 
@@ -2076,10 +2237,10 @@ function love.draw()
         if b.kind == "bullet" then
             bulletAnimation:draw(bulletImage, b.x, b.y, b.angle, 1, 1, bulletW / 2, bulletH / 2)
         elseif b.kind == "giant_fireball" then
-            giantFireballAnimation:draw(giantFireballImage, b.x, b.y, b.angle, GIANT_FIREBALL_SCALE, GIANT_FIREBALL_SCALE, giantFireballW / 2, giantFireballH / 2)
+            giantFireballAnimation:draw(giantFireballImage, b.x, b.y, b.angle, b.scale, b.scale, giantFireballW / 2, giantFireballH / 2)
         elseif b.kind == "icicle" then
             love.graphics.setColor(0.35, 0.6, 1, 1)  -- light blue, so they read as ice
-            giantFireballAnimation:draw(giantFireballImage, b.x, b.y, b.angle, ICICLE_SCALE, ICICLE_SCALE, giantFireballW / 2, giantFireballH / 2)
+            giantFireballAnimation:draw(giantFireballImage, b.x, b.y, b.angle, b.scale, b.scale, giantFireballW / 2, giantFireballH / 2)
             love.graphics.setColor(1, 1, 1, 1)
         else
             fireballAnimation:draw(fireballImage, b.x, b.y, b.angle, 1, 1, fireballW / 2, fireballH / 2)
@@ -2091,7 +2252,7 @@ function love.draw()
         if s.landed then
             local a = s.blastTimer / ORBITAL_BLAST_TIME
             love.graphics.setColor(1, 0.7, 0.2, 0.6 * a)
-            love.graphics.circle("fill", s.x, s.y, ORBITAL_RADIUS)
+            love.graphics.circle("fill", s.x, s.y, s.radius)
         else
             local p = s.timer / ORBITAL_FALL_TIME
             local startY = -bigHurtyW * ORBITAL_SPRITE_SCALE   -- once rotated, its width is the vertical length
@@ -2126,9 +2287,9 @@ function love.draw()
     love.graphics.setFont(defaultFont)
     love.graphics.setColor(1, 1, 1, 1)
  
-    -- Red flash when hit at critical health (under the HUD, so HP stays readable)
+    -- Red flash when hit, stronger at critical health (under the HUD, so HP stays readable)
     if player.screenFlashTimer > 0 and love.update == love.gameplay then
-        local strength = player.screenFlashTimer / SCREEN_FLASH_TIME
+        local strength = player.screenFlashTimer / SCREEN_FLASH_TIME * player.screenFlashStrength
         love.graphics.setColor(1, 0, 0, SCREEN_FLASH_TINT * strength)
         love.graphics.rectangle("fill", 0, 0, screenWidth, screenHeight)
 
@@ -2191,6 +2352,10 @@ function love.draw()
     end
     love.graphics.setColor(1, 1, 1, 1)
  
+    if love.update == love.gameplay or love.update == love.paused then
+        drawSkillBar()
+    end
+
     -- Dialogue UI is drawn last so it sits on top of everything
     love.graphics.setColor(1, 1, 1, 1)
     narrator:draw()
@@ -2200,4 +2365,18 @@ function love.draw()
         drawPauseMenu()
     end
 end
- 
+
+-- love.update is swapped to change screens, so draw is the one place that runs every frame
+function love.draw()
+    if love.update == love.gameplay then
+        Music.set("play")
+    elseif love.update == love.gameover or love.update == love.menu then
+        Music.set("stop")
+    else
+        Music.set("hold")     -- pause and upgrade screens: silent, keeping the position
+    end
+
+    drawScreen()
+    love.graphics.setFont(defaultFont)
+    Music.drawNotice()
+end

@@ -54,11 +54,29 @@ On the main menu, press **Enter** to start or **T** for the tutorial.
 | Move | WASD or arrow keys |
 | Aim | Mouse (attacks fire automatically toward the cursor) |
 | Dash | Space (toward the cursor) |
-| Pause and view stats | Escape or E |
-| Continue dialogue / confirm a choice | Space or Enter |
-| Change dialogue selection | Up / Down arrows |
+| Cast active skills 1 and 2 | Left and right click, or 1 and 2 |
+| Cast active skills 3, 4 and 5 | Q, R and F, or 3, 4 and 5 |
+| Pause and view stats and skill tree | Escape or E |
+| Switch pause screens | Tab, Left / Right, or click the tabs |
+| Mute music | M |
+| Music volume down / up | - and = |
+| Continue dialogue / confirm a choice | Space, Enter or left click (click the choice you want) |
+| Move the selection in menus and dialogue | W (up) / S (down) |
 
-The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it. Every 5th round also offers a Wizard or Cybernetic ascension (up to four per run). Rounds are endless and get harder. The game ends when your health reaches 0; press **Enter** to start a new run.
+The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it. Rounds are endless and get harder. The game ends when your health reaches 0; press **Enter** to start a new run.
+
+**Skills**
+
+Every 5th round you either learn a new Wizard or Cybernetic skill, or augment one you already have. There is no limit.
+
+- **Active** (you cast them): Giant Fireball, Frostbite Staff, Orbital Strike, Celestial Cloak, Spreading Plague.
+- **Passive** (always on): Arcane Orbit, Portal Jump, Rapid-fire Boots, Pulse Cannon, Extra Arms, Mana Siphon, Titanium Bioskeleton, Overclocked Servos, Reinforced Bullets.
+
+Skills have tags (projectile, magic, physical, area, cooldown, stat) that decide which augments they can get: +1 projectile, bigger size, shorter cooldown, more damage, or a stronger stat bonus.
+
+**Relics**
+
+A cleared round has a 35% chance to offer 1 of 3 relics: small (white), medium (blue) or large (gold). A relic boosts every skill with the matching tag, including your basic attack.
 
 **Enemies**
 
@@ -66,3 +84,9 @@ The game is played in rounds. Defeat every enemy in a wave to clear it, choose a
 - **Tanks** (large and red, from round 6) are slow, very tough and hit twice as hard.
 
 The opening story plays only the first time. After that, a new run just asks you to choose your starting set. To see the story again, delete the `intro_seen` file in the game's LÖVE save folder (on macOS, `~/Library/Application Support/LOVE/SiliconSorcery/`).
+
+## Music
+
+A short chime plays when a reward menu opens. You also grunt when you take damage. The mute and volume keys control these too.
+
+Combat rounds play "16-bit - Battle Theme I" by HydroGene (CC0). See `music/CREDITS.md`. Your volume setting is remembered.

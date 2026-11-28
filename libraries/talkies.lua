@@ -360,11 +360,17 @@ function Talkies.draw()
 
       -- Stack the options by their wrapped height so long ones don't overlap the next
       local y, selectedY = optionsY, optionsY
+      -- where each option was drawn, so it can be clicked
+      currentDialog.optionRects = {}
+      currentDialog.optionsShownAt = currentDialog.optionsShownAt or love.timer.getTime()
       for k, option in ipairs(currentDialog.options) do
         local _, wrapped = currentDialog.font:getWrap(option[1], optionW)
         if k == currentDialog.optionIndex then selectedY = y end
         love.graphics.setColor(option[3] or currentDialog.messageColor)   -- golden if the option has a colour
         love.graphics.printf(option[1], optionX, y, optionW, "left")
+        currentDialog.optionRects[k] = { x = textX, y = currentDialog.optionRects[k - 1]
+          and currentDialog.optionRects[k - 1].y + currentDialog.optionRects[k - 1].h or optionsY,
+          w = optionX + optionW - textX, h = currentDialog.fontHeight * #wrapped }
         y = y + currentDialog.fontHeight * #wrapped
       end
 
@@ -423,6 +429,30 @@ function Talkies.nextOption()
   currentDialog.optionIndex = currentDialog.optionIndex + 1
   if currentDialog.optionIndex > #currentDialog.options then currentDialog.optionIndex = 1 end
   playSound(currentDialog.optionSwitchSound)
+end
+
+-- Left click: picks the option under the pointer, or advances a page that has no options.
+-- Options ignore clicks for a moment after appearing, so clicks meant for combat don't pick one.
+local CLICK_DELAY = 0.4
+
+function Talkies.onClick(x, y)
+  local currentDialog = Talkies.dialogs:peek()
+  if currentDialog == nil then return false end
+
+  if not currentDialog:showOptions() or not currentDialog.messages:peek().complete then
+    return true   -- same as pressing the action key: finish the text or move on
+  end
+
+  if not currentDialog.optionsShownAt or love.timer.getTime() - currentDialog.optionsShownAt < CLICK_DELAY then
+    return false
+  end
+  for k, r in ipairs(currentDialog.optionRects) do
+    if x >= r.x and x <= r.x + r.w and y >= r.y and y < r.y + r.h then
+      currentDialog.optionIndex = k
+      return true
+    end
+  end
+  return false
 end
 
 function Talkies.onAction()

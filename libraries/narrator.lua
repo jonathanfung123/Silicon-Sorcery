@@ -245,6 +245,11 @@ function narrator:draw()
     Talkies.draw()
 end
 
+-- True if a click at (x, y) should act like the action key
+function narrator:onClick(x, y)
+    return Talkies.onClick(x, y)
+end
+
 function narrator:onAction()
     Talkies.onAction()
 end
