@@ -70,7 +70,7 @@ The game is played in rounds. Defeat every enemy in a wave to clear it, choose a
 Every 5th round you either learn a new Wizard or Cybernetic skill, or augment one you already have. There is no limit.
 
 - **Active** (you cast them): Giant Fireball, Frostbite Staff, Orbital Strike, Celestial Cloak, Spreading Plague.
-- **Passive** (always on): Arcane Orbit, Portal Jump, Rapid-fire Boots, Pulse Cannon, Extra Arms, Mana Siphon, Titanium Bioskeleton, Overclocked Servos, Reinforced Bullets.
+- **Passive** (always on): Arcane Orbit, Portal Jump, Immolate, Soul Siphon, Rapid-fire Boots, Pulse Cannon, Extra Arms, Mana Siphon, Titanium Bioskeleton, Overclocked Servos, Reinforced Bullets, Piercing Round, Ricochet.
 
 Skills have tags (projectile, magic, physical, area, cooldown, stat) that decide which augments they can get: +1 projectile, bigger size, shorter cooldown, more damage, or a stronger stat bonus.
 

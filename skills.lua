@@ -40,6 +40,14 @@ Skills.list = {
       tags = { "stat" }, statAugment = "+25% cast speed",
       text = "The magic around you begins to flow into you.",
       desc = "+100% cast speed. Upgrades also grant 1 magic power." },
+    { id = "immolate", name = "Immolate", pool = "Wizard", type = "passive",
+      tags = { "magic", "area" },
+      text = "Your blood runs hot, and the air around you ignites.",
+      desc = "Gain max health and burn nearby enemies every second. Damage and size increase with max health." },
+    { id = "soul_siphon", name = "Soul Siphon", pool = "Wizard", type = "passive",
+      tags = {},
+      text = "The fading breath of your enemies feeds you.",
+      desc = "Disable health regeneration, deal 25% more damage, and heal and gain temporary magic power on kills." },
 
     -- Cybernetic
     { id = "orbital_strike", name = "Orbital Strike", short = "Orbital", pool = "Cybernetic", type = "active",
@@ -70,6 +78,14 @@ Skills.list = {
       tags = { "stat" }, statAugment = "+8 armor",
       text = "You load in your new ammunition.",
       desc = "Your physical power is increased by your armor. Gain 15 armor." },
+    { id = "piercing_round", name = "Piercing Round", pool = "Cybernetic", type = "passive",
+      tags = { "projectile", "physical", "cooldown" },
+      text = "Your cannon hums, loaded with something sharper.",
+      desc = "Periodically fire three piercing rounds toward your cursor that hit each enemy once." },
+    { id = "ricochet", name = "Ricochet", pool = "Cybernetic", type = "passive",
+      tags = { "projectile", "physical" },
+      text = "Your rounds learn to find a second target.",
+      desc = "Bullets bounce to nearby enemies, dealing reduced damage on each bounce. Your basic weapon becomes a blaster." },
 }
 
 -- The basic attack takes part in tag bonuses too; which entry applies depends on the weapon

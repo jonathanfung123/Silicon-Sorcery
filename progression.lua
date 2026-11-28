@@ -5,7 +5,7 @@ local Skills = require 'skills'
 
 local Progression = {}
 
-local ROW_HEIGHT = 54
+local ROW_HEIGHT = 42
 local NODE_HEIGHT = 34
 local SKILL_X, SKILL_WIDTH = 24, 160            -- relative to the column
 local AUGMENT_X, AUGMENT_WIDTH, AUGMENT_GAP = 192, 39, 3

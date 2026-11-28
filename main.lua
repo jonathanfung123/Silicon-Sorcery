@@ -5,40 +5,8 @@ local Skills = require 'skills'
 local Relics = require 'relics'
 local Progression = require 'progression'
 local Music = require 'music'
- 
-local function loadSheet(path, frameTime)
-    local image = love.graphics.newImage(path)
-    local grid = anim8.newGrid(32, 32, image:getWidth(), image:getHeight())
-    local animation = anim8.newAnimation(grid('1-2', 1, '1-2', 2), frameTime)
-    return image, animation
-end
 
-local function loadFireball(path, frameTime)
-    local image = love.graphics.newImage(path)
-    local iw, ih = image:getDimensions()
-
-    local grid, frames, fw, fh
-    if iw > ih then
-        fw, fh = iw / 2, ih
-        grid = anim8.newGrid(fw, fh, iw, ih)
-        frames = grid('1-2', 1)
-    else                       -- 2 frames stacked
-        fw, fh = iw, ih / 2
-        grid = anim8.newGrid(fw, fh, iw, ih)
-        frames = grid(1, '1-2')
-    end
-
-    return image, anim8.newAnimation(frames, frameTime), fw, fh
-end
-
--- 2x2 sheet where only the first 3 slots hold frames (top row, then bottom left)
-local function loadThreeFrameSheet(path, frameTime)
-    local image = love.graphics.newImage(path)
-    local iw, ih = image:getDimensions()
-    local fw, fh = iw / 2, ih / 2
-    local grid = anim8.newGrid(fw, fh, iw, ih)
-    return image, anim8.newAnimation(grid('1-2', 1, 1, 2), frameTime), fw, fh
-end
+local UI = {}
 
 local HIT_FLASH_TIME = 0.1          -- seconds to flash red when player, enemy is hit
 local PLAYER_INVULN_TIME = 0.5      -- seconds of invulnerability after being hit
@@ -75,7 +43,7 @@ local CAST_LABELS = { "LMB / 1", "RMB / 2", "Q / 3", "R / 4", "F / 5" }
 local GIANT_FIREBALL_SCALE = 2.5
 local GIANT_FIREBALL_RADIUS = 40
 local CLOAK_REDUCTION = 0.5          -- extra damage reduction while the cloak is active
-local CLOAK_DAMAGE_PCT = 1.5        -- aura damage per second, as a fraction of magic power
+local CLOAK_DAMAGE_PCT = 1        -- aura damage per second, as a fraction of magic power
 local CLOAK_RADIUS = 90              -- how far the aura reaches (pixels)
 local CLOAK_EXPIRE_DELAY = 1         -- seconds the cloak lasts after the player is hit
 local CLOAK_TINT = { 0.6, 0.85, 1 }  -- light blue
@@ -84,7 +52,7 @@ local ORBIT_RADIUS = 120            -- distance from the player (pixels)
 local ORBIT_SPEED = 2              -- radians per second
 local ORBIT_ORB_RADIUS = 24        -- hitbox size of each orb
 local ORBIT_SPRITE_SCALE = 1.5    -- placeholder sprite scale
-local ORBIT_DAMAGE_PCT = 2.0       -- 2x magic damage
+local ORBIT_DAMAGE_PCT = 1.5       -- 1.5x magic damage
 local ORBIT_HIT_COOLDOWN = 0.5     -- seconds before the same orb can hit the same enemy again
 local ICICLE_COUNT = 7
 local ICICLE_CONE = math.rad(60)   -- total width of the cone
@@ -100,12 +68,30 @@ local ORBITAL_DAMAGE_PCT = 3.0     -- 3x attack power
 local ORBITAL_SPRITE_SCALE = 2     -- sprite scale
 local ORBITAL_BLAST_TIME = 0.2     -- how long the blast flash stays on screen
 local PLAGUE_COUNT = 5            -- enemies poisoned at once
-local PLAGUE_PCT = 0.3            -- per second, as a fraction of magic power and of physical power
+local PLAGUE_PCT = 0.2            -- per second, as a fraction of magic power and of physical power
 local PORTAL_RADIUS = 100         -- blast radius at the landing spot
 local PORTAL_DAMAGE_PCT = 1.5     -- 1.5x magic power
 local PORTAL_REDUCTION = 0.2      -- extra damage reduction after teleporting
 local PORTAL_BUFF_TIME = 1        -- seconds that reduction lasts
 local PORTAL_BLAST_TIME = 0.25    -- how long the blast flash stays on screen
+local IMMOLATE_RADIUS_BASE = 80        -- pixels at 0 max HP
+local IMMOLATE_RADIUS_PER_HP = 0.3     -- extra pixels per point of max HP
+local IMMOLATE_RADIUS_MAX = 260        -- the radius never grows past this
+local IMMOLATE_MAGIC_PCT = 0.5         -- 0.5x magic power
+local IMMOLATE_HP_PCT = 0.1            -- plus 10% of max HP
+local IMMOLATE_COLOR = { 1, 0.2, 0.15 }
+local SOUL_SIPHON_DAMAGE_MULT = 0.25   -- +25% damage multiplier
+local SOUL_SIPHON_HEAL = 3             -- HP restored per kill
+local SOUL_SIPHON_POWER = 1.5            -- magic power per kill
+local SOUL_SIPHON_DURATION = 10        -- seconds each bonus lasts
+local PIERCING_COUNT = 3           -- rounds per shot
+local PIERCING_INTERVAL = 1.5        -- seconds between shots at 100% attack speed
+local PIERCING_CONE = math.rad(20) -- total spread of the shotgun blast
+local PIERCING_SPEED = 700
+local PIERCING_RANGE = 150         -- "short distance" in pixels
+local PIERCING_RADIUS = 8          -- hitbox
+local RICOCHET_BOUNCES = 2         -- bounces per bullet
+local RICOCHET_DAMAGE_MULT = 0.5   -- bounce hits deal 0.5x the bullet's damage
 
 -- Enemies
 -- Rounds
@@ -164,14 +150,16 @@ local PROJECTILES = {
     fireball = { stat = "magic", pct = 1.0 },
     bullet   = { stat = "attack", pct = 1.0 },
 
-    giant_fireball = { stat = "magic", pct = 2.0},
+    giant_fireball = { stat = "magic", pct = 1.5},
     icicle = { stat = "magic", pct = 1.5 },
+    piercing_round = { stat = "attack", pct = 0.5 },
 }
 
 -- Power stat * its own multiplier. With Armored Bullets, armor counts as extra physical power.
 local function getPower(stat)
     if stat == "magic" then
-        return player.magicPower * player.magicMult
+        local bonus = #player.soulTimers * SOUL_SIPHON_POWER
+        return (player.magicPower + bonus) * player.magicMult
     end
     local base = player.attackPower
     if player.armoredBullets then base = base + player.defense end
@@ -179,7 +167,7 @@ local function getPower(stat)
 end
 --What a given projectile's damage deals right now
 local function getProjectileDamage(kind)
-    return getPower(kind.stat) * kind.damagePct
+    return getPower(kind.stat) * kind.damagePct * (kind.damageMult or 1)
 end
  
 -- Helper function to find the distance between two points
@@ -331,6 +319,18 @@ local function drawHealthDrops()
     end
 end
 
+-- Ricochet: closest enemy this bullet hasn't already hit. Returns nil if none.
+local function findRicochetTarget(b)
+    local best, bestD = nil, math.huge
+    for _, e in ipairs(enemies) do
+        if not (b.hitEnemies and b.hitEnemies[e]) then
+            local d = getDistance(b.x, b.y, e.x, e.y)
+            if d < bestD then best, bestD = e, d end
+        end
+    end
+    return best
+end
+
 local function damageEnemy(index, amount, stat)
     local e = enemies[index]
     e.enemy_hp = e.enemy_hp - amount
@@ -347,6 +347,10 @@ local function damageEnemy(index, amount, stat)
     if e.enemy_hp <= 0 then
         table.remove(enemies, index)
         score = score + 1
+        if hasSkill("soul_siphon") then
+            player.hp = math.min(player.maxHp, player.hp + SOUL_SIPHON_HEAL)
+            table.insert(player.soulTimers, SOUL_SIPHON_DURATION)
+        end
         -- grunts called in by tanks are extras, so they leave nothing
         if not e.summoned then rollHealthDrop(e.x, e.y) end
         -- the poison moves to the closest unpoisoned enemy
@@ -512,6 +516,34 @@ local function fireBulletVolley()
     end
 end
 
+-- Piercing Round: fires PIERCING_COUNT rounds at once in a tight cone around the aim point.
+-- Each round passes through enemies, hitting each once, and stops after PIERCING_RANGE pixels.
+local function firePiercingRound(aimX, aimY)
+    local center = math.atan2(aimY - player.y, aimX - player.x)
+    local mods = Skills.mods(player, "piercing_round")
+    local count = PIERCING_COUNT + mods.projectiles
+    local step = PIERCING_CONE / (count - 1)
+
+    for i = 0, count - 1 do
+        local a = center + (i - (count - 1) / 2) * step
+        table.insert(bullets, {
+            kind = "piercing_round",
+            x = player.x,
+            y = player.y,
+            dx = math.cos(a),
+            dy = math.sin(a),
+            angle = a,
+            speed = PIERCING_SPEED,
+            radius = PIERCING_RADIUS,
+            stat = PROJECTILES.piercing_round.stat,
+            damagePct = PROJECTILES.piercing_round.pct,
+            damageMult = mods.damage,
+            travelRemaining = PIERCING_RANGE,
+            hitEnemies = {},
+        })
+    end
+end
+
 -- Pulse Cannon: when a bullet hits an enemy, split into fireballs
 local function spawnPulseFireballs(b, hitEnemy)
     local mods = Skills.mods(player, "pulse_cannon")
@@ -578,6 +610,30 @@ local function castCloak()
     player.cloakActive = true
     player.cloakExpiring = false
     player.cloakAuraTimer = 0
+end
+
+local function getImmolateRadius()
+    return math.min(IMMOLATE_RADIUS_MAX,
+        (IMMOLATE_RADIUS_BASE + IMMOLATE_RADIUS_PER_HP * player.maxHp) * Skills.mods(player, "immolate").area)
+end
+
+-- Immolate: once per second, burn every enemy in range
+local function updateImmolate(dt)
+    if not player.hasImmolate then return end
+
+    player.immolateTimer = player.immolateTimer + dt
+    if player.immolateTimer < 1 then return end
+    player.immolateTimer = player.immolateTimer - 1
+
+    local damage = (getPower("magic") * IMMOLATE_MAGIC_PCT + player.maxHp * IMMOLATE_HP_PCT)
+        * Skills.mods(player, "immolate").damage
+    local radius = getImmolateRadius()
+    for i = #enemies, 1, -1 do
+        local e = enemies[i]
+        if getDistance(player.x, player.y, e.x, e.y) < radius then
+            damageEnemy(i, damage, "magic")
+        end
+    end
 end
 
 -- Current position of each orb
@@ -802,6 +858,14 @@ local function updateBlasts(dt)
     end
 end
 
+-- Soul Siphon: each kill's magic power bonus expires on its own timer
+local function updateSoulSiphon(dt)
+    for i = #player.soulTimers, 1, -1 do
+        player.soulTimers[i] = player.soulTimers[i] - dt
+        if player.soulTimers[i] <= 0 then table.remove(player.soulTimers, i) end
+    end
+end
+
 --
 -- Upgrades -------------------------------------------------------------------
 --
@@ -936,6 +1000,22 @@ local skillEffects = {
         player.hasPlague = true
         player.plagueTimer = 0
     end,
+    immolate = function()
+        player.hasImmolate = true
+        player.immolateTimer = 0
+        player.maxHp = player.maxHp + 25          -- +25 max HP, healing the same amount
+        player.hp = math.min(player.maxHp, player.hp + 25)
+    end,
+    soul_siphon = function()
+        player.regen = 0
+        addDamageMult(SOUL_SIPHON_DAMAGE_MULT)
+    end,
+    piercing_round = function()
+        player.piercingTimer = 0
+    end,
+    ricochet = function()
+        player.weapon = "bullet" -- basic attack becomes bullets
+    end,
 }
 
 -- What each repeatable augment of a "stat" skill adds
@@ -994,7 +1074,9 @@ local function pickNewSkills()
             local kind = def.type == "active" and "Active" or "Passive"
             table.insert(choices, {
                 id = def.id,
-                label = def.name .. " - " .. kind .. " (" .. table.concat(def.tags, ", ") .. "): " .. def.desc,
+                label = def.name .. " - " .. kind
+                    .. (#def.tags > 0 and (" (" .. table.concat(def.tags, ", ") .. ")") or "")
+                    .. ": " .. def.desc,
                 text = def.text,
                 apply = function() learnSkill(def.id) end,
             })
@@ -1018,11 +1100,16 @@ local function pickAugments(n)
     return choices
 end
 
--- The damage types the player uses: the starting set's, plus the current weapon's
--- (Pulse Cannon gives a wizard bullets). Buffs for other types aren't offered.
+-- The damage types the player uses: the starting set, current weapon, and learned skills.
 local function damageTypes()
     local byWeapon = { fireball = "magic", bullet = "physical" }
-    return { [byWeapon[player.startWeapon]] = true, [byWeapon[player.weapon]] = true }
+    local types = { [byWeapon[player.startWeapon]] = true, [byWeapon[player.weapon]] = true }
+    for _, skill in ipairs(player.skills) do
+        local tags = Skills.byId[skill.id].has
+        if tags.magic then types.magic = true end
+        if tags.physical then types.physical = true end
+    end
+    return types
 end
 
 local function pickRelics(n)
@@ -1057,7 +1144,8 @@ local function pickUpgrades(n)
             if not types[needed] then useful = false end
         end
 
-        if not useful then   -- skip
+        if not useful or (u.id == "regen" and hasSkill("soul_siphon")) then
+            -- Skip upgrades that do not apply to this run.
         elseif u.rare then
             if #chosen < n and math.random() < u.rare then
                 table.insert(chosen, u)
@@ -1353,7 +1441,7 @@ function love.keypressed(key)
     end
 
     --Pause / resume 
-    if key == "escape" or key == "e" then
+    if key == "escape" or key == "tab" then
         if love.update == love.gameplay then
             love.update = love.paused
             pauseTab = "stats"
@@ -1430,6 +1518,33 @@ end
 --
  
 function love.load()
+    local function loadSpriteSheet(path, frameTime, layout)
+        local image = love.graphics.newImage(path)
+        local grid, frames, fw, fh
+        local iw, ih = image:getDimensions()
+
+        if layout == "fireball" then
+            if iw > ih then
+                fw, fh = iw / 2, ih
+                grid = anim8.newGrid(fw, fh, iw, ih)
+                frames = grid('1-2', 1)
+            else
+                fw, fh = iw, ih / 2
+                grid = anim8.newGrid(fw, fh, iw, ih)
+                frames = grid(1, '1-2')
+            end
+        elseif layout == "threeFrame" then
+            fw, fh = iw / 2, ih / 2
+            grid = anim8.newGrid(fw, fh, iw, ih)
+            frames = grid('1-2', 1, 1, 2)
+        else
+            grid = anim8.newGrid(32, 32, iw, ih)
+            frames = grid('1-2', 1, '1-2', 2)
+        end
+
+        return image, anim8.newAnimation(frames, frameTime), fw, fh
+    end
+
     sti = require 'libraries/sti'
     narrator = require 'libraries/narrator'
     camera = require 'libraries/camera'
@@ -1454,7 +1569,7 @@ function love.load()
     love.mouse.setCursor(customCursor)
  
     local function newSprite(path)
-        local image, animation = loadSheet(path, 0.2)
+        local image, animation = loadSpriteSheet(path, 0.2)
         return { image = image, animation = animation }
     end
 
@@ -1465,12 +1580,17 @@ function love.load()
         Cybernetic = newSprite("sprites/cyber_wizard.png"),
     }    
 
-    cyborgImage, cyborgAnimation = loadSheet("sprites/cyborg.png", 0.2)
+    cyborgImage, cyborgAnimation = loadSpriteSheet("sprites/cyborg.png", 0.2)
 
-    fireballImage, fireballAnimation, fireballW, fireballH = loadFireball("sprites/fireball.png", 0.1)
-    bulletImage, bulletAnimation, bulletW, bulletH = loadFireball("sprites/simple_bullet.png", 0.1)
-    giantFireballImage, giantFireballAnimation, giantFireballW, giantFireballH = loadFireball("sprites/giant_fireball.png", 0.1)
-    bigHurtyImage, bigHurtyAnimation, bigHurtyW, bigHurtyH = loadThreeFrameSheet("sprites/big_hurty.png", 0.1)
+    fireballImage, fireballAnimation, fireballW, fireballH = loadSpriteSheet("sprites/fireball.png", 0.1, "fireball")
+    bulletImage, bulletAnimation, bulletW, bulletH = loadSpriteSheet("sprites/simple_bullet.png", 0.1, "fireball")
+    giantFireballImage, giantFireballAnimation, giantFireballW, giantFireballH =
+        loadSpriteSheet("sprites/giant_fireball.png", 0.1, "fireball")
+    bigHurtyImage, bigHurtyAnimation, bigHurtyW, bigHurtyH =
+        loadSpriteSheet("sprites/big_hurty.png", 0.1, "threeFrame")
+    mediumBulletImage, mediumBulletAnimation, mediumBulletW, mediumBulletH =
+        loadSpriteSheet("sprites/mediumbullet.png", 0.1, "fireball")
+
     background = love.graphics.newImage("sprites/background.png")
     healthDropImage = love.graphics.newImage("sprites/potion.png")
 
@@ -1532,6 +1652,12 @@ function resetGame()
         plagueTimer = 0,
         -- Portal Jump
         portalBuffTimer = 0,
+        -- Immolate
+        hasImmolate = false,
+        immolateTimer = 0,
+        soulTimers = {},   -- one remaining-time entry per active +magic power stack
+        -- Piercing Round
+        piercingTimer = 0,
 
         -- Dash variables
         dashForce = 1200,    -- dash speed in pixels per second
@@ -1740,6 +1866,7 @@ function love.gameplay(dt)
     bulletAnimation:update(dt)
     giantFireballAnimation:update(dt)
     bigHurtyAnimation:update(dt)
+    mediumBulletAnimation:update(dt)
 
     -- Update the hit flash timer
     if player.hitFlashTimer > 0 then
@@ -1757,16 +1884,19 @@ function love.gameplay(dt)
 
     updateCharges(dt)
     updateCloak(dt)
+    updateImmolate(dt)
     updateOrbit(dt)
     updateStrikes(dt)
     updatePlague(dt)
     updateBlasts(dt)
+    updateSoulSiphon(dt)
+
     if player.portalBuffTimer > 0 then player.portalBuffTimer = player.portalBuffTimer - dt end
     
     updateDamageNumbers(dt)
     
     -- Health regeneration
-    if player.regen > 0 then
+    if player.regen > 0 and not hasSkill("soul_siphon") then
         player.hp = math.min(player.maxHp, player.hp + player.regen * dt)
     end
  
@@ -1870,7 +2000,7 @@ function love.gameplay(dt)
             spawnX = screenWidth + margin
             spawnY = math.random(0, screenHeight)
         end
- 
+
         spawnEnemy(kind, spawnX, spawnY)
     end
  
@@ -1942,6 +2072,16 @@ function love.gameplay(dt)
             addProjectile(player.weapon, player.x, player.y, a, 400, 5, mods.damage)
         end
     end
+
+    -- Piercing Round: fire a shotgun-style spread every few seconds
+    if hasSkill("piercing_round") then
+        player.piercingTimer = player.piercingTimer + dt
+        local mods = Skills.mods(player, "piercing_round")
+        if player.piercingTimer >= PIERCING_INTERVAL * mods.cooldown / player.castSpeed then
+            player.piercingTimer = 0
+            firePiercingRound(mouseX, mouseY)
+        end
+    end
  
     -- Movement of bullets + enemy collision
     for b_idx = #bullets, 1, -1 do
@@ -1972,6 +2112,27 @@ function love.gameplay(dt)
                 spawnFireballRing(b, nil)
                 table.remove(bullets, b_idx)
             end
+
+        elseif b.kind == "piercing_round" then
+            local step = math.min(b.speed * dt, b.travelRemaining)
+            b.x = b.x + b.dx * step
+            b.y = b.y + b.dy * step
+            b.travelRemaining = b.travelRemaining - step
+
+            -- Damage every enemy it passes through, once each
+            for e_idx = #enemies, 1, -1 do
+                local e = enemies[e_idx]
+                if not b.hitEnemies[e]
+                    and getDistance(b.x, b.y, e.x, e.y) < b.radius + e.radius then
+                    b.hitEnemies[e] = true
+                    damageEnemy(e_idx, getProjectileDamage(b), b.stat)
+                end
+            end
+
+            local offScreen = b.x < 0 or b.x > screenWidth or b.y < 0 or b.y > screenHeight
+            if b.travelRemaining <= 0 or offScreen then
+                table.remove(bullets, b_idx)
+            end
         else
             b.x = b.x + b.dx * b.speed * dt
             b.y = b.y + b.dy * b.speed * dt
@@ -1983,8 +2144,9 @@ function love.gameplay(dt)
                 local hit = false
                 for e_idx = #enemies, 1, -1 do
                     local e = enemies[e_idx]
-                    --if bullet hits enemy, reduce enemy hp and remove bullet
+                    -- skip the enemy a fireball came from and any enemy this bullet already hit
                     if e ~= b.ignoreEnemy
+                        and not (b.hitEnemies and b.hitEnemies[e])
                         and getDistance(b.x, b.y, e.x, e.y) < b.radius + e.radius then
                         -- Pulse Cannon: bullets split into 2 fireballs on impact
                         if b.kind == "bullet" and hasSkill("pulse_cannon") then
@@ -1998,6 +2160,28 @@ function love.gameplay(dt)
 
                         damageEnemy(e_idx, getProjectileDamage(b), b.stat)
                         hit = true
+
+                        -- Ricochet: redirect to the next closest unhit enemy instead of vanishing
+                        if b.kind == "bullet" and hasSkill("ricochet") then
+                            b.hitEnemies = b.hitEnemies or {}
+                            b.hitEnemies[e] = true
+                            b.bounces = b.bounces or 0
+                            local mods = Skills.mods(player, "ricochet")
+                            local basicDamage = Skills.mods(player, "basic").damage
+                            b.ricochetDamageMult = b.ricochetDamageMult or b.damageMult or 1
+
+                            if b.bounces < RICOCHET_BOUNCES + mods.projectiles then
+                                local target = findRicochetTarget(b)
+                                if target then
+                                    local a = math.atan2(target.y - b.y, target.x - b.x)
+                                    b.dx, b.dy, b.angle = math.cos(a), math.sin(a), a
+                                    b.bounces = b.bounces + 1
+                                    b.damageMult = b.ricochetDamageMult * RICOCHET_DAMAGE_MULT
+                                        * mods.damage / basicDamage
+                                    hit = false   -- keep the bullet alive
+                                end
+                            end
+                        end
                         break
                     end
                 end
@@ -2018,25 +2202,25 @@ end
 -- Drawing --------------------------------------------------------------------
 --
  
-local function printShadowed(text, y)
+function UI.printShadowed(text, y)
     love.graphics.setColor(0, 0, 0, 0.8)
     love.graphics.printf(text, 2, y + 2, screenWidth, "center")
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.printf(text, 0, y, screenWidth, "center")
 end
 
-local function drawMenu()
+function UI.drawMenu()
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.draw(background, 0, 0, 0,
         screenWidth / background:getWidth(),
         screenHeight / background:getHeight())
     love.graphics.setFont(menuFont)
-    printShadowed("Press Enter to start", screenHeight - 70)
-    printShadowed("Press T for tutorial", screenHeight - 35)
+    UI.printShadowed("Press Enter to start", screenHeight - 70)
+    UI.printShadowed("Press T for tutorial", screenHeight - 35)
     love.graphics.setFont(defaultFont)
 end
 
-local function drawTutorial()
+function UI.drawTutorial()
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.draw(background, 0, 0, 0,
         screenWidth / background:getWidth(),
@@ -2097,19 +2281,19 @@ local function drawTutorial()
 end
 
 -- The two pause screens and where their tab buttons sit
-local PAUSE_TABS = {
+UI.pauseTabs = {
     { id = "stats", name = "Stats", x = 36, w = 80 },
     { id = "tree", name = "Skill tree", x = 122, w = 100 },
 }
-local PAUSE_TAB_Y, PAUSE_TAB_H = 20, 24
+UI.pauseTabY, UI.pauseTabH = 20, 24
 
 function switchPauseTab()
     pauseTab = pauseTab == "stats" and "tree" or "stats"
 end
 
 function clickPauseTab(x, y)
-    for _, tab in ipairs(PAUSE_TABS) do
-        if x >= tab.x and x <= tab.x + tab.w and y >= PAUSE_TAB_Y and y <= PAUSE_TAB_Y + PAUSE_TAB_H then
+    for _, tab in ipairs(UI.pauseTabs) do
+        if x >= tab.x and x <= tab.x + tab.w and y >= UI.pauseTabY and y <= UI.pauseTabY + UI.pauseTabH then
             pauseTab = tab.id
         end
     end
@@ -2156,13 +2340,13 @@ function drawPauseMenu()
     love.graphics.printf("PAUSED", boxX, boxY + 10, boxW, "center")
     love.graphics.setFont(defaultFont)
 
-    for _, tab in ipairs(PAUSE_TABS) do
+    for _, tab in ipairs(UI.pauseTabs) do
         local selected = tab.id == pauseTab
         love.graphics.setColor(0.25, 0.55, 0.9, selected and 0.9 or 0.15)
-        love.graphics.rectangle("fill", tab.x, PAUSE_TAB_Y, tab.w, PAUSE_TAB_H, 5, 5)
+        love.graphics.rectangle("fill", tab.x, UI.pauseTabY, tab.w, UI.pauseTabH, 5, 5)
         love.graphics.setColor(1, 1, 1, selected and 1 or 0.6)
-        love.graphics.rectangle("line", tab.x, PAUSE_TAB_Y, tab.w, PAUSE_TAB_H, 5, 5)
-        love.graphics.printf(tab.name, tab.x, PAUSE_TAB_Y + 5, tab.w, "center")
+        love.graphics.rectangle("line", tab.x, UI.pauseTabY, tab.w, UI.pauseTabH, 5, 5)
+        love.graphics.printf(tab.name, tab.x, UI.pauseTabY + 5, tab.w, "center")
     end
     love.graphics.setColor(1, 1, 1, 1)
 
@@ -2186,8 +2370,8 @@ function drawPauseMenu()
         "",
         "Damage",
         "    Physical power: " .. fmt(player.attackPower + (player.armoredBullets and player.defense or 0)),
-        "    Magic power: " .. fmt(player.magicPower),
         "    Physical multiplier: " .. pct(player.attackMult),
+        "    Magic power: " .. fmt(player.magicPower + #player.soulTimers * SOUL_SIPHON_POWER),
         "    Magic multiplier: " .. pct(player.magicMult),
         "    Attack speed: " .. pct(player.attackSpeed),
         "    Cast speed: " .. pct(player.castSpeed),
@@ -2258,7 +2442,7 @@ function drawPauseMenu()
     love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
 end
 
-local function drawScreen()
+function UI.drawScreen()
     love.graphics.setFont(defaultFont)
 
     --draw game over screen if player is dead
@@ -2273,12 +2457,12 @@ local function drawScreen()
     end
     --draw main menu if in main menu state
     if love.update == love.menu then
-        drawMenu()
+        UI.drawMenu()
         return
     end
     -- draw tutorial if in tutorial state
     if love.update == love.tutorial then
-        drawTutorial()
+        UI.drawTutorial()
         return
     end
  
@@ -2321,6 +2505,15 @@ local function drawScreen()
     end
 
     drawHealthDrops()
+
+    -- Immolate radius
+    if player.hasImmolate then
+        local r = getImmolateRadius()
+        love.graphics.setColor(IMMOLATE_COLOR[1], IMMOLATE_COLOR[2], IMMOLATE_COLOR[3], 0.12)
+        love.graphics.circle("fill", player.x, player.y, r)
+        love.graphics.setColor(IMMOLATE_COLOR[1], IMMOLATE_COLOR[2], IMMOLATE_COLOR[3], 0.6)
+        love.graphics.circle("line", player.x, player.y, r)
+    end
     love.graphics.setColor(1, 1, 1, 1)
 
     -- Draw player (light blue while the cloak is active, red flash on top when hit)
@@ -2389,6 +2582,8 @@ local function drawScreen()
             love.graphics.setColor(0.35, 0.6, 1, 1)  -- light blue, so they read as ice
             giantFireballAnimation:draw(giantFireballImage, b.x, b.y, b.angle, b.scale, b.scale, giantFireballW / 2, giantFireballH / 2)
             love.graphics.setColor(1, 1, 1, 1)
+        elseif b.kind == "piercing_round" then
+            mediumBulletAnimation:draw(mediumBulletImage, b.x, b.y, b.angle, 1, 1, mediumBulletW / 2, mediumBulletH / 2)
         else
             fireballAnimation:draw(fireballImage, b.x, b.y, b.angle, 1, 1, fireballW / 2, fireballH / 2)
         end
@@ -2523,7 +2718,7 @@ function love.draw()
         Music.set("hold")     -- pause and upgrade screens: silent, keeping the position
     end
 
-    drawScreen()
+    UI.drawScreen()
     love.graphics.setFont(defaultFont)
     Music.drawNotice()
 end
