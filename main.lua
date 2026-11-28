@@ -175,6 +175,10 @@ local function getDistance(x1, y1, x2, y2)
     return math.sqrt((x2 - x1)^2 + (y2 - y1)^2)
 end
 
+local function hasSkill(id)
+    return Skills.find(player, id) ~= nil
+end
+
 -- Pushes overlapping enemies apart, and off the player's center, so they surround instead of stacking
 local function separateEnemies()
     -- Unit vector from (x1, y1) to (x2, y2), and the distance; random direction if they coincide
@@ -463,10 +467,6 @@ local function updateEnemyShots(dt)
             table.remove(enemyShots, i)
         end
     end
-end
-
-local function hasSkill(id)
-    return Skills.find(player, id) ~= nil
 end
 
 -- Angles for `count` shots fanned around a center, `step` apart
