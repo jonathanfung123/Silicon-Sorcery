@@ -44,13 +44,16 @@ local HIT_FLASH_TIME = 0.1          -- seconds to flash red when player, enemy i
 local PLAYER_INVULN_TIME = 0.5      -- seconds of invulnerability after being hit
 local PLAYER_NUMBER_COLOR = { 0.9, 0, 0 }   -- damage taken by the player
 -- Health potions: a killed enemy leaves at most one. heal is a share of max HP,
--- chance is per kill, scale is the sprite size, glow is the halo color. Listed rarest first.
+-- chance is per kill in a wave of HEALTH_DROP_WAVE enemies (bigger waves lower it), scale is the sprite size, glow is the halo color. Listed rarest first.
 local HEALTH_DROPS = {
-    { heal = 1.00, chance = 0.003, scale = 2.0, glow = { 1, 0.8, 0.1 }, rays = true },
-    { heal = 0.50, chance = 0.01,  scale = 1.5, glow = { 0.2, 0.5, 1 } },
-    { heal = 0.25, chance = 0.03,  scale = 1.0 },
+    { heal = 1.00, chance = 0.002, scale = 2.0, glow = { 1, 0.8, 0.1 }, rays = true },
+    { heal = 0.50, chance = 0.006, scale = 1.5, glow = { 0.2, 0.5, 1 } },
+    { heal = 0.25, chance = 0.02,  scale = 1.0 },
 }
+local HEALTH_DROP_WAVE = 20         -- wave size the chances above are written for
 local HEALTH_DROP_RADIUS = 14       -- pickup size at scale 1
+local HEALTH_DROP_LIFETIME = 15     -- seconds of combat before a potion disappears
+local HEALTH_DROP_WARNING = 4       -- it blinks for this long before going
 local HEAL_NUMBER_COLOR = { 0.2, 1, 0.3 }
 local CRITICAL_HP_PCT = 0.3         -- at or below this share of max HP, hits flash harder
 local SCREEN_FLASH_NORMAL = 0.6     -- strength of the flash above that, as a share of the critical one
@@ -131,7 +134,7 @@ local ENEMY_TYPES = {
     grunt   = { hp = 1,   damage = 1, speed = 150, radius = 16, tint = { 1, 1, 1 } },
     shooter = { hp = 0.8, damage = 1, speed = 120, radius = 16, tint = { 0.85, 0.45, 1 },
                 firstRound = 3, share = 0.10, shareStep = 0.02, maxShare = 0.25 },
-    tank    = { hp = 8,   damage = 2, speed = 60,  radius = 36, tint = { 0.8, 0.35, 0.35 },
+    tank    = { hp = 12,  damage = 2, speed = 60,  radius = 36, tint = { 0.8, 0.35, 0.35 },
                 firstRound = 6, share = 0.05, shareStep = 0.01, maxShare = 0.15 },
 }
 local SHOOTER_RANGE = 250                -- shooters approach until about this close
@@ -141,6 +144,16 @@ local SHOOTER_FIRE_INTERVAL = 2.5        -- seconds between shots
 local SHOOTER_FIRST_SHOT_MIN = 1.0       -- shortest wait before the first shot
 local ENEMY_SHOT_SPEED = 220
 local ENEMY_SHOT_RADIUS = 7
+-- Tanks call in grunts and lob boulders once they are on screen
+local TANK_SUMMON_INTERVAL = 6           -- seconds between summons
+local TANK_SUMMON_COUNT = 2              -- grunts per summon
+local TANK_MAX_SUMMONS = 4               -- summons per tank, so a round can't go on forever
+local TANK_THROW_INTERVAL_MIN = 4        -- seconds between boulders, picked at random in this range
+local TANK_THROW_INTERVAL_MAX = 7
+local BOULDER_FLIGHT_TIME = 1.1          -- seconds from throw to landing
+local BOULDER_BLAST_RADIUS = 60          -- how close to the landing spot you get hit
+local BOULDER_DAMAGE_MULT = 1.5          -- times the tank's touch damage
+local BOULDER_ARC_HEIGHT = 120
 local DAMAGE_NUMBER_TIME = 0.7     -- seconds a damage number stays on screen
 local DAMAGE_NUMBER_RISE = 40      -- pixels per second it floats upward
 local MAGIC_NUMBER_COLOR = { 0.4, 0.6, 1 }
@@ -240,24 +253,32 @@ end
 
 -- Maybe leaves a potion where an enemy died, kept on screen and above the bottom bar
 local function rollHealthDrop(x, y)
+    -- spread over the wave, so every round averages the same number of potions
+    local plannedSize = WAVE_BASE_SIZE + WAVE_SIZE_STEP * (round - 1)
+    local scale = HEALTH_DROP_WAVE / plannedSize
+
     local roll = math.random()
     for _, kind in ipairs(HEALTH_DROPS) do
-        if roll < kind.chance then
+        local chance = kind.chance * scale
+        if roll < chance then
             table.insert(healthDrops, {
                 kind = kind,
+                age = 0,
                 x = math.max(30, math.min(screenWidth - 30, x)),
                 y = math.max(30, math.min(screenHeight - 60, y)),
             })
             return
         end
-        roll = roll - kind.chance
+        roll = roll - chance
     end
 end
 
--- Drinks any potion the player is touching. At full health it stays on the ground.
-local function collectHealthDrops()
+-- Drinks any potion the player is touching (at full health it is left there),
+-- and removes potions that have been lying around too long
+local function updateHealthDrops(dt)
     for i = #healthDrops, 1, -1 do
         local drop = healthDrops[i]
+        drop.age = drop.age + dt
         local reach = player.radius + HEALTH_DROP_RADIUS * drop.kind.scale
         local dx, dy = drop.x - player.x, drop.y - player.y
         if player.hp < player.maxHp and dx * dx + dy * dy < reach * reach then
@@ -271,6 +292,8 @@ local function collectHealthDrops()
                 timer = 0,
             })
             table.remove(healthDrops, i)
+        elseif drop.age >= HEALTH_DROP_LIFETIME then
+            table.remove(healthDrops, i)
         end
     end
 end
@@ -279,27 +302,32 @@ local function drawHealthDrops()
     local time = love.timer.getTime()
     for _, drop in ipairs(healthDrops) do
         local kind = drop.kind
-        if kind.glow then
-            local r, g, b = kind.glow[1], kind.glow[2], kind.glow[3]
-            local radius = 13 * kind.scale * (1 + 0.15 * math.sin(time * 5))
-            if kind.rays then
-                love.graphics.setColor(r, g, b, 0.9)
-                love.graphics.setLineWidth(3)
-                for i = 0, 7 do
-                    local a = time + i * math.pi / 4
-                    love.graphics.line(drop.x + math.cos(a) * radius, drop.y + math.sin(a) * radius,
-                        drop.x + math.cos(a) * radius * 1.6, drop.y + math.sin(a) * radius * 1.6)
+        -- blink when nearly gone, by hiding it every other eighth of a second
+        local left = HEALTH_DROP_LIFETIME - (drop.age or 0)
+        local visible = left > HEALTH_DROP_WARNING or math.floor(left * 8) % 2 == 0
+        if visible then
+            if kind.glow then
+                local r, g, b = kind.glow[1], kind.glow[2], kind.glow[3]
+                local radius = 13 * kind.scale * (1 + 0.15 * math.sin(time * 5))
+                if kind.rays then
+                    love.graphics.setColor(r, g, b, 0.9)
+                    love.graphics.setLineWidth(3)
+                    for i = 0, 7 do
+                        local a = time + i * math.pi / 4
+                        love.graphics.line(drop.x + math.cos(a) * radius, drop.y + math.sin(a) * radius,
+                            drop.x + math.cos(a) * radius * 1.6, drop.y + math.sin(a) * radius * 1.6)
+                    end
                 end
+                love.graphics.setColor(r, g, b, 0.45)
+                love.graphics.circle("fill", drop.x, drop.y, radius)
+                love.graphics.setColor(r, g, b, 1)
+                love.graphics.setLineWidth(2)
+                love.graphics.circle("line", drop.x, drop.y, radius)
+                love.graphics.setLineWidth(1)
             end
-            love.graphics.setColor(r, g, b, 0.45)
-            love.graphics.circle("fill", drop.x, drop.y, radius)
-            love.graphics.setColor(r, g, b, 1)
-            love.graphics.setLineWidth(2)
-            love.graphics.circle("line", drop.x, drop.y, radius)
-            love.graphics.setLineWidth(1)
+            love.graphics.setColor(1, 1, 1, 1)
+            love.graphics.draw(healthDropImage, drop.x, drop.y, 0, kind.scale, kind.scale, 16, 16)
         end
-        love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.draw(healthDropImage, drop.x, drop.y, 0, kind.scale, kind.scale, 16, 16)
     end
 end
 
@@ -319,7 +347,8 @@ local function damageEnemy(index, amount, stat)
     if e.enemy_hp <= 0 then
         table.remove(enemies, index)
         score = score + 1
-        rollHealthDrop(e.x, e.y)
+        -- grunts called in by tanks are extras, so they leave nothing
+        if not e.summoned then rollHealthDrop(e.x, e.y) end
         -- the poison moves to the closest unpoisoned enemy
         if e.poisoned and player.hasPlague then poisonClosest(e.x, e.y) end
     end
@@ -832,15 +861,15 @@ local upgradePool = {
       label = function(v) return "Warding - +" .. fmt(v) .. " armor" end,
       text = "A faint barrier shimmers around you.",
       apply = function(v) player.defense = roundTo(player.defense + v, 1) end },
-    { id = "attack_power", base = 3,
+    { id = "attack_power", base = 3, needs = { "physical" },
       label = function(v) return "Hardened Rounds - +" .. fmt(v) .. " physical power" end,
       text = "Your ammunition hits like a hammer.",
       apply = function(v) addPower("attack", v) end },    
-    { id = "magic_power", base = 3,
+    { id = "magic_power", base = 3, needs = { "magic" },
       label = function(v) return "Arcane Might - +" .. fmt(v) .. " magic power" end,
       text = "Raw magic surges through you.",
       apply = function(v) addPower("magic", v) end },    
-    { id = "all_power", base = 2.25,
+    { id = "all_power", base = 2.25, needs = { "physical", "magic" },
       label = function(v) return "Balanced Might - +" .. fmt(v) .. " physical and magic power" end,
       text = "Steel and sorcery rise together.",
       apply = function(v)
@@ -989,9 +1018,16 @@ local function pickAugments(n)
     return choices
 end
 
+-- The damage types the player uses: the starting set's, plus the current weapon's
+-- (Pulse Cannon gives a wizard bullets). Buffs for other types aren't offered.
+local function damageTypes()
+    local byWeapon = { fireball = "magic", bullet = "physical" }
+    return { [byWeapon[player.startWeapon]] = true, [byWeapon[player.weapon]] = true }
+end
+
 local function pickRelics(n)
     local choices = {}
-    for i, r in ipairs(Relics.roll(n)) do
+    for i, r in ipairs(Relics.roll(n, damageTypes())) do
         table.insert(choices, {
             id = "relic" .. i,
             label = r.size.name .. " relic - " .. r.relic.name .. ": " .. r.relic.effect,
@@ -1014,8 +1050,15 @@ local function pickUpgrades(n)
     local common, chosen = {}, {}
 
     -- Roll each rare upgrade separately; everything else goes in the normal pool
+    local types = damageTypes()
     for _, u in ipairs(upgradePool) do
-        if u.rare then
+        local useful = true
+        for _, needed in ipairs(u.needs or {}) do
+            if not types[needed] then useful = false end
+        end
+
+        if not useful then   -- skip
+        elseif u.rare then
             if #chosen < n and math.random() < u.rare then
                 table.insert(chosen, u)
             end
@@ -1210,6 +1253,7 @@ local function startRound()
     strikes = {}
     blasts = {}
     enemyShots = {}
+    boulders = {}
     player.dashing = false
     player.screenFlashTimer = 0
 end
@@ -1510,6 +1554,7 @@ function resetGame()
     damageNumbers = {}
     blasts = {}
     enemyShots = {}
+    boulders = {}
     spawnQueue = {}
     healthDrops = {}
  
@@ -1533,6 +1578,104 @@ function resetGame()
     Music.set("stop")     -- a new run starts the track from the beginning
 end
  
+local function spawnEnemy(kind, x, y)
+    local enemyType = ENEMY_TYPES[kind]
+    local newEnemy = {
+        kind = kind,
+        x = x,
+        y = y,
+        enemy_hp = (ENEMY_BASE_HP + ENEMY_HP_PER_ROUND * (round - 1)) * enemyType.hp,
+        damage = (ENEMY_BASE_DAMAGE + math.floor((round - 1) / ROUNDS_PER_DAMAGE_POINT)) * enemyType.damage,
+        speed = enemyType.speed * (1 + (math.random() * 2 - 1) * ENEMY_SPEED_VARIATION),
+        -- only grunts flank and cut the player off
+        flank = kind == "grunt" and (math.random() * 2 - 1) * ENEMY_MAX_FLANK or 0,
+        lead = kind == "grunt" and math.random() * ENEMY_MAX_LEAD or 0,
+        radius = enemyType.radius,
+
+        -- shooters only
+        entered = false,
+        strafeDir = math.random() < 0.5 and -1 or 1,
+        fireTimer = SHOOTER_FIRST_SHOT_MIN + math.random() * (SHOOTER_FIRE_INTERVAL - SHOOTER_FIRST_SHOT_MIN),
+
+        -- tanks only
+        onScreen = false,
+        summonTimer = TANK_SUMMON_INTERVAL / 2,
+        summonsLeft = TANK_MAX_SUMMONS,
+        throwTimer = TANK_THROW_INTERVAL_MIN / 2,
+
+        slowTimer = 0,                          -- time left on the frostbite slow
+        hitFlash = 0,                           -- Time left for hit flash effect
+        animation = cyborgAnimation:clone()     -- each enemy gets its own animation clock
+    }
+    newEnemy.animation:gotoFrame(math.random(1, 4)) -- so they don't all animate in sync
+    table.insert(enemies, newEnemy)
+end
+
+local function throwBoulder(tank)
+    table.insert(boulders, {
+        fromX = tank.x,
+        fromY = tank.y,
+        x = player.x,           -- lands where the player is now, so moving dodges it
+        y = player.y,
+        damage = tank.damage * BOULDER_DAMAGE_MULT,
+        timer = 0,
+    })
+end
+
+local function updateBoulders(dt)
+    for i = #boulders, 1, -1 do
+        local rock = boulders[i]
+        rock.timer = rock.timer + dt
+        if rock.timer >= BOULDER_FLIGHT_TIME then
+            if getDistance(player.x, player.y, rock.x, rock.y) < BOULDER_BLAST_RADIUS then
+                hurtPlayer(rock.damage)
+            end
+            table.insert(blasts, { x = rock.x, y = rock.y, radius = BOULDER_BLAST_RADIUS,
+                                   timer = PORTAL_BLAST_TIME, color = { 0.75, 0.55, 0.35 } })
+            table.remove(boulders, i)
+        end
+    end
+end
+
+-- Summoning and throwing, for every tank that has walked on screen
+local function updateTanks(dt)
+    local summoners = {}
+    for _, e in ipairs(enemies) do
+        if e.kind == "tank" then
+            e.onScreen = e.onScreen or (e.x >= 0 and e.x <= screenWidth and e.y >= 0 and e.y <= screenHeight)
+            if e.onScreen then
+                e.throwTimer = e.throwTimer - dt
+                if e.throwTimer <= 0 then
+                    e.throwTimer = TANK_THROW_INTERVAL_MIN
+                        + math.random() * (TANK_THROW_INTERVAL_MAX - TANK_THROW_INTERVAL_MIN)
+                    throwBoulder(e)
+                end
+
+                e.summonTimer = e.summonTimer - dt
+                if e.summonTimer <= 0 and e.summonsLeft > 0 then
+                    e.summonTimer = TANK_SUMMON_INTERVAL
+                    e.summonsLeft = e.summonsLeft - 1
+                    table.insert(summoners, e)
+                end
+            end
+        end
+    end
+
+    -- added after the loop, since summoning grows the list being walked
+    for _, tank in ipairs(summoners) do
+        local start = math.random() * 2 * math.pi
+        for i = 1, TANK_SUMMON_COUNT do
+            local a = start + i * (2 * math.pi / TANK_SUMMON_COUNT)
+            local reach = tank.radius + 24
+            spawnEnemy("grunt", tank.x + math.cos(a) * reach, tank.y + math.sin(a) * reach)
+            enemies[#enemies].summoned = true
+            waveSize = waveSize + 1       -- keeps the round progress bar honest
+        end
+        table.insert(blasts, { x = tank.x, y = tank.y, radius = tank.radius + 30,
+                               timer = PORTAL_BLAST_TIME, color = { 1, 0.3, 0.3 } })
+    end
+end
+
 --
 -- Update states --------------------------------------------------------------
 --
@@ -1698,7 +1841,7 @@ function love.gameplay(dt)
     player.x = math.max(0, math.min(player.x, screenWidth - player.radius))
     player.y = math.max(0, math.min(player.y, screenHeight - player.radius))
  
-    collectHealthDrops()
+    updateHealthDrops(dt)
 
     -- Spawn the rest of this wave
     enemySpawnTimer = enemySpawnTimer + dt
@@ -1728,29 +1871,7 @@ function love.gameplay(dt)
             spawnY = math.random(0, screenHeight)
         end
  
-        local newEnemy = {
-            kind = kind,
-            x = spawnX,
-            y = spawnY,
-            enemy_hp = (ENEMY_BASE_HP + ENEMY_HP_PER_ROUND * (round - 1)) * enemyType.hp,
-            damage = (ENEMY_BASE_DAMAGE + math.floor((round - 1) / ROUNDS_PER_DAMAGE_POINT)) * enemyType.damage,
-            speed = enemyType.speed * (1 + (math.random() * 2 - 1) * ENEMY_SPEED_VARIATION),
-            -- only grunts flank and cut the player off
-            flank = kind == "grunt" and (math.random() * 2 - 1) * ENEMY_MAX_FLANK or 0,
-            lead = kind == "grunt" and math.random() * ENEMY_MAX_LEAD or 0,
-            radius = enemyType.radius,
-
-            -- shooters only
-            entered = false,
-            strafeDir = math.random() < 0.5 and -1 or 1,
-            fireTimer = SHOOTER_FIRST_SHOT_MIN + math.random() * (SHOOTER_FIRE_INTERVAL - SHOOTER_FIRST_SHOT_MIN),
-
-            slowTimer = 0,                          -- time left on the frostbite slow
-            hitFlash = 0,                           -- Time left for hit flash effect
-            animation = cyborgAnimation:clone()     -- each enemy gets its own animation clock
-        }
-        newEnemy.animation:gotoFrame(math.random(1, 4)) -- so they don't all animate in sync
-        table.insert(enemies, newEnemy)
+        spawnEnemy(kind, spawnX, spawnY)
     end
  
     -- Enemy movement
@@ -1796,6 +1917,8 @@ function love.gameplay(dt)
     end
 
     updateEnemyShots(dt)
+    updateTanks(dt)
+    updateBoulders(dt)
  
     -- Automatic shooting toward the mouse
     shootTimer = shootTimer + dt
@@ -1954,7 +2077,7 @@ local function drawTutorial()
 
     y = y + 8
     heading("UPGRADES")
-    entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Defeated enemies sometimes drop potions: walk over one to heal.")
+    entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Enemies sometimes drop potions that heal; they vanish if left too long.")
     entry("Skills", "After every 5th round, learn a new skill or augment one you have. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
 
@@ -2166,6 +2289,17 @@ local function drawScreen()
         gameMap:drawLayer(gameMap.layers["Trees"])
     cam:detach()
 
+    -- Boulder landing spots, filling in as the rock comes down
+    for _, rock in ipairs(boulders) do
+        local p = rock.timer / BOULDER_FLIGHT_TIME
+        love.graphics.setColor(0.8, 0.1, 0.1, 0.15)
+        love.graphics.circle("fill", rock.x, rock.y, BOULDER_BLAST_RADIUS)
+        love.graphics.setColor(0.8, 0.1, 0.1, 0.35)
+        love.graphics.circle("fill", rock.x, rock.y, BOULDER_BLAST_RADIUS * p)
+        love.graphics.setColor(0.8, 0.1, 0.1, 0.9)
+        love.graphics.circle("line", rock.x, rock.y, BOULDER_BLAST_RADIUS)
+    end
+
     -- Orbital Strike warning circles
     for _, s in ipairs(strikes) do
         if not s.landed then
@@ -2229,6 +2363,19 @@ local function drawScreen()
         love.graphics.circle("fill", shot.x, shot.y, ENEMY_SHOT_RADIUS)
         love.graphics.setColor(1, 0.85, 0.85, 1)
         love.graphics.circle("fill", shot.x, shot.y, ENEMY_SHOT_RADIUS * 0.4)
+    end
+
+    -- Boulders in the air, arcing from the tank to the landing spot
+    for _, rock in ipairs(boulders) do
+        local p = rock.timer / BOULDER_FLIGHT_TIME
+        local x = rock.fromX + (rock.x - rock.fromX) * p
+        local y = rock.fromY + (rock.y - rock.fromY) * p - math.sin(p * math.pi) * BOULDER_ARC_HEIGHT
+        love.graphics.setColor(0.35, 0.27, 0.22, 1)
+        love.graphics.circle("fill", x, y, 18, 7)
+        love.graphics.setColor(0.55, 0.45, 0.36, 1)
+        love.graphics.circle("fill", x - 4, y - 5, 8, 5)
+        love.graphics.setColor(0, 0, 0, 1)
+        love.graphics.circle("line", x, y, 18, 7)
     end
 
     -- Draw bullets (yellow)

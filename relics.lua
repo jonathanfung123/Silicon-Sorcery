@@ -33,15 +33,15 @@ end
 
 Relics.pool = {
     small = {
-        { name = "Ember Shard",    effect = "+8% magic damage",      apply = damage("magic", 0.08) },
-        { name = "Copper Casing",  effect = "+8% physical damage",   apply = damage("physical", 0.08) },
+        { name = "Ember Shard",    effect = "+8% magic damage",      needs = "magic", apply = damage("magic", 0.08) },
+        { name = "Copper Casing",  effect = "+8% physical damage",   needs = "physical", apply = damage("physical", 0.08) },
         { name = "Bent Arrowhead", effect = "+8% projectile damage", apply = damage("projectile", 0.08) },
         { name = "Loose Cog",      effect = "5% shorter cooldowns",  apply = cooldown(0.05) },
         { name = "Old Charm",      effect = "+15 max HP",            apply = maxHp(15) },
     },
     medium = {
-        { name = "Runed Crystal",  effect = "+18% magic damage",      apply = damage("magic", 0.18) },
-        { name = "Tungsten Core",  effect = "+18% physical damage",   apply = damage("physical", 0.18) },
+        { name = "Runed Crystal",  effect = "+18% magic damage",      needs = "magic", apply = damage("magic", 0.18) },
+        { name = "Tungsten Core",  effect = "+18% physical damage",   needs = "physical", apply = damage("physical", 0.18) },
         { name = "Ballistic Lens", effect = "+18% projectile damage", apply = damage("projectile", 0.18) },
         { name = "Resonator",      effect = "+20% skill size",        apply = area(0.20) },
         { name = "Clockwork Heart", effect = "10% shorter cooldowns", apply = cooldown(0.10) },
@@ -75,12 +75,16 @@ local function rollSize()
     return Relics.sizes[1]
 end
 
--- `n` different relics, each rolling its own size
-function Relics.roll(n)
+-- `n` different relics, each rolling its own size. `types` holds the damage types
+-- the player uses; relics for other types are left out.
+function Relics.roll(n, types)
     local picked, used = {}, {}
     while #picked < n do
         local size = rollSize()
-        local list = Relics.pool[size.id]
+        local list = {}
+        for _, r in ipairs(Relics.pool[size.id]) do
+            if not r.needs or not types or types[r.needs] then table.insert(list, r) end
+        end
         -- re-roll only the relic on a duplicate, so the size odds stay as listed
         -- (every size has at least 3 relics, enough for a menu)
         local relic
