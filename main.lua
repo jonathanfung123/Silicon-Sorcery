@@ -15,6 +15,8 @@ local Enemies = require 'enemies'
 local Pickups = require 'pickups'
 local Boss = require 'boss'
 local Levels = require 'levels'
+local Sfx = require 'sfx'
+local Effects = require 'effects'
 local Dev = require 'devtools'
  
 local function loadSheet(path, frameTime)
@@ -87,7 +89,7 @@ local function damageEnemy(index, amount, stat)
     local e = enemies[index]
     amount = amount * Levels.damageMult(player.status)     -- weaker while burning
     e.enemy_hp = e.enemy_hp - amount
-    e.hitFlash = C.HIT_FLASH_TIME
+    e.hitFlash = C.ENEMY_HIT_FLASH_TIME
 
     table.insert(damageNumbers, {
         x = e.x + math.random(-10, 10),
@@ -99,6 +101,8 @@ local function damageEnemy(index, amount, stat)
 
     if e.enemy_hp <= 0 then
         table.remove(enemies, index)
+        Effects.death(e)
+        Sfx.play(e.kind == "boss" and "bossDeath" or "death", e.kind == "tank" and 0.75 or 1)
         score = score + 1
         Records.addKill()
         -- Bloodthirst
@@ -109,6 +113,8 @@ local function damageEnemy(index, amount, stat)
         if not e.summoned then Pickups.roll(e.x, e.y) end
         -- the poison moves to the closest unpoisoned enemy
         if e.poisoned and player.hasPlague then poisonClosest(e.x, e.y) end
+    else
+        Sfx.play("hit")
     end
 end
 
@@ -242,6 +248,7 @@ local function castGiantFireball(aimX, aimY)
     local mods = Skills.mods(player, "giant_fireball")
     local dx, dy = aimX - player.x, aimY - player.y
     local dist = math.sqrt(dx * dx + dy * dy)
+    Sfx.play("swoosh", 0.65)    -- deeper than the basic fireball
 
     for _, a in ipairs(fanAngles(math.atan2(dy, dx), 1 + mods.projectiles, math.rad(18))) do
         addProjectile("giant_fireball", player.x, player.y, a, 300, C.GIANT_FIREBALL_RADIUS * mods.area, mods.damage, {
@@ -1017,6 +1024,7 @@ local function startRound()
     bullets = {}
     strikes = {}
     blasts = {}
+    Effects.reset()
     enemyShots = {}
     boulders = {}
     player.dashing = false
@@ -1483,6 +1491,7 @@ function resetGame()
     blasts = {}
     enemyShots = {}
     boulders = {}
+    Effects.reset()
     spawnQueue = {}
     levelQueue = {}             -- the level of each enemy still to spawn
     healthDrops = {}
@@ -1510,7 +1519,7 @@ function resetGame()
     pauseSelected = 1           -- highlighted pause screen button
     runPaused = false
     Dev.reset()
-    Music.set("stop")     -- a new run starts the track from the beginning
+    Music.rewind()        -- a new run starts the track from the beginning
 end
  
 --
@@ -1614,6 +1623,7 @@ function love.gameplay(dt)
     updatePlague(dt)
     Warrior.update(dt)
     updateBlasts(dt)
+    Effects.update(dt)
     if player.portalBuffTimer > 0 then player.portalBuffTimer = player.portalBuffTimer - dt end
     
     updateDamageNumbers(dt)
@@ -1806,6 +1816,7 @@ function love.gameplay(dt)
             for _, a in ipairs(angles) do
                 addProjectile(player.weapon, player.x, player.y, a, 400, 5, mods.damage)
             end
+            if player.weapon == "fireball" then Sfx.play("swoosh") end     -- once per volley
         end
     end
 
@@ -1876,7 +1887,14 @@ function love.gameplay(dt)
 
     -- Wave cleared (a player who died on this frame gets the game over screen instead)
     if player.hp > 0 and toSpawn == 0 and #enemies == 0 then
-        finishRound()
+        if Effects.busy() then
+            -- let the last death play out; nothing left over can hurt the winner meanwhile
+            enemyShots = {}
+            boulders = {}
+            player.status = Levels.newStatus()
+        else
+            finishRound()
+        end
     end
 end
  
@@ -2284,7 +2302,7 @@ local function drawScreen()
 
     -- Draw enemies (light blue while slowed, red flash on top when hit)
     for _, e in ipairs(enemies) do
-        local flash = e.hitFlash / C.HIT_FLASH_TIME
+        local flash = e.hitFlash / C.ENEMY_HIT_FLASH_TIME
         local r, g, b = 1, 1, 1
         if e.poisoned and e.slowTimer > 0 then r, g, b = 0.3, 0.9, 0.9        -- poisoned and slowed: teal
         elseif e.poisoned then r, g, b = 0.5, 1, 0.5                          -- poisoned: green
@@ -2300,6 +2318,7 @@ local function drawScreen()
             love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.9)
             love.graphics.circle("line", e.x, e.y, e.radius * 1.4)
         end
+        Effects.drawHitGlow(e, flash)
         love.graphics.setColor(r * tint[1], g * tint[2] * (1 - 0.8 * flash), b * tint[3] * (1 - 0.8 * flash), 1)
         e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
         if sheen then       -- and a shine over the body, which shows on any base color
@@ -2308,7 +2327,14 @@ local function drawScreen()
             e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
             love.graphics.setBlendMode("alpha")
         end
+        if flash > 0 then   -- the body lights up red, whatever its base color
+            love.graphics.setBlendMode("add")
+            love.graphics.setColor(1, 0, 0, 0.9 * flash)
+            e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
+            love.graphics.setBlendMode("alpha")
+        end
     end
+    Effects.draw()
     love.graphics.setColor(1, 1, 1, 1)
  
     -- Enemy shots: red orbs with a pale core
@@ -2484,8 +2510,10 @@ end
 function love.draw()
     if love.update == love.gameplay then
         Music.set("play")
-    elseif love.update == love.gameover
-        or (not runPaused and (love.update == love.menu or love.update == love.records or love.update == love.devmenu)) then
+    elseif love.update == love.menu or love.update == love.records or love.update == love.tutorial
+        or love.update == love.devmenu or love.update == love.introDialogue then
+        Music.set("menu", runPaused)    -- the story and class choice before a run count too
+    elseif love.update == love.gameover then
         Music.set("stop")
     else
         Music.set("hold")     -- pause and upgrade screens: silent, keeping the position

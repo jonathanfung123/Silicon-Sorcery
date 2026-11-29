@@ -136,6 +136,8 @@ While running with `--dev`, nothing counts toward Accomplishments and the story 
 
 ## Music
 
-A short chime plays when a reward menu opens. You also grunt when you take damage. The mute and volume keys control these too.
+A short chime plays when a reward menu opens. You also grunt when you take damage. Sword swings, fireballs, hits on enemies and enemy deaths have their own sounds. The mute and volume keys control all of these too.
 
-Combat rounds play "16-bit - Battle Theme I" by HydroGene (CC0). See `music/CREDITS.md`. Your volume setting is remembered.
+An enemy glows red when you hit it and bursts apart when it dies.
+
+The main menu and its screens, the opening story and the class choice play "Heavenly Loop" by isaiah658 (CC0). Combat rounds play "16-bit - Battle Theme I" by HydroGene (CC0). See `music/CREDITS.md`. Your volume setting is remembered.

@@ -1,15 +1,19 @@
--- Combat music and sound effects, with mute and volume keys.
--- A missing or unreadable track leaves the game without music.
+-- Menu and combat music and sound effects, with mute and volume keys.
+-- A missing or unreadable track leaves that part of the game without music.
+
+local Sfx = require 'sfx'
 
 local Music = {}
 
 local TRACK = "music/battle_theme.ogg"     -- swap the file or this path to change the music
+local MENU_TRACK = "music/menu_theme.ogg"
 local SETTINGS_FILE = "music_settings"     -- in LÖVE's save folder: volume percent, then 0/1 for muted
 local DEFAULT_VOLUME = 50
 local VOLUME_STEP = 10
 local NOTICE_TIME = 1.5                    -- seconds the on-screen volume message stays up
 
 local source = nil
+local menuSource = nil
 local chime = nil
 local grunt = nil
 local volume = DEFAULT_VOLUME              -- whole percent, so steps don't drift
@@ -19,8 +23,10 @@ local noticeUntil = 0
 local function applyVolume()
     local level = muted and 0 or volume / 100
     if source then source:setVolume(level) end
+    if menuSource then menuSource:setVolume(level) end
     if chime then chime:setVolume(level) end
     if grunt then grunt:setVolume(level) end
+    Sfx.setVolume(level)
 end
 
 -- The reward chime is generated here, so there is no sound file: a quick rising
@@ -107,29 +113,54 @@ local function buildGrunt()
     return love.audio.newSource(data, "static"), data
 end
 
+-- A looping track, or nil if it can't be read
+local function loadTrack(path)
+    local ok, loaded = pcall(love.audio.newSource, path, "stream")
+    if not ok then return nil end
+    loaded:setLooping(true)
+    return loaded
+end
+
 -- Call after the save folder has been named
 function Music.load()
     loadSettings()
-    local ok, loaded = pcall(love.audio.newSource, TRACK, "stream")
-    source = ok and loaded or nil
-    if source then source:setLooping(true) end
+    source = loadTrack(TRACK)
+    menuSource = loadTrack(MENU_TRACK)
     local made, sound = pcall(buildChime)
     chime = made and sound or nil
     made, sound = pcall(buildGrunt)
     grunt = made and sound or nil
+    Sfx.load()
     applyVolume()
 end
 
--- Call every frame. "play" plays, "hold" pauses where it is, "stop" rewinds.
-function Music.set(mode)
+local function start(track)
+    if track and not track:isPlaying() then track:play() end
+end
+
+-- Call every frame. "play" plays the combat track, "hold" pauses it where it is and
+-- "stop" rewinds it. "menu" plays the menu track, which every other mode rewinds;
+-- with "menu", `keepPlace` holds the combat track for a run that can be resumed.
+function Music.set(mode, keepPlace)
+    if mode == "menu" then
+        start(menuSource)
+    elseif menuSource then
+        menuSource:stop()
+    end
+
     if not source then return end
     if mode == "play" then
-        if not source:isPlaying() then source:play() end
-    elseif mode == "hold" then
+        start(source)
+    elseif mode == "hold" or (mode == "menu" and keepPlace) then
         source:pause()
     else
         source:stop()
     end
+end
+
+-- A new run starts the combat track from the beginning
+function Music.rewind()
+    if source then source:stop() end
 end
 
 -- Played when a reward menu opens; restarts if it is already sounding
@@ -181,7 +212,7 @@ function Music.drawNotice()
 end
 
 function Music.state()
-    return { volume = volume, muted = muted, source = source, chime = chime, grunt = grunt }
+    return { volume = volume, muted = muted, source = source, menuSource = menuSource, chime = chime, grunt = grunt }
 end
 
 return Music
