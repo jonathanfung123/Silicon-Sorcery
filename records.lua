@@ -1,21 +1,31 @@
--- Accomplishments: totals across every run and the best single run, kept in the
--- game's save folder. main.lua reports kills and cleared rounds as they happen.
+-- Accomplishments: totals and the best single run, overall and for each class, kept
+-- in the game's save folder. main.lua reports runs, kills and cleared rounds.
+
+local Classes = require 'classes'
 
 local Records = {}
 
 local FILE = "records"
-local KEYS = { "totalKills", "bestKills", "totalRounds", "bestRounds" }
+-- Table columns, in the order of the class tiles
+local CLASS_IDS = { "wizard", "cyber", "brawler", "warrior", "ranger" }
 
-local data = { totalKills = 0, bestKills = 0, totalRounds = 0, bestRounds = 0 }
+-- Overall values are saved as "totalKills", a class's as "wizard.totalKills"
+local KEYS = { "totalKills", "bestKills", "totalRounds", "bestRounds" }
+local CLASS_KEYS = { "runs", "totalKills", "bestKills", "totalRounds", "bestRounds" }
+for _, id in ipairs(CLASS_IDS) do
+    for _, key in ipairs(CLASS_KEYS) do table.insert(KEYS, id .. "." .. key) end
+end
+
+local data = {}
 local runKills, runRounds = 0, 0
 local dirty = false
 
 -- Missing or damaged values count as 0
 function Records.load()
     local text = love.filesystem.getInfo(FILE) and love.filesystem.read(FILE) or ""
-    for _, key in ipairs(KEYS) do
-        data[key] = tonumber(text:match(key .. "=(%d+)")) or 0
-    end
+    local saved = {}
+    for key, value in text:gmatch("([%a%.]+)=(%d+)") do saved[key] = tonumber(value) end
+    for _, key in ipairs(KEYS) do data[key] = saved[key] or 0 end
     dirty = false
 end
 
@@ -32,21 +42,34 @@ function Records.newRun()
     runKills, runRounds = 0, 0
 end
 
--- Kills are only written out by Records.save(), not on every kill
-function Records.addKill()
-    if Records.disabled then return end     -- dev runs don't count
-    runKills = runKills + 1
-    data.totalKills = data.totalKills + 1
-    data.bestKills = math.max(data.bestKills, runKills)
+-- Adds to a total and raises a best, both overall and for the class
+local function count(classId, totalKey, bestKey, runValue)
+    for _, prefix in ipairs({ "", classId .. "." }) do
+        data[prefix .. totalKey] = data[prefix .. totalKey] + 1
+        data[prefix .. bestKey] = math.max(data[prefix .. bestKey], runValue)
+    end
     dirty = true
 end
 
-function Records.addRound()
+-- Called as a run's first round begins
+function Records.startRun(classId)
+    if Records.disabled then return end     -- dev runs don't count
+    data[classId .. ".runs"] = data[classId .. ".runs"] + 1
+    dirty = true
+    Records.save()
+end
+
+-- Kills are only written out by Records.save(), not on every kill
+function Records.addKill(classId)
+    if Records.disabled then return end
+    runKills = runKills + 1
+    count(classId, "totalKills", "bestKills", runKills)
+end
+
+function Records.addRound(classId)
     if Records.disabled then return end
     runRounds = runRounds + 1
-    data.totalRounds = data.totalRounds + 1
-    data.bestRounds = math.max(data.bestRounds, runRounds)
-    dirty = true
+    count(classId, "totalRounds", "bestRounds", runRounds)
     Records.save()
 end
 
@@ -54,42 +77,60 @@ function Records.get(key)
     return data[key]
 end
 
-local SECTIONS = {
-    { title = "Kills",
-      rows = { { "Total, all runs", "totalKills" }, { "Most in one run", "bestKills" } } },
-    { title = "Rounds cleared",
-      rows = { { "Total, all runs", "totalRounds" }, { "Most in one run", "bestRounds" } } },
+local ROWS = {
+    { "Runs played", "runs" },
+    { "Best run (rounds)", "bestRounds" },
+    { "Most kills in a run", "bestKills" },
+    { "Total kills", "totalKills" },
+    { "Total rounds", "totalRounds" },
 }
+
+-- Runs were only ever counted per class, so the overall figure is their sum
+local function overall(key)
+    if key ~= "runs" then return data[key] end
+    local sum = 0
+    for _, id in ipairs(CLASS_IDS) do sum = sum + data[id .. ".runs"] end
+    return sum
+end
 
 -- Draws the screen's contents over whatever background is already there
 function Records.draw(titleFont, textFont)
     local screenWidth, screenHeight = love.graphics.getDimensions()
-    local x, w = 150, screenWidth - 300
+    local x, w = 40, screenWidth - 80
+    local labelWidth = 180
+    local columnWidth = (w - labelWidth) / (#CLASS_IDS + 1)
 
     love.graphics.setColor(0, 0, 0, 0.82)
-    love.graphics.rectangle("fill", x - 30, 60, w + 60, screenHeight - 120, 8, 8)
+    love.graphics.rectangle("fill", x - 20, 60, w + 40, screenHeight - 120, 8, 8)
 
     love.graphics.setFont(titleFont)
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.printf("ACCOMPLISHMENTS", 0, 85, screenWidth, "center")
 
-    local y = 160
-    for _, section in ipairs(SECTIONS) do
-        love.graphics.setFont(titleFont)
-        love.graphics.setColor(0.6, 0.85, 1, 1)
-        love.graphics.print(section.title, x, y)
-        y = y + 42
-        for _, row in ipairs(section.rows) do
-            love.graphics.setColor(1, 1, 1, 1)
-            love.graphics.print(row[1], x + 20, y)
-            love.graphics.setColor(1, 0.85, 0.4, 1)
-            love.graphics.printf(tostring(data[row[2]]), x, y, w, "right")
-            y = y + 34
-        end
-        y = y + 24
+    local function cell(text, column, y)
+        love.graphics.printf(text, x + labelWidth + columnWidth * column, y, columnWidth, "center")
     end
 
+    local y = 170
     love.graphics.setFont(textFont)
+    love.graphics.setColor(0.6, 0.85, 1, 1)
+    cell("All", 0, y)
+    for i, id in ipairs(CLASS_IDS) do cell(Classes.get(id).name, i, y) end
+    love.graphics.rectangle("fill", x, y + 26, w, 1)
+    y = y + 44
+
+    for _, row in ipairs(ROWS) do
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.print(row[1], x, y)
+        love.graphics.setColor(1, 0.85, 0.4, 1)
+        cell(tostring(overall(row[2])), 0, y)
+        for i, id in ipairs(CLASS_IDS) do cell(tostring(data[id .. "." .. row[2]]), i, y) end
+        y = y + 40
+    end
+
+    love.graphics.setColor(1, 1, 1, 0.6)
+    love.graphics.printf("Runs and class columns count only games played since class tracking was added.",
+        0, y + 20, screenWidth, "center")
     love.graphics.setColor(1, 1, 1, 0.8)
     love.graphics.printf("Press Escape or click to return", 0, screenHeight - 90, screenWidth, "center")
     love.graphics.setColor(1, 1, 1, 1)

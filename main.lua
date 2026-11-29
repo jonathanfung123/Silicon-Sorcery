@@ -131,7 +131,7 @@ end
 
 local function damageEnemy(index, amount, stat)
     local e = enemies[index]
-    amount = amount * Levels.damageMult(player.status)     -- weaker while burning
+    amount = amount * Levels.damageMult(player.status)     -- weaker while burning or shocked
     amount = amount * Warrior.damageMult(e)                 -- Executioner and Rage
     -- critical strike: a chance for extra damage (chance past 100% does nothing)
     local crit = math.random() < player.critChance
@@ -158,7 +158,7 @@ local function damageEnemy(index, amount, stat)
         Effects.death(e)
         Sfx.play(e.kind == "boss" and "bossDeath" or "death", e.kind == "tank" and 0.75 or 1)
         score = score + 1
-        Records.addKill()
+        Records.addKill(player.class.id)
         -- Bloodthirst
         if player.killHeal > 0 and player.hp > 0 then
             player.hp = math.min(player.maxHp, player.hp + player.killHeal)
@@ -219,8 +219,8 @@ end
 -- Poison and burn: damage over time. Armor doesn't stop it, and it isn't a "hit",
 -- so it grants no invulnerability and leaves the cloak alone.
 local function updateStatus(dt)
-    for _ = 1, Levels.update(player.status, dt) do
-        local damage = math.max(1, player.maxHp * Levels.DOT_PCT * (1 - getDamageReduction()))
+    for _, share in ipairs(Levels.update(player.status, dt)) do
+        local damage = math.max(1, player.maxHp * share * (1 - getDamageReduction()))
         player.hp = player.hp - damage
         showPlayerDamage(damage)
         Warrior.addRage()
@@ -237,7 +237,8 @@ local function hurtPlayer(amount, level)
     end
  
     -- armor and percent reduction both scale the hit down (minimum 1)
-    local damage = math.max(1, amount * armorMult() * (1 - getDamageReduction()))
+    local damage = math.max(1, amount * armorMult() * (1 - getDamageReduction())
+        * Levels.takenMult(player.status))     -- harder while poisoned or burning
     player.hp = player.hp - damage
     Warrior.addRage()                   -- Berserk
     player.hitFlashTimer = C.HIT_FLASH_TIME
@@ -1349,6 +1350,7 @@ end
 -- Sets up the next wave
 local function startRound()
     round = round + 1
+    if round == 1 then Records.startRun(player.class.id) end
     waveSize = C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)
     if Boss.isBossRound(round) then
         local escorts = math.floor(waveSize * Boss.ESCORT_SHARE)
@@ -1484,7 +1486,7 @@ end
 -- Queues the rewards for the wave that was just cleared
 local function finishRound()
     if Dev.interceptClear() then return end
-    Records.addRound()
+    Records.addRound(player.class.id)
     table.insert(pendingRewards, "minor")
     if math.random() < Relics.CHANCE then
         table.insert(pendingRewards, "relic")                         -- sometimes a random relic
@@ -1931,7 +1933,7 @@ function resetGame()
         weapon = "wand",      -- wand, gun or sword; set by the class, and a skill may change it
         startWeapon = "wand", -- the class's weapon, shown at the root of the skill tree
  
-        status = Levels.newStatus(),  -- poison, burn, freeze and slow
+        status = Levels.newStatus(),  -- poison, burn, shock, freeze and slow
         class = Classes.byId.wizard,  -- replaced by the intro choice
     }
  
@@ -2132,8 +2134,8 @@ function love.gameplay(dt)
         moveY = moveY / moveLength
     end
  
-    -- 0 while frozen, reduced while slowed afterwards
-    local moveSpeed = player.speed * Levels.moveMult(player.status)
+    -- 0 while frozen, a crawl while slowed afterwards
+    local moveSpeed = Levels.moveSpeed(player.status, player.speed)
     player.x = player.x + (moveX * moveSpeed * dt)
     player.y = player.y + (moveY * moveSpeed * dt)
  
@@ -2524,7 +2526,7 @@ local function drawTutorial()
     entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Potions sometimes drop and soon vanish. Every 5th round is a boss: kill it to win, then choose a mastery.")
     entry("Skills", "Choose a first skill as you start. Bosses reward a mastery or an active. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
-    entry("Monster levels", "Tougher ones join every 5 rounds: yellow, then green (poison), red (burn) and ice (freeze).")
+    entry("Monster levels", "Tougher ones join every 5 rounds: yellow (shock), green (poison), red (burn) and ice (freeze).")
  
     y = y + 8
     heading("STATS")
@@ -2895,6 +2897,7 @@ local function drawScreen()
         love.graphics.setColor(0.6, 0.9, 1, 0.45)
         love.graphics.circle("fill", player.x, player.y, 28, 6)
     elseif status.burn > 0 then tr, tg, tb = 1, 0.55, 0.3
+    elseif status.shock > 0 then tr, tg, tb = 1, 0.95, 0.35
     elseif status.poison > 0 then tr, tg, tb = 0.5, 1, 0.45
     elseif status.slow > 0 then tr, tg, tb = 0.7, 0.85, 1 end
     love.graphics.setColor(tr, tg * (1 - 0.8 * flash), tb * (1 - 0.8 * flash), 1)
