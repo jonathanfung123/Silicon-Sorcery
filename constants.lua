@@ -242,7 +242,6 @@ C.PROJECTILES = {
     arrow = { stat = "attack", pct = 1.0 },             -- the Ranger's bow
     explosive_arrow = { stat = "attack", pct = 1.0 },   -- plus its explosion
     ice_arrow = { stat = "attack", pct = 2.5 },
-    piercing_shot = { stat = "attack", pct = 2.5 },     -- to each enemy it passes through
     fire_arrow = { stat = "attack", pct = 3.0 },        -- plus the burn
 }
 C.ARROW_SPEED = 560                -- pixels per second, every kind of arrow
@@ -251,6 +250,7 @@ C.BOW_RANGE = 400                  -- how far an automatic shot's arrows fly
 C.BOW_MEDIUM_TIME = 0.5            -- seconds held for a medium shot
 C.BOW_MAX_TIME = 1                 -- ...and for a full one
 C.BOW_MULT = { 1, 1.5, 2 }         -- quick, medium, full
+C.BOW_PIERCE_MEDIUM = 3            -- monsters a medium shot can hit; a full one has no limit
 C.BOW_COLORS = { { 1, 1, 1 }, { 1, 0.85, 0.2 }, { 1, 0.45, 0.1 } }
 C.BOW_MOVE_MULT = 0.7              -- move speed while holding...
 C.BOW_SLOW_AFTER = 0.2             -- ...after this long, so a quick click isn't slowed
@@ -259,7 +259,11 @@ C.BOW_CAST_KEYS = { ["1"] = 1, ["2"] = 2, q = 2, ["3"] = 3, r = 3, ["4"] = 4, f 
 C.BOW_CAST_LABELS = { "RMB / 1", "Q / 2", "R / 3", "F / 4", "5" }
 C.EXPLOSIVE_ARROW_RADIUS = 70      -- the explosion around the enemy hit
 C.EXPLOSIVE_ARROW_DAMAGE_PCT = 2.0 -- 2x physical power to everything in it
-C.PIERCING_SHOT_RADIUS = 10        -- hitbox, wider than an ordinary arrow's
+C.RAIN_RADIUS = 90                 -- Rain of Arrows: the area around the cursor
+C.RAIN_DELAY = 0.5                 -- seconds for the arrows to go up and start landing
+C.RAIN_TICK = 0.5                  -- seconds between hits
+C.RAIN_TICKS = 6                   -- hits, plus one for each extra projectile
+C.RAIN_DAMAGE_PCT = 0.8            -- physical power per hit
 C.FIRE_ARROW_RADIUS = 60           -- everything this close to the enemy hit catches fire
 C.FIRE_ARROW_BURN_PCT = 0.6        -- physical power dealt each second of burning
 C.FIRE_ARROW_BURN_TIME = 4         -- seconds; another hit starts it again, without stacking

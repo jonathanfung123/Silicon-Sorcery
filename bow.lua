@@ -3,12 +3,22 @@
 -- Uses the global `player` from main.lua. On the player: bowHold is the seconds the
 -- button has been held (nil when it isn't), bowQueued the multiplier of a shot
 -- waiting for the reload, and bowReload the seconds until the next can go.
+-- Rain of Arrows is here too; it also uses the globals `enemies`, `screenWidth` and
+-- `screenHeight`.
 
 local C = require 'constants'
 local Levels = require 'levels'
+local Skills = require 'skills'
 local Sfx = require 'sfx'
 
 local Bow = {}
+
+local damageEnemy, getPower         -- from main.lua
+local rains = {}                    -- Rains of Arrows still going
+
+function Bow.setup(deps)
+    damageEnemy, getPower = deps.damageEnemy, deps.getPower
+end
 
 function Bow.equipped()
     return player.weapon == "bow"
@@ -22,6 +32,7 @@ end
 function Bow.reset()
     Bow.cancel()
     player.bowReload = 0
+    rains = {}
 end
 
 -- The left button went down during a fight
@@ -70,6 +81,81 @@ end
 function Bow.speedMult()
     local hold = Bow.equipped() and player.bowHold
     return hold and hold >= C.BOW_SLOW_AFTER and C.BOW_MOVE_MULT or 1
+end
+
+--
+-- Rain of Arrows
+--
+
+function Bow.castRain(aimX, aimY)
+    local mods = Skills.mods(player, "rain_of_arrows")
+    local ticks = C.RAIN_TICKS + mods.projectiles
+    local radius = C.RAIN_RADIUS * mods.area
+    local arrows = {}       -- where each falling arrow lands, for the look only
+    for i = 1, 22 do
+        local a, d = love.math.random() * 2 * math.pi, math.sqrt(love.math.random()) * radius
+        arrows[i] = { x = math.cos(a) * d, y = math.sin(a) * d, offset = love.math.random() }
+    end
+    table.insert(rains, {
+        x = aimX, y = aimY, fromX = player.x, fromY = player.y, radius = radius, arrows = arrows,
+        age = 0, nextTick = C.RAIN_DELAY, ticksLeft = ticks,
+        length = C.RAIN_DELAY + ticks * C.RAIN_TICK,
+        damage = getPower("attack") * C.RAIN_DAMAGE_PCT * mods.damage,
+    })
+    Sfx.play("swoosh", 2.2)
+end
+
+function Bow.updateRain(dt)
+    for r = #rains, 1, -1 do
+        local rain = rains[r]
+        rain.age = rain.age + dt
+        if rain.ticksLeft > 0 and rain.age >= rain.nextTick - 1e-6 then
+            rain.nextTick = rain.nextTick + C.RAIN_TICK
+            rain.ticksLeft = rain.ticksLeft - 1
+            -- backwards, since a kill removes the enemy
+            for i = #enemies, 1, -1 do
+                local e = enemies[i]
+                local reach = rain.radius + e.radius
+                if (e.x - rain.x)^2 + (e.y - rain.y)^2 < reach * reach then
+                    damageEnemy(i, rain.damage, "physical")
+                end
+            end
+            Sfx.play("hit", 1.6)
+        end
+        if rain.age >= rain.length then table.remove(rains, r) end
+    end
+end
+
+local function arrow(x, y, dx, dy)
+    love.graphics.setColor(0.25, 0.15, 0.05, 1)
+    love.graphics.setLineWidth(2)
+    love.graphics.line(x - dx * 18, y - dy * 18, x, y)
+    love.graphics.setColor(0.85, 0.9, 0.95, 1)
+    love.graphics.circle("fill", x, y, 2.5)
+end
+
+function Bow.drawRain()
+    for _, rain in ipairs(rains) do
+        love.graphics.setColor(0.35, 0.25, 0.1, 0.22)
+        love.graphics.circle("fill", rain.x, rain.y, rain.radius)
+        love.graphics.setColor(1, 0.85, 0.4, 0.9)
+        love.graphics.setLineWidth(2)
+        love.graphics.circle("line", rain.x, rain.y, rain.radius)
+        if rain.age < C.RAIN_DELAY then     -- the volley climbing away from the bow
+            local up = rain.age / C.RAIN_DELAY
+            for i = -3, 3 do
+                arrow(rain.fromX + i * 8 * up, rain.fromY - up * 320, i * 0.03, -1)
+            end
+        else
+            for _, a in ipairs(rain.arrows) do      -- falling over and over
+                local fall = (rain.age * 2.8 + a.offset) % 1
+                local x, y = rain.x + a.x, rain.y + a.y
+                arrow(x - (1 - fall) * 25, y - (1 - fall) * 140, 0.18, 0.98)
+            end
+        end
+    end
+    love.graphics.setLineWidth(1)
+    love.graphics.setColor(1, 1, 1, 1)
 end
 
 -- How far back the string is drawn, 0 to 1

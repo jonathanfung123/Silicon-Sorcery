@@ -180,7 +180,7 @@ Tanks and bosses are never knocked back.
 
 ### Ranger (150 HP, 5% critical strike chance)
 
-The bow shoots by itself, with a range of 400. Hold the left button to charge instead: automatic shots pause, and letting go after 0.5 s fires an arrow with 1.5x damage, speed and range, or after 1 s with 2x of each. Let go sooner and nothing extra is fired. You move 30% slower while holding, a charged shot still waits for your reload, and a freeze or pause drops the charge.
+The bow shoots by itself, with a range of 400. Hold the left button to charge instead: automatic shots pause, and letting go after 0.5 s fires an arrow with 1.5x damage, speed and range, or after 1 s with 2x of each. A medium arrow pierces, hitting up to 3 monsters; a full one pierces any number. With Chain Arrow, a medium arrow bounces after its third; a full one never does. Let go sooner and nothing extra is fired. You move 30% slower while holding, a charged shot still waits for your reload, and a freeze or pause drops the charge.
 
 Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium Bioskeleton, Overclocked Servos), like the Warrior.
 
@@ -189,7 +189,7 @@ Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium 
 | Explosive Arrow | Active | 5 (AS) | An arrow toward the cursor (1x P) that explodes on the enemy it hits: 2x P to everything within 70 |
 | Ice Arrow | Active | 8 (AS) | An arrow toward the cursor that hits the first enemy for 2.5x P and leaves ice (radius 80) for 10 s. Enemies on it are 30% slower |
 | Multi-shot | Mastery | - | +2 projectiles to the bow and every projectile skill |
-| Piercing Shot | Active | 6 (AS) | A heavy arrow toward the cursor that flies through every enemy in its line, 2.5x P each |
+| Rain of Arrows | Active | 9 (AS) | A volley into the air that rains on radius 90 around the cursor for 3 s: six hits of 0.8x P. Each extra projectile adds a hit |
 | Fire Arrow | Active | 7 (AS) | An arrow toward the cursor that hits the first enemy for 3x P. It and everything within 60 burns for 4 s, taking 0.6x P every second. Burning doesn't stack |
 | Chain Arrow | Mastery | - | Every arrow, from the bow or a skill, bounces once to the nearest other enemy after it hits, at full damage. Skill arrows explode or leave ice again where they bounce to |
 | Precision | Mastery | - | +50% critical strike chance, and critical strikes deal 75% extra damage instead of 50% |
