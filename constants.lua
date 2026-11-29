@@ -85,7 +85,6 @@ C.ORBITAL_SPRITE_SCALE = 2     -- sprite scale
 C.ORBITAL_BLAST_TIME = 0.2     -- how long the blast flash stays on screen
 C.PLAGUE_VIAL_COUNT = 3       -- vials thrown per cast
 C.PLAGUE_VIAL_SPREAD = 15     -- degrees between the vials
-C.PLAGUE_PCT = 0.3            -- per second, as a fraction of magic power and of physical power
 C.PLAGUE_VIAL_SPEED = 420     -- pixels per second
 C.PLAGUE_VIAL_MIN_DISTANCE = 40  -- how far a vial flies when the cursor is right on the player
 C.PLAGUE_VIAL_ARC = 55        -- how high the lob rises (pixels)

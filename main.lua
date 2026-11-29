@@ -94,17 +94,28 @@ end
 local plagueVials = {}      -- Spreading Plague vials still in the air
 local icePatches = {}       -- Ice Arrow: patches of ice that slow enemies on them
 
+-- Spreading Plague puts the same Poison on enemies that green monsters put on the player
+-- (see levels.lua): each dose adds time, and once it is maxed, stacks.
+local function isPoisoned(e)
+    return e.status ~= nil and e.status.poison > 0
+end
+
+local function poisonEnemy(e)
+    e.status = e.status or Levels.newStatus()
+    Levels.poison(e.status)
+end
+
 -- Poisons the closest unpoisoned enemy within C.PLAGUE_SPREAD_RANGE of a point.
 -- Returns false if there is none that close.
 local function poisonClosest(x, y)
     local best, bestD = nil, C.PLAGUE_SPREAD_RANGE
     for _, e in ipairs(enemies) do
-        if not e.poisoned then
+        if not isPoisoned(e) then
             local d = getDistance(x, y, e.x, e.y)
             if d < bestD then best, bestD = e, d end
         end
     end
-    if best then best.poisoned = true end
+    if best then poisonEnemy(best) end
     return best ~= nil
 end
  
@@ -144,6 +155,7 @@ local function damageEnemy(index, amount, stat, raw)
     if not raw then
         amount = amount * Levels.damageMult(player.status)     -- weaker while burning or shocked
         amount = amount * Warrior.damageMult(e)                 -- Executioner and Rage
+        if e.status then amount = amount * Levels.takenMult(e.status) end   -- poisoned: takes more
     end
     -- critical strike: a chance for extra damage (chance past 100% does nothing)
     local crit = not raw and math.random() < player.critChance
@@ -186,7 +198,7 @@ local function damageEnemy(index, amount, stat, raw)
         -- grunts called in by tanks are extras, so they leave nothing
         if not e.summoned then Pickups.roll(e.x, e.y) end
         -- the poison moves to the closest unpoisoned enemy nearby, if there is one
-        if e.poisoned and Skills.on(player, "spreading_plague") then poisonClosest(e.x, e.y) end
+        if isPoisoned(e) and Skills.on(player, "spreading_plague") then poisonClosest(e.x, e.y) end
     else
         Sfx.play("hit")
     end
@@ -558,7 +570,7 @@ end
 -- A vial breaks: every enemy in the splash is poisoned
 local function shatterVial(v)
     for _, e in ipairs(enemies) do
-        if getDistance(v.x, v.y, e.x, e.y) < v.splashRadius + e.radius then e.poisoned = true end
+        if getDistance(v.x, v.y, e.x, e.y) < v.splashRadius + e.radius then poisonEnemy(e) end
     end
     table.insert(blasts, { x = v.x, y = v.y, radius = v.splashRadius,
                            timer = C.PORTAL_BLAST_TIME, color = { 0.45, 1, 0.35 } })
@@ -607,35 +619,23 @@ local function drawPlagueVials()
     love.graphics.setColor(1, 1, 1, 1)
 end
  
--- Damages poisoned enemies once per second
+-- Runs each enemy's poison. Like the player's, every tick takes a share of max health
+-- (more with stacks), here split into a magic half and a physical half.
 local function updatePlague(dt)
-    if not Skills.on(player, "spreading_plague") then return end
- 
-    player.plagueTimer = player.plagueTimer + dt * player.castSpeed
-    if player.plagueTimer < 1 then return end
-    player.plagueTimer = player.plagueTimer - 1
- 
     local damageMult = Skills.mods(player, "spreading_plague").damage
-    local hosts = {}
-    for _, e in ipairs(enemies) do
-        if e.poisoned then table.insert(hosts, e) end
-    end
- 
-    local function hit(host, stat)
-        for i, e in ipairs(enemies) do
-            if e == host then
-                damageEnemy(i, getPower(stat) * C.PLAGUE_PCT * damageMult, stat)
-                return
+    for i = #enemies, 1, -1 do
+        local e = enemies[i]
+        if e.status then
+            for _, share in ipairs(Levels.update(e.status, dt)) do
+                local half = e.maxHp * share * damageMult / 2
+                damageEnemy(i, half, "magic", true)                         -- blue number
+                if enemies[i] == e then damageEnemy(i, half, "physical", true) end   -- red number
+                if enemies[i] ~= e then break end                           -- it died
             end
         end
     end
- 
-    for _, host in ipairs(hosts) do
-        hit(host, "magic")     -- blue number
-        hit(host, "attack")    -- red number (skipped if the magic hit already killed it)
-    end
 end
- 
+
 -- Portal Jump: blast around the landing spot
 local function portalBlast()
     local mods = Skills.mods(player, "portal_jump")
@@ -943,7 +943,7 @@ local upgradePool = {
     { id = "cast_speed", base = 15, decimals = 0, rare = 0.03,   -- percent
       when = function()
           -- only with something it speeds up: the Wizard's actives have no cooldown
-          for _, id in ipairs({ "celestial_cloak", "portal_jump", "arcane_orbit", "spreading_plague" }) do
+          for _, id in ipairs({ "celestial_cloak", "portal_jump", "arcane_orbit" }) do
               if Skills.find(player, id) then return true end
           end
           return false
@@ -991,7 +991,6 @@ local skillEffects = {
     end,
     spreading_plague = function()
         player.hasPlague = true
-        player.plagueTimer = 0
     end,
     immolate = function()
         player.immolateTimer = 0
@@ -1951,7 +1950,6 @@ function resetGame()
         armorPowerPct = 0,
         -- Spreading Plague
         hasPlague = false,
-        plagueTimer = 0,
         -- Portal Jump
         portalBuffTimer = 0,
         -- Immolate
@@ -3031,8 +3029,8 @@ local function drawScreen()
     for _, e in ipairs(enemies) do
         local flash = e.hitFlash / C.ENEMY_HIT_FLASH_TIME
         local r, g, b = 1, 1, 1
-        if e.poisoned and e.slowTimer > 0 then r, g, b = 0.3, 0.9, 0.9        -- poisoned and slowed: teal
-        elseif e.poisoned then r, g, b = 0.5, 1, 0.5                          -- poisoned: green
+        if isPoisoned(e) and e.slowTimer > 0 then r, g, b = 0.3, 0.9, 0.9     -- poisoned and slowed: teal
+        elseif isPoisoned(e) then r, g, b = 0.5, 1, 0.5                       -- poisoned: green
         elseif e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                -- slowed: blue
         if (e.stunTimer or 0) > 0 then r, g, b = 0.45, 0.9, 1 end             -- stunned: electric blue
         if e.kind == "vampire" or e.kind == "bat" then
