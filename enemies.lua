@@ -216,7 +216,7 @@ end
 function Enemies.updateTanks(dt)
     local summoners = {}
     for _, e in ipairs(enemies) do
-        if e.kind == "tank" then
+        if e.kind == "tank" and (e.stunTimer or 0) <= 0 then
             e.onScreen = e.onScreen or (e.x >= 0 and e.x <= screenWidth and e.y >= 0 and e.y <= screenHeight)
             if e.onScreen then
                 e.throwTimer = e.throwTimer - dt

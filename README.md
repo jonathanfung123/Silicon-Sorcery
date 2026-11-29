@@ -83,16 +83,25 @@ Boons, relics, skills and augments are offered as tiles. A light blue shimmer ma
 
 **Skills**
 
-Every new run begins by choosing a starting skill, picked at random in the same way as later ones. After that, every 5th round you either learn a new skill, or augment one you already have. There is no limit. Wizard and Cybernetic characters learn from both of those pools.
+Every new run begins by choosing a starting skill, picked at random in the same way as later ones. After that, every 5th round you either learn a new skill, or augment one you already have. There is no limit. Each class learns only from its own list.
 
-- **Active** (you cast them): Giant Fireball, Frostbite Staff, Orbital Strike, Celestial Cloak, Spreading Plague.
-- **Passive** (always on): Arcane Orbit, Portal Jump, Immolate, Soul Siphon, Rapid-fire Boots, Pulse Cannon, Extra Arms, Mana Siphon, Titanium Bioskeleton, Overclocked Servos, Reinforced Bullets, Piercing Round, Ricochet.
+The **Wizard**:
+
+- **Active** (you cast them): Giant Fireball, Frostbite Staff, Celestial Cloak, Spreading Plague.
+- **Passive** (always on): Arcane Orbit, Portal Jump, Mana Siphon.
+
+The **Cybernetic**:
+
+- **Active:** Orbital Strike, Rocket Barrage (rockets toward the cursor that explode), Auto Turret (dropped where you stand, shoots for 6 seconds), EMP Blast (damages and stuns around you, and wipes enemy shots), Rail Laser (a beam toward the cursor that pierces everything).
+- **Passive:** Rapid-fire Boots, Pulse Cannon, Extra Arms, Titanium Bioskeleton, Overclocked Servos, Reinforced Bullets.
+
+Active skills take the cast buttons in the order you learn them. Every ability, including the dash, is ready again at the start of each round.
 
 The **Warrior** never shoots, and learns from its own list instead:
 
 - **Active:** Whirlwind, Ground Slam, War Cry.
 - **Passive:** Deflect (swings destroy enemy shots), Whirling Backswing, Bloodthirst, Juggernaut.
-- **Shared with the other classes:** Celestial Cloak, Portal Jump, Titanium Bioskeleton, Overclocked Servos.
+- **Borrowed from the other classes:** Celestial Cloak, Portal Jump, Titanium Bioskeleton, Overclocked Servos.
 
 Skills have tags (projectile, magic, physical, area, cooldown, stat) that decide which augments they can get: +1 projectile, bigger size, shorter cooldown, more damage, or a stronger stat bonus.
 

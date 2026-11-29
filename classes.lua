@@ -8,13 +8,15 @@ Classes.byId = {
         weapon = "fireball",
         sprite = "starter",
         skilledSprite = "Wizard",   -- the look once a first skill is learned
-        skillGroups = { "Wizard", "Cybernetic" },
+        skillGroups = { "Wizard" },
+        fillSkillChoices = true,    -- offer 2 skills from the one group
     },
     cyber = {
         id = "cyber",
         weapon = "bullet",
         sprite = "Cybernetic",
-        skillGroups = { "Wizard", "Cybernetic" },
+        skillGroups = { "Cybernetic" },
+        fillSkillChoices = true,
     },
     warrior = {
         id = "warrior",

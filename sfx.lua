@@ -58,6 +58,22 @@ local SOUNDS = {
         local boom = glide(p, state, 150, 30)
         return (boom + 2 * state.rumble) * math.min(1, t / 0.005) * (1 - p) ^ 1.3
     end },
+    -- a rocket bursts
+    explosion = { length = 0.4, volume = 0.55, gap = 0.08, make = function(t, p, state, noise)
+        state.rumble = (state.rumble or 0) * 0.85 + (noise:random() * 2 - 1) * 0.4
+        return (state.rumble + 0.6 * glide(p, state, 110, 40)) * (1 - p) ^ 2
+    end },
+    -- Rail Laser: a bright zap falling in pitch
+    laser = { length = 0.28, volume = 0.45, gap = 0.1, make = function(t, p, state, noise)
+        local tone = glide(p, state, 1800, 240)
+        return (tone > 0 and 0.5 or -0.5) * (0.7 + 0.3 * math.sin(2 * math.pi * 55 * t)) * (1 - p)
+    end },
+    -- EMP Blast: a rising charge that crackles out
+    emp = { length = 0.5, volume = 0.55, gap = 0.2, make = function(t, p, state, noise)
+        local hum = glide(p, state, 80, 700)
+        local crackle = noise:random() < 0.03 and (noise:random() * 2 - 1) * 2 or 0
+        return (hum + crackle) * math.min(1, p / 0.1) * (1 - p) ^ 1.5
+    end },
 }
 
 local loaded = {}

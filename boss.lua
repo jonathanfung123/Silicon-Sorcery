@@ -124,7 +124,7 @@ function Boss.update(dt)
     for _, e in ipairs(bosses) do
         -- attacks start once it has walked on screen
         e.onScreen = e.onScreen or (e.x >= 0 and e.x <= screenWidth and e.y >= 0 and e.y <= screenHeight)
-        if e.onScreen then
+        if e.onScreen and (e.stunTimer or 0) <= 0 then
             local function ready(timer, interval)
                 e[timer] = e[timer] - dt
                 if e[timer] > 0 then return false end

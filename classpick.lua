@@ -184,7 +184,7 @@ function ClassPick.draw()
 
     love.graphics.setFont(textFont)
     love.graphics.setColor(1, 1, 1, 0.9)
-    love.graphics.printf("Wizard and Cybernetic can learn each other's skills.", 0, TOP + HEIGHT + 14, screenWidth, "center")
+    love.graphics.printf("Each class learns its own skills.", 0, TOP + HEIGHT + 14, screenWidth, "center")
     love.graphics.setColor(1, 1, 1, 0.6)
     love.graphics.printf("Click a tile, or use A / D then Enter.", 0, TOP + HEIGHT + 38, screenWidth, "center")
     love.graphics.setColor(1, 1, 1, 1)

@@ -10,6 +10,7 @@ local Records = require 'records'
 local ClassPick = require 'classpick'
 local Classes = require 'classes'
 local Warrior = require 'warrior'
+local Cyber = require 'cyber'
 local C = require 'constants'
 local Enemies = require 'enemies'
 local Pickups = require 'pickups'
@@ -499,6 +500,7 @@ local function updateCharges(dt)
         local running = (s.id == "celestial_cloak" and player.cloakActive)
             or (s.id == "whirlwind" and player.whirlwindTimer > 0)
             or (s.id == "war_cry" and player.warCryTimer > 0)
+            or (s.id == "auto_turret" and Cyber.turretActive())
         if not running then
             s.charge = math.min(1, s.charge + dt / cooldownTime(s.id))
         end
@@ -515,6 +517,10 @@ local casts = {
     whirlwind = Warrior.castWhirlwind,
     ground_slam = Warrior.castGroundSlam,
     war_cry = Warrior.castWarCry,
+    rocket_barrage = Cyber.castRocketBarrage,
+    auto_turret = Cyber.castAutoTurret,
+    emp_blast = Cyber.castEmpBlast,
+    rail_laser = Cyber.castRailLaser,
 }
 
 local function castSlot(slot)
@@ -621,7 +627,7 @@ local upgradePool = {
       apply = function(v) player.damageReduction = math.min(0.95, roundTo(player.damageReduction + v / 100, 3)) end },
     { id = "cast_speed", base = 15, decimals = 0, rare = 0.03,   -- percent
       when = function()
-          return player.class.id ~= "warrior"
+          return player.class.id == "wizard"     -- others have few or no spells
               or Skills.find(player, "celestial_cloak") ~= nil or Skills.find(player, "portal_jump") ~= nil
       end,
       label = function(v) return "Arcane Tempo - +" .. fmt(v) .. "% cast speed" end,
@@ -1032,6 +1038,10 @@ local function startRound()
     enemySpawnTimer = math.huge   -- the first enemy appears right away
     shootTimer = 0
     Warrior.reset()
+    Cyber.reset()
+    -- every round starts with all abilities ready
+    for _, s in ipairs(player.skills) do s.charge = 1 end
+    player.dashCooldown = 0
 
     bullets = {}
     strikes = {}
@@ -1435,6 +1445,7 @@ function love.load(args)
 
     narrator:init()
     Warrior.setup({ damageEnemy = damageEnemy, getPower = getPower })
+    Cyber.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder })
 
@@ -1535,6 +1546,7 @@ function resetGame()
     enemyShots = {}
     boulders = {}
     Effects.reset()
+    Cyber.reset()
     spawnQueue = {}
     levelQueue = {}             -- the level of each enemy still to spawn
     healthDrops = {}
@@ -1670,6 +1682,7 @@ function love.gameplay(dt)
     updateStrikes(dt)
     updatePlague(dt)
     Warrior.update(dt)
+    Cyber.update(dt)
     updateBlasts(dt)
     Effects.update(dt)
     if player.portalBuffTimer > 0 then player.portalBuffTimer = player.portalBuffTimer - dt end
@@ -1808,7 +1821,10 @@ function love.gameplay(dt)
             speedMult = e.slowMult or C.FROST_SLOW_MULT
         end
 
-        if e.kind == "shooter" then
+        local stunned = (e.stunTimer or 0) > 0
+        if stunned then
+            e.stunTimer = e.stunTimer - dt      -- EMP Blast: neither moves nor attacks
+        elseif e.kind == "shooter" then
             Enemies.updateShooter(e, dt, e.speed * speedMult)
         else
             -- 0 when close (charge straight in), 1 when far (flank and cut the player off)
@@ -2345,6 +2361,7 @@ local function drawScreen()
     sprite.animation:draw(sprite.image, player.x, player.y, 0, 1.5, 1.5, 16, 16)
     love.graphics.setColor(1, 1, 1, 1)
     Warrior.draw()
+    Cyber.draw()
  
     -- Arcane Orbit orbs (giant fireball sprite as a placeholder)
     if player.hasOrbit then
@@ -2363,6 +2380,7 @@ local function drawScreen()
         if e.poisoned and e.slowTimer > 0 then r, g, b = 0.3, 0.9, 0.9        -- poisoned and slowed: teal
         elseif e.poisoned then r, g, b = 0.5, 1, 0.5                          -- poisoned: green
         elseif e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                -- slowed: blue
+        if (e.stunTimer or 0) > 0 then r, g, b = 0.45, 0.9, 1 end             -- stunned: electric blue
         local enemyType = C.ENEMY_TYPES[e.kind]
         local tint = enemyType.tint
         local scale = 1.5 * enemyType.radius / C.ENEMY_TYPES.grunt.radius
