@@ -73,14 +73,17 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Resume, restart or go to the main menu while paused | Click the button, or W / S then Enter |
 | Mute music | M |
 | Music volume down / up | - and = |
-| Continue dialogue / confirm a choice | Space, Enter or left click (click the choice you want) |
-| Move the selection in menus and dialogue | W (up) / S (down) |
+| Continue dialogue / confirm a choice | Space, Enter or left click |
+| Pick a class or reward tile | Click it, or A / D then Enter or Space |
+| Move the selection in menus | W (up) / S (down) |
 
 The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
 
+Boons, relics, skills and augments are offered as tiles. A light blue shimmer marks a rare boon or medium relic, and a gold one with sparkles marks a doubled boon or large relic.
+
 **Skills**
 
-Every 5th round you either learn a new skill, or augment one you already have. There is no limit. Wizard and Cybernetic characters learn from both of those pools.
+Every new run begins by choosing a starting skill, picked at random in the same way as later ones. After that, every 5th round you either learn a new skill, or augment one you already have. There is no limit. Wizard and Cybernetic characters learn from both of those pools.
 
 - **Active** (you cast them): Giant Fireball, Frostbite Staff, Orbital Strike, Celestial Cloak, Spreading Plague.
 - **Passive** (always on): Arcane Orbit, Portal Jump, Immolate, Soul Siphon, Rapid-fire Boots, Pulse Cannon, Extra Arms, Mana Siphon, Titanium Bioskeleton, Overclocked Servos, Reinforced Bullets, Piercing Round, Ricochet.

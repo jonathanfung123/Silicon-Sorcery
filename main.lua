@@ -19,6 +19,7 @@ local Sfx = require 'sfx'
 local Effects = require 'effects'
 local Skins = require 'skins'
 local Dev = require 'devtools'
+local RewardPick = require 'rewardpick'
  
 local function loadSheet(path, frameTime)
     local image = love.graphics.newImage(path)
@@ -747,6 +748,7 @@ local function pickNewSkills()
             id = def.id,
             label = def.name .. " - " .. kind .. " (" .. table.concat(def.tags, ", ") .. "): " .. def.desc,
             text = def.text,
+            card = RewardPick.skill(def),
             apply = function() learnSkill(def.id) end,
         })
     end
@@ -772,6 +774,7 @@ local function pickAugments(n)
             id = o.skill.id .. ":" .. o.kind,
             label = o.label,
             text = "Your power sharpens.",
+            card = RewardPick.augment(o.kind, o.label),
             apply = function() augmentSkill(o.skill, o.kind) end,
         })
     end
@@ -796,6 +799,7 @@ local function pickRelics(n)
             label = r.size.name .. " relic - " .. r.relic.name .. ": " .. r.relic.effect,
             text = "You pocket the " .. r.relic.name .. ".",
             color = r.size.color,
+            card = RewardPick.relic(r.size, r.relic),
             noSiphon = true,
             apply = function()
                 r.relic.apply(player)
@@ -869,6 +873,7 @@ local function pickUpgrades(n)
             label = label,
             text = text,
             color = color,
+            card = RewardPick.boon(u.id, label, u.rare, doubled),
             apply = function() u.apply(value) end,
         })
     end
@@ -903,13 +908,19 @@ local function startUpgrade(choices, intro)
     if not quietNextMenu then Music.chime() end
     quietNextMenu = false
 
-    local byId, colors = {}, {}
-    for _, u in ipairs(choices) do
+    local byId, colors, cards = {}, {}, {}
+    for i, u in ipairs(choices) do
+        cards[i] = u.card
         byId[u.id] = u
         if u.color then colors[u.label] = u.color end
     end
 
+    -- real choices are shown as tiles; the story ending has none and stays in the dialog box
+    pickingReward = #cards > 0
+    if pickingReward then RewardPick.open(cards, intro) end
+
     narrator:startScript("upgrade", {
+        hideOptions = pickingReward,
         content = buildUpgradeScript(choices, intro),
         colors = colors,
         observe = {
@@ -1040,7 +1051,7 @@ local function startSkillReward()
 
     if canLearn and canAugment then
         local function route(id, label, text)
-            return { id = id, label = label, text = text, noSiphon = true,
+            return { id = id, label = label, text = text, noSiphon = true, card = RewardPick.route(id, label),
                      apply = function()
                          quietNextMenu = true      -- second step of the same reward
                          table.insert(pendingRewards, 1, id)
@@ -1175,12 +1186,12 @@ local function runPauseAction(action)
     end
 end
 
--- The intro just closed: on to round 1
+-- The intro just closed: pick a first skill, then round 1 starts
 local function finishIntro()
     if not Dev.enabled then markIntroSeen() end
     ignoreDash = true       -- the key that closed the intro shouldn't also dash
-    startRound()
-    love.update = love.gameplay
+    table.insert(pendingRewards, "learn")     -- the same random choice as any new skill
+    nextReward()
 end
 
 local function openClassTiles()
@@ -1197,6 +1208,14 @@ local function pickClass(i)
     pickingClass = false
     narrator:choose(i)
     if not narrator:isOpen() then finishIntro() end
+end
+
+-- Tile numbers match the order of the choices in the menu script
+local function pickReward(i)
+    if not i then return end
+    pickingReward = false
+    ignoreDash = true
+    narrator:choose(i)      -- the choice's closing line then shows as usual
 end
 
 -- The story's last page stays up to be read; the next press opens the tiles
@@ -1280,6 +1299,11 @@ function love.keypressed(key)
         and narrator:isOpen()
     if not inDialogue then return end
  
+    if love.update == love.upgrade and pickingReward then
+        pickReward(RewardPick.keypressed(key))
+        return
+    end
+
     if love.update == love.introDialogue then
         if pickingClass then
             pickClass(ClassPick.keypressed(key))
@@ -1328,6 +1352,7 @@ function love.mousemoved(x, y)
     if love.update == love.skins then Skins.mousemoved(x, y) end
     if love.update == love.paused then pauseButtonHover(x, y) end
     if love.update == love.introDialogue and pickingClass then ClassPick.mousemoved(x, y) end
+    if love.update == love.upgrade and pickingReward then RewardPick.mousemoved(x, y) end
 end
 
 function love.mousepressed(x, y, button)
@@ -1341,6 +1366,8 @@ function love.mousepressed(x, y, button)
         if button == 1 then love.update = love.menu end
     elseif love.update == love.introDialogue and pickingClass then
         pickClass(ClassPick.mousepressed(x, y, button))
+    elseif love.update == love.upgrade and pickingReward then
+        pickReward(RewardPick.mousepressed(x, y, button))
     elseif storyAwaitsClass() then
         if button == 1 then openClassTiles() end
     elseif love.update == love.paused then
@@ -1531,6 +1558,7 @@ function resetGame()
     ignoreDash = false
     replayIntro = false         -- set by the menu's "Replay story"
     pickingClass = false        -- the class tiles are up
+    pickingReward = false       -- the reward tiles are up
     pauseTab = "stats"
     pauseSelected = 1           -- highlighted pause screen button
     runPaused = false
@@ -1975,13 +2003,13 @@ local function drawTutorial()
     entry("Dash", "Space dashes toward your cursor, stopping there if it is close. It has a short cooldown.")
     entry("Cast skills", "Left click, right click, Q, R and F (or 1 to 5) cast your active skills at the cursor.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
-    entry("Dialogue", "Click a choice, or use W and S then Space or Enter.")
+    entry("Choices", "Click a class or reward tile, or use A and D then Enter.")
     entry("Music", "M mutes. The - and = keys change the volume.")
 
     y = y + 8
     heading("UPGRADES")
     entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Enemies sometimes drop potions that heal; they vanish if left too long. Every 5th round is led by a boss.")
-    entry("Skills", "After every 5th round, learn a new skill or augment one you have. Actives are cast by you; passives are always on.")
+    entry("Skills", "Choose a first skill as you start. After every 5th round, learn a new skill or augment one you have. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
     entry("Monster levels", "Tougher ones join every 5 rounds: yellow, then green (poison), red (burn) and ice (freeze).")
 
@@ -2520,7 +2548,11 @@ local function drawScreen()
 
     -- Dialogue UI is drawn last so it sits on top of everything
     love.graphics.setColor(1, 1, 1, 1)
-    narrator:draw()
+    if love.update == love.upgrade and pickingReward then
+        RewardPick.draw()
+    else
+        narrator:draw()
+    end
 
     --Draw pause menu if game is paused
     if love.update == love.paused then
