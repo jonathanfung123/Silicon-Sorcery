@@ -10,6 +10,7 @@ local Records = require 'records'
 local ClassPick = require 'classpick'
 local Classes = require 'classes'
 local Warrior = require 'warrior'
+local C = require 'constants'
  
 local function loadSheet(path, frameTime)
     local image = love.graphics.newImage(path)
@@ -45,134 +46,6 @@ local function loadThreeFrameSheet(path, frameTime)
     return image, anim8.newAnimation(grid('1-2', 1, 1, 2), frameTime), fw, fh
 end
 
-local HIT_FLASH_TIME = 0.1          -- seconds to flash red when player, enemy is hit
-local PLAYER_INVULN_TIME = 0.5      -- seconds of invulnerability after being hit
-local PLAYER_NUMBER_COLOR = { 0.9, 0, 0 }   -- damage taken by the player
--- Health potions: a killed enemy leaves at most one. heal is a share of max HP,
--- chance is per kill in a wave of HEALTH_DROP_WAVE enemies (bigger waves lower it), scale is the sprite size, glow is the halo color. Listed rarest first.
-local HEALTH_DROPS = {
-    { heal = 1.00, chance = 0.002, scale = 2.0, glow = { 1, 0.8, 0.1 }, rays = true },
-    { heal = 0.50, chance = 0.006, scale = 1.5, glow = { 0.2, 0.5, 1 } },
-    { heal = 0.25, chance = 0.02,  scale = 1.0 },
-}
-local HEALTH_DROP_WAVE = 20         -- wave size the chances above are written for
-local HEALTH_DROP_RADIUS = 14       -- pickup size at scale 1
-local HEALTH_DROP_LIFETIME = 15     -- seconds of combat before a potion disappears
-local HEALTH_DROP_WARNING = 4       -- it blinks for this long before going
-local HEAL_NUMBER_COLOR = { 0.2, 1, 0.3 }
-local CRITICAL_HP_PCT = 0.3         -- at or below this share of max HP, hits flash harder
-local SCREEN_FLASH_NORMAL = 0.6     -- strength of the flash above that, as a share of the critical one
-local SCREEN_FLASH_TIME = 0.3       -- seconds the screen flash takes to fade
-local SCREEN_FLASH_TINT = 0.22      -- opacity of the red over the whole screen
-local SCREEN_FLASH_EDGE = 0.7       -- opacity of the red at the screen edges
-local SCREEN_FLASH_EDGE_WIDTH = 60  -- how far the edge glow reaches in (pixels)
-local MAX_DASH_DISTANCE = 150
-local BASE_SHOOT_RATE = 0.5         -- seconds between shots
-local BASE_SPEED = 200
-
-local DOUBLE_UPGRADE_CHANCE = 0.05   -- chance per offered minor upgrade to be doubled
-
-local SKILL_EVERY_ROUNDS = 5           -- a skill or augment is offered after every 5th round
-local ENDING_AT_SKILLS = 4             -- the story ending plays after this many skills
--- Keys (and mouse buttons 1 and 2) that cast the active skills, in the order learned
-local CAST_KEYS = { ["1"] = 1, ["2"] = 2, ["3"] = 3, ["4"] = 4, ["5"] = 5, q = 3, r = 4, f = 5 }
-local CAST_LABELS = { "LMB / 1", "RMB / 2", "Q / 3", "R / 4", "F / 5" }
-local GIANT_FIREBALL_SCALE = 2.5
-local GIANT_FIREBALL_RADIUS = 40
-local CLOAK_REDUCTION = 0.5          -- extra damage reduction while the cloak is active
-local CLOAK_DAMAGE_PCT = 1.5        -- aura damage per second, as a fraction of magic power
-local CLOAK_RADIUS = 90              -- how far the aura reaches (pixels)
-local CLOAK_EXPIRE_DELAY = 1         -- seconds the cloak lasts after the player is hit
-local CLOAK_TINT = { 0.6, 0.85, 1 }  -- light blue
-local ORBIT_COUNT = 3
-local ORBIT_RADIUS = 120            -- distance from the player (pixels)
-local ORBIT_SPEED = 2              -- radians per second
-local ORBIT_ORB_RADIUS = 24        -- hitbox size of each orb
-local ORBIT_SPRITE_SCALE = 1.5    -- placeholder sprite scale
-local ORBIT_DAMAGE_PCT = 2.0       -- 2x magic damage
-local ORBIT_HIT_COOLDOWN = 0.5     -- seconds before the same orb can hit the same enemy again
-local ICICLE_COUNT = 7
-local ICICLE_CONE = math.rad(60)   -- total width of the cone
-local ICICLE_SPEED = 450
-local ICICLE_SCALE = 0.8
-local ICICLE_RADIUS = 12           -- hitbox
-local FROST_SLOW_MULT = 0.7        -- 30% slower
-local FROST_SLOW_DURATION = 2      -- seconds
-local ORBITAL_STRIKE_COUNT = 3     -- strikes per cast
-local ORBITAL_FALL_TIME = 1.0      -- seconds from cast to impact
-local ORBITAL_RADIUS = 75          -- blast radius (pixels)
-local ORBITAL_DAMAGE_PCT = 3.0     -- 3x attack power
-local ORBITAL_SPRITE_SCALE = 2     -- sprite scale
-local ORBITAL_BLAST_TIME = 0.2     -- how long the blast flash stays on screen
-local PLAGUE_COUNT = 5            -- enemies poisoned at once
-local PLAGUE_PCT = 0.3            -- per second, as a fraction of magic power and of physical power
-local PORTAL_RADIUS = 100         -- blast radius at the landing spot
-local PORTAL_DAMAGE_PCT = 1.5     -- 1.5x magic power
-local PORTAL_REDUCTION = 0.2      -- extra damage reduction after teleporting
-local PORTAL_BUFF_TIME = 1        -- seconds that reduction lasts
-local PORTAL_BLAST_TIME = 0.25    -- how long the blast flash stays on screen
-
--- Enemies
--- Rounds
-local WAVE_BASE_SIZE = 10                -- enemies in round 1
-local WAVE_SIZE_STEP = 3                 -- extra enemies each round
-local BASE_SPAWNS_PER_SECOND = 2         -- spawn rate in round 1
-local SPAWN_RATE_PER_ROUND = 0.08        -- extra spawns per second each round
-local MAX_SPAWNS_PER_SECOND = 8          -- cap so it can't flood the screen
-local ENEMY_BASE_HP = 15
-local ENEMY_HP_PER_ROUND = 2
-local ENEMY_BASE_DAMAGE = 10
-local ROUNDS_PER_DAMAGE_POINT = 2        -- enemies gain 1 damage every this many rounds
--- Swarming
-local ENEMY_SPEED_VARIATION = 0.15       -- each enemy is up to this much faster or slower
-local ENEMY_MAX_FLANK = math.rad(75)     -- widest angle an enemy curves in at
-local ENEMY_MAX_LEAD = 0.6               -- seconds ahead of the player an enemy may aim
-local ENEMY_COMMIT_DIST = 60             -- closer than this, they head straight for the player
-local ENEMY_FLANK_DIST = 250             -- farther than this, flank and lead apply in full
-local ENEMY_GAP = 4                      -- space kept between two enemies, beyond their radii
-local ENEMY_PLAYER_OVERLAP = 6           -- how far into the player an enemy may press, so it can hit
-local SEPARATION_PASSES = 2
-
--- Enemy types. hp and damage multiply the round's grunt values.
--- A type joins waves at firstRound, taking `share` of the wave, growing by shareStep up to maxShare.
-local ENEMY_TYPES = {
-    grunt   = { hp = 1,   damage = 1, speed = 150, radius = 16, tint = { 1, 1, 1 } },
-    shooter = { hp = 0.8, damage = 1, speed = 120, radius = 16, tint = { 0.85, 0.45, 1 },
-                firstRound = 3, share = 0.10, shareStep = 0.02, maxShare = 0.25 },
-    tank    = { hp = 12,  damage = 2, speed = 60,  radius = 36, tint = { 0.8, 0.35, 0.35 },
-                firstRound = 6, share = 0.05, shareStep = 0.01, maxShare = 0.15 },
-}
-local SHOOTER_RANGE = 250                -- shooters approach until about this close
-local SHOOTER_RETREAT_RANGE = 180        -- and back away when the player is closer than this
-local SHOOTER_STRAFE_MULT = 0.5          -- sideways speed while holding range
-local SHOOTER_FIRE_INTERVAL = 2.5        -- seconds between shots
-local SHOOTER_FIRST_SHOT_MIN = 1.0       -- shortest wait before the first shot
-local ENEMY_SHOT_SPEED = 220
-local ENEMY_SHOT_RADIUS = 7
--- Tanks call in grunts and lob boulders once they are on screen
-local TANK_SUMMON_INTERVAL = 6           -- seconds between summons
-local TANK_SUMMON_COUNT = 2              -- grunts per summon
-local TANK_MAX_SUMMONS = 4               -- summons per tank, so a round can't go on forever
-local TANK_THROW_INTERVAL_MIN = 4        -- seconds between boulders, picked at random in this range
-local TANK_THROW_INTERVAL_MAX = 7
-local BOULDER_FLIGHT_TIME = 1.1          -- seconds from throw to landing
-local BOULDER_BLAST_RADIUS = 60          -- how close to the landing spot you get hit
-local BOULDER_DAMAGE_MULT = 1.5          -- times the tank's touch damage
-local BOULDER_ARC_HEIGHT = 120
-local DAMAGE_NUMBER_TIME = 0.7     -- seconds a damage number stays on screen
-local DAMAGE_NUMBER_RISE = 40      -- pixels per second it floats upward
-local MAGIC_NUMBER_COLOR = { 0.4, 0.6, 1 }
-local PHYSICAL_NUMBER_COLOR = { 1, 0.3, 0.3 }
-
--- Each projectile type: whcih power stat it scales with, and what % of player power it deals
-local PROJECTILES = {
-    fireball = { stat = "magic", pct = 1.0 },
-    bullet   = { stat = "attack", pct = 1.0 },
-
-    giant_fireball = { stat = "magic", pct = 2.0},
-    icicle = { stat = "magic", pct = 1.5 },
-}
-
 -- Power stat * its own multiplier. With Armored Bullets, armor counts as extra physical power.
 local function getPower(stat)
     if stat == "magic" then
@@ -203,12 +76,12 @@ local function separateEnemies()
         return math.cos(a), math.sin(a), 0
     end
 
-    for _ = 1, SEPARATION_PASSES do
+    for _ = 1, C.SEPARATION_PASSES do
         for i = 1, #enemies - 1 do
             local a = enemies[i]
             for j = i + 1, #enemies do
                 local b = enemies[j]
-                local spacing = a.radius + b.radius + ENEMY_GAP
+                local spacing = a.radius + b.radius + C.ENEMY_GAP
                 -- cheap check first, since most pairs are far apart
                 if math.abs(a.x - b.x) < spacing and math.abs(a.y - b.y) < spacing then
                     local nx, ny, d = direction(a.x, a.y, b.x, b.y)
@@ -225,7 +98,7 @@ local function separateEnemies()
         end
 
         for _, e in ipairs(enemies) do
-            local spacing = e.radius + player.radius - ENEMY_PLAYER_OVERLAP
+            local spacing = e.radius + player.radius - C.ENEMY_PLAYER_OVERLAP
             local nx, ny, d = direction(player.x, player.y, e.x, e.y)
             if d < spacing then
                 e.x = player.x + nx * spacing
@@ -259,11 +132,11 @@ end
 -- Maybe leaves a potion where an enemy died, kept on screen and above the bottom bar
 local function rollHealthDrop(x, y)
     -- spread over the wave, so every round averages the same number of potions
-    local plannedSize = WAVE_BASE_SIZE + WAVE_SIZE_STEP * (round - 1)
-    local scale = HEALTH_DROP_WAVE / plannedSize
+    local plannedSize = C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)
+    local scale = C.HEALTH_DROP_WAVE / plannedSize
 
     local roll = math.random()
-    for _, kind in ipairs(HEALTH_DROPS) do
+    for _, kind in ipairs(C.HEALTH_DROPS) do
         local chance = kind.chance * scale
         if roll < chance then
             table.insert(healthDrops, {
@@ -284,7 +157,7 @@ local function updateHealthDrops(dt)
     for i = #healthDrops, 1, -1 do
         local drop = healthDrops[i]
         drop.age = drop.age + dt
-        local reach = player.radius + HEALTH_DROP_RADIUS * drop.kind.scale
+        local reach = player.radius + C.HEALTH_DROP_RADIUS * drop.kind.scale
         local dx, dy = drop.x - player.x, drop.y - player.y
         if player.hp < player.maxHp and dx * dx + dy * dy < reach * reach then
             local healed = math.min(player.maxHp - player.hp, player.maxHp * drop.kind.heal)
@@ -297,7 +170,7 @@ local function updateHealthDrops(dt)
                 timer = 0,
             })
             table.remove(healthDrops, i)
-        elseif drop.age >= HEALTH_DROP_LIFETIME then
+        elseif drop.age >= C.HEALTH_DROP_LIFETIME then
             table.remove(healthDrops, i)
         end
     end
@@ -308,8 +181,8 @@ local function drawHealthDrops()
     for _, drop in ipairs(healthDrops) do
         local kind = drop.kind
         -- blink when nearly gone, by hiding it every other eighth of a second
-        local left = HEALTH_DROP_LIFETIME - (drop.age or 0)
-        local visible = left > HEALTH_DROP_WARNING or math.floor(left * 8) % 2 == 0
+        local left = C.HEALTH_DROP_LIFETIME - (drop.age or 0)
+        local visible = left > C.HEALTH_DROP_WARNING or math.floor(left * 8) % 2 == 0
         if visible then
             if kind.glow then
                 local r, g, b = kind.glow[1], kind.glow[2], kind.glow[3]
@@ -339,7 +212,7 @@ end
 local function damageEnemy(index, amount, stat)
     local e = enemies[index]
     e.enemy_hp = e.enemy_hp - amount
-    e.hitFlash = HIT_FLASH_TIME
+    e.hitFlash = C.HIT_FLASH_TIME
 
     table.insert(damageNumbers, {
         x = e.x + math.random(-10, 10),
@@ -368,23 +241,23 @@ local function updateDamageNumbers(dt)
     for i = #damageNumbers, 1, -1 do
         local n = damageNumbers[i]
         n.timer = n.timer + dt
-        n.y = n.y - DAMAGE_NUMBER_RISE * dt
-        if n.timer >= DAMAGE_NUMBER_TIME then table.remove(damageNumbers, i) end
+        n.y = n.y - C.DAMAGE_NUMBER_RISE * dt
+        if n.timer >= C.DAMAGE_NUMBER_TIME then table.remove(damageNumbers, i) end
     end
 end
 
 -- Total damage reduction, including any temporary, capped at 95%
 local function getDamageReduction()
     local r = player.damageReduction
-    if player.cloakActive then r = r + CLOAK_REDUCTION end
-    if player.portalBuffTimer > 0 then r = r + PORTAL_REDUCTION end
+    if player.cloakActive then r = r + C.CLOAK_REDUCTION end
+    if player.portalBuffTimer > 0 then r = r + C.PORTAL_REDUCTION end
     if player.warCryTimer > 0 then r = r + Warrior.WARCRY_REDUCTION end
     return math.min(0.95, r)
 end
 
 -- Seconds between enemy spawns, shrinking each round. Capped at a minimum spawn interval.
 local function getSpawnInterval()
-    local rate = math.min(MAX_SPAWNS_PER_SECOND, BASE_SPAWNS_PER_SECOND + SPAWN_RATE_PER_ROUND * (round - 1))
+    local rate = math.min(C.MAX_SPAWNS_PER_SECOND, C.BASE_SPAWNS_PER_SECOND + C.SPAWN_RATE_PER_ROUND * (round - 1))
     return 1 / rate
 end
 
@@ -395,8 +268,8 @@ local function hurtPlayer(amount)
     -- percent reduction first, then flat defense (minimum 1)
     local damage = math.max(1, amount * (1 - getDamageReduction()) - player.defense)
     player.hp = player.hp - damage
-    player.hitFlashTimer = HIT_FLASH_TIME
-    player.invulnTimer = PLAYER_INVULN_TIME
+    player.hitFlashTimer = C.HIT_FLASH_TIME
+    player.invulnTimer = C.PLAYER_INVULN_TIME
 
     table.insert(damageNumbers, {
         x = player.x,
@@ -405,14 +278,14 @@ local function hurtPlayer(amount)
         stat = "player",
         timer = 0,
     })
-    player.screenFlashTimer = SCREEN_FLASH_TIME
-    player.screenFlashStrength = player.hp <= player.maxHp * CRITICAL_HP_PCT and 1 or SCREEN_FLASH_NORMAL
+    player.screenFlashTimer = C.SCREEN_FLASH_TIME
+    player.screenFlashStrength = player.hp <= player.maxHp * C.CRITICAL_HP_PCT and 1 or C.SCREEN_FLASH_NORMAL
     Music.hurt()
 
     -- The hit that breaks the cloak is still reduced; the cloak fades 1 second later
     if player.cloakActive and not player.cloakExpiring then
         player.cloakExpiring = true
-        player.cloakExpireTimer = CLOAK_EXPIRE_DELAY
+        player.cloakExpireTimer = C.CLOAK_EXPIRE_DELAY
     end
 end
 
@@ -430,13 +303,13 @@ local function updateShooter(e, dt, speed)
     if not e.entered then
         -- head for the middle of the screen, which is sure to bring it into view
         angle = math.atan2(screenHeight / 2 - e.y, screenWidth / 2 - e.x)
-    elseif dist < SHOOTER_RETREAT_RANGE then
+    elseif dist < C.SHOOTER_RETREAT_RANGE then
         angle = toPlayer + math.pi
-    elseif dist > SHOOTER_RANGE then
+    elseif dist > C.SHOOTER_RANGE then
         angle = toPlayer
     else
         angle = toPlayer + e.strafeDir * math.pi / 2
-        speed = speed * SHOOTER_STRAFE_MULT
+        speed = speed * C.SHOOTER_STRAFE_MULT
     end
 
     e.x = e.x + math.cos(angle) * speed * dt
@@ -445,7 +318,7 @@ local function updateShooter(e, dt, speed)
     if not e.entered then return end
     e.fireTimer = e.fireTimer - dt
     if e.fireTimer <= 0 then
-        e.fireTimer = SHOOTER_FIRE_INTERVAL
+        e.fireTimer = C.SHOOTER_FIRE_INTERVAL
         local aim = math.atan2(player.y - e.y, player.x - e.x)
         table.insert(enemyShots, {
             x = e.x,
@@ -460,10 +333,10 @@ end
 local function updateEnemyShots(dt)
     for i = #enemyShots, 1, -1 do
         local shot = enemyShots[i]
-        shot.x = shot.x + shot.dx * ENEMY_SHOT_SPEED * dt
-        shot.y = shot.y + shot.dy * ENEMY_SHOT_SPEED * dt
+        shot.x = shot.x + shot.dx * C.ENEMY_SHOT_SPEED * dt
+        shot.y = shot.y + shot.dy * C.ENEMY_SHOT_SPEED * dt
 
-        if getDistance(player.x, player.y, shot.x, shot.y) < player.radius + ENEMY_SHOT_RADIUS then
+        if getDistance(player.x, player.y, shot.x, shot.y) < player.radius + C.ENEMY_SHOT_RADIUS then
             hurtPlayer(shot.damage)
             table.remove(enemyShots, i)
         elseif shot.x < 0 or shot.x > screenWidth or shot.y < 0 or shot.y > screenHeight then
@@ -484,7 +357,7 @@ local function fanAngles(center, count, step)
 end
 
 local function addProjectile(kind, x, y, angle, speed, radius, damageMult, extra)
-    local proj = PROJECTILES[kind]
+    local proj = C.PROJECTILES[kind]
     local b = {
         kind = kind,
         x = x,
@@ -541,8 +414,8 @@ local function castGiantFireball(aimX, aimY)
     local dist = math.sqrt(dx * dx + dy * dy)
 
     for _, a in ipairs(fanAngles(math.atan2(dy, dx), 1 + mods.projectiles, math.rad(18))) do
-        addProjectile("giant_fireball", player.x, player.y, a, 300, GIANT_FIREBALL_RADIUS * mods.area, mods.damage, {
-            scale = GIANT_FIREBALL_SCALE * mods.area,
+        addProjectile("giant_fireball", player.x, player.y, a, 300, C.GIANT_FIREBALL_RADIUS * mods.area, mods.damage, {
+            scale = C.GIANT_FIREBALL_SCALE * mods.area,
             travelRemaining = dist,  -- distance to where the mouse was
             hitEnemies = {},         -- enemies already damaged, so each is hit only once
         })
@@ -566,10 +439,10 @@ local function updateCloak(dt)
     player.cloakAuraTimer = player.cloakAuraTimer + dt
     if player.cloakAuraTimer >= 1 then
         player.cloakAuraTimer = player.cloakAuraTimer - 1
-        local damage = getPower("magic") * CLOAK_DAMAGE_PCT * mods.damage
+        local damage = getPower("magic") * C.CLOAK_DAMAGE_PCT * mods.damage
         for i = #enemies, 1, -1 do
             local e = enemies[i]
-            if getDistance(player.x, player.y, e.x, e.y) < CLOAK_RADIUS * mods.area then
+            if getDistance(player.x, player.y, e.x, e.y) < C.CLOAK_RADIUS * mods.area then
                 damageEnemy(i, damage, "magic")
             end
         end
@@ -593,13 +466,13 @@ end
 
 -- Current position of each orb
 local function getOrbPositions()
-    local count = ORBIT_COUNT + Skills.mods(player, "arcane_orbit").projectiles
+    local count = C.ORBIT_COUNT + Skills.mods(player, "arcane_orbit").projectiles
     local list = {}
     for i = 0, count - 1 do
         local a = player.orbitAngle + i * (2 * math.pi / count)
         list[i + 1] = {
-            x = player.x + math.cos(a) * ORBIT_RADIUS,
-            y = player.y + math.sin(a) * ORBIT_RADIUS,
+            x = player.x + math.cos(a) * C.ORBIT_RADIUS,
+            y = player.y + math.sin(a) * C.ORBIT_RADIUS,
         }
     end
     return list
@@ -610,9 +483,9 @@ local function updateOrbit(dt)
     if not player.hasOrbit then return end
     local mods = Skills.mods(player, "arcane_orbit")
 
-    player.orbitAngle = player.orbitAngle + ORBIT_SPEED * player.castSpeed * dt
+    player.orbitAngle = player.orbitAngle + C.ORBIT_SPEED * player.castSpeed * dt
 
-    local damage = getPower("magic") * ORBIT_DAMAGE_PCT * mods.damage
+    local damage = getPower("magic") * C.ORBIT_DAMAGE_PCT * mods.damage
     for i, orb in ipairs(getOrbPositions()) do
         -- weak keys, so dead enemies don't pile up in the table
         local hits = player.orbitHits[i] or setmetatable({}, { __mode = "k" })
@@ -626,8 +499,8 @@ local function updateOrbit(dt)
 
         for e_idx = #enemies, 1, -1 do
             local e = enemies[e_idx]
-            if not hits[e] and getDistance(orb.x, orb.y, e.x, e.y) < ORBIT_ORB_RADIUS * mods.area + e.radius then
-                hits[e] = ORBIT_HIT_COOLDOWN
+            if not hits[e] and getDistance(orb.x, orb.y, e.x, e.y) < C.ORBIT_ORB_RADIUS * mods.area + e.radius then
+                hits[e] = C.ORBIT_HIT_COOLDOWN
                 damageEnemy(e_idx, damage, "magic")
             end
         end
@@ -638,11 +511,11 @@ end
 local function castIcicles(aimX, aimY)
     local mods = Skills.mods(player, "frostbite")
     local center = math.atan2(aimY - player.y, aimX - player.x)
-    local count = ICICLE_COUNT + mods.projectiles
+    local count = C.ICICLE_COUNT + mods.projectiles
 
-    for _, a in ipairs(fanAngles(center, count, ICICLE_CONE / (count - 1))) do
-        addProjectile("icicle", player.x, player.y, a, ICICLE_SPEED, ICICLE_RADIUS * mods.area, mods.damage,
-            { scale = ICICLE_SCALE * mods.area })
+    for _, a in ipairs(fanAngles(center, count, C.ICICLE_CONE / (count - 1))) do
+        addProjectile("icicle", player.x, player.y, a, C.ICICLE_SPEED, C.ICICLE_RADIUS * mods.area, mods.damage,
+            { scale = C.ICICLE_SCALE * mods.area })
     end
 end
 
@@ -652,8 +525,8 @@ end
 local function castOrbitalStrike()
     local mods = Skills.mods(player, "orbital_strike")
     local extra = math.floor(math.max(0, player.attackSpeed - 1) + 1e-6)
-    local count = ORBITAL_STRIKE_COUNT + extra + mods.projectiles
-    local radius = ORBITAL_RADIUS * mods.area
+    local count = C.ORBITAL_STRIKE_COUNT + extra + mods.projectiles
+    local radius = C.ORBITAL_RADIUS * mods.area
 
     -- keeps the blast circle mostly on screen, however large it gets
     local marginX = math.min(radius, screenWidth / 3)
@@ -689,11 +562,11 @@ local function updateStrikes(dt)
         local s = strikes[i]
         if not s.landed then
             s.timer = s.timer + dt
-            if s.timer >= ORBITAL_FALL_TIME then
+            if s.timer >= C.ORBITAL_FALL_TIME then
                 -- Impact: damage everything in the blast radius
                 s.landed = true
-                s.blastTimer = ORBITAL_BLAST_TIME
-                local damage = getPower("attack") * ORBITAL_DAMAGE_PCT * s.damageMult
+                s.blastTimer = C.ORBITAL_BLAST_TIME
+                local damage = getPower("attack") * C.ORBITAL_DAMAGE_PCT * s.damageMult
                 for e_idx = #enemies, 1, -1 do
                     local e = enemies[e_idx]
                     if getDistance(s.x, s.y, e.x, e.y) < s.radius + e.radius then
@@ -710,7 +583,7 @@ end
 
 -- Spreading Plague: poison the closest enemies. Returns false if there was no one to poison.
 local function castPlague()
-    local count = PLAGUE_COUNT + Skills.mods(player, "spreading_plague").projectiles
+    local count = C.PLAGUE_COUNT + Skills.mods(player, "spreading_plague").projectiles
     local poisoned = false
     for _ = 1, count do
         if not poisonClosest(player.x, player.y) then break end
@@ -736,7 +609,7 @@ local function updatePlague(dt)
     local function hit(host, stat)
         for i, e in ipairs(enemies) do
             if e == host then
-                damageEnemy(i, getPower(stat) * PLAGUE_PCT * damageMult, stat)
+                damageEnemy(i, getPower(stat) * C.PLAGUE_PCT * damageMult, stat)
                 return
             end
         end
@@ -751,17 +624,17 @@ end
 -- Portal Jump: blast around the landing spot
 local function portalBlast()
     local mods = Skills.mods(player, "portal_jump")
-    local radius = PORTAL_RADIUS * mods.area
-    local damage = getPower("magic") * PORTAL_DAMAGE_PCT * mods.damage
+    local radius = C.PORTAL_RADIUS * mods.area
+    local damage = getPower("magic") * C.PORTAL_DAMAGE_PCT * mods.damage
     for i = #enemies, 1, -1 do
         local e = enemies[i]
         if getDistance(player.x, player.y, e.x, e.y) < radius + e.radius then
             damageEnemy(i, damage, "magic")
         end
     end
-    player.portalBuffTimer = PORTAL_BUFF_TIME
+    player.portalBuffTimer = C.PORTAL_BUFF_TIME
     table.insert(blasts, { x = player.x, y = player.y, radius = radius,
-                           timer = PORTAL_BLAST_TIME, color = { 0.7, 0.4, 1 } })
+                           timer = C.PORTAL_BLAST_TIME, color = { 0.7, 0.4, 1 } })
 end
 
 -- Active skills -------------------------------------------------------------
@@ -897,7 +770,7 @@ local upgradePool = {
     { id = "speed", base = 15, decimals = 0,       -- percent
       label = function(v) return "Fleet of Foot - +" .. fmt(v) .. "% move speed" end,
       text = "The ground slips away beneath your boots.",
-      apply = function(v) player.speed = player.speed + v / 100 * BASE_SPEED end },
+      apply = function(v) player.speed = player.speed + v / 100 * C.BASE_SPEED end },
     --rare 3% chance upgrades
       { id = "damage_mult", base = 7, rare = 0.03,
       label = function(v) return "Overwhelming Force - +" .. fmt(v) .. "% damage multiplier" end,
@@ -937,7 +810,7 @@ local skillEffects = {
     end,
     overclocked_servos = function()
         player.attackSpeed = player.attackSpeed + 1.0            -- +100% attack speed
-        player.speed = player.speed + BASE_SPEED                 -- +100% movement speed
+        player.speed = player.speed + C.BASE_SPEED                 -- +100% movement speed
     end,
     mana_siphon = function()
         player.castSpeed = player.castSpeed + 1.0                -- + 100% cast speed
@@ -977,7 +850,7 @@ local statAugments = {
     end,
     overclocked_servos = function()
         player.attackSpeed = roundTo(player.attackSpeed + 0.20, 2)
-        player.speed = player.speed + BASE_SPEED * 0.20
+        player.speed = player.speed + C.BASE_SPEED * 0.20
     end,
     reinforced_bullets = function() player.defense = player.defense + 8 end,
     bloodthirst = function() player.killHeal = player.killHeal + 1 end,
@@ -1000,7 +873,7 @@ local function learnSkill(id)
     end
     if skillEffects[id] then skillEffects[id](order) end
 
-    if order == ENDING_AT_SKILLS then pendingEnding = true end
+    if order == C.ENDING_AT_SKILLS then pendingEnding = true end
 end
 
 local function augmentSkill(skill, kind)
@@ -1135,7 +1008,7 @@ local function pickUpgrades(n)
         local value = roundTo(u.base * rollMultiplier(), u.decimals or 1)
 
         -- 1% chance to double the upgrade
-        local doubled = math.random() < DOUBLE_UPGRADE_CHANCE
+        local doubled = math.random() < C.DOUBLE_UPGRADE_CHANCE
         if doubled then value = roundTo(value * 2, u.decimals or 1) end
 
         -- golden wins over light blue, even for a rare upgrade
@@ -1229,18 +1102,18 @@ local function startEndingScript()
     end
 
     local wizards, cybers = 0, 0
-    for i = 1, ENDING_AT_SKILLS do
+    for i = 1, C.ENDING_AT_SKILLS do
         if Skills.byId[player.skills[i].id].pool == "Wizard" then wizards = wizards + 1 else cybers = cybers + 1 end
     end
 
     local text
-    if wizards >= ENDING_AT_SKILLS then
+    if wizards >= C.ENDING_AT_SKILLS then
         text = {
             "TEXT FOR FOUR WIZARDRY UPGRADES",
             "You walked the old path to its end, and the magic answered every time.",
             "The machines have never seen anything like you.",
         }
-    elseif cybers >= ENDING_AT_SKILLS then
+    elseif cybers >= C.ENDING_AT_SKILLS then
         text = {
             "TEXT FOR FOUR CYBERNETIC UPGRADES",
             "You gave yourself to the machines piece by piece, and they took everything you offered.",
@@ -1261,16 +1134,13 @@ end
 -- Save data ------------------------------------------------------------------
 --
 
--- Written to LÖVE's save folder once the opening story has been finished
-local INTRO_SEEN_FILE = "intro_seen"
-
 local function hasSeenIntro()
-    return love.filesystem.getInfo(INTRO_SEEN_FILE) ~= nil
+    return love.filesystem.getInfo(C.INTRO_SEEN_FILE) ~= nil
 end
 
 local function markIntroSeen()
     -- if the write fails, the story just plays again next time
-    love.filesystem.write(INTRO_SEEN_FILE, "1")
+    love.filesystem.write(C.INTRO_SEEN_FILE, "1")
 end
 
 -- The intro with the story removed, leaving only the starting set choice.
@@ -1296,7 +1166,7 @@ end
 local function buildSpawnQueue(size)
     local queue = {}
     for _, name in ipairs({ "shooter", "tank" }) do
-        local t = ENEMY_TYPES[name]
+        local t = C.ENEMY_TYPES[name]
         if round >= t.firstRound then
             local share = math.min(t.maxShare, t.share + t.shareStep * (round - t.firstRound))
             for _ = 1, math.max(1, math.floor(size * share + 0.5)) do table.insert(queue, name) end
@@ -1314,7 +1184,7 @@ end
 -- Sets up the next wave
 local function startRound()
     round = round + 1
-    waveSize = WAVE_BASE_SIZE + WAVE_SIZE_STEP * (round - 1)
+    waveSize = C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)
     toSpawn = waveSize
     spawnQueue = buildSpawnQueue(waveSize)
     enemySpawnTimer = math.huge   -- the first enemy appears right away
@@ -1384,7 +1254,7 @@ end
 -- Queues the rewards for the wave that was just cleared
 local function finishRound()
     Records.addRound()
-    if round % SKILL_EVERY_ROUNDS == 0 then table.insert(pendingRewards, "skill") end
+    if round % C.SKILL_EVERY_ROUNDS == 0 then table.insert(pendingRewards, "skill") end
     table.insert(pendingRewards, "minor")
     if math.random() < Relics.CHANCE then table.insert(pendingRewards, "relic") end
     damageNumbers = {}
@@ -1518,7 +1388,7 @@ function love.keypressed(key)
     end
 
     if love.update == love.gameplay then
-        if CAST_KEYS[key] then castSlot(CAST_KEYS[key]) end
+        if C.CAST_KEYS[key] then castSlot(C.CAST_KEYS[key]) end
         return
     end
  
@@ -1766,29 +1636,29 @@ function resetGame()
 end
  
 local function spawnEnemy(kind, x, y)
-    local enemyType = ENEMY_TYPES[kind]
+    local enemyType = C.ENEMY_TYPES[kind]
     local newEnemy = {
         kind = kind,
         x = x,
         y = y,
-        enemy_hp = (ENEMY_BASE_HP + ENEMY_HP_PER_ROUND * (round - 1)) * enemyType.hp,
-        damage = (ENEMY_BASE_DAMAGE + math.floor((round - 1) / ROUNDS_PER_DAMAGE_POINT)) * enemyType.damage,
-        speed = enemyType.speed * (1 + (math.random() * 2 - 1) * ENEMY_SPEED_VARIATION),
+        enemy_hp = (C.ENEMY_BASE_HP + C.ENEMY_HP_PER_ROUND * (round - 1)) * enemyType.hp,
+        damage = (C.ENEMY_BASE_DAMAGE + math.floor((round - 1) / C.ROUNDS_PER_DAMAGE_POINT)) * enemyType.damage,
+        speed = enemyType.speed * (1 + (math.random() * 2 - 1) * C.ENEMY_SPEED_VARIATION),
         -- only grunts flank and cut the player off
-        flank = kind == "grunt" and (math.random() * 2 - 1) * ENEMY_MAX_FLANK or 0,
-        lead = kind == "grunt" and math.random() * ENEMY_MAX_LEAD or 0,
+        flank = kind == "grunt" and (math.random() * 2 - 1) * C.ENEMY_MAX_FLANK or 0,
+        lead = kind == "grunt" and math.random() * C.ENEMY_MAX_LEAD or 0,
         radius = enemyType.radius,
 
         -- shooters only
         entered = false,
         strafeDir = math.random() < 0.5 and -1 or 1,
-        fireTimer = SHOOTER_FIRST_SHOT_MIN + math.random() * (SHOOTER_FIRE_INTERVAL - SHOOTER_FIRST_SHOT_MIN),
+        fireTimer = C.SHOOTER_FIRST_SHOT_MIN + math.random() * (C.SHOOTER_FIRE_INTERVAL - C.SHOOTER_FIRST_SHOT_MIN),
 
         -- tanks only
         onScreen = false,
-        summonTimer = TANK_SUMMON_INTERVAL / 2,
-        summonsLeft = TANK_MAX_SUMMONS,
-        throwTimer = TANK_THROW_INTERVAL_MIN / 2,
+        summonTimer = C.TANK_SUMMON_INTERVAL / 2,
+        summonsLeft = C.TANK_MAX_SUMMONS,
+        throwTimer = C.TANK_THROW_INTERVAL_MIN / 2,
 
         slowTimer = 0,                          -- time left on the frostbite slow
         hitFlash = 0,                           -- Time left for hit flash effect
@@ -1804,7 +1674,7 @@ local function throwBoulder(tank)
         fromY = tank.y,
         x = player.x,           -- lands where the player is now, so moving dodges it
         y = player.y,
-        damage = tank.damage * BOULDER_DAMAGE_MULT,
+        damage = tank.damage * C.BOULDER_DAMAGE_MULT,
         timer = 0,
     })
 end
@@ -1813,12 +1683,12 @@ local function updateBoulders(dt)
     for i = #boulders, 1, -1 do
         local rock = boulders[i]
         rock.timer = rock.timer + dt
-        if rock.timer >= BOULDER_FLIGHT_TIME then
-            if getDistance(player.x, player.y, rock.x, rock.y) < BOULDER_BLAST_RADIUS then
+        if rock.timer >= C.BOULDER_FLIGHT_TIME then
+            if getDistance(player.x, player.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then
                 hurtPlayer(rock.damage)
             end
-            table.insert(blasts, { x = rock.x, y = rock.y, radius = BOULDER_BLAST_RADIUS,
-                                   timer = PORTAL_BLAST_TIME, color = { 0.75, 0.55, 0.35 } })
+            table.insert(blasts, { x = rock.x, y = rock.y, radius = C.BOULDER_BLAST_RADIUS,
+                                   timer = C.PORTAL_BLAST_TIME, color = { 0.75, 0.55, 0.35 } })
             table.remove(boulders, i)
         end
     end
@@ -1833,14 +1703,14 @@ local function updateTanks(dt)
             if e.onScreen then
                 e.throwTimer = e.throwTimer - dt
                 if e.throwTimer <= 0 then
-                    e.throwTimer = TANK_THROW_INTERVAL_MIN
-                        + math.random() * (TANK_THROW_INTERVAL_MAX - TANK_THROW_INTERVAL_MIN)
+                    e.throwTimer = C.TANK_THROW_INTERVAL_MIN
+                        + math.random() * (C.TANK_THROW_INTERVAL_MAX - C.TANK_THROW_INTERVAL_MIN)
                     throwBoulder(e)
                 end
 
                 e.summonTimer = e.summonTimer - dt
                 if e.summonTimer <= 0 and e.summonsLeft > 0 then
-                    e.summonTimer = TANK_SUMMON_INTERVAL
+                    e.summonTimer = C.TANK_SUMMON_INTERVAL
                     e.summonsLeft = e.summonsLeft - 1
                     table.insert(summoners, e)
                 end
@@ -1851,15 +1721,15 @@ local function updateTanks(dt)
     -- added after the loop, since summoning grows the list being walked
     for _, tank in ipairs(summoners) do
         local start = math.random() * 2 * math.pi
-        for i = 1, TANK_SUMMON_COUNT do
-            local a = start + i * (2 * math.pi / TANK_SUMMON_COUNT)
+        for i = 1, C.TANK_SUMMON_COUNT do
+            local a = start + i * (2 * math.pi / C.TANK_SUMMON_COUNT)
             local reach = tank.radius + 24
             spawnEnemy("grunt", tank.x + math.cos(a) * reach, tank.y + math.sin(a) * reach)
             enemies[#enemies].summoned = true
             waveSize = waveSize + 1       -- keeps the round progress bar honest
         end
         table.insert(blasts, { x = tank.x, y = tank.y, radius = tank.radius + 30,
-                               timer = PORTAL_BLAST_TIME, color = { 1, 0.3, 0.3 } })
+                               timer = C.PORTAL_BLAST_TIME, color = { 1, 0.3, 0.3 } })
     end
 end
 
@@ -2000,7 +1870,7 @@ function love.gameplay(dt)
         local dist = math.sqrt(dx * dx + dy * dy)
 
         if dist > 1 then  -- ignore the dash if the cursor is right on top of the player
-            local travel = math.min(dist, MAX_DASH_DISTANCE)
+            local travel = math.min(dist, C.MAX_DASH_DISTANCE)
             if hasSkill("portal_jump") then
                 -- teleport straight to the cursor (or the max distance toward it)
                 player.x = math.max(0, math.min(player.x + dx / dist * travel, screenWidth - player.radius))
@@ -2050,7 +1920,7 @@ function love.gameplay(dt)
         local spawnX, spawnY
 
         local kind = table.remove(spawnQueue) or "grunt"
-        local enemyType = ENEMY_TYPES[kind]
+        local enemyType = C.ENEMY_TYPES[kind]
         local margin = 14 + enemyType.radius   -- far enough out that big enemies don't pop into view
  
         if side == 1 then       -- Top
@@ -2084,15 +1954,15 @@ function love.gameplay(dt)
         local speedMult = 1
         if e.slowTimer > 0 then
             e.slowTimer = e.slowTimer - dt
-            speedMult = e.slowMult or FROST_SLOW_MULT
+            speedMult = e.slowMult or C.FROST_SLOW_MULT
         end
 
         if e.kind == "shooter" then
             updateShooter(e, dt, e.speed * speedMult)
         else
             -- 0 when close (charge straight in), 1 when far (flank and cut the player off)
-            local spread = (getDistance(player.x, player.y, e.x, e.y) - ENEMY_COMMIT_DIST)
-                / (ENEMY_FLANK_DIST - ENEMY_COMMIT_DIST)
+            local spread = (getDistance(player.x, player.y, e.x, e.y) - C.ENEMY_COMMIT_DIST)
+                / (C.ENEMY_FLANK_DIST - C.ENEMY_COMMIT_DIST)
             spread = math.max(0, math.min(1, spread))
 
             local targetX = math.max(0, math.min(screenWidth, player.x + playerVX * e.lead * spread))
@@ -2119,7 +1989,7 @@ function love.gameplay(dt)
     -- Automatic attack toward the mouse: a sword swing, or a shot
     shootTimer = shootTimer + dt
     local isSword = player.weapon == "sword"
-    local interval = isSword and Warrior.attackInterval() or BASE_SHOOT_RATE / player.attackSpeed
+    local interval = isSword and Warrior.attackInterval() or C.BASE_SHOOT_RATE / player.attackSpeed
     if shootTimer >= interval then
         shootTimer = 0
 
@@ -2195,7 +2065,7 @@ function love.gameplay(dt)
 
                         -- Frostbite: icicles slow the enemy they hit
                         if b.kind == "icicle" then
-                            e.slowTimer = FROST_SLOW_DURATION
+                            e.slowTimer = C.FROST_SLOW_DURATION
                         end
 
                         damageEnemy(e_idx, getProjectileDamage(b), b.stat)
@@ -2297,35 +2167,21 @@ local function drawTutorial()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
--- The two pause screens and where their tab buttons sit
-local PAUSE_TABS = {
-    { id = "stats", name = "Stats", x = 36, w = 80 },
-    { id = "tree", name = "Skill tree", x = 122, w = 100 },
-}
-local PAUSE_TAB_Y, PAUSE_TAB_H = 20, 24
-
 function switchPauseTab()
     pauseTab = pauseTab == "stats" and "tree" or "stats"
 end
 
 function clickPauseTab(x, y)
-    for _, tab in ipairs(PAUSE_TABS) do
-        if x >= tab.x and x <= tab.x + tab.w and y >= PAUSE_TAB_Y and y <= PAUSE_TAB_Y + PAUSE_TAB_H then
+    for _, tab in ipairs(C.PAUSE_TABS) do
+        if x >= tab.x and x <= tab.x + tab.w and y >= C.PAUSE_TAB_Y and y <= C.PAUSE_TAB_Y + C.PAUSE_TAB_H then
             pauseTab = tab.id
         end
     end
 end
 
--- The buttons at the top right of both pause screens
-local PAUSE_BUTTONS = {
-    { id = "resume",   name = "Resume",    x = 492, w = 80 },
-    { id = "restart",  name = "Restart",   x = 578, w = 80 },
-    { id = "mainmenu", name = "Main menu", x = 664, w = 100 },
-}
-
 local function pauseButtonIndex(x, y)
-    for i, b in ipairs(PAUSE_BUTTONS) do
-        if x >= b.x and x <= b.x + b.w and y >= PAUSE_TAB_Y and y <= PAUSE_TAB_Y + PAUSE_TAB_H then
+    for i, b in ipairs(C.PAUSE_BUTTONS) do
+        if x >= b.x and x <= b.x + b.w and y >= C.PAUSE_TAB_Y and y <= C.PAUSE_TAB_Y + C.PAUSE_TAB_H then
             return i
         end
     end
@@ -2333,7 +2189,7 @@ end
 
 function pauseButtonAt(x, y)
     local i = pauseButtonIndex(x, y)
-    return i and PAUSE_BUTTONS[i].id
+    return i and C.PAUSE_BUTTONS[i].id
 end
 
 function pauseButtonHover(x, y)
@@ -2343,27 +2199,27 @@ end
 -- W / S move the highlight; returns the button's id when it is confirmed
 function pauseButtonKey(key)
     if key == "w" then
-        pauseSelected = (pauseSelected - 2) % #PAUSE_BUTTONS + 1
+        pauseSelected = (pauseSelected - 2) % #C.PAUSE_BUTTONS + 1
     elseif key == "s" then
-        pauseSelected = pauseSelected % #PAUSE_BUTTONS + 1
+        pauseSelected = pauseSelected % #C.PAUSE_BUTTONS + 1
     elseif key == "return" or key == "kpenter" or key == "space" then
-        return PAUSE_BUTTONS[pauseSelected].id
+        return C.PAUSE_BUTTONS[pauseSelected].id
     end
 end
 
 local function drawPauseButtons()
-    for i, b in ipairs(PAUSE_BUTTONS) do
+    for i, b in ipairs(C.PAUSE_BUTTONS) do
         local chosen = i == pauseSelected
         love.graphics.setColor(0.32, 0.25, 0.08, chosen and 1 or 0)
-        love.graphics.rectangle("fill", b.x, PAUSE_TAB_Y, b.w, PAUSE_TAB_H, 5, 5)
+        love.graphics.rectangle("fill", b.x, C.PAUSE_TAB_Y, b.w, C.PAUSE_TAB_H, 5, 5)
         if chosen then
             love.graphics.setColor(1, 0.82, 0.25, 1)
         else
             love.graphics.setColor(1, 1, 1, 0.6)
         end
-        love.graphics.rectangle("line", b.x, PAUSE_TAB_Y, b.w, PAUSE_TAB_H, 5, 5)
+        love.graphics.rectangle("line", b.x, C.PAUSE_TAB_Y, b.w, C.PAUSE_TAB_H, 5, 5)
         love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.printf(b.name, b.x, PAUSE_TAB_Y + 5, b.w, "center")
+        love.graphics.printf(b.name, b.x, C.PAUSE_TAB_Y + 5, b.w, "center")
     end
 end
 
@@ -2385,7 +2241,7 @@ function drawSkillBar()
         love.graphics.rectangle("line", x, y, w, h, 4, 4)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.printf(Skills.byId[s.id].short, x, y + 3, w, "center")
-        love.graphics.printf(CAST_LABELS[i], x, y + 19, w, "center")
+        love.graphics.printf(C.CAST_LABELS[i], x, y + 19, w, "center")
         x = x + w + gap
     end
     love.graphics.setColor(1, 1, 1, 1)
@@ -2408,13 +2264,13 @@ function drawPauseMenu()
     love.graphics.printf("PAUSED", boxX, boxY + 10, boxW, "center")
     love.graphics.setFont(defaultFont)
 
-    for _, tab in ipairs(PAUSE_TABS) do
+    for _, tab in ipairs(C.PAUSE_TABS) do
         local selected = tab.id == pauseTab
         love.graphics.setColor(0.25, 0.55, 0.9, selected and 0.9 or 0.15)
-        love.graphics.rectangle("fill", tab.x, PAUSE_TAB_Y, tab.w, PAUSE_TAB_H, 5, 5)
+        love.graphics.rectangle("fill", tab.x, C.PAUSE_TAB_Y, tab.w, C.PAUSE_TAB_H, 5, 5)
         love.graphics.setColor(1, 1, 1, selected and 1 or 0.6)
-        love.graphics.rectangle("line", tab.x, PAUSE_TAB_Y, tab.w, PAUSE_TAB_H, 5, 5)
-        love.graphics.printf(tab.name, tab.x, PAUSE_TAB_Y + 5, tab.w, "center")
+        love.graphics.rectangle("line", tab.x, C.PAUSE_TAB_Y, tab.w, C.PAUSE_TAB_H, 5, 5)
+        love.graphics.printf(tab.name, tab.x, C.PAUSE_TAB_Y + 5, tab.w, "center")
     end
     love.graphics.setColor(1, 1, 1, 1)
     drawPauseButtons()
@@ -2431,7 +2287,7 @@ function drawPauseMenu()
     local stats = {
         "Health: " .. math.floor(math.max(0, player.hp)) .. " / " .. fmt(player.maxHp),
         string.format("Health regen: %.1f HP/s", player.regen),
-        "Speed: " .. pct(player.speed / BASE_SPEED),
+        "Speed: " .. pct(player.speed / C.BASE_SPEED),
         "",
         "Defense",
         "    Armor: " .. fmt(player.defense),
@@ -2478,7 +2334,7 @@ function drawPauseMenu()
             if def.type == kind then
                 slot, count = slot + 1, count + 1
                 local line = def.name
-                if kind == "active" then line = CAST_LABELS[slot] .. "  " .. line end
+                if kind == "active" then line = C.CAST_LABELS[slot] .. "  " .. line end
                 love.graphics.print(line, x, y)
                 love.graphics.setColor(0.65, 0.65, 0.7, 1)
                 love.graphics.printf(table.concat(def.tags, ", "), x, y, width, "right")
@@ -2562,19 +2418,19 @@ local function drawScreen()
 
     -- Boulder landing spots, filling in as the rock comes down
     for _, rock in ipairs(boulders) do
-        local p = rock.timer / BOULDER_FLIGHT_TIME
+        local p = rock.timer / C.BOULDER_FLIGHT_TIME
         love.graphics.setColor(0.8, 0.1, 0.1, 0.15)
-        love.graphics.circle("fill", rock.x, rock.y, BOULDER_BLAST_RADIUS)
+        love.graphics.circle("fill", rock.x, rock.y, C.BOULDER_BLAST_RADIUS)
         love.graphics.setColor(0.8, 0.1, 0.1, 0.35)
-        love.graphics.circle("fill", rock.x, rock.y, BOULDER_BLAST_RADIUS * p)
+        love.graphics.circle("fill", rock.x, rock.y, C.BOULDER_BLAST_RADIUS * p)
         love.graphics.setColor(0.8, 0.1, 0.1, 0.9)
-        love.graphics.circle("line", rock.x, rock.y, BOULDER_BLAST_RADIUS)
+        love.graphics.circle("line", rock.x, rock.y, C.BOULDER_BLAST_RADIUS)
     end
 
     -- Orbital Strike warning circles
     for _, s in ipairs(strikes) do
         if not s.landed then
-            local p = s.timer / ORBITAL_FALL_TIME
+            local p = s.timer / C.ORBITAL_FALL_TIME
             love.graphics.setColor(0, 0, 0, 0.25 + 0.3 * p)   -- gets darker as the strike nears
             love.graphics.circle("fill", s.x, s.y, s.radius)
             love.graphics.setColor(0, 0, 0, 0.8)
@@ -2584,10 +2440,10 @@ local function drawScreen()
  
     -- Celestial Cloak damage radius
     if player.cloakActive then
-        local radius = CLOAK_RADIUS * Skills.mods(player, "celestial_cloak").area
-        love.graphics.setColor(CLOAK_TINT[1], CLOAK_TINT[2], CLOAK_TINT[3], 0.15)
+        local radius = C.CLOAK_RADIUS * Skills.mods(player, "celestial_cloak").area
+        love.graphics.setColor(C.CLOAK_TINT[1], C.CLOAK_TINT[2], C.CLOAK_TINT[3], 0.15)
         love.graphics.circle("fill", player.x, player.y, radius)
-        love.graphics.setColor(CLOAK_TINT[1], CLOAK_TINT[2], CLOAK_TINT[3], 0.6)
+        love.graphics.setColor(C.CLOAK_TINT[1], C.CLOAK_TINT[2], C.CLOAK_TINT[3], 0.6)
         love.graphics.circle("line", player.x, player.y, radius)
     end
 
@@ -2595,9 +2451,9 @@ local function drawScreen()
     love.graphics.setColor(1, 1, 1, 1)
 
     -- Draw player (light blue while the cloak is active, red flash on top when hit)
-    local flash = player.hitFlashTimer / HIT_FLASH_TIME
+    local flash = player.hitFlashTimer / C.HIT_FLASH_TIME
     local tr, tg, tb = 1, 1, 1
-    if player.cloakActive then tr, tg, tb = CLOAK_TINT[1], CLOAK_TINT[2], CLOAK_TINT[3] end
+    if player.cloakActive then tr, tg, tb = C.CLOAK_TINT[1], C.CLOAK_TINT[2], C.CLOAK_TINT[3] end
     love.graphics.setColor(tr, tg * (1 - 0.8 * flash), tb * (1 - 0.8 * flash), 1)
     local sprite = playerSprites[player.spriteKey]
     sprite.animation:draw(sprite.image, player.x, player.y, 0, 1.5, 1.5, 16, 16)
@@ -2607,7 +2463,7 @@ local function drawScreen()
     -- Arcane Orbit orbs (giant fireball sprite as a placeholder)
     if player.hasOrbit then
         love.graphics.setColor(1, 1, 1, 1)
-        local orbScale = ORBIT_SPRITE_SCALE * Skills.mods(player, "arcane_orbit").area
+        local orbScale = C.ORBIT_SPRITE_SCALE * Skills.mods(player, "arcane_orbit").area
         for _, orb in ipairs(getOrbPositions()) do
             giantFireballAnimation:draw(giantFireballImage, orb.x, orb.y, 0,
                 orbScale, orbScale, giantFireballW / 2, giantFireballH / 2)
@@ -2616,14 +2472,14 @@ local function drawScreen()
 
     -- Draw enemies (light blue while slowed, red flash on top when hit)
     for _, e in ipairs(enemies) do
-        local flash = e.hitFlash / HIT_FLASH_TIME
+        local flash = e.hitFlash / C.HIT_FLASH_TIME
         local r, g, b = 1, 1, 1
         if e.poisoned and e.slowTimer > 0 then r, g, b = 0.3, 0.9, 0.9        -- poisoned and slowed: teal
         elseif e.poisoned then r, g, b = 0.5, 1, 0.5                          -- poisoned: green
         elseif e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                -- slowed: blue
-        local enemyType = ENEMY_TYPES[e.kind]
+        local enemyType = C.ENEMY_TYPES[e.kind]
         local tint = enemyType.tint
-        local scale = 1.5 * enemyType.radius / ENEMY_TYPES.grunt.radius
+        local scale = 1.5 * enemyType.radius / C.ENEMY_TYPES.grunt.radius
         love.graphics.setColor(r * tint[1], g * tint[2] * (1 - 0.8 * flash), b * tint[3] * (1 - 0.8 * flash), 1)
         e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
     end
@@ -2632,16 +2488,16 @@ local function drawScreen()
     -- Enemy shots: red orbs with a pale core
     for _, shot in ipairs(enemyShots) do
         love.graphics.setColor(0.9, 0.1, 0.2, 1)
-        love.graphics.circle("fill", shot.x, shot.y, ENEMY_SHOT_RADIUS)
+        love.graphics.circle("fill", shot.x, shot.y, C.ENEMY_SHOT_RADIUS)
         love.graphics.setColor(1, 0.85, 0.85, 1)
-        love.graphics.circle("fill", shot.x, shot.y, ENEMY_SHOT_RADIUS * 0.4)
+        love.graphics.circle("fill", shot.x, shot.y, C.ENEMY_SHOT_RADIUS * 0.4)
     end
 
     -- Boulders in the air, arcing from the tank to the landing spot
     for _, rock in ipairs(boulders) do
-        local p = rock.timer / BOULDER_FLIGHT_TIME
+        local p = rock.timer / C.BOULDER_FLIGHT_TIME
         local x = rock.fromX + (rock.x - rock.fromX) * p
-        local y = rock.fromY + (rock.y - rock.fromY) * p - math.sin(p * math.pi) * BOULDER_ARC_HEIGHT
+        local y = rock.fromY + (rock.y - rock.fromY) * p - math.sin(p * math.pi) * C.BOULDER_ARC_HEIGHT
         love.graphics.setColor(0.35, 0.27, 0.22, 1)
         love.graphics.circle("fill", x, y, 18, 7)
         love.graphics.setColor(0.55, 0.45, 0.36, 1)
@@ -2669,21 +2525,21 @@ local function drawScreen()
     -- Orbital Strike: falling sprite, then the blast flash
     for _, s in ipairs(strikes) do
         if s.landed then
-            local a = s.blastTimer / ORBITAL_BLAST_TIME
+            local a = s.blastTimer / C.ORBITAL_BLAST_TIME
             love.graphics.setColor(1, 0.7, 0.2, 0.6 * a)
             love.graphics.circle("fill", s.x, s.y, s.radius)
         else
-            local p = s.timer / ORBITAL_FALL_TIME
-            local startY = -bigHurtyW * ORBITAL_SPRITE_SCALE   -- once rotated, its width is the vertical length
+            local p = s.timer / C.ORBITAL_FALL_TIME
+            local startY = -bigHurtyW * C.ORBITAL_SPRITE_SCALE   -- once rotated, its width is the vertical length
             local y = startY + (s.y - startY) * p * p
             love.graphics.setColor(1, 1, 1, 1)
-            bigHurtyAnimation:draw(bigHurtyImage, s.x, y, math.pi / 2, ORBITAL_SPRITE_SCALE, ORBITAL_SPRITE_SCALE, bigHurtyW / 2, bigHurtyH / 2)
+            bigHurtyAnimation:draw(bigHurtyImage, s.x, y, math.pi / 2, C.ORBITAL_SPRITE_SCALE, C.ORBITAL_SPRITE_SCALE, bigHurtyW / 2, bigHurtyH / 2)
         end
     end
     love.graphics.setColor(1, 1, 1, 1)
 
     for _, bl in ipairs(blasts) do
-        local a = bl.timer / PORTAL_BLAST_TIME
+        local a = bl.timer / C.PORTAL_BLAST_TIME
         love.graphics.setColor(bl.color[1], bl.color[2], bl.color[3], 0.35 * a)
         love.graphics.circle("fill", bl.x, bl.y, bl.radius)
         love.graphics.setColor(bl.color[1], bl.color[2], bl.color[3], 0.9 * a)
@@ -2695,8 +2551,8 @@ local function drawScreen()
     love.graphics.setFont(damageFont)
     for _, n in ipairs(damageNumbers) do
         if n.stat ~= "player" and n.stat ~= "heal" then
-            local alpha = 1 - (n.timer / DAMAGE_NUMBER_TIME)
-            local c = (n.stat == "magic") and MAGIC_NUMBER_COLOR or PHYSICAL_NUMBER_COLOR
+            local alpha = 1 - (n.timer / C.DAMAGE_NUMBER_TIME)
+            local c = (n.stat == "magic") and C.MAGIC_NUMBER_COLOR or C.PHYSICAL_NUMBER_COLOR
             love.graphics.setColor(0, 0, 0, alpha * 0.8)              -- shadow, so the number reads on any background
             love.graphics.print(n.text, n.x + 1, n.y + 1)
             love.graphics.setColor(c[1], c[2], c[3], alpha)
@@ -2708,16 +2564,16 @@ local function drawScreen()
  
     -- Red flash when hit, stronger at critical health (under the HUD, so HP stays readable)
     if player.screenFlashTimer > 0 and love.update == love.gameplay then
-        local strength = player.screenFlashTimer / SCREEN_FLASH_TIME * player.screenFlashStrength
-        love.graphics.setColor(1, 0, 0, SCREEN_FLASH_TINT * strength)
+        local strength = player.screenFlashTimer / C.SCREEN_FLASH_TIME * player.screenFlashStrength
+        love.graphics.setColor(1, 0, 0, C.SCREEN_FLASH_TINT * strength)
         love.graphics.rectangle("fill", 0, 0, screenWidth, screenHeight)
 
         -- Edge glow: nested outlines that get fainter toward the middle
         local step = 4
         love.graphics.setLineWidth(step)
-        for inset = 0, SCREEN_FLASH_EDGE_WIDTH - step, step do
-            local fade = 1 - inset / SCREEN_FLASH_EDGE_WIDTH
-            love.graphics.setColor(0.8, 0, 0, SCREEN_FLASH_EDGE * fade * strength)
+        for inset = 0, C.SCREEN_FLASH_EDGE_WIDTH - step, step do
+            local fade = 1 - inset / C.SCREEN_FLASH_EDGE_WIDTH
+            love.graphics.setColor(0.8, 0, 0, C.SCREEN_FLASH_EDGE * fade * strength)
             love.graphics.rectangle("line", inset + step / 2, inset + step / 2,
                 screenWidth - 2 * inset - step, screenHeight - 2 * inset - step)
         end
@@ -2728,9 +2584,9 @@ local function drawScreen()
     love.graphics.setFont(playerDamageFont)
     for _, n in ipairs(damageNumbers) do
         if n.stat == "player" or n.stat == "heal" then
-            local color = n.stat == "heal" and HEAL_NUMBER_COLOR or PLAYER_NUMBER_COLOR
+            local color = n.stat == "heal" and C.HEAL_NUMBER_COLOR or C.PLAYER_NUMBER_COLOR
             -- stays solid for the first half, then fades
-            local alpha = math.min(1, 2 * (1 - n.timer / DAMAGE_NUMBER_TIME))
+            local alpha = math.min(1, 2 * (1 - n.timer / C.DAMAGE_NUMBER_TIME))
             local x, y = n.x - 50, n.y
             love.graphics.setColor(0, 0, 0, alpha)
             for ox = -2, 2, 2 do

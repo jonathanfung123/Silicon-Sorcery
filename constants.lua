@@ -1,0 +1,151 @@
+-- Every tuning number and fixed table used by main.lua, in one table. Keeping
+-- them here stops main.lua running into Lua's limit of 200 local variables.
+
+local C = {}
+
+C.HIT_FLASH_TIME = 0.1          -- seconds to flash red when player, enemy is hit
+C.PLAYER_INVULN_TIME = 0.5      -- seconds of invulnerability after being hit
+C.PLAYER_NUMBER_COLOR = { 0.9, 0, 0 }   -- damage taken by the player
+-- Health potions: a killed enemy leaves at most one. heal is a share of max HP,
+-- chance is per kill in a wave of HEALTH_DROP_WAVE enemies (bigger waves lower it), scale is the sprite size, glow is the halo color. Listed rarest first.
+C.HEALTH_DROPS = {
+    { heal = 1.00, chance = 0.002, scale = 2.0, glow = { 1, 0.8, 0.1 }, rays = true },
+    { heal = 0.50, chance = 0.006, scale = 1.5, glow = { 0.2, 0.5, 1 } },
+    { heal = 0.25, chance = 0.02,  scale = 1.0 },
+}
+C.HEALTH_DROP_WAVE = 20         -- wave size the chances above are written for
+C.HEALTH_DROP_RADIUS = 14       -- pickup size at scale 1
+C.HEALTH_DROP_LIFETIME = 15     -- seconds of combat before a potion disappears
+C.HEALTH_DROP_WARNING = 4       -- it blinks for this long before going
+C.HEAL_NUMBER_COLOR = { 0.2, 1, 0.3 }
+C.CRITICAL_HP_PCT = 0.3         -- at or below this share of max HP, hits flash harder
+C.SCREEN_FLASH_NORMAL = 0.6     -- strength of the flash above that, as a share of the critical one
+C.SCREEN_FLASH_TIME = 0.3       -- seconds the screen flash takes to fade
+C.SCREEN_FLASH_TINT = 0.22      -- opacity of the red over the whole screen
+C.SCREEN_FLASH_EDGE = 0.7       -- opacity of the red at the screen edges
+C.SCREEN_FLASH_EDGE_WIDTH = 60  -- how far the edge glow reaches in (pixels)
+C.MAX_DASH_DISTANCE = 150
+C.BASE_SHOOT_RATE = 0.5         -- seconds between shots
+C.BASE_SPEED = 200
+
+C.DOUBLE_UPGRADE_CHANCE = 0.05   -- chance per offered minor upgrade to be doubled
+
+C.SKILL_EVERY_ROUNDS = 5           -- a skill or augment is offered after every 5th round
+C.ENDING_AT_SKILLS = 4             -- the story ending plays after this many skills
+-- Keys (and mouse buttons 1 and 2) that cast the active skills, in the order learned
+C.CAST_KEYS = { ["1"] = 1, ["2"] = 2, ["3"] = 3, ["4"] = 4, ["5"] = 5, q = 3, r = 4, f = 5 }
+C.CAST_LABELS = { "LMB / 1", "RMB / 2", "Q / 3", "R / 4", "F / 5" }
+C.GIANT_FIREBALL_SCALE = 2.5
+C.GIANT_FIREBALL_RADIUS = 40
+C.CLOAK_REDUCTION = 0.5          -- extra damage reduction while the cloak is active
+C.CLOAK_DAMAGE_PCT = 1.5        -- aura damage per second, as a fraction of magic power
+C.CLOAK_RADIUS = 90              -- how far the aura reaches (pixels)
+C.CLOAK_EXPIRE_DELAY = 1         -- seconds the cloak lasts after the player is hit
+C.CLOAK_TINT = { 0.6, 0.85, 1 }  -- light blue
+C.ORBIT_COUNT = 3
+C.ORBIT_RADIUS = 120            -- distance from the player (pixels)
+C.ORBIT_SPEED = 2              -- radians per second
+C.ORBIT_ORB_RADIUS = 24        -- hitbox size of each orb
+C.ORBIT_SPRITE_SCALE = 1.5    -- placeholder sprite scale
+C.ORBIT_DAMAGE_PCT = 2.0       -- 2x magic damage
+C.ORBIT_HIT_COOLDOWN = 0.5     -- seconds before the same orb can hit the same enemy again
+C.ICICLE_COUNT = 7
+C.ICICLE_CONE = math.rad(60)   -- total width of the cone
+C.ICICLE_SPEED = 450
+C.ICICLE_SCALE = 0.8
+C.ICICLE_RADIUS = 12           -- hitbox
+C.FROST_SLOW_MULT = 0.7        -- 30% slower
+C.FROST_SLOW_DURATION = 2      -- seconds
+C.ORBITAL_STRIKE_COUNT = 3     -- strikes per cast
+C.ORBITAL_FALL_TIME = 1.0      -- seconds from cast to impact
+C.ORBITAL_RADIUS = 75          -- blast radius (pixels)
+C.ORBITAL_DAMAGE_PCT = 3.0     -- 3x attack power
+C.ORBITAL_SPRITE_SCALE = 2     -- sprite scale
+C.ORBITAL_BLAST_TIME = 0.2     -- how long the blast flash stays on screen
+C.PLAGUE_COUNT = 5            -- enemies poisoned at once
+C.PLAGUE_PCT = 0.3            -- per second, as a fraction of magic power and of physical power
+C.PORTAL_RADIUS = 100         -- blast radius at the landing spot
+C.PORTAL_DAMAGE_PCT = 1.5     -- 1.5x magic power
+C.PORTAL_REDUCTION = 0.2      -- extra damage reduction after teleporting
+C.PORTAL_BUFF_TIME = 1        -- seconds that reduction lasts
+C.PORTAL_BLAST_TIME = 0.25    -- how long the blast flash stays on screen
+
+-- Enemies
+-- Rounds
+C.WAVE_BASE_SIZE = 10                -- enemies in round 1
+C.WAVE_SIZE_STEP = 3                 -- extra enemies each round
+C.BASE_SPAWNS_PER_SECOND = 2         -- spawn rate in round 1
+C.SPAWN_RATE_PER_ROUND = 0.08        -- extra spawns per second each round
+C.MAX_SPAWNS_PER_SECOND = 8          -- cap so it can't flood the screen
+C.ENEMY_BASE_HP = 15
+C.ENEMY_HP_PER_ROUND = 2
+C.ENEMY_BASE_DAMAGE = 10
+C.ROUNDS_PER_DAMAGE_POINT = 2        -- enemies gain 1 damage every this many rounds
+-- Swarming
+C.ENEMY_SPEED_VARIATION = 0.15       -- each enemy is up to this much faster or slower
+C.ENEMY_MAX_FLANK = math.rad(75)     -- widest angle an enemy curves in at
+C.ENEMY_MAX_LEAD = 0.6               -- seconds ahead of the player an enemy may aim
+C.ENEMY_COMMIT_DIST = 60             -- closer than this, they head straight for the player
+C.ENEMY_FLANK_DIST = 250             -- farther than this, flank and lead apply in full
+C.ENEMY_GAP = 4                      -- space kept between two enemies, beyond their radii
+C.ENEMY_PLAYER_OVERLAP = 6           -- how far into the player an enemy may press, so it can hit
+C.SEPARATION_PASSES = 2
+
+-- Enemy types. hp and damage multiply the round's grunt values.
+-- A type joins waves at firstRound, taking `share` of the wave, growing by shareStep up to maxShare.
+C.ENEMY_TYPES = {
+    grunt   = { hp = 1,   damage = 1, speed = 150, radius = 16, tint = { 1, 1, 1 } },
+    shooter = { hp = 0.8, damage = 1, speed = 120, radius = 16, tint = { 0.85, 0.45, 1 },
+                firstRound = 3, share = 0.10, shareStep = 0.02, maxShare = 0.25 },
+    tank    = { hp = 12,  damage = 2, speed = 60,  radius = 36, tint = { 0.8, 0.35, 0.35 },
+                firstRound = 6, share = 0.05, shareStep = 0.01, maxShare = 0.15 },
+}
+C.SHOOTER_RANGE = 250                -- shooters approach until about this close
+C.SHOOTER_RETREAT_RANGE = 180        -- and back away when the player is closer than this
+C.SHOOTER_STRAFE_MULT = 0.5          -- sideways speed while holding range
+C.SHOOTER_FIRE_INTERVAL = 2.5        -- seconds between shots
+C.SHOOTER_FIRST_SHOT_MIN = 1.0       -- shortest wait before the first shot
+C.ENEMY_SHOT_SPEED = 220
+C.ENEMY_SHOT_RADIUS = 7
+-- Tanks call in grunts and lob boulders once they are on screen
+C.TANK_SUMMON_INTERVAL = 6           -- seconds between summons
+C.TANK_SUMMON_COUNT = 2              -- grunts per summon
+C.TANK_MAX_SUMMONS = 4               -- summons per tank, so a round can't go on forever
+C.TANK_THROW_INTERVAL_MIN = 4        -- seconds between boulders, picked at random in this range
+C.TANK_THROW_INTERVAL_MAX = 7
+C.BOULDER_FLIGHT_TIME = 1.1          -- seconds from throw to landing
+C.BOULDER_BLAST_RADIUS = 60          -- how close to the landing spot you get hit
+C.BOULDER_DAMAGE_MULT = 1.5          -- times the tank's touch damage
+C.BOULDER_ARC_HEIGHT = 120
+C.DAMAGE_NUMBER_TIME = 0.7     -- seconds a damage number stays on screen
+C.DAMAGE_NUMBER_RISE = 40      -- pixels per second it floats upward
+C.MAGIC_NUMBER_COLOR = { 0.4, 0.6, 1 }
+C.PHYSICAL_NUMBER_COLOR = { 1, 0.3, 0.3 }
+
+-- Each projectile type: whcih power stat it scales with, and what % of player power it deals
+C.PROJECTILES = {
+    fireball = { stat = "magic", pct = 1.0 },
+    bullet   = { stat = "attack", pct = 1.0 },
+
+    giant_fireball = { stat = "magic", pct = 2.0},
+    icicle = { stat = "magic", pct = 1.5 },
+}
+
+-- Written to LÖVE's save folder once the opening story has been finished
+C.INTRO_SEEN_FILE = "intro_seen"
+
+-- The two pause screens and where their tab buttons sit
+C.PAUSE_TABS = {
+    { id = "stats", name = "Stats", x = 36, w = 80 },
+    { id = "tree", name = "Skill tree", x = 122, w = 100 },
+}
+C.PAUSE_TAB_Y, C.PAUSE_TAB_H = 20, 24
+
+-- The buttons at the top right of both pause screens
+C.PAUSE_BUTTONS = {
+    { id = "resume",   name = "Resume",    x = 492, w = 80 },
+    { id = "restart",  name = "Restart",   x = 578, w = 80 },
+    { id = "mainmenu", name = "Main menu", x = 664, w = 100 },
+}
+
+return C
