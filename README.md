@@ -237,12 +237,14 @@ Every 5 rounds a tougher level joins the waves. All enemy types can have a level
 | Level | From round | Glow | Effect when it hits you |
 | --- | --- | --- | --- |
 | 1 | 1 | none | none |
-| 2 | 6 | yellow | none, just tougher |
-| 3 | 11 | green | Poison: lose 2% of max HP a second for 4 seconds |
-| 4 | 16 | red | Burn: lose 2% of max HP a second for 3 seconds, and deal 25% less damage |
-| 5 | 21 | ice blue | Freeze: you can't move, dash, attack or cast for 1 second, then move at half speed for 3 seconds |
+| 2 | 6 | yellow | Shock: deal half damage for 4 seconds. These enemies are also noticeably faster |
+| 3 | 11 | green | Poison: lose 4% of max HP a second for 4 seconds, and hits on you deal 1.5x damage |
+| 4 | 16 | red | Burn: lose 4% of max HP a second for 3 seconds, hits on you deal 1.5x damage, and you deal 25% less |
+| 5 | 21 | ice blue | Freeze: you can't move, dash, attack or cast for 1 second, then crawl at move speed 5 for 5 seconds |
 
-Poison and burn ignore armor (percent damage reduction still applies). After a freeze you can't be frozen again for a short while. Effects clear when a new round starts. A boss has the highest level of its round.
+Poison, burn and shock stack. Each hit adds its time again, up to 10 seconds. Once there, every further hit refreshes the 10 seconds and makes the effect 1% stronger: poison and burn take 1% more of max HP a second and add 1% to the damage you take, and shock takes 1% off the damage you deal (never below 10% of normal). The stacks are lost when the effect wears off. Poison and burn together make hits deal 2x.
+
+Poison and burn damage ignores armor (percent damage reduction still applies). After a freeze you can't be frozen again for a short while. Effects clear when a new round starts. A boss has the highest level of its round.
 
 Each run starts on the class screen, with a tile each for **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP) and **Ranger** (bow, physical damage). Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
 

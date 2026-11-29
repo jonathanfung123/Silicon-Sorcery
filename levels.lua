@@ -11,19 +11,27 @@ local NEWEST_MAX = 0.60
 -- hp, damage and speed multiply the round's values; color is the sheen
 Levels.list = {
     { hp = 1.0, damage = 1.00, speed = 1.00 },
-    { hp = 1.4, damage = 1.25, speed = 1.05, color = { 1, 0.9, 0.1 } },
+    { hp = 1.4, damage = 1.25, speed = 1.35, color = { 1, 0.9, 0.1 }, effect = "shock" },
     { hp = 1.8, damage = 1.50, speed = 1.10, color = { 0.2, 1, 0.2 }, effect = "poison" },
     { hp = 2.3, damage = 1.75, speed = 1.10, color = { 1, 0.15, 0.05 }, effect = "burn" },
     { hp = 2.9, damage = 2.00, speed = 1.10, color = { 0.6, 0.9, 1 }, effect = "freeze" },
 }
 
+-- Poison, burn and shock: each hit adds time, up to MAX_TIME. Once there, every further
+-- hit refreshes it and adds a stack, which makes it STACK_STEP stronger until it wears off.
 Levels.POISON_TIME = 4
 Levels.BURN_TIME = 3
-Levels.DOT_PCT = 0.02           -- share of max HP lost per second to poison or burn
+Levels.SHOCK_TIME = 4
+Levels.MAX_TIME = 10
+Levels.STACK_STEP = 0.01
+Levels.DOT_PCT = 0.04           -- share of max HP lost per second to poison or burn
+Levels.DOT_TAKEN_BONUS = 0.5    -- poison and burn each make hits on the player this much stronger
 Levels.BURN_DAMAGE_MULT = 0.75  -- the player deals this much damage while burning
+Levels.SHOCK_DAMAGE_MULT = 0.5  -- and this much while shocked
+Levels.MIN_DAMAGE_MULT = 0.1    -- shock stacks can't take it below this
 Levels.FREEZE_TIME = 1
-Levels.SLOW_TIME = 3            -- slow that follows a freeze
-Levels.SLOW_MULT = 0.5
+Levels.SLOW_TIME = 5            -- slow that follows a freeze
+Levels.SLOW_SPEED = 5           -- move speed while slowed, whatever the player's bonuses
 Levels.FREEZE_IMMUNITY = 2      -- after the slow ends, before another freeze can happen
 
 -- The highest level that appears in a round
@@ -75,16 +83,30 @@ end
 --
 
 function Levels.newStatus()
-    return { poison = 0, burn = 0, freeze = 0, slow = 0, immune = 0, poisonTick = 0, burnTick = 0 }
+    return { poison = 0, burn = 0, shock = 0, freeze = 0, slow = 0, immune = 0,
+             poisonTick = 0, burnTick = 0,
+             poisonStacks = 0, burnStacks = 0, shockStacks = 0 }
+end
+
+local function build(status, name, time)
+    if status[name .. "Maxed"] then
+        status[name .. "Stacks"] = status[name .. "Stacks"] + 1
+        status[name] = Levels.MAX_TIME
+    else
+        status[name] = math.min(Levels.MAX_TIME, status[name] + time)
+        status[name .. "Maxed"] = status[name] >= Levels.MAX_TIME
+    end
 end
 
 -- A hit landed from an enemy of this level
 function Levels.apply(status, level)
     local effect = Levels.list[level or 1].effect
     if effect == "poison" then
-        status.poison = Levels.POISON_TIME      -- restarts, never stacks
+        build(status, "poison", Levels.POISON_TIME)
     elseif effect == "burn" then
-        status.burn = Levels.BURN_TIME
+        build(status, "burn", Levels.BURN_TIME)
+    elseif effect == "shock" then
+        build(status, "shock", Levels.SHOCK_TIME)
     elseif effect == "freeze" and status.immune <= 0 then
         status.freeze = Levels.FREEZE_TIME
         status.slow = Levels.SLOW_TIME
@@ -92,9 +114,14 @@ function Levels.apply(status, level)
     end
 end
 
--- Runs the timers; returns how many poison and burn damage ticks came due
+local function expire(status, name)
+    status[name], status[name .. "Stacks"], status[name .. "Maxed"] = 0, 0, false
+end
+
+-- Runs the timers; returns a list with one entry per poison or burn damage tick that
+-- came due: the share of max HP it takes
 function Levels.update(status, dt)
-    local ticks = 0
+    local ticks = {}
     for _, name in ipairs({ "poison", "burn" }) do
         if status[name] > 0 then
             local step = math.min(dt, status[name])
@@ -104,10 +131,18 @@ function Levels.update(status, dt)
             status[clock] = status[clock] + step
             if status[clock] >= 1 - 1e-6 then
                 status[clock] = status[clock] - 1
-                ticks = ticks + 1
+                table.insert(ticks, Levels.DOT_PCT + Levels.STACK_STEP * status[name .. "Stacks"])
             end
-            if status[name] <= 1e-6 then status[name], status[clock] = 0, 0 end
+            if status[name] <= 1e-6 then
+                expire(status, name)
+                status[clock] = 0
+            end
         end
+    end
+
+    if status.shock > 0 then
+        status.shock = status.shock - dt
+        if status.shock <= 1e-6 then expire(status, "shock") end
     end
 
     status.immune = math.max(0, status.immune - dt)
@@ -123,25 +158,45 @@ function Levels.frozen(status)
     return status.freeze > 0
 end
 
-function Levels.moveMult(status)
+-- The player's move speed after any freeze or slow
+function Levels.moveSpeed(status, speed)
     if status.freeze > 0 then return 0 end
-    return status.slow > 0 and Levels.SLOW_MULT or 1
+    return status.slow > 0 and math.min(speed, Levels.SLOW_SPEED) or speed
 end
 
+-- Multiplies the damage the player deals
 function Levels.damageMult(status)
-    return status.burn > 0 and Levels.BURN_DAMAGE_MULT or 1
+    local mult = status.burn > 0 and Levels.BURN_DAMAGE_MULT or 1
+    if status.shock > 0 then
+        mult = mult * (Levels.SHOCK_DAMAGE_MULT - Levels.STACK_STEP * status.shockStacks)
+    end
+    return math.max(Levels.MIN_DAMAGE_MULT, mult)
+end
+
+-- Multiplies the damage of hits on the player; poison and burn add together
+function Levels.takenMult(status)
+    local mult = 1
+    for _, name in ipairs({ "poison", "burn" }) do
+        if status[name] > 0 then
+            mult = mult + Levels.DOT_TAKEN_BONUS + Levels.STACK_STEP * status[name .. "Stacks"]
+        end
+    end
+    return mult
 end
 
 -- What to show under the health bar, as { text, color } entries
 function Levels.describe(status)
     local list = {}
-    local function add(time, text, level)
+    local function add(time, text, level, stacks)
         if time > 0 then
-            table.insert(list, { text = text .. " " .. math.ceil(time - 1e-6) .. "s", color = Levels.list[level].color })
+            text = text .. " " .. math.ceil(time - 1e-6) .. "s"
+            if (stacks or 0) > 0 then text = text .. " +" .. math.floor(stacks * Levels.STACK_STEP * 100 + 0.5) .. "%" end
+            table.insert(list, { text = text, color = Levels.list[level].color })
         end
     end
-    add(status.poison, "Poisoned", 3)
-    add(status.burn, "Burning", 4)
+    add(status.shock, "Shocked", 2, status.shockStacks)
+    add(status.poison, "Poisoned", 3, status.poisonStacks)
+    add(status.burn, "Burning", 4, status.burnStacks)
     if status.freeze > 0 then
         table.insert(list, { text = "Frozen", color = Levels.list[5].color })
     else
