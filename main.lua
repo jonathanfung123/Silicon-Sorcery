@@ -824,7 +824,7 @@ local function castSlot(slot)
  
     local mouseX, mouseY = love.mouse.getPosition()
     if casts[s.id](mouseX, mouseY) ~= false then
-        s.charge = 0
+        if Skills.byId[s.id].cooldown then s.charge = 0 end    -- without one, ready at once
         player.mana = player.mana - cost
     end
 end
@@ -927,8 +927,11 @@ local upgradePool = {
       apply = function(v) player.damageReduction = math.min(0.95, roundTo(player.damageReduction + v / 100, 3)) end },
     { id = "cast_speed", base = 15, decimals = 0, rare = 0.03,   -- percent
       when = function()
-          return player.class.id == "wizard"     -- others have few or no spells
-              or Skills.find(player, "celestial_cloak") ~= nil or Skills.find(player, "portal_jump") ~= nil
+          -- only with something it speeds up: the Wizard's actives have no cooldown
+          for _, id in ipairs({ "celestial_cloak", "portal_jump", "arcane_orbit", "spreading_plague" }) do
+              if Skills.find(player, id) then return true end
+          end
+          return false
       end,
       label = function(v) return "Arcane Tempo - +" .. fmt(v) .. "% cast speed" end,
       text = "Your spells come faster than thought.",
@@ -2537,7 +2540,7 @@ local function drawTutorial()
     entry("Move", "WASD.")
     entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. The Warrior swings a sword; the Brawler punches; the Ranger shoots arrows.")
     entry("Dash", "Space dashes toward your cursor, stopping there if it is close. It has a short cooldown. Shift: Brawler's Final Smash.")
-    entry("Cast skills", "Left click, right click, Q, R and F (or 1 to 5) cast your active skills at the cursor.")
+    entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana only.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
     entry("Choices", "Click a class or reward tile, or use A and D then Enter.")
     entry("Music", "M mutes. The - and = keys change the volume.")

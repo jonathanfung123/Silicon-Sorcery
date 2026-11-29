@@ -87,7 +87,7 @@ Boons, relics, skills and augments are offered as tiles. A light blue shimmer ma
 
 Every new run begins by choosing a starting skill. After that, each of the first four boss rounds opens the **mastery tree**: your class's masteries as nodes on a round board, branching out from a start node. Glowing nodes can be taken; a node further along a branch unlocks once the one before it is taken. Click a node, or use **A** / **D** then **Enter**. The **Learn an active skill instead** button passes over the tree and offers 3 new active skills. The branches are set in `classes.lua` (`masteryParents`). Each class learns only from its own list. Active skills take the cast buttons in the order you learn them, up to five. Every ability, including the dash, is ready again at the start of each round.
 
-Only the Wizard uses mana: active skills cost 10, and some passives reserve part of the maximum (10%, or 25% for Mana Siphon). The other classes are limited by cooldowns alone.
+Only the Wizard uses mana: active skills cost 10 and have no cooldown, so mana alone limits them, and some passives reserve part of the maximum (10%, or 25% for Mana Siphon). The other classes are limited by cooldowns alone.
 
 ### How to read the skill reference
 
@@ -113,9 +113,9 @@ Tanks and bosses are never knocked back.
 
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
-| Giant Fireball | Active | 5 | A large fireball (2x M) that pierces enemies and travels to the aimed point, where it bursts into 8 fireballs |
-| Frostbite Staff | Active | 2.5 | A 60° cone of 7 icicles (1.5x M each) that slow by 30% for 2 s |
-| Spreading Plague | Active | 6 | Tosses a vial at the closest enemy (0.3 to 0.8 s in the air). It poisons the 5 enemies nearest the splash. Each takes 0.3x M plus 0.3x P every second; the poison jumps to another enemy when its host dies |
+| Giant Fireball | Active | - | A large fireball (2x M) that pierces enemies and travels to the aimed point, where it bursts into 8 fireballs |
+| Frostbite Staff | Active | - | A 60° cone of 7 icicles (1.5x M each) that slow by 30% for 2 s |
+| Spreading Plague | Active | - | Tosses a vial at the closest enemy (0.3 to 0.8 s in the air). It poisons the 5 enemies nearest the splash. Each takes 0.3x M plus 0.3x P every second; the poison jumps to another enemy when its host dies |
 | Arcane Orbit | Passive | - | 3 orbs circle you (radius 120), 2x M on touch, at most every 0.5 s per enemy. Spin speed follows cast speed |
 | Immolate | Passive | - | +25 max HP. Burns nearby enemies every second for 0.5x M plus 10% of your max HP. Radius grows with max HP, from 80 up to 260 |
 | Celestial Cloak | Mastery | 10 | Forms by itself: 50% damage reduction and 1.5x M per second within 90. Fades 1 s after you are hit, then recharges |

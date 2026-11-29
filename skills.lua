@@ -14,6 +14,7 @@ local MULTI_SHOT_PROJECTILES = 2    -- Multi-shot: added to every projectile ski
 -- Fields that only some skills have:
 --   weapon:   the weapon ("wand", "gun", "bow", "sword" or "fists") that must be equipped to use the skill
 --   manaCost: mana spent on each cast (active skills)
+--   cooldown: seconds to recharge. The Wizard's actives have none: mana alone limits them
 --   reserve:  share of max mana held back while the skill is on (passive skills)
 --   autocast: a passive with a cooldown that triggers by itself whenever it is ready
 --   icon:     the icon on its tile and mastery node, if not the one its tags suggest
@@ -30,11 +31,11 @@ local Classes = require 'classes'
 Skills.list = {
     -- Wizard
     { id = "giant_fireball", weapon = "wand", manaCost = ACTIVE_MANA_COST, name = "Giant Fireball", short = "Fireball", pool = "Wizard", type = "active",
-      cooldown = 5, tags = { "projectile", "magic", "area", "cooldown", "ranged" },
+      tags = { "projectile", "magic", "area", "ranged" },
       text = "Your flames swell beyond reason.",
       desc = "Cast a giant fireball that pierces enemies and bursts into a ring of fireballs." },
     { id = "frostbite", weapon = "wand", manaCost = ACTIVE_MANA_COST, name = "Frostbite Staff", short = "Frost", pool = "Wizard", type = "active",
-      cooldown = 2.5, tags = { "projectile", "magic", "area", "cooldown", "ranged" },
+      tags = { "projectile", "magic", "area", "ranged" },
       text = "Cold creeps along your staff.",
       desc = "Cast a cone of icicles that damage and slow enemies." },
     { id = "celestial_cloak", shared = true, reserve = PASSIVE_MANA_RESERVE, autocast = true,
@@ -43,7 +44,7 @@ Skills.list = {
       text = "Starlight settles over your shoulders.",
       desc = "A cloak reduces the damage you take and burns nearby enemies. It fades shortly after you are hit, then forms again once its cooldown is over." },
     { id = "spreading_plague", weapon = "wand", manaCost = ACTIVE_MANA_COST, name = "Spreading Plague", short = "Plague", pool = "Wizard", type = "active",
-      cooldown = 6, tags = { "projectile", "magic", "physical", "cooldown", "ranged" },
+      tags = { "projectile", "magic", "physical", "ranged" },
       text = "A sickly green mist clings to your hands.",
       desc = "Toss a vial of poison at the closest enemy. When it shatters, the 5 enemies nearest the splash are poisoned. The poison spreads when a poisoned enemy dies." },
     { id = "arcane_orbit", weapon = "wand", reserve = PASSIVE_MANA_RESERVE, name = "Arcane Orbit", pool = "Wizard", type = "passive",
