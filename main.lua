@@ -10,6 +10,7 @@ local Records = require 'records'
 local ClassPick = require 'classpick'
 local Classes = require 'classes'
 local Warrior = require 'warrior'
+Boss = require 'boss'         -- global: this file is at Lua's limit of 200 locals
  
 local function loadSheet(path, frameTime)
     local image = love.graphics.newImage(path)
@@ -141,6 +142,7 @@ local ENEMY_TYPES = {
                 firstRound = 3, share = 0.10, shareStep = 0.02, maxShare = 0.25 },
     tank    = { hp = 12,  damage = 2, speed = 60,  radius = 36, tint = { 0.8, 0.35, 0.35 },
                 firstRound = 6, share = 0.05, shareStep = 0.01, maxShare = 0.15 },
+    boss    = Boss.TYPE,    -- leads every 5th round
 }
 local SHOOTER_RANGE = 250                -- shooters approach until about this close
 local SHOOTER_RETREAT_RANGE = 180        -- and back away when the player is closer than this
@@ -1315,8 +1317,16 @@ end
 local function startRound()
     round = round + 1
     waveSize = WAVE_BASE_SIZE + WAVE_SIZE_STEP * (round - 1)
+    if Boss.isBossRound(round) then
+        local escorts = math.floor(waveSize * Boss.ESCORT_SHARE)
+        spawnQueue = buildSpawnQueue(escorts)
+        table.insert(spawnQueue, "boss")    -- taken from the end, so it enters first
+        waveSize = escorts + 1
+    else
+        spawnQueue = buildSpawnQueue(waveSize)
+    end
     toSpawn = waveSize
-    spawnQueue = buildSpawnQueue(waveSize)
+    Boss.startRound(round)
     enemySpawnTimer = math.huge   -- the first enemy appears right away
     shootTimer = 0
     Warrior.reset()
@@ -1795,15 +1805,17 @@ local function spawnEnemy(kind, x, y)
         animation = cyborgAnimation:clone()     -- each enemy gets its own animation clock
     }
     newEnemy.animation:gotoFrame(math.random(1, 4)) -- so they don't all animate in sync
+    if kind == "boss" then Boss.init(newEnemy) end
     table.insert(enemies, newEnemy)
 end
 
-local function throwBoulder(tank)
+-- Lands at (x, y), or where the player is now, so moving dodges it
+local function throwBoulder(tank, x, y)
     table.insert(boulders, {
         fromX = tank.x,
         fromY = tank.y,
-        x = player.x,           -- lands where the player is now, so moving dodges it
-        y = player.y,
+        x = x or player.x,
+        y = y or player.y,
         damage = tank.damage * BOULDER_DAMAGE_MULT,
         timer = 0,
     })
@@ -1862,6 +1874,8 @@ local function updateTanks(dt)
                                timer = PORTAL_BLAST_TIME, color = { 1, 0.3, 0.3 } })
     end
 end
+
+Boss.setup({ spawnEnemy = spawnEnemy, throwBoulder = throwBoulder })
 
 --
 -- Update states --------------------------------------------------------------
@@ -2053,7 +2067,10 @@ function love.gameplay(dt)
         local enemyType = ENEMY_TYPES[kind]
         local margin = 14 + enemyType.radius   -- far enough out that big enemies don't pop into view
  
-        if side == 1 then       -- Top
+        if kind == "boss" then  -- always from the top, in the middle
+            spawnX = screenWidth / 2
+            spawnY = -margin
+        elseif side == 1 then   -- Top
             spawnX = math.random(0, screenWidth)
             spawnY = -margin
         elseif side == 2 then   -- Bottom
@@ -2114,6 +2131,7 @@ function love.gameplay(dt)
 
     updateEnemyShots(dt)
     updateTanks(dt)
+    Boss.update(dt)
     updateBoulders(dt)
  
     -- Automatic attack toward the mouse: a sword swing, or a shot
@@ -2278,7 +2296,7 @@ local function drawTutorial()
 
     y = y + 8
     heading("UPGRADES")
-    entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Enemies sometimes drop potions that heal; they vanish if left too long.")
+    entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Enemies sometimes drop potions that heal; they vanish if left too long. Every 5th round is led by a boss.")
     entry("Skills", "After every 5th round, learn a new skill or augment one you have. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
 
@@ -2752,6 +2770,7 @@ local function drawScreen()
         love.graphics.printf("Round " .. round, 0, 10, screenWidth - 10, "right")
         love.graphics.printf("Enemies left: " .. (toSpawn + #enemies), 0, 42, screenWidth - 10, "right")
     end
+    Boss.draw(hudFont)
     love.graphics.setFont(defaultFont)
 
     -- Round progress bar along the bottom of the screen (fills as the wave is defeated)
