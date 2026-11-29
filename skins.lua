@@ -35,9 +35,9 @@ local CLASSES = {
         wizardSkin("necromancer", "Necromancer", "_necromancer"),
     } },
     { name = "Cybernetic", label = "Gunslinger", skins = {
-        oneSkin("Cybernetic", "original", "Original", "cyber_wizard"),
+        oneSkin("Cybernetic", "enforcer", "Enforcer", "cyber_enforcer"),
         oneSkin("Cybernetic", "visor", "Visor", "cyber_wizard_visor"),
-        oneSkin("Cybernetic", "half_machine", "Half Machine", "cyber_wizard_half_machine"),
+        oneSkin("Cybernetic", "endoskeleton", "Endoskeleton", "cyber_endoskeleton"),
         oneSkin("Cybernetic", "neon_hood", "Neon Hood", "cyber_wizard_neon_hood"),
     } },
     { name = "Brawler", skins = {

@@ -54,7 +54,7 @@ Going to the main menu from the pause screen keeps your run: the menu then offer
 **Skins** changes how each class looks, with a tab per class:
 
 - **Wizard:** Original, Ember Mage, Frost Sage, Necromancer
-- **Cybernetic:** Original, Visor, Half Machine, Neon Hood
+- **Cybernetic:** Enforcer, Visor, Endoskeleton, Neon Hood
 - **Warrior:** Original, Black Knight, Viking, Paladin
 - **Brawler:** Original, Endoskeleton, Boxer, Luchador
 
