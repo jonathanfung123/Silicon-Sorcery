@@ -1336,6 +1336,9 @@ local function runMenuAction(action)
         replayIntro = true
     elseif action == "tutorial" then
         love.update = love.tutorial
+    elseif action == "resume" then
+        ignoreDash = true       -- the Space that chose Resume shouldn't also dash
+        love.update = love.gameplay
     elseif action == "records" then
         love.update = love.records
     elseif action == "quit" then
@@ -1346,7 +1349,23 @@ end
 local function openMenu()
     Menu.reset()
     Menu.setStorySeen(hasSeenIntro())
+    Menu.setRunPaused(runPaused)
     love.update = love.menu
+end
+
+-- What each pause screen button does
+local function runPauseAction(action)
+    if action == "resume" then
+        love.update = love.gameplay
+        ignoreDash = true
+    elseif action == "restart" then
+        Records.save()
+        startGame()
+    elseif action == "mainmenu" then
+        Records.save()
+        runPaused = true        -- kept as it is until a new run replaces it
+        openMenu()
+    end
 end
 
 -- The intro just closed: on to round 1
@@ -1415,6 +1434,7 @@ function love.keypressed(key)
         if love.update == love.gameplay then
             love.update = love.paused
             pauseTab = "stats"
+            pauseSelected = 1
         elseif love.update == love.paused then
             love.update = love.gameplay
         end
@@ -1423,6 +1443,8 @@ function love.keypressed(key)
     if love.update == love.paused then
         if key == "tab" or key == "left" or key == "right" or key == "a" or key == "d" then
             switchPauseTab()
+        else
+            runPauseAction(pauseButtonKey(key))
         end
         return
     end
@@ -1481,6 +1503,7 @@ end
  
 function love.mousemoved(x, y)
     if love.update == love.menu then Menu.mousemoved(x, y) end
+    if love.update == love.paused then pauseButtonHover(x, y) end
     if love.update == love.introDialogue and pickingClass then ClassPick.mousemoved(x, y) end
 end
 
@@ -1494,7 +1517,10 @@ function love.mousepressed(x, y, button)
     elseif storyAwaitsClass() then
         if button == 1 then openClassTiles() end
     elseif love.update == love.paused then
-        if button == 1 then clickPauseTab(x, y) end
+        if button == 1 then
+            clickPauseTab(x, y)
+            runPauseAction(pauseButtonAt(x, y))
+        end
     elseif love.update == love.gameplay then
         if button == 1 or button == 2 then castSlot(button) end
     elseif button == 1 and (love.update == love.introDialogue or love.update == love.upgrade)
@@ -1657,6 +1683,8 @@ function resetGame()
     replayIntro = false         -- set by the menu's "Replay story"
     pickingClass = false        -- the class tiles are up
     pauseTab = "stats"
+    pauseSelected = 1           -- highlighted pause screen button
+    runPaused = false
     Music.set("stop")     -- a new run starts the track from the beginning
 end
  
@@ -2212,6 +2240,57 @@ function clickPauseTab(x, y)
     end
 end
 
+-- The buttons at the top right of both pause screens
+local PAUSE_BUTTONS = {
+    { id = "resume",   name = "Resume",    x = 492, w = 80 },
+    { id = "restart",  name = "Restart",   x = 578, w = 80 },
+    { id = "mainmenu", name = "Main menu", x = 664, w = 100 },
+}
+
+local function pauseButtonIndex(x, y)
+    for i, b in ipairs(PAUSE_BUTTONS) do
+        if x >= b.x and x <= b.x + b.w and y >= PAUSE_TAB_Y and y <= PAUSE_TAB_Y + PAUSE_TAB_H then
+            return i
+        end
+    end
+end
+
+function pauseButtonAt(x, y)
+    local i = pauseButtonIndex(x, y)
+    return i and PAUSE_BUTTONS[i].id
+end
+
+function pauseButtonHover(x, y)
+    pauseSelected = pauseButtonIndex(x, y) or pauseSelected
+end
+
+-- W / S move the highlight; returns the button's id when it is confirmed
+function pauseButtonKey(key)
+    if key == "w" then
+        pauseSelected = (pauseSelected - 2) % #PAUSE_BUTTONS + 1
+    elseif key == "s" then
+        pauseSelected = pauseSelected % #PAUSE_BUTTONS + 1
+    elseif key == "return" or key == "kpenter" or key == "space" then
+        return PAUSE_BUTTONS[pauseSelected].id
+    end
+end
+
+local function drawPauseButtons()
+    for i, b in ipairs(PAUSE_BUTTONS) do
+        local chosen = i == pauseSelected
+        love.graphics.setColor(0.32, 0.25, 0.08, chosen and 1 or 0)
+        love.graphics.rectangle("fill", b.x, PAUSE_TAB_Y, b.w, PAUSE_TAB_H, 5, 5)
+        if chosen then
+            love.graphics.setColor(1, 0.82, 0.25, 1)
+        else
+            love.graphics.setColor(1, 1, 1, 0.6)
+        end
+        love.graphics.rectangle("line", b.x, PAUSE_TAB_Y, b.w, PAUSE_TAB_H, 5, 5)
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.printf(b.name, b.x, PAUSE_TAB_Y + 5, b.w, "center")
+    end
+end
+
 -- One box per active skill: its key, name, and how far it has recharged
 function drawSkillBar()
     local actives = activeSkills()
@@ -2262,8 +2341,9 @@ function drawPauseMenu()
         love.graphics.printf(tab.name, tab.x, PAUSE_TAB_Y + 5, tab.w, "center")
     end
     love.graphics.setColor(1, 1, 1, 1)
+    drawPauseButtons()
 
-    local footer = "Tab or Left / Right to switch screens  -  Escape or E to resume"
+    local footer = "Tab or A / D switches screens  -  W / S and Enter for buttons  -  Escape or E resumes"
     if pauseTab == "tree" then
         Progression.draw(player, boxX, boxY + 45, boxW)
         love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
@@ -2632,7 +2712,8 @@ end
 function love.draw()
     if love.update == love.gameplay then
         Music.set("play")
-    elseif love.update == love.gameover or love.update == love.menu or love.update == love.records then
+    elseif love.update == love.gameover
+        or (not runPaused and (love.update == love.menu or love.update == love.records)) then
         Music.set("stop")
     else
         Music.set("hold")     -- pause and upgrade screens: silent, keeping the position

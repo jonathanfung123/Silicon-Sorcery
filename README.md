@@ -49,6 +49,8 @@ love .
 
 The main menu has **Start**, **Tutorial**, **Accomplishments**, **Replay story** (once you have seen the story) and **Quit**. Choose with **W** / **S** or the mouse, and confirm with **Enter**, **Space** or a click. **T** also opens the tutorial.
 
+Going to the main menu from the pause screen keeps your run: the menu then offers **Resume** and **New game**. The run is held only while the game is open; quitting, or starting a new run, discards it.
+
 **Accomplishments** shows your total kills and rounds cleared across all runs, and your best single run for each. These are saved between launches.
 
 | Action | Control |
@@ -59,7 +61,8 @@ The main menu has **Start**, **Tutorial**, **Accomplishments**, **Replay story**
 | Cast active skills 1 and 2 | Left and right click, or 1 and 2 |
 | Cast active skills 3, 4 and 5 | Q, R and F, or 3, 4 and 5 |
 | Pause and view stats and skill tree | Escape or E |
-| Switch pause screens | Tab, Left / Right, or click the tabs |
+| Switch pause screens | Tab, Left / Right, A / D, or click the tabs |
+| Resume, restart or go to the main menu while paused | Click the button, or W / S then Enter |
 | Mute music | M |
 | Music volume down / up | - and = |
 | Continue dialogue / confirm a choice | Space, Enter or left click (click the choice you want) |
