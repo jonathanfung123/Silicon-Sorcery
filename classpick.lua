@@ -12,16 +12,17 @@ local CLASSES = {
         color = { 0.45, 0.6, 1 },
         sprite = "sprites/starter_wizard.png",
         projectile = "sprites/fireball.png",
-        weapon = "Fireball Wand",
+        weapon = "Wand",
         weaponText = "Shoots toward your cursor twice a second. Magic damage.",
         classText = "You trust the old magic. Upgrades boost magic, not physical.",
     },
     {
-        name = "Cybernetic",
+        name = "Gunslinger",
+        skin = "Cybernetic",    -- the name skins.lua and the skill pool use
         color = { 1, 0.45, 0.35 },
         sprite = "sprites/cyber_wizard.png",
         projectile = "sprites/simple_bullet.png",
-        weapon = "Bullet Blaster",
+        weapon = "Gun",
         weaponText = "Shoots toward your cursor twice a second. Physical damage.",
         classText = "You embrace the machines. Upgrades boost physical, not magic.",
     },
@@ -85,7 +86,7 @@ end
 -- Changes a class's picture, for skins. Takes effect at the next open().
 function ClassPick.setSprite(name, path)
     for _, c in ipairs(CLASSES) do
-        if c.name == name and c.sprite ~= path then
+        if (c.skin or c.name) == name and c.sprite ~= path then
             c.sprite = path
             titleFont = nil         -- makes load() read the pictures again
         end

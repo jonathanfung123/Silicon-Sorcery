@@ -1,10 +1,10 @@
 -- Every tuning number and fixed table used by main.lua, in one table. Keeping
 -- them here stops main.lua running into Lua's limit of 200 local variables.
-
+ 
 local Boss = require 'boss'
-
+ 
 local C = {}
-
+ 
 C.HIT_FLASH_TIME = 0.1          -- seconds to flash red when player, enemy is hit
 C.ENEMY_HIT_FLASH_TIME = 0.25   -- seconds of the red pulse on a hit enemy
 C.DEATH_EFFECT_TIME = 0.4       -- seconds the burst of a dying enemy lasts
@@ -31,11 +31,15 @@ C.SCREEN_FLASH_EDGE_WIDTH = 60  -- how far the edge glow reaches in (pixels)
 C.MAX_DASH_DISTANCE = 150
 C.BASE_SHOOT_RATE = 0.5         -- seconds between shots
 C.BASE_SPEED = 200
-
+ 
 C.DOUBLE_UPGRADE_CHANCE = 0.05   -- chance per offered minor upgrade to be doubled
-
-C.SKILL_EVERY_ROUNDS = 5           -- a skill or augment is offered after every 5th round
-C.ENDING_AT_SKILLS = 4             -- the story ending plays after this many skills
+ 
+C.RELIC_EVERY_ROUNDS = 5           -- every 5th round: an upgrade and a choice of 3 epic relics
+C.MASTERY_EVERY_ROUNDS = 10        -- a mastery can be activated after every 10th round
+C.MASTERY_MAX = 4                  -- ...up to this many times
+C.MASTERY_CHOICES = 5              -- most masteries shown at once
+C.MANA_SIPHON_MAX_MANA = 50        -- extra max mana from Mana Siphon
+C.MANA_SIPHON_REGEN = 5            -- extra mana per second from Mana Siphon
 -- Keys (and mouse buttons 1 and 2) that cast the active skills, in the order learned
 C.CAST_KEYS = { ["1"] = 1, ["2"] = 2, ["3"] = 3, ["4"] = 4, ["5"] = 5, q = 3, r = 4, f = 5 }
 C.CAST_LABELS = { "LMB / 1", "RMB / 2", "Q / 3", "R / 4", "F / 5" }
@@ -73,7 +77,24 @@ C.PORTAL_DAMAGE_PCT = 1.5     -- 1.5x magic power
 C.PORTAL_REDUCTION = 0.2      -- extra damage reduction after teleporting
 C.PORTAL_BUFF_TIME = 1        -- seconds that reduction lasts
 C.PORTAL_BLAST_TIME = 0.25    -- how long the blast flash stays on screen
-
+C.IMMOLATE_RADIUS_BASE = 80        -- pixels at 0 max HP
+C.IMMOLATE_RADIUS_PER_HP = 0.3     -- extra pixels per point of max HP
+C.IMMOLATE_RADIUS_MAX = 260        -- the radius never grows past this
+C.IMMOLATE_MAGIC_PCT = 0.5         -- 0.5x magic power
+C.IMMOLATE_HP_PCT = 0.1            -- plus 10% of max HP
+C.IMMOLATE_COLOR = { 1, 0.2, 0.15 }
+C.SOUL_SIPHON_DAMAGE_MULT = 0.25   -- +25% damage multiplier
+C.SOUL_SIPHON_HEAL = 3             -- HP restored per kill
+C.SOUL_SIPHON_POWER = 1.5          -- magic power per kill
+C.SOUL_SIPHON_DURATION = 10        -- seconds each bonus lasts
+C.PIERCING_COUNT = 3               -- rounds per shot
+C.PIERCING_CONE = math.rad(20)     -- total spread of the shotgun blast
+C.PIERCING_SPEED = 700
+C.PIERCING_RANGE = 150             -- "short distance" in pixels
+C.PIERCING_RADIUS = 8              -- hitbox
+C.RICOCHET_BOUNCES = 2             -- bounces per bullet
+C.RICOCHET_DAMAGE_MULT = 0.5       -- bounce hits deal 0.5x the bullet's damage
+ 
 -- Enemies
 -- Rounds
 C.WAVE_BASE_SIZE = 10                -- enemies in round 1
@@ -94,7 +115,7 @@ C.ENEMY_FLANK_DIST = 250             -- farther than this, flank and lead apply 
 C.ENEMY_GAP = 4                      -- space kept between two enemies, beyond their radii
 C.ENEMY_PLAYER_OVERLAP = 6           -- how far into the player an enemy may press, so it can hit
 C.SEPARATION_PASSES = 2
-
+ 
 -- Enemy types. hp and damage multiply the round's grunt values.
 -- A type joins waves at firstRound, taking `share` of the wave, growing by shareStep up to maxShare.
 C.ENEMY_TYPES = {
@@ -126,31 +147,33 @@ C.DAMAGE_NUMBER_TIME = 0.7     -- seconds a damage number stays on screen
 C.DAMAGE_NUMBER_RISE = 40      -- pixels per second it floats upward
 C.MAGIC_NUMBER_COLOR = { 0.4, 0.6, 1 }
 C.PHYSICAL_NUMBER_COLOR = { 1, 0.3, 0.3 }
-
+ 
 -- Each projectile type: whcih power stat it scales with, and what % of player power it deals
 C.PROJECTILES = {
     fireball = { stat = "magic", pct = 1.0 },
     bullet   = { stat = "attack", pct = 1.0 },
-
+ 
     giant_fireball = { stat = "magic", pct = 2.0},
     icicle = { stat = "magic", pct = 1.5 },
+    piercing_round = { stat = "attack", pct = 0.5 },
 }
-
+ 
 -- Written to LÖVE's save folder once the opening story has been finished
 C.INTRO_SEEN_FILE = "intro_seen"
-
+ 
 -- The two pause screens and where their tab buttons sit
 C.PAUSE_TABS = {
     { id = "stats", name = "Stats", x = 36, w = 80 },
     { id = "tree", name = "Skill tree", x = 122, w = 100 },
 }
 C.PAUSE_TAB_Y, C.PAUSE_TAB_H = 20, 24
-
+ 
 -- The buttons at the top right of both pause screens
 C.PAUSE_BUTTONS = {
     { id = "resume",   name = "Resume",    x = 492, w = 80 },
     { id = "restart",  name = "Restart",   x = 578, w = 80 },
     { id = "mainmenu", name = "Main menu", x = 664, w = 100 },
 }
-
+ 
 return C
+ 

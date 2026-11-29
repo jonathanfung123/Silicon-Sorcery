@@ -27,7 +27,7 @@ local CLASSES = {
         wizardSkin("frost_sage", "Frost Sage", "_frost_sage"),
         wizardSkin("necromancer", "Necromancer", "_necromancer"),
     } },
-    { name = "Cybernetic", skins = {
+    { name = "Cybernetic", label = "Gunslinger", skins = {
         oneSkin("Cybernetic", "original", "Original", "cyber_wizard"),
         oneSkin("Cybernetic", "visor", "Visor", "cyber_wizard_visor"),
         oneSkin("Cybernetic", "half_machine", "Half Machine", "cyber_wizard_half_machine"),
@@ -231,7 +231,7 @@ function Skins.draw()
     for i, other in ipairs(CLASSES) do
         local x, y, w, h = tabRect(i)
         box(i == tab, x, y, w, h)
-        label(other.name, x, y, w, h)
+        label(other.label or other.name, x, y, w, h)
     end
 
     for i, skin in ipairs(class.skins) do

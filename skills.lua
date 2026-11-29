@@ -10,54 +10,72 @@ local AUGMENT_AREA = 0.25           -- +size per augment
 local AUGMENT_COOLDOWN = 0.85       -- cooldown multiplier per augment
 local MIN_COOLDOWN_MULT = 0.40      -- cooldowns never drop below this share of the original
 
+-- Fields that only some skills have:
+--   weapon:   the weapon ("wand", "gun" or "sword") that must be equipped to use the skill
+--   manaCost: mana spent on each cast (active skills)
+--   reserve:  share of max mana held back while the skill is on (passive skills)
+--   autocast: a passive with a cooldown that triggers by itself whenever it is ready
+-- Masteries aren't marked here. Each class lists its own in classes.lua, and they are
+-- never offered as ordinary skills (except in the Warrior's "Shared" group).
+local ACTIVE_MANA_COST = 10
+local PASSIVE_MANA_RESERVE = 0.10
+local MANA_SIPHON_RESERVE = 0.25
+
+local Classes = require 'classes'
+
 Skills.list = {
     -- Wizard
-    { id = "giant_fireball", name = "Giant Fireball", short = "Fireball", pool = "Wizard", type = "active",
+    { id = "giant_fireball", weapon = "wand", manaCost = ACTIVE_MANA_COST, name = "Giant Fireball", short = "Fireball", pool = "Wizard", type = "active",
       cooldown = 10, tags = { "projectile", "magic", "area", "cooldown" },
       text = "Your flames swell beyond reason.",
       desc = "Cast a giant fireball that pierces enemies and bursts into a ring of fireballs." },
-    { id = "frostbite", name = "Frostbite Staff", short = "Frost", pool = "Wizard", type = "active",
+    { id = "frostbite", weapon = "wand", manaCost = ACTIVE_MANA_COST, name = "Frostbite Staff", short = "Frost", pool = "Wizard", type = "active",
       cooldown = 5, tags = { "projectile", "magic", "area", "cooldown" },
       text = "Cold creeps along your staff.",
       desc = "Cast a cone of icicles that damage and slow enemies." },
-    { id = "celestial_cloak", shared = true, name = "Celestial Cloak", short = "Cloak", pool = "Wizard", type = "active",
+    { id = "celestial_cloak", shared = true, reserve = PASSIVE_MANA_RESERVE, autocast = true,
+      name = "Celestial Cloak", short = "Cloak", pool = "Wizard", type = "passive",
       cooldown = 10, tags = { "magic", "area", "cooldown" },
       text = "Starlight settles over your shoulders.",
-      desc = "Conjure a cloak that reduces damage and burns nearby enemies until shortly after you are hit." },
-    { id = "spreading_plague", name = "Spreading Plague", short = "Plague", pool = "Wizard", type = "active",
+      desc = "A cloak reduces the damage you take and burns nearby enemies. It fades shortly after you are hit, then forms again once its cooldown is over." },
+    { id = "spreading_plague", weapon = "wand", manaCost = ACTIVE_MANA_COST, name = "Spreading Plague", short = "Plague", pool = "Wizard", type = "active",
       cooldown = 12, tags = { "projectile", "magic", "physical", "cooldown" },
       text = "A sickly green mist clings to your hands.",
       desc = "Poison the 5 closest enemies. The poison spreads when a poisoned enemy dies." },
-    { id = "arcane_orbit", name = "Arcane Orbit", pool = "Wizard", type = "passive",
+    { id = "arcane_orbit", weapon = "wand", reserve = PASSIVE_MANA_RESERVE, name = "Arcane Orbit", pool = "Wizard", type = "passive",
       tags = { "projectile", "magic", "area" },
       text = "Orbs of power circle you.",
       desc = "Three orbs circle you, damaging enemies they touch." },
-    { id = "portal_jump", shared = true, name = "Portal Jump", pool = "Wizard", type = "passive",
+    { id = "portal_jump", shared = true, reserve = PASSIVE_MANA_RESERVE, name = "Portal Jump", pool = "Wizard", type = "passive",
       tags = { "magic", "area", "cooldown" },
       text = "Space folds open wherever you point.",
       desc = "Your dash becomes a teleport that blasts enemies where you land." },
-    { id = "mana_siphon", name = "Mana Siphon", pool = "Wizard", type = "passive",
+    { id = "mana_siphon", reserve = MANA_SIPHON_RESERVE, name = "Mana Siphon", pool = "Wizard", type = "passive",
       tags = { "stat" }, statAugment = "+25% cast speed",
       text = "The magic around you begins to flow into you.",
-      desc = "+100% cast speed. Upgrades also grant 1 magic power." },
+      desc = "+100% cast speed, +50 max mana and +5 mana regen. Upgrades also grant 1 magic power." },
+    { id = "immolate", weapon = "wand", reserve = PASSIVE_MANA_RESERVE, name = "Immolate", pool = "Wizard", type = "passive",
+      tags = { "magic", "area" },
+      text = "Your blood runs hot, and the air around you ignites.",
+      desc = "Gain max health and burn nearby enemies every second. Damage and size increase with max health." },
+    { id = "soul_siphon", weapon = "wand", reserve = PASSIVE_MANA_RESERVE, name = "Soul Siphon", pool = "Wizard", type = "passive",
+      tags = {},
+      text = "The fading breath of your enemies feeds you.",
+      desc = "Disable health regeneration, deal 25% more damage, and heal and gain temporary magic power on kills." },
 
     -- Cybernetic
-    { id = "orbital_strike", name = "Orbital Strike", short = "Orbital", pool = "Cybernetic", type = "active",
+    { id = "orbital_strike", weapon = "gun", manaCost = ACTIVE_MANA_COST, name = "Orbital Strike", short = "Orbital", pool = "Cybernetic", type = "active",
       cooldown = 15, speedStat = "attackSpeed", tags = { "projectile", "physical", "area", "cooldown" },
       text = "Somewhere above, a satellite wakes.",
       desc = "Call down strikes on random spots. Attack speed means more strikes, more often." },
-    { id = "pulse_cannon", name = "Pulse Cannon", pool = "Cybernetic", type = "passive",
+    { id = "pulse_cannon", weapon = "gun", reserve = PASSIVE_MANA_RESERVE, name = "Pulse Cannon", pool = "Cybernetic", type = "passive",
       tags = { "projectile", "magic" },
       text = "Your arm whirs and splits into a cannon.",
       desc = "25% less damage. You fire bullets that split into fireballs on hit." },
     { id = "rapid_boots", name = "Rapid-fire Boots", pool = "Cybernetic", type = "passive",
       tags = { "projectile", "physical", "cooldown" },
       text = "Your boots hum with restless energy.",
-      desc = "Dash more often, and fire 2 bullets at the closest enemy when you dash." },
-    { id = "extra_arms", name = "Extra Arms", pool = "Cybernetic", type = "passive",
-      tags = { "projectile" },
-      text = "You wave your new appendages around.",
-      desc = "25% less damage. Your basic attack fires 2 extra shots." },
+      desc = "Your dash cooldown is reduced by your attack speed, and you fire 2 bullets at the closest enemy when you dash." },
     { id = "titanium_bio", shared = true, name = "Titanium Bioskeleton", pool = "Cybernetic", type = "passive",
       tags = { "stat" }, statAugment = "+5% damage reduction and +20 max HP",
       text = "Metal laces through your bones.",
@@ -70,59 +88,78 @@ Skills.list = {
       tags = { "stat" }, statAugment = "+8 armor",
       text = "You load in your new ammunition.",
       desc = "Your physical power is increased by your armor. Gain 15 armor." },
-    { id = "rocket_barrage", name = "Rocket Barrage", short = "Rockets", pool = "Cybernetic", type = "active",
+    { id = "rocket_barrage", weapon = "gun", manaCost = ACTIVE_MANA_COST, name = "Rocket Barrage", short = "Rockets", pool = "Cybernetic", type = "active",
       cooldown = 8, speedStat = "attackSpeed", tags = { "projectile", "physical", "area", "cooldown" },
       text = "Hatches open along your arm.",
       desc = "Fire 3 rockets toward the cursor that explode on impact." },
-    { id = "auto_turret", name = "Auto Turret", short = "Turret", pool = "Cybernetic", type = "active",
+    { id = "auto_turret", weapon = "gun", manaCost = ACTIVE_MANA_COST, name = "Auto Turret", short = "Turret", pool = "Cybernetic", type = "active",
       cooldown = 14, speedStat = "attackSpeed", tags = { "projectile", "physical", "cooldown" },
       text = "A little machine unfolds at your feet.",
       desc = "Drop a turret that shoots the nearest enemy for 6 seconds." },
-    { id = "emp_blast", name = "EMP Blast", short = "EMP", pool = "Cybernetic", type = "active",
+    { id = "emp_blast", weapon = "gun", manaCost = ACTIVE_MANA_COST, name = "EMP Blast", short = "EMP", pool = "Cybernetic", type = "active",
       cooldown = 12, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown" },
       text = "Static crackles across your plating.",
       desc = "Damage and stun enemies around you, and wipe out their shots." },
-    { id = "rail_laser", name = "Rail Laser", short = "Laser", pool = "Cybernetic", type = "active",
+    { id = "rail_laser", weapon = "gun", manaCost = ACTIVE_MANA_COST, name = "Rail Laser", short = "Laser", pool = "Cybernetic", type = "active",
       cooldown = 9, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown" },
       text = "Your arm hums, then glows white.",
       desc = "Fire a beam toward the cursor that pierces every enemy in line." },
+    { id = "piercing_round", weapon = "gun", manaCost = ACTIVE_MANA_COST, name = "Piercing Round", short = "Pierce",
+      pool = "Cybernetic", type = "active", cooldown = 3, speedStat = "attackSpeed",
+      tags = { "projectile", "physical", "cooldown" },
+      text = "Your cannon hums, loaded with something sharper.",
+      desc = "Fire three piercing rounds toward your cursor in a tight spread. Each round hits every enemy it passes through once." },
+    { id = "ricochet", name = "Ricochet", pool = "Cybernetic", type = "passive",
+      tags = { "projectile", "physical" },
+      text = "Your rounds learn to find a second target.",
+      desc = "Bullets bounce to nearby enemies, dealing reduced damage on each bounce. Your basic weapon becomes a blaster." },
 
-    -- Warrior (no "projectile" tags: the Warrior never shoots)
-    { id = "whirlwind", name = "Whirlwind", short = "Whirl", pool = "Warrior", type = "active",
+    -- Warrior (no "projectile" tags: the Warrior never shoots).
+    -- The sword lock and the mana numbers are placeholders.
+    { id = "whirlwind", weapon = "sword", manaCost = ACTIVE_MANA_COST, name = "Whirlwind", short = "Whirl", pool = "Warrior", type = "active",
       cooldown = 8, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown" },
       text = "Your blade begins to sing.",
       desc = "Spin for 2 seconds, striking everything around you while you move." },
-    { id = "ground_slam", name = "Ground Slam", short = "Slam", pool = "Warrior", type = "active",
+    { id = "ground_slam", weapon = "sword", manaCost = ACTIVE_MANA_COST, name = "Ground Slam", short = "Slam", pool = "Warrior", type = "active",
       cooldown = 10, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown" },
       text = "The ground cracks under your heel.",
       desc = "Strike the ground, damaging and heavily slowing enemies around you." },
-    { id = "war_cry", name = "War Cry", short = "War Cry", pool = "Warrior", type = "active",
+    { id = "war_cry", weapon = "sword", manaCost = ACTIVE_MANA_COST, name = "War Cry", short = "War Cry", pool = "Warrior", type = "active",
       cooldown = 15, speedStat = "attackSpeed", tags = { "cooldown" },
       text = "A roar builds in your chest.",
       desc = "For 5 seconds, take 30% less damage and swing 30% faster." },
-    { id = "deflect", name = "Deflect", pool = "Warrior", type = "passive",
+    { id = "deflect", weapon = "sword", reserve = PASSIVE_MANA_RESERVE, name = "Deflect", pool = "Warrior", type = "passive",
       tags = { "area" },
       text = "You learn to watch the shot, not the shooter.",
       desc = "Your swings destroy enemy shots." },
-    { id = "whirling_backswing", name = "Whirling Backswing", pool = "Warrior", type = "passive",
+    { id = "whirling_backswing", weapon = "sword", reserve = PASSIVE_MANA_RESERVE, name = "Whirling Backswing", pool = "Warrior", type = "passive",
       tags = { "physical", "area" },
       text = "One swing flows into the next.",
       desc = "Every third swing strikes in a full circle." },
-    { id = "bloodthirst", name = "Bloodthirst", pool = "Warrior", type = "passive",
+    { id = "bloodthirst", weapon = "sword", reserve = PASSIVE_MANA_RESERVE, name = "Bloodthirst", pool = "Warrior", type = "passive",
       tags = { "stat" }, statAugment = "+1 HP per kill",
       text = "Victory tastes sweet.",
       desc = "Heal 2 HP for every enemy you defeat." },
-    { id = "juggernaut", name = "Juggernaut", pool = "Warrior", type = "passive",
+    { id = "juggernaut", weapon = "sword", reserve = PASSIVE_MANA_RESERVE, name = "Juggernaut", pool = "Warrior", type = "passive",
       tags = { "stat" }, statAugment = "+6 armor",
       text = "Your armor becomes a weapon.",
       desc = "Your physical power is increased by your armor. Gain 10 armor." },
 }
 
+-- Skills that aren't offered right now, kept so they are ready for future use.
+-- They still work like any other skill if a player ends up with one.
+Skills.shelved = {
+    { id = "extra_arms", name = "Extra Arms", pool = "Cybernetic", type = "passive",
+      tags = { "projectile" },
+      text = "You wave your new appendages around.",
+      desc = "25% less damage. Your basic attack fires 2 extra shots." },
+}
+
 -- The basic attack takes part in tag bonuses too; which entry applies depends on the weapon
 Skills.basic = {
-    fireball = { tags = { "projectile", "magic" } },
-    bullet   = { tags = { "projectile", "physical" } },
-    sword    = { tags = { "physical", "area" } },
+    wand  = { tags = { "projectile", "magic" } },
+    gun   = { tags = { "projectile", "physical" } },
+    sword = { tags = { "physical", "area" } },
 }
 
 local function tagSet(tags)
@@ -136,7 +173,18 @@ for _, def in ipairs(Skills.list) do
     def.has = tagSet(def.tags)
     Skills.byId[def.id] = def
 end
+for _, def in ipairs(Skills.shelved) do
+    def.has = tagSet(def.tags)
+    Skills.byId[def.id] = def
+end
 for _, def in pairs(Skills.basic) do def.has = tagSet(def.tags) end
+
+-- Masteries are marked from each class's list. Only that class is offered them, at the mastery rounds.
+for _, class in pairs(Classes.byId) do
+    for _, id in ipairs(class.masteries or {}) do
+        Skills.byId[id].mastery = true
+    end
+end
 
 -- Whether a skill is offered under this group: its pool, or "Shared" for the Warrior
 function Skills.inGroup(def, group)
@@ -148,6 +196,42 @@ end
 function Skills.find(player, id)
     for _, s in ipairs(player.skills) do
         if s.id == id then return s end
+    end
+end
+
+-- True if the skill has no weapon requirement, or the player has the right weapon equipped
+function Skills.weaponOk(player, id)
+    local weapon = Skills.byId[id].weapon
+    return weapon == nil or weapon == player.weapon
+end
+
+-- True if the player has learned the skill and can use it with their current weapon.
+-- Weapon-locked skills do nothing otherwise.
+function Skills.on(player, id)
+    return Skills.find(player, id) ~= nil and Skills.weaponOk(player, id)
+end
+
+-- The share of max mana held by passive skills that are on (0 to 1)
+function Skills.reservedFraction(player)
+    local total = 0
+    for _, s in ipairs(player.skills) do
+        local def = Skills.byId[s.id]
+        if def.reserve and Skills.weaponOk(player, s.id) then total = total + def.reserve end
+    end
+    return math.min(1, total)
+end
+
+-- The most mana the player can hold: max mana, less what passive skills have reserved
+function Skills.manaCap(player)
+    return player.maxMana * (1 - Skills.reservedFraction(player))
+end
+
+-- Mana regeneration, and the timers on Soul Siphon's magic power bonuses
+function Skills.update(player, dt)
+    player.mana = math.min(Skills.manaCap(player), player.mana + player.manaRegen * dt)
+    for i = #player.soulTimers, 1, -1 do
+        player.soulTimers[i] = player.soulTimers[i] - dt
+        if player.soulTimers[i] <= 0 then table.remove(player.soulTimers, i) end
     end
 end
 
@@ -201,6 +285,14 @@ function Skills.dashCooldownMult(player)
         end
     end
     return owned and cooldownMult(count, player.relicBonus.cooldown) or 1
+end
+
+-- Seconds until the next dash. Portal Jump is sped up by cast speed, Rapid-fire Boots by attack speed.
+function Skills.dashCooldown(player)
+    local cooldown = player.dashDelay * Skills.dashCooldownMult(player)
+    if Skills.find(player, "portal_jump") then cooldown = cooldown / player.castSpeed end
+    if Skills.find(player, "rapid_boots") then cooldown = cooldown / player.attackSpeed end
+    return cooldown
 end
 
 -- Every augment that would currently do something, as { skill, kind, label }

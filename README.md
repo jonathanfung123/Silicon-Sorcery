@@ -87,13 +87,15 @@ Every new run begins by choosing a starting skill, picked at random in the same 
 
 The **Wizard**:
 
-- **Active** (you cast them): Giant Fireball, Frostbite Staff, Celestial Cloak, Spreading Plague.
-- **Passive** (always on): Arcane Orbit, Portal Jump, Mana Siphon.
+- **Active** (you cast them): Giant Fireball, Frostbite Staff, Spreading Plague.
+- **Passive** (always on): Arcane Orbit, Immolate.
+- **Masteries** (every 10th round): Celestial Cloak, Portal Jump, Mana Siphon, Soul Siphon.
 
-The **Cybernetic**:
+The **Gunslinger** (the Cybernetic):
 
-- **Active:** Orbital Strike, Rocket Barrage (rockets toward the cursor that explode), Auto Turret (dropped where you stand, shoots for 6 seconds), EMP Blast (damages and stuns around you, and wipes enemy shots), Rail Laser (a beam toward the cursor that pierces everything).
-- **Passive:** Rapid-fire Boots, Pulse Cannon, Extra Arms, Titanium Bioskeleton, Overclocked Servos, Reinforced Bullets.
+- **Active:** Orbital Strike, Piercing Round, Rocket Barrage (rockets toward the cursor that explode), Auto Turret (dropped where you stand, shoots for 6 seconds), EMP Blast (damages and stuns around you, and wipes enemy shots), Rail Laser (a beam toward the cursor that pierces everything). You can hold five of the six, one per cast button.
+- **Passive:** Pulse Cannon.
+- **Masteries:** Rapid-fire Boots, Overclocked Servos, Titanium Bioskeleton, Reinforced Bullets, Ricochet.
 
 Active skills take the cast buttons in the order you learn them. Every ability, including the dash, is ready again at the start of each round.
 

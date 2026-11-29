@@ -2,7 +2,7 @@
 -- was picked; what the choice does stays with the menu script in main.lua.
 --
 -- A choice is { title, detail, tag, icon, iconColor, rarity, mark }, where
--- rarity is nil, "blue" or "gold".
+-- rarity is nil, "blue", "purple" or "gold".
 
 local RewardPick = {}
 
@@ -13,6 +13,7 @@ local INPUT_DELAY = 0.4         -- so a dash with Space can't pick by accident
 
 local RARITY = {
     blue = { 0.55, 0.8, 1 },
+    purple = { 0.8, 0.45, 1 },
     gold = { 1, 0.82, 0.2 },
 }
 local WHITE = { 0.92, 0.92, 0.95 }
@@ -53,8 +54,10 @@ function RewardPick.boon(id, label, rare, doubled)
              rarity = doubled and "gold" or rare and "blue" or nil }
 end
 
--- A gem, marked with whatever the relic boosts
-function RewardPick.relic(size, relic)
+local RELIC_RARITY = { rare = "blue", epic = "purple", legendary = "gold" }
+
+-- A gem, marked with whatever the relic boosts; `rarity` is an entry of Relics.rarities
+function RewardPick.relic(rarity, relic)
     local mark = "burst"
     for _, rule in ipairs({ { "all damage", "burst" }, { "magic", "orb" }, { "physical", "sword" },
                             { "projectile", "arrows" }, { "cooldown", "hourglass" },
@@ -65,8 +68,8 @@ function RewardPick.relic(size, relic)
         end
     end
     return { title = relic.name, detail = relic.effect, icon = "gem", mark = mark,
-             tag = size.name .. " relic",
-             rarity = size.id == "large" and "gold" or size.id == "medium" and "blue" or nil }
+             tag = rarity.name .. " relic",
+             rarity = RELIC_RARITY[rarity.id] }
 end
 
 -- The icon is the skill's main trait; its color says magic or physical
