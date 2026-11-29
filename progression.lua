@@ -19,7 +19,7 @@ local OPEN_FILL = { 0.15, 0.15, 0.21 }
 
 local AUGMENT_KINDS = { "projectile", "damage", "area", "cooldown", "stat" }
 local AUGMENT_NAMES = { projectile = "Proj", damage = "Dmg", area = "Size", cooldown = "CD", stat = "Boost" }
-local STARTS = { fireball = "Fireball Wand", bullet = "Bullet Blaster" }
+local STARTS = { wand = "Fireball Wand", gun = "Bullet Blaster" }
 
 local function color(c)
     love.graphics.setColor(c[1], c[2], c[3], 1)

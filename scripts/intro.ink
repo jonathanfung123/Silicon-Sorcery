@@ -18,6 +18,6 @@ All in a moment, it returns, but not like it once was. You find that the world t
     -> END
 
 * [Embrace the cruel technology - Take the bullet blaster]
-    ~ origin = "cyber"
+    ~ origin = "gunslinger"
     Mistake? No, this is an opportunity. If you can combine your magic with these strange machines, ultimate power will finally be yours.
     -> END
