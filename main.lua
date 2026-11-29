@@ -7,6 +7,7 @@ local Progression = require 'progression'
 local Music = require 'music'
 local Menu = require 'menu'
 local Records = require 'records'
+local ClassPick = require 'classpick'
  
 local function loadSheet(path, frameTime)
     local image = love.graphics.newImage(path)
@@ -1348,6 +1349,32 @@ local function openMenu()
     love.update = love.menu
 end
 
+-- The intro just closed: on to round 1
+local function finishIntro()
+    markIntroSeen()
+    ignoreDash = true       -- the key that closed the intro shouldn't also dash
+    startRound()
+    love.update = love.gameplay
+end
+
+local function openClassTiles()
+    pickingClass = true
+    ClassPick.open()
+end
+
+-- The tile numbers match the order of the choices in the intro script
+local function pickClass(i)
+    if not i then return end
+    pickingClass = false
+    narrator:choose(i)
+    if not narrator:isOpen() then finishIntro() end
+end
+
+-- The story's last page stays up to be read; the next press opens the tiles
+local function storyAwaitsClass()
+    return love.update == love.introDialogue and narrator:choiceState() == "ready"
+end
+
 function love.keypressed(key)
     -- mute and volume work on every screen
     if Music.keypressed(key) then return end
@@ -1410,6 +1437,16 @@ function love.keypressed(key)
         and narrator:isOpen()
     if not inDialogue then return end
  
+    if love.update == love.introDialogue then
+        if pickingClass then
+            pickClass(ClassPick.keypressed(key))
+            return
+        elseif storyAwaitsClass() then
+            if key == "space" or key == "return" then openClassTiles() end
+            return
+        end
+    end
+
     if key == "space" or key == "return" then
         narrator:onAction()
         if not narrator:isOpen() then
@@ -1432,10 +1469,7 @@ function love.keypressed(key)
                 inEnding = false
                 nextReward()
             else
-                -- the intro just closed
-                markIntroSeen()
-                startRound()
-                love.update = love.gameplay
+                finishIntro()
             end
         end
     elseif key == "w" then
@@ -1447,6 +1481,7 @@ end
  
 function love.mousemoved(x, y)
     if love.update == love.menu then Menu.mousemoved(x, y) end
+    if love.update == love.introDialogue and pickingClass then ClassPick.mousemoved(x, y) end
 end
 
 function love.mousepressed(x, y, button)
@@ -1454,6 +1489,10 @@ function love.mousepressed(x, y, button)
         runMenuAction(Menu.mousepressed(x, y, button))
     elseif love.update == love.records then
         if button == 1 then love.update = love.menu end
+    elseif love.update == love.introDialogue and pickingClass then
+        pickClass(ClassPick.mousepressed(x, y, button))
+    elseif storyAwaitsClass() then
+        if button == 1 then openClassTiles() end
     elseif love.update == love.paused then
         if button == 1 then clickPauseTab(x, y) end
     elseif love.update == love.gameplay then
@@ -1616,6 +1655,7 @@ function resetGame()
     inEnding = false
     ignoreDash = false
     replayIntro = false         -- set by the menu's "Replay story"
+    pickingClass = false        -- the class tiles are up
     pauseTab = "stats"
     Music.set("stop")     -- a new run starts the track from the beginning
 end
@@ -1753,10 +1793,12 @@ function love.paused(dt)
 end
  
 function love.introDialogue(dt)
+    local skipStory = hasSeenIntro() and not replayIntro
     if not narrator:isOpen() then
         narrator:startScript("intro", {
+            hideOptions = true,     -- shown as class tiles instead
             -- nil makes the narrator read the full intro.ink
-            content = hasSeenIntro() and not replayIntro and buildStartChoiceScript() or nil,
+            content = skipStory and buildStartChoiceScript() or nil,
             observe = {
                 origin = function(value)
                     if value == "wizard" then
@@ -1773,6 +1815,10 @@ function love.introDialogue(dt)
         })
     end
     narrator:update(dt)
+
+    -- with no story to read first, go straight to the tiles
+    if skipStory and not pickingClass and narrator:choiceState() then openClassTiles() end
+    if pickingClass then ClassPick.update(dt) end
 end
  
 function love.upgrade(dt)
@@ -2333,6 +2379,16 @@ local function drawScreen()
             screenWidth / background:getWidth(),
             screenHeight / background:getHeight())
         Records.draw(menuFont, tutorialFont)
+        return
+    end
+    if love.update == love.introDialogue and pickingClass then
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.draw(background, 0, 0, 0,
+            screenWidth / background:getWidth(),
+            screenHeight / background:getHeight())
+        love.graphics.setColor(0, 0, 0, 0.7)
+        love.graphics.rectangle("fill", 0, 0, screenWidth, screenHeight)
+        ClassPick.draw()
         return
     end
     -- draw tutorial if in tutorial state

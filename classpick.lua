@@ -1,0 +1,173 @@
+-- The class selection screen: one tile per class. It only says which tile was
+-- picked; the choices themselves (and what they do) are in scripts/intro.ink.
+
+local anim8 = require 'libraries/anim8'
+
+local ClassPick = {}
+
+-- In the same order as the choices in scripts/intro.ink
+local CLASSES = {
+    {
+        name = "Wizard",
+        color = { 0.45, 0.6, 1 },
+        sprite = "sprites/starter_wizard.png",
+        projectile = "sprites/fireball.png",
+        weapon = "Fireball Wand",
+        weaponText = "Fires a fireball toward your cursor, about twice a second. Deals magic damage.",
+        classText = "You trust the old magic. Damage upgrades and relics match your wand: magic, not physical.",
+    },
+    {
+        name = "Cybernetic",
+        color = { 1, 0.45, 0.35 },
+        sprite = "sprites/cyber_wizard.png",
+        projectile = "sprites/simple_bullet.png",
+        weapon = "Bullet Blaster",
+        weaponText = "Fires a bullet toward your cursor, about twice a second. Deals physical damage.",
+        classText = "You embrace the machines. Damage upgrades and relics match your blaster: physical, not magic.",
+    },
+}
+
+local WIDTH, HEIGHT, GAP = 340, 440, 40
+local TOP = 90
+local INPUT_DELAY = 0.4         -- so skipping through the story can't pick a class by accident
+
+local selected = 1
+local openedAt = 0
+local titleFont, nameFont, headingFont, textFont
+
+local function load()
+    if titleFont then return end
+    titleFont = love.graphics.newFont(34)
+    nameFont = love.graphics.newFont(28)
+    headingFont = love.graphics.newFont(20)
+    textFont = love.graphics.newFont(16)
+
+    for _, c in ipairs(CLASSES) do
+        -- separate copies, so the sharp scaling here doesn't change how they look in game
+        c.spriteImage = love.graphics.newImage(c.sprite)
+        c.spriteImage:setFilter("nearest", "nearest")
+        local grid = anim8.newGrid(32, 32, c.spriteImage:getDimensions())
+        c.spriteAnimation = anim8.newAnimation(grid('1-2', 1, '1-2', 2), 0.2)
+
+        c.shotImage = love.graphics.newImage(c.projectile)
+        c.shotImage:setFilter("nearest", "nearest")
+        local shotGrid = anim8.newGrid(32, 32, c.shotImage:getDimensions())
+        c.shotAnimation = anim8.newAnimation(shotGrid(1, '1-2'), 0.1)
+    end
+end
+
+local function rect(i)
+    local total = #CLASSES * WIDTH + (#CLASSES - 1) * GAP
+    return (love.graphics.getWidth() - total) / 2 + (i - 1) * (WIDTH + GAP), TOP, WIDTH, HEIGHT
+end
+
+local function tileAt(x, y)
+    for i in ipairs(CLASSES) do
+        local tx, ty, w, h = rect(i)
+        if x >= tx and x <= tx + w and y >= ty and y <= ty + h then return i end
+    end
+end
+
+local function ready()
+    return love.timer.getTime() - openedAt >= INPUT_DELAY
+end
+
+function ClassPick.open()
+    load()
+    selected = 1
+    openedAt = love.timer.getTime()
+end
+
+function ClassPick.update(dt)
+    for _, c in ipairs(CLASSES) do
+        c.spriteAnimation:update(dt)
+        c.shotAnimation:update(dt)
+    end
+end
+
+-- Returns the picked tile's number, or nil
+function ClassPick.keypressed(key)
+    if key == "a" or key == "w" then
+        selected = (selected - 2) % #CLASSES + 1
+    elseif key == "d" or key == "s" then
+        selected = selected % #CLASSES + 1
+    elseif (key == "return" or key == "kpenter" or key == "space") and ready() then
+        return selected
+    end
+end
+
+function ClassPick.mousemoved(x, y)
+    selected = tileAt(x, y) or selected
+end
+
+-- Returns the clicked tile's number, or nil
+function ClassPick.mousepressed(x, y, button)
+    if button ~= 1 or not ready() then return end
+    local i = tileAt(x, y)
+    if i then selected = i end
+    return i
+end
+
+local function drawTile(i, c)
+    local x, y, w, h = rect(i)
+    local chosen = i == selected
+
+    if chosen then
+        love.graphics.setColor(0.18, 0.15, 0.08, 0.97)
+    else
+        love.graphics.setColor(0.08, 0.08, 0.12, 0.94)
+    end
+    love.graphics.rectangle("fill", x, y, w, h, 12, 12)
+    if chosen then
+        love.graphics.setColor(1, 0.82, 0.25, 1)
+        love.graphics.setLineWidth(4)
+    else
+        love.graphics.setColor(0.45, 0.45, 0.55, 1)
+        love.graphics.setLineWidth(2)
+    end
+    love.graphics.rectangle("line", x, y, w, h, 12, 12)
+    love.graphics.setLineWidth(1)
+
+    -- icon: the character, with the weapon's shot beside it, on a light panel
+    -- so the black blaster and bullet show up
+    love.graphics.setColor(0.72, 0.75, 0.82, 1)
+    love.graphics.rectangle("fill", x + 22, y + 16, w - 44, 132, 8, 8)
+    love.graphics.setColor(1, 1, 1, 1)
+    c.spriteAnimation:draw(c.spriteImage, x + w / 2 - 100, y + 16, 0, 4, 4)
+    c.shotAnimation:draw(c.shotImage, x + w / 2 + 40, y + 48, 0, 2.5, 2.5)
+
+    love.graphics.setFont(nameFont)
+    love.graphics.setColor(c.color)
+    love.graphics.printf(c.name, x, y + 155, w, "center")
+
+    local tx, tw = x + 22, w - 44
+    local function section(top, heading, text)
+        love.graphics.setFont(headingFont)
+        love.graphics.setColor(1, 0.85, 0.4, 1)
+        love.graphics.printf(heading, tx, top, tw, "left")
+        love.graphics.setFont(textFont)
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.printf(text, tx, top + 28, tw, "left")
+    end
+    section(y + 208, c.weapon, c.weaponText)
+    section(y + 322, "Class", c.classText)
+end
+
+function ClassPick.draw()
+    local screenWidth = love.graphics.getWidth()
+
+    love.graphics.setFont(titleFont)
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.printf("Choose your class", 0, 28, screenWidth, "center")
+
+    for i, c in ipairs(CLASSES) do drawTile(i, c) end
+
+    love.graphics.setFont(textFont)
+    love.graphics.setColor(1, 1, 1, 0.9)
+    love.graphics.printf("Both classes can learn Wizard and Cybernetic skills.", 0, TOP + HEIGHT + 14, screenWidth, "center")
+    love.graphics.setColor(1, 1, 1, 0.6)
+    love.graphics.printf("Click a tile, or use A / D then Enter.", 0, TOP + HEIGHT + 38, screenWidth, "center")
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+return ClassPick

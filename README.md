@@ -87,7 +87,7 @@ A cleared round has a 35% chance to offer 1 of 3 relics: small (white), medium (
 - **Shooters** (purple, from round 3) keep their distance and fire slow shots you can dodge.
 - **Tanks** (large and red, from round 6) are slow, very tough and hit twice as hard. They call in grunts and throw boulders: move out of the red circle before it lands.
 
-The opening story plays only the first time. After that, a new run just asks you to choose your starting set. To see the story again, choose **Replay story** on the main menu.
+Each run starts on the class screen: a tile each for **Wizard** (Fireball Wand, magic damage) and **Cybernetic** (Bullet Blaster, physical damage). Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
 
 ## Music
 

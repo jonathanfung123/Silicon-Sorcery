@@ -166,6 +166,7 @@ function narrator:_pump(state)
             }
         end
         config.options = options
+        config.hideOptions = state.hideOptions
 
         -- If the author wrote choices with no preceding paragraph, give the
         -- player something to read so the option list has somewhere to live.
@@ -195,6 +196,7 @@ end
 -- opts (optional):
 --   opts.content  ink source as a string, used instead of loading scripts/<name>.ink
 --   opts.observe  table { variableName = function(value) ... end }
+--   opts.hideOptions  don't list choices in the dialog box; the game shows them itself
 function narrator:startScript(npcOrScriptName, opts)
     opts = opts or {}
     local npc, scriptName, character
@@ -230,7 +232,8 @@ function narrator:startScript(npcOrScriptName, opts)
 
     if npc then npc.isTalking = true end
 
-    local state = { story = story, npc = npc, character = character, colors = opts.colors }
+    local state = { story = story, npc = npc, character = character, colors = opts.colors,
+                    hideOptions = opts.hideOptions }
     self:_pump(state)
 end
 
@@ -260,6 +263,14 @@ end
 
 function narrator:nextOption()
     Talkies.nextOption()
+end
+
+function narrator:choiceState()
+    return Talkies.choiceState()
+end
+
+function narrator:choose(i)
+    Talkies.choose(i)
 end
 
 function narrator:isOpen()

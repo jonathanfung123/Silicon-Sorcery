@@ -188,6 +188,7 @@ function Talkies.say(title, messages, config)
     pitchValues            = config.pitchValues or Talkies.pitchValues,
 
     optionIndex   = 1,
+    hideOptions   = config.hideOptions,    -- the game draws these choices itself
 
     showOptions = function(dialog) return dialog.messages:len() == 1 and type(dialog.options) == "table" end,
     isShown     = function(dialog) return Talkies.dialogs:peek() == dialog end
@@ -351,7 +352,7 @@ function Talkies.draw()
   end
 
   -- Message options (when shown)
-  if currentDialog:showOptions() and currentMessage.complete then
+  if currentDialog:showOptions() and currentMessage.complete and not currentDialog.hideOptions then
     if currentDialog.inlineOptions then
       local optionsY = textY + currentDialog.font:getHeight() * #modmsg
       local optionLeftPad = currentDialog.font:getWidth(currentDialog.optionCharacter.." ")
@@ -469,6 +470,22 @@ function Talkies.onAction()
     end
     Talkies.advanceMsg()
   end
+end
+
+-- nil unless the dialog is on its choice page, then "typing" or "ready"
+function Talkies.choiceState()
+  local currentDialog = Talkies.dialogs:peek()
+  if currentDialog == nil or not currentDialog:showOptions() then return nil end
+  return currentDialog.messages:peek().complete and "ready" or "typing"
+end
+
+-- Picks choice number i on the choice page
+function Talkies.choose(i)
+  if not Talkies.choiceState() then return end
+  local currentDialog = Talkies.dialogs:peek()
+  currentDialog.messages:peek():finish()
+  currentDialog.optionIndex = i
+  Talkies.onAction()
 end
 
 function Talkies.clearMessages()
