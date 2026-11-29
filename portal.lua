@@ -1,22 +1,26 @@
--- Portals: the screen between rounds, with a warning about the coming map's hazard,
--- and the portal that has to be walked into after a boss fight.
+-- Portals, seen only when the map changes: one to walk into after the last round on
+-- a map, then a screen with a warning about the new map's hazard.
 
 local Arenas = require 'arenas'
 
 local Portal = {}
 
 Portal.RADIUS = 28              -- how close the player must get to step in
-Portal.WAIT = 3                 -- seconds the screen stays up on a map already seen
 Portal.MIN_WAIT = 0.4           -- too soon to skip, so a held key can't flash past it
 
 -- Clear of every map's hazards
 local SPOTS = { { 400, 300 }, { 260, 300 }, { 540, 300 } }
 
 local spot                      -- the open portal, or nil
-local travel                    -- { round, elapsed, newMap, skipped } while between rounds
+local travel                    -- { round, elapsed, skipped } while between maps
 
 function Portal.reset()
     spot, travel = nil, nil
+end
+
+-- Whether the round after `round` is on another map. The run's first round never counts.
+function Portal.leadsToNewMap(round)
+    return round > 0 and Arenas.forRound(round + 1) ~= Arenas.forRound(round)
 end
 
 -- Opens the portal on the spot farthest from the player, so they have to walk to it
@@ -40,10 +44,10 @@ function Portal.entered(player)
     return spot ~= nil and (player.x - spot.x) ^ 2 + (player.y - spot.y) ^ 2 <= Portal.RADIUS ^ 2
 end
 
--- Starts the screen leading into `round`. A new map waits to be dismissed.
+-- Starts the screen leading into `round`, which waits to be dismissed
 function Portal.travel(round)
     spot = nil
-    travel = { round = round, elapsed = 0, newMap = Arenas.forRound(round) ~= Arenas.forRound(round - 1) }
+    travel = { round = round, elapsed = 0 }
 end
 
 function Portal.skip()
@@ -53,7 +57,7 @@ end
 -- True once the screen is over and the round should start
 function Portal.update(dt)
     travel.elapsed = travel.elapsed + dt
-    return travel.skipped == true or (not travel.newMap and travel.elapsed >= Portal.WAIT)
+    return travel.skipped == true
 end
 
 -- Rings turning around a bright middle
@@ -98,7 +102,7 @@ function Portal.draw(font)
     love.graphics.setColor(1, 1, 1, 1)
 end
 
--- The screen between rounds, over a view of the map ahead. meadow draws the first map.
+-- The screen between maps, over a view of the map ahead. meadow draws the first map.
 function Portal.drawTravel(font, meadow)
     local width, height = love.graphics.getDimensions()
     local theme = Arenas.themes[Arenas.forRound(travel.round)]
@@ -112,7 +116,7 @@ function Portal.drawTravel(font, meadow)
     local previous = love.graphics.getFont()
     love.graphics.setFont(font)
     shadowed("Round " .. travel.round, 60)
-    if travel.newMap then shadowed("Entering the " .. theme.name, 96, { 0.8, 0.75, 1 }) end
+    shadowed("Entering the " .. theme.name, 96, { 0.8, 0.75, 1 })
     if theme.warning then
         love.graphics.setColor(0, 0, 0, 0.75)
         love.graphics.rectangle("fill", 24, 345, width - 48, 120, 8, 8)

@@ -268,7 +268,7 @@ The arena changes as each new monster level arrives, and from round 26 the fight
 | 21-25 | Ice Land | Ice sheets: you slide |
 | 26 on | Steel Arena | Shock plates: off for 4 seconds, flash a warning for 1, then shock you for 1.5 |
 
-Between rounds a portal screen shows the round ahead and a warning about its map's hazard. It moves on by itself after 3 seconds, except when it leads to a new map, which waits for **Enter**, **Space** or a click. After a boss round, once you have chosen your rewards, a portal opens in the arena and you have to walk into it to go on.
+Portals appear only when the map changes. Once you have chosen your rewards after the last round on a map, a portal opens in the arena and you have to walk into it. A screen then shows the new map and a warning about its hazard, and waits for **Enter**, **Space** or a click. Otherwise the next round starts straight away.
 
 Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building and stacking like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
 

@@ -1499,17 +1499,13 @@ local function nextReward()
         end
     end
  
-    if round == 0 then                  -- the first round starts straight away
-        startRound()
-        love.update = love.gameplay
-    elseif Boss.isBossRound(round) then -- the way on is a portal to walk into
+    if Portal.leadsToNewMap(round) then     -- the way on is a portal to walk into
         player.status = Levels.newStatus()
         Portal.open(player)
-        love.update = love.gameplay
     else
-        Portal.travel(round + 1)
-        love.update = love.transition
+        startRound()
     end
+    love.update = love.gameplay
 end
  
 -- Queues the rewards for the wave that was just cleared
@@ -3173,7 +3169,30 @@ local function drawScreen()
         end
         love.graphics.printf(text, 10, y, screenWidth - 20, align)
     end
-    hudText("HP: " .. math.floor(math.max(0, player.hp)) .. " / " .. fmt(player.maxHp), 10, "left")
+    -- the player's health bar: green, then yellow, then red once it is critical.
+    -- Kept short of the dev tools' panel.
+    do
+        local x, y, w, h = 10, 12, 164, 22
+        local hp = math.max(0, player.hp)
+        local share = math.min(1, hp / player.maxHp)
+        love.graphics.setColor(0, 0, 0, 0.7)
+        love.graphics.rectangle("fill", x, y, w, h, 4, 4)
+        if share > 0.6 then love.graphics.setColor(0.2, 0.7, 0.25)
+        elseif share > C.CRITICAL_HP_PCT then love.graphics.setColor(0.85, 0.65, 0.1)
+        else love.graphics.setColor(0.85, 0.15, 0.12) end
+        love.graphics.rectangle("fill", x, y, w * share, h, 4, 4)
+        love.graphics.setColor(1, 1, 1, 0.85)
+        love.graphics.rectangle("line", x, y, w, h, 4, 4)
+
+        local text = "HP " .. math.floor(hp) .. " / " .. fmt(player.maxHp)
+        local textY = y + (h - defaultFont:getHeight()) / 2
+        love.graphics.setFont(defaultFont)
+        love.graphics.setColor(0, 0, 0, 1)
+        love.graphics.printf(text, x + 1, textY + 1, w, "center")
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.printf(text, x, textY, w, "center")
+        love.graphics.setFont(hudFont)
+    end
     hudText("Kills: " .. score, 42, "left")
     for i, entry in ipairs(Levels.describe(player.status)) do
         local y = 74 + (i - 1) * 28
