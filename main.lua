@@ -17,6 +17,8 @@ local Enemies = require 'enemies'
 local Pickups = require 'pickups'
 local Boss = require 'boss'
 local Levels = require 'levels'
+local Arenas = require 'arenas'
+local Portal = require 'portal'
 local Vampire = require 'vampire'
 local Sfx = require 'sfx'
 local Effects = require 'effects'
@@ -1383,6 +1385,8 @@ local function startRound()
     bossSlain = false
     toSpawn = waveSize
     Boss.startRound(round)
+    Arenas.reset(round)           -- this round's map and its hazards
+    Portal.reset()
     enemySpawnTimer = math.huge   -- the first enemy appears right away
     shootTimer = 0
     Warrior.reset()
@@ -1495,8 +1499,17 @@ local function nextReward()
         end
     end
  
-    startRound()
-    love.update = love.gameplay
+    if round == 0 then                  -- the first round starts straight away
+        startRound()
+        love.update = love.gameplay
+    elseif Boss.isBossRound(round) then -- the way on is a portal to walk into
+        player.status = Levels.newStatus()
+        Portal.open(player)
+        love.update = love.gameplay
+    else
+        Portal.travel(round + 1)
+        love.update = love.transition
+    end
 end
  
 -- Queues the rewards for the wave that was just cleared
@@ -1636,6 +1649,11 @@ end
 function love.keypressed(key)
     -- mute and volume work on every screen
     if Music.keypressed(key) then return end
+
+    if love.update == love.transition then
+        if key == "return" or key == "kpenter" or key == "space" then Portal.skip() end
+        return
+    end
  
     --Game over: Enter starts a new run, Escape goes to the main menu
     if love.update == love.gameover then
@@ -1759,7 +1777,9 @@ function love.mousemoved(x, y)
 end
  
 function love.mousepressed(x, y, button)
-    if love.update == love.menu then
+    if love.update == love.transition then
+        if button == 1 then Portal.skip() end
+    elseif love.update == love.menu then
         runMenuAction(Menu.mousepressed(x, y, button))
     elseif love.update == love.devmenu then
         runDevAction(Dev.mousepressed(x, y, button))
@@ -2062,6 +2082,15 @@ function love.introDialogue(dt)
     if pickingClass then ClassPick.update(dt) end
 end
  
+-- The screen between rounds
+function love.transition(dt)
+    if Portal.update(dt) then
+        ignoreDash = true       -- the Space that skipped it shouldn't also dash
+        startRound()
+        love.update = love.gameplay
+    end
+end
+
 function love.upgrade(dt)
     -- Input is handled in love.keypressed
     narrator:update(dt)
@@ -2113,6 +2142,7 @@ function love.gameplay(dt)
         player.invulnTimer = player.invulnTimer - dt
     end
  
+    Arenas.update(dt, player)
     updateStatus(dt)
     updateCharges(dt)
     Skills.update(player, dt)
@@ -2156,9 +2186,11 @@ function love.gameplay(dt)
     end
  
     -- 0 while frozen, a crawl while slowed afterwards
+    -- the map can slow the walk (quicksand) or make it slide (ice)
     local moveSpeed = Levels.moveSpeed(player.status, player.speed)
-    player.x = player.x + (moveX * moveSpeed * dt)
-    player.y = player.y + (moveY * moveSpeed * dt)
+    local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed, dt)
+    player.x = player.x + velocityX * dt
+    player.y = player.y + velocityY * dt
  
     -- Dash toward the mouse, stopping at the cursor if it's closer than the max distance
     if player.dashCooldown > 0 then
@@ -2474,7 +2506,16 @@ function love.gameplay(dt)
 
     -- Wave cleared (a player who died on this frame gets the game over screen instead)
     if player.hp > 0 and toSpawn == 0 and #enemies == 0 then
-        if Effects.busy() then
+        if Portal.isOpen() then
+            -- walking to the portal after a boss: nothing can hurt on the way
+            enemyShots = {}
+            boulders = {}
+            player.status = Levels.newStatus()
+            if Portal.entered(player) then
+                Portal.travel(round + 1)
+                love.update = love.transition
+            end
+        elseif Effects.busy() then
             -- let the last death play out; nothing left over can hurt the winner meanwhile
             enemyShots = {}
             boulders = {}
@@ -2539,7 +2580,7 @@ local function drawTutorial()
     heading("CONTROLS")
     entry("Move", "WASD.")
     entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. The Warrior swings a sword; the Brawler punches; the Ranger shoots arrows.")
-    entry("Dash", "Space dashes toward your cursor, stopping there if it is close. It has a short cooldown. Shift: Brawler's Final Smash.")
+    entry("Dash", "Space dashes toward your cursor, stopping there if close. Shift: Brawler's Final Smash.")
     entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana only.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
     entry("Choices", "Click a class or reward tile, or use A and D then Enter.")
@@ -2551,6 +2592,7 @@ local function drawTutorial()
     entry("Skills", "Choose a first skill as you start. Bosses reward a mastery or an active. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
     entry("Monster levels", "Tougher ones join every 5 rounds: yellow (shock), green (poison), red (burn) and ice (freeze). Vampires leech: damage heals them.")
+    entry("Maps", "After a boss, walk into the portal. New maps have hazards: dash to cross them.")
  
     y = y + 8
     heading("STATS")
@@ -2860,10 +2902,18 @@ local function drawScreen()
  
     love.graphics.setColor(1, 1, 1, 1)
  
-    cam:attach()
-        gameMap:drawLayer(gameMap.layers["Ground"])
-        gameMap:drawLayer(gameMap.layers["Trees"])
-    cam:detach()
+    local function meadow()
+        cam:attach()
+            gameMap:drawLayer(gameMap.layers["Ground"])
+            gameMap:drawLayer(gameMap.layers["Trees"])
+        cam:detach()
+    end
+    if love.update == love.transition then
+        Portal.drawTravel(menuFont, meadow)
+        return
+    end
+    Arenas.draw(round, meadow)
+    Portal.draw(menuFont)
  
     -- Boulder landing spots, filling in as the rock comes down
     for _, rock in ipairs(boulders) do
@@ -3110,11 +3160,21 @@ local function drawScreen()
         end
     end
  
-    -- Draw UI/text (black)
+    -- Draw UI/text: black, or white with a shadow on the dark maps
     love.graphics.setFont(hudFont)
-    love.graphics.setColor(0, 0, 0)
-    love.graphics.print("HP: " .. math.floor(math.max(0, player.hp)) .. " / " .. fmt(player.maxHp), 10, 10)
-    love.graphics.print("Kills: " .. score, 10, 42)
+    local darkMap = Arenas.isDark(round)
+    local function hudText(text, y, align)
+        if darkMap then
+            love.graphics.setColor(0, 0, 0, 0.9)
+            love.graphics.printf(text, 12, y + 2, screenWidth - 20, align)
+            love.graphics.setColor(1, 1, 1, 1)
+        else
+            love.graphics.setColor(0, 0, 0)
+        end
+        love.graphics.printf(text, 10, y, screenWidth - 20, align)
+    end
+    hudText("HP: " .. math.floor(math.max(0, player.hp)) .. " / " .. fmt(player.maxHp), 10, "left")
+    hudText("Kills: " .. score, 42, "left")
     for i, entry in ipairs(Levels.describe(player.status)) do
         local y = 74 + (i - 1) * 28
         love.graphics.setColor(0, 0, 0, 0.75)
@@ -3122,10 +3182,9 @@ local function drawScreen()
         love.graphics.setColor(entry.color)
         love.graphics.print(entry.text, 11, y)
     end
-    love.graphics.setColor(0, 0, 0)
     if round > 0 then
-        love.graphics.printf("Round " .. round, 0, 10, screenWidth - 10, "right")
-        love.graphics.printf("Enemies left: " .. (toSpawn + #enemies), 0, 42, screenWidth - 10, "right")
+        hudText("Round " .. round, 10, "right")
+        hudText("Enemies left: " .. (toSpawn + #enemies), 42, "right")
     end
     Boss.draw(hudFont)
     if love.update == love.gameplay then Dev.drawHud(defaultFont) end

@@ -255,6 +255,23 @@ Poison, burn and shock stack. Each hit adds its time again, up to 10 seconds. On
 
 Poison and burn damage ignores armor (percent damage reduction still applies). After a freeze you can't be frozen again for a short while. Effects clear when a new round starts. A boss has the highest level of its round.
 
+**Maps**
+
+The arena changes as each new monster level arrives, and from round 26 the fight moves to a steel arena.
+
+| Rounds | Map | Hazard |
+| --- | --- | --- |
+| 1-5 | Meadow | none |
+| 6-10 | Desert | Quicksand: you move at half speed |
+| 11-15 | Wasteland | Poison pools: poison you |
+| 16-20 | Volcano | Lava: burns you |
+| 21-25 | Ice Land | Ice sheets: you slide |
+| 26 on | Steel Arena | Shock plates: off for 4 seconds, flash a warning for 1, then shock you for 1.5 |
+
+Between rounds a portal screen shows the round ahead and a warning about its map's hazard. It moves on by itself after 3 seconds, except when it leads to a new map, which waits for **Enter**, **Space** or a click. After a boss round, once you have chosen your rewards, a portal opens in the arena and you have to walk into it to go on.
+
+Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building and stacking like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
+
 Each run starts on the class screen, with a tile each for **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP) and **Ranger** (bow, physical damage). Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
 
 **Final Smash** (Brawler)
