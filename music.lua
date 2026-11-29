@@ -6,7 +6,7 @@ local Sfx = require 'sfx'
 local Music = {}
 
 local TRACK = "music/battle_theme.ogg"     -- swap the file or this path to change the music
-local MENU_TRACK = "music/menu_theme.ogg"
+local MENU_TRACK = "music/menu_theme.mp3"
 local SETTINGS_FILE = "music_settings"     -- in LÖVE's save folder: volume percent, then 0/1 for muted
 local DEFAULT_VOLUME = 50
 local VOLUME_STEP = 10

@@ -140,4 +140,4 @@ A short chime plays when a reward menu opens. You also grunt when you take damag
 
 An enemy glows red when you hit it and bursts apart when it dies.
 
-The main menu and its screens, the opening story and the class choice play "Heavenly Loop" by isaiah658 (CC0). Combat rounds play "16-bit - Battle Theme I" by HydroGene (CC0). See `music/CREDITS.md`. Your volume setting is remembered.
+The main menu and its screens, the opening story and the class choice play "Last Journey" by crocdent (CC0). Combat rounds play "16-bit - Battle Theme I" by HydroGene (CC0). See `music/CREDITS.md`. Your volume setting is remembered.

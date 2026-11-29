@@ -8,9 +8,9 @@
 - **Original page:** https://opengameart.org/content/16-bit-battle-theme-i
 - **Downloaded from:** https://github.com/zuujis-cc0/opengameart-music (a third-party copy of OpenGameArt's CC0 music)
 
-## menu_theme.ogg
+## menu_theme.mp3
 
-- **Title:** Heavenly Loop
-- **Author:** isaiah658
+- **Title:** Last Journey
+- **Author:** crocdent
 - **Licence:** CC0 (public domain)
-- **Original page:** https://opengameart.org/content/heavenly-loop
+- **Original page:** https://opengameart.org/content/last-journey
