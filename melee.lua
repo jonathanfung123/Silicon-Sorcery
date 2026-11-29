@@ -3,7 +3,6 @@
 -- Uses the globals `player` and `enemies` from main.lua.
 
 local C = require 'constants'
-local Anim = require 'anim'
 
 local Melee = {}
 
@@ -28,14 +27,12 @@ function Melee.update(dt, hurt)
         elseif not m then
             if within(e, C.ENEMY_PUNCH_START) then
                 e.melee = { phase = "windup", time = C.ENEMY_WINDUP }
-                Anim.attack(e, math.atan2(player.y - e.y, player.x - e.x), -0.6)
             end
         else
             m.time = m.time - dt
             if m.time <= 0 then
                 if m.phase == "windup" then
                     m.phase, m.time = "recover", C.ENEMY_RECOVER
-                    Anim.attack(e, math.atan2(player.y - e.y, player.x - e.x), 1)
                     if within(e, C.ENEMY_PUNCH_REACH) then hurt(e.damage, e.level, e) end
                 else
                     e.melee = nil

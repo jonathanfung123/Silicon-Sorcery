@@ -5,6 +5,7 @@
 local C = require 'constants'
 local Skills = require 'skills'
 local Skins = require 'skins'
+local Anim = require 'anim'
 local Levels = require 'levels'
 local Sfx = require 'sfx'
 
@@ -317,19 +318,30 @@ function Brawler.update(dt)
     end
 end
 
--- A glove in the picked skin's colors, with a knuckle band, pointing along `angle`
-local function drawFist(x, y, angle, size)
-    love.graphics.push()
-    love.graphics.translate(x, y)
-    love.graphics.rotate(angle)
-    local skin = Skins.equipped("Brawler")
-    love.graphics.setColor(skin.glove)
-    love.graphics.rectangle("fill", -size, -size * 0.8, size * 2, size * 1.6, size * 0.5)
-    love.graphics.setColor(skin.band)
-    love.graphics.rectangle("fill", size * 0.25, -size * 0.8, size * 0.45, size * 1.6)
-    love.graphics.setColor(0, 0, 0, 1)
-    love.graphics.rectangle("line", -size, -size * 0.8, size * 2, size * 1.6, size * 0.5)
-    love.graphics.pop()
+-- Where the punching glove is: how far out it has got (0 to 1) and its place on screen
+local function glove()
+    local t = 1 - punch.timer / PUNCH_SHOW_TIME     -- 0 to 1 over the punch
+    -- out fast, held a moment, then pulled back
+    local ext = t < 0.35 and t / 0.35 or t < 0.65 and 1 or 1 - (t - 0.65) / 0.35
+    local d = punch.reach * 0.75
+    -- left and right take turns
+    local ox, oy = -math.sin(punch.angle) * 7 * punch.side, math.cos(punch.angle) * 7 * punch.side
+    return t, ext, player.x + math.cos(punch.angle) * d + ox, player.y + math.sin(punch.angle) * d + oy
+end
+
+-- How the Brawler's own glove is thrown for Anim.draw, or nil between punches.
+-- `arm` is where it rests: { px, py } in the sprite, from Anim.armRest.
+function Brawler.armPose(image)
+    if player.class.id ~= "brawler" or not punch then return end
+    local side = punch.side > 0 and "right" or "left"
+    local px, py = Anim.armRest(image, side)
+    if not px then return end
+    local _, face = Anim.pose(player)
+    local _, ext, x, y = glove()
+    return { side = side,
+             dx = (face * (x - player.x) / 1.5 + 16 - px) * ext,
+             dy = ((y - player.y) / 1.5 + 16 - py) * ext,
+             grow = 1 + (punch.combo and 0.6 or 0.25) * ext }
 end
 
 function Brawler.draw()
@@ -355,24 +367,17 @@ function Brawler.draw()
         love.graphics.setLineWidth(1)
     end
 
-    if punch then
-        local t = 1 - punch.timer / PUNCH_SHOW_TIME     -- 0 to 1 over the punch
-        -- out fast, held a moment, then pulled back
-        local ext = t < 0.35 and t / 0.35 or t < 0.65 and 1 or 1 - (t - 0.65) / 0.35
-        local d = 10 + (punch.reach - 10) * ext
+    if punch then     -- the glove itself is the sprite's own, moved by armPose
+        local t, ext, gx, gy = glove()
+        local x, y = player.x + (gx - player.x) * ext, player.y + (gy - player.y) * ext
         local size = punch.combo and 13 or 9
-        -- left and right take turns
-        local ox, oy = -math.sin(punch.angle) * 9 * punch.side, math.cos(punch.angle) * 9 * punch.side
-        local x, y = player.x + math.cos(punch.angle) * d + ox, player.y + math.sin(punch.angle) * d + oy
-        if t < 0.5 then     -- speed lines behind the fist
+        if t < 0.35 then    -- speed lines behind the fist
             love.graphics.setColor(1, 1, 1, 0.7 * (1 - t * 2))
             for line = -1, 1 do
-                local sx, sy = -math.sin(punch.angle) * 7 * line, math.cos(punch.angle) * 7 * line
-                love.graphics.line(player.x + ox + sx, player.y + oy + sy, x + sx, y + sy)
+                local sx, sy = -math.sin(punch.angle) * 5 * line, math.cos(punch.angle) * 5 * line
+                love.graphics.line(player.x + sx, player.y + sy, x + sx, y + sy)
             end
         end
-        -- just the glove: a drawn arm looked like a third one beside the sprite's own
-        drawFist(x, y, punch.angle, size)
         if t > 0.3 then     -- impact
             local burst = (t - 0.3) / 0.7
             love.graphics.setColor(1, punch.combo and 0.85 or 1, punch.combo and 0.3 or 1, 1 - burst)

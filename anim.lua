@@ -10,10 +10,44 @@ local FRAME = 32                -- sprite frames are 32x32, four to a 2x2 sheet
 local LEG_ROWS = 5              -- how much of the bottom of a figure is legs
 local LEG_LIFT = 2.2            -- sprite pixels a foot comes off the ground
 local STEP_LENGTH = 16          -- pixels walked per step, for something player sized
-local LUNGE_TIME = 0.18
-local LUNGE_REACH = 7           -- pixels the body is thrown forward
+local LUNGE_TIME = 0.18         -- how long an attack's effects last
+local FACE_MARGIN = 14          -- pixels past centre before a character turns round
 
 local sheets = setmetatable({}, { __mode = "k" })   -- image -> its cut-up quads
+
+-- Where the arms are in a player sprite's first frame, as { x, y, width, height },
+-- with the point each turns about or is centred on
+local function arms(left, right)
+    return { left = { x = left[1], y = left[2], w = left[3], h = left[4], px = left[5], py = left[6] },
+             right = { x = right[1], y = right[2], w = right[3], h = right[4], px = right[5], py = right[6] } }
+end
+local WARRIOR_ARMS = arms({ 5, 14, 5, 8, 9, 15 }, { 22, 14, 5, 8, 23, 15 })     -- turn at the shoulder
+local PLAYER_ARMS = {       -- by image file; a Brawler's "arms" are the gloves
+    warrior = WARRIOR_ARMS, warrior_black_knight = WARRIOR_ARMS,
+    warrior_paladin = WARRIOR_ARMS, warrior_viking = WARRIOR_ARMS,
+    brawler = arms({ 1, 20, 5, 6, 3.5, 23 }, { 20, 19, 8, 8, 24, 23 }),
+    brawler_boxer = arms({ 2, 14, 8, 9, 6, 18.5 }, { 21, 17, 10, 9, 26, 21 }),
+    brawler_endoskeleton = arms({ 2, 18, 8, 9, 6, 22 }, { 21, 18, 8, 9, 25, 22 }),
+    brawler_luchador = arms({ 2, 19, 8, 8, 6, 22.5 }, { 21, 19, 8, 8, 25, 22.5 }),
+}
+
+-- Splits the first frame into each arm and the body without it
+local function cutArms(data, boxes, filter)
+    local cut = {}
+    for side, box in pairs(boxes) do
+        local arm, body = love.image.newImageData(FRAME, FRAME), love.image.newImageData(FRAME, FRAME)
+        body:paste(data, 0, 0, 0, 0, FRAME, FRAME)
+        arm:paste(data, box.x, box.y, box.x, box.y, box.w, box.h)
+        for y = box.y, box.y + box.h - 1 do
+            for x = box.x, box.x + box.w - 1 do body:setPixel(x, y, 0, 0, 0, 0) end
+        end
+        local armImage, bodyImage = love.graphics.newImage(arm), love.graphics.newImage(body)
+        armImage:setFilter(filter)
+        bodyImage:setFilter(filter)
+        cut[side] = { arm = armImage, body = bodyImage, px = box.px, py = box.py }
+    end
+    return cut
+end
 
 --
 -- Walking and lunging
@@ -54,6 +88,16 @@ function Anim.register(image, path, arm)
         }
     end
     sheets[image] = { frames = frames, hip = hip, split = split }
+
+    local boxes = PLAYER_ARMS[path:match("([%w_]+)%.png$")]
+    if boxes then
+        local quads = {     -- the same legs, for an image that is one frame
+            body = love.graphics.newQuad(0, 0, FRAME, hip, FRAME, FRAME),
+            left = love.graphics.newQuad(0, hip, split, FRAME - hip, FRAME, FRAME),
+            right = love.graphics.newQuad(split, hip, FRAME - split, FRAME - hip, FRAME, FRAME),
+        }
+        sheets[image].cut, sheets[image].cutQuads = cutArms(data, boxes, (image:getFilter())), quads
+    end
     if not arm then return end
 
     -- the same frame again in pieces that leave the arm out
@@ -124,14 +168,19 @@ function Anim.update(actor, dt, lookX)
         local stride = STEP_LENGTH * math.max(1, (actor.radius or 16) / 16)
         a.phase = (a.phase + math.min(moved, stride) / stride * math.pi) % (2 * math.pi)
     end
-    if math.abs(lookX - actor.x) > 3 then a.face = lookX < actor.x and -1 or 1 end
+    if math.abs(lookX - actor.x) > FACE_MARGIN then a.face = lookX < actor.x and -1 or 1 end
     a.lunge = math.max(0, a.lunge - dt)
 end
 
--- Throws the body toward `angle`; a negative strength rocks it back instead
-function Anim.attack(actor, angle, strength)
-    local a = state(actor)
-    a.lunge, a.angle, a.strength = LUNGE_TIME, angle, strength or 1
+-- Starts the clock on an attack, for the muzzle flash and staff burst
+function Anim.attack(actor)
+    state(actor).lunge = LUNGE_TIME
+end
+
+-- Where a player sprite's arm rests, in sprite pixels
+function Anim.armRest(image, side)
+    local cut = sheets[image] and sheets[image].cut
+    if cut then return cut[side].px, cut[side].py end
 end
 
 -- 1 just after an attack, 0 once it is over
@@ -139,52 +188,62 @@ function Anim.attackFade(actor)
     return state(actor).lunge / LUNGE_TIME
 end
 
--- Where the body is drawn relative to the actor, and how it leans
-function Anim.offset(actor)
+-- Bodies hold still, with no bobbing, leaning or lunging: only legs and arms move.
+-- Returns how far through a step the legs are (-1 to 1) and which way the actor faces.
+function Anim.pose(actor)
     local a = state(actor)
-    local step = math.sin(a.phase) * a.walk
-    local push = math.sin(math.pi * a.lunge / LUNGE_TIME) * a.strength
-    local size = math.max(1, (actor.radius or 16) / 16)
-    local ox = math.cos(a.angle) * LUNGE_REACH * push * size
-    local oy = math.sin(a.angle) * LUNGE_REACH * push * size - math.abs(step) * 2 * size
-    local lean = step * 0.07 + math.cos(a.angle) * push * 0.16
-    return ox, oy, lean, step, a.face
+    return math.sin(a.phase) * a.walk, a.face
 end
 
 -- Runs `draw` in the pixel coordinates of the actor's sprite, following its movement
 function Anim.inSpriteSpace(actor, scale, draw)
-    local ox, oy, lean, _, face = Anim.offset(actor)
+    local _, face = Anim.pose(actor)
     love.graphics.push()
-    love.graphics.translate(actor.x + ox, actor.y + oy)
-    love.graphics.rotate(lean)
+    love.graphics.translate(actor.x, actor.y)
     love.graphics.scale(face * scale, scale)
     love.graphics.translate(-FRAME / 2, -FRAME / 2)
     draw()
     love.graphics.pop()
 end
 
--- Draws a character's current frame centred on it, in the current color
-function Anim.draw(actor, image, animation, scale)
+local function drawLegs(sheet, image, quads, step)
+    love.graphics.draw(image, quads.left, 0, sheet.hip - math.max(0, step) * LEG_LIFT)
+    love.graphics.draw(image, quads.right, sheet.split, sheet.hip - math.max(0, -step) * LEG_LIFT)
+end
+
+-- Draws a character's current frame centred on it, in the current color.
+-- `pose` moves one of the player's own arms: { side = "left" or "right", turn, dx, dy, grow },
+-- with dx and dy in sprite pixels.
+function Anim.draw(actor, image, scale, pose)
     local sheet = sheets[image]
-    local arm = sheet.arm
-    local angle = arm and actor.kind and Anim.armAngle(actor)
-    local quads = angle and arm.frame or sheet.frames[animation.position]
-    local ox, oy, lean, step, face = Anim.offset(actor)
+    local swing = sheet.arm
+    local angle = swing and actor.kind and Anim.armAngle(actor)
+    -- one frame is held: the sheet's idle loop shifts the whole figure about.
+    -- Monsters use the frame with the arm level, the one the swing is cut from.
+    local quads = swing and swing.frame or sheet.frames[1]
+    local cut = pose and sheet.cut and sheet.cut[pose.side]
+    local step, face = Anim.pose(actor)
 
     love.graphics.push()
-    love.graphics.translate(actor.x + ox, actor.y + oy)
-    love.graphics.rotate(lean)
+    love.graphics.translate(actor.x, actor.y)
     love.graphics.scale(face * scale, scale)
     love.graphics.translate(-FRAME / 2, -FRAME / 2)
     -- legs first, so a lifted one tucks in behind the body
-    love.graphics.draw(image, quads.left, 0, sheet.hip - math.max(0, step) * LEG_LIFT)
-    love.graphics.draw(image, quads.right, sheet.split, sheet.hip - math.max(0, -step) * LEG_LIFT)
-    if angle then       -- the body without its arm, then the arm turned at the shoulder
-        for _, p in ipairs(arm.body) do love.graphics.draw(image, p.quad, p.x, p.y) end
-        love.graphics.draw(image, arm.quad, arm.px, arm.py, angle, ARM_GROW, ARM_GROW,
-            arm.px - arm.x, arm.py - arm.y)
+    if cut then
+        drawLegs(sheet, cut.body, sheet.cutQuads, step)
+        love.graphics.draw(cut.body, sheet.cutQuads.body, 0, 0)
+        local grow = pose.grow or 1
+        love.graphics.draw(cut.arm, cut.px + (pose.dx or 0), cut.py + (pose.dy or 0), pose.turn or 0,
+            grow, grow, cut.px, cut.py)
     else
-        love.graphics.draw(image, quads.body, 0, 0)
+        drawLegs(sheet, image, quads, step)
+        if angle then   -- the body without its arm, then the arm turned at the shoulder
+            for _, p in ipairs(swing.body) do love.graphics.draw(image, p.quad, p.x, p.y) end
+            love.graphics.draw(image, swing.quad, swing.px, swing.py, angle, ARM_GROW, ARM_GROW,
+                swing.px - swing.x, swing.py - swing.y)
+        else
+            love.graphics.draw(image, quads.body, 0, 0)
+        end
     end
     love.graphics.pop()
 end
@@ -228,8 +287,7 @@ end
 function Anim.drawWeapon(charge)
     local angle, fade = player.rotation, Anim.attackFade(player)
     if player.weapon == "bow" then
-        local ox, oy = Anim.offset(player)
-        drawBow(player.x + ox, player.y + oy, angle, math.max(0, math.min(1, charge)))
+        drawBow(player.x, player.y, angle, math.max(0, math.min(1, charge)))
     elseif fade > 0.45 and (player.weapon == "gun" or player.weapon == "wand") then
         local x, y = player.x + math.cos(angle) * 26, player.y + math.sin(angle) * 26
         local size = (fade - 0.45) / 0.55
@@ -262,11 +320,11 @@ end
 -- A rock in the raised hand, ready to throw
 local function heldRock(e, image)
     local arm = sheets[image].arm
-    local ox, oy, _, _, face = Anim.offset(e)
+    local _, face = Anim.pose(e)
     local scale = 1.5 * e.radius / C.ENEMY_TYPES.grunt.radius
     local angle, reach = Anim.armAngle(e), arm.length * ARM_GROW + 4
-    local x = e.x + ox + face * (arm.px - FRAME / 2 + math.cos(angle) * reach) * scale
-    local y = e.y + oy + (arm.py - FRAME / 2 + math.sin(angle) * reach) * scale
+    local x = e.x + face * (arm.px - FRAME / 2 + math.cos(angle) * reach) * scale
+    local y = e.y + (arm.py - FRAME / 2 + math.sin(angle) * reach) * scale
     love.graphics.setColor(0.35, 0.27, 0.22, 1)
     love.graphics.circle("fill", x, y, e.radius * 0.4, 7)
     love.graphics.setColor(0, 0, 0, 1)

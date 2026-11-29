@@ -54,7 +54,13 @@ local BERSERK_DAMAGE_PCT = 0.01
 local RAGE_BURST_TIME = 0.8         -- the eruption of flame as Rage starts
 local RAGE_TEXT_TIME = 1.2
 
--- Where the eyes are in a Warrior sprite's own pixels; frames 2 and 4 sit one lower
+-- Where the eyes are in a Warrior sprite's own pixels
+-- The sword arm in a Warrior sprite: where it turns, how far the hand is and where it hangs
+local SHOULDER_X, SHOULDER_Y = 23, 15
+local HAND_LENGTH = 5
+local ARM_REST = math.rad(72)
+local GRIP = 15                     -- pixels from the middle of the sword image to the hand
+
 local EYES = { { 14.5, 9.5 }, { 17.5, 9.5 } }
 local SKIN_EYES = { black_knight = { { 14, 10.5 }, { 18, 10.5 } } }
 
@@ -225,15 +231,14 @@ function Warrior.drawAura()
 end
 
 -- Glowing red eyes, drawn over the player's sprite
-function Warrior.drawEyes(animation)
+function Warrior.drawEyes()
     if not Warrior.raging() then return end
     local skin = Skins.equipped("Warrior")
-    local bob = animation.position % 2 == 0 and 1 or 0
     local glow = 0.8 + 0.2 * math.sin(love.timer.getTime() * 11)
 
     Anim.inSpriteSpace(player, 1.5, function()
         for _, eye in ipairs(skin and SKIN_EYES[skin.id] or EYES) do
-            local x, y = eye[1], eye[2] + bob
+            local x, y = eye[1], eye[2]
             love.graphics.setBlendMode("add")
             love.graphics.setColor(1, 0, 0, 0.3 * glow)
             love.graphics.circle("fill", x, y, 2.6, 16)
@@ -490,6 +495,34 @@ local function drawSword(angle, reach)
         angle + math.rad(45), reach / 68, reach / 68, 16, 16)
 end
 
+-- The angle of the blade partway through the swing being shown
+local function bladeAngle()
+    return swing.angle - swing.arc / 2 + swing.arc * (1 - swing.timer / SWING_SHOW_TIME)
+end
+
+-- `angle` as the sprite sees it, which may be mirrored
+local function inSprite(angle)
+    local _, face = Anim.pose(player)
+    if face < 0 then return math.pi - angle, face end
+    return angle, face
+end
+
+local function swinging()
+    return swing and player.weapon == "sword" and player.whirlwindTimer <= 0
+end
+
+-- How the Warrior's own arm is held for Anim.draw, or nil while it hangs
+function Warrior.armPose()
+    if player.class.id ~= "warrior" or not swinging() then return end
+    return { side = "right", turn = inSprite(bladeAngle()) - ARM_REST }
+end
+
+-- The hand holding the sword, on screen. `angle` is where the arm points in the sprite.
+local function hand(angle, face)
+    return player.x + face * (SHOULDER_X + math.cos(angle) * HAND_LENGTH - 16) * 1.5,
+           player.y + (SHOULDER_Y + math.sin(angle) * HAND_LENGTH - 16) * 1.5
+end
+
 function Warrior.draw()
     if wave then        -- a crescent travelling outward
         local t = 1 - wave.timer / CLEAVE_SHOW_TIME
@@ -533,7 +566,7 @@ function Warrior.draw()
                 swing.angle - swing.arc / 2, swing.angle + swing.arc / 2)
         end
         love.graphics.setColor(1, 1, 1, 1)
-        local at = swing.angle - swing.arc / 2 + swing.arc * (1 - fade)
+        local at = bladeAngle()
         -- the bright edge trailing the blade
         love.graphics.setColor(1, 1, 1, 0.85 * fade)
         love.graphics.setLineWidth(4)
@@ -541,14 +574,19 @@ function Warrior.draw()
             math.max(swing.angle - swing.arc / 2, at - 1.3), at)
         love.graphics.setLineWidth(1)
         love.graphics.setColor(1, 1, 1, 1)
-        drawSword(at, swing.reach)
+        local armAngle, face = inSprite(at)
+        local hx, hy = hand(armAngle, face)
+        local size = swing.reach / 68
+        love.graphics.draw(swordImage, hx + math.cos(at) * GRIP * size, hy + math.sin(at) * GRIP * size,
+            at + math.rad(45), size, size, 16, 16)
     elseif player.weapon == "sword" then
-        -- at rest in front, tipped up and toward the cursor
-        local side = math.cos(player.rotation) < 0 and -1 or 1
-        local ox, oy = Anim.offset(player)
+        -- at rest in the hand, tipped up and outward
+        local _, face = Anim.pose(player)
+        local hx, hy = hand(ARM_REST, face)
+        local up = face > 0 and math.rad(-75) or math.rad(-105)
         love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.draw(swordImage, player.x + ox + side * 24, player.y + oy - 6,
-            side > 0 and math.rad(-15) or math.rad(-75), 1, 1, 16, 16)
+        love.graphics.draw(swordImage, hx + math.cos(up) * GRIP, hy + math.sin(up) * GRIP,
+            up + math.rad(45), 1, 1, 16, 16)
     end
     love.graphics.setColor(1, 1, 1, 1)
 end

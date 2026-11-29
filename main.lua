@@ -833,9 +833,8 @@ local function castSlot(slot)
     if not Skills.weaponOk(player, s.id) or player.mana < cost then return end
  
     local mouseX, mouseY = love.mouse.getPosition()
-    local castAngle = math.atan2(mouseY - player.y, mouseX - player.x)
     if casts[s.id](mouseX, mouseY) ~= false then
-        Anim.attack(player, castAngle)
+        Anim.attack(player)
         if not Skills.noCooldown(player, s.id) then s.charge = 0 end    -- the Wizard pays mana instead
         player.mana = player.mana - cost
     end
@@ -2360,9 +2359,7 @@ function love.gameplay(dt)
         shootTimer = 0
  
         local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
-        -- the body goes into the blow, or rocks back from a gun or bow
-        local heavy = isFists and (player.punchCount + 1) % 3 == 0
-        Anim.attack(player, aimAngle, heavy and 1.5 or (player.weapon == "gun" or player.weapon == "bow") and -0.5 or 1)
+        Anim.attack(player)
         if isSword then
             Warrior.swing(aimAngle)
         elseif isFists then
@@ -2994,9 +2991,10 @@ local function drawScreen()
     elseif status.slow > 0 then tr, tg, tb = 0.7, 0.85, 1 end
     love.graphics.setColor(tr, tg * (1 - 0.8 * flash), tb * (1 - 0.8 * flash), 1)
     local sprite = playerSprites[player.spriteKey]
-    Anim.draw(player, sprite.image, sprite.animation, 1.5)
+    -- a swing or punch moves the sprite's own arm
+    Anim.draw(player, sprite.image, 1.5, Warrior.armPose() or Brawler.armPose(sprite.image))
     love.graphics.setColor(1, 1, 1, 1)
-    Warrior.drawEyes(sprite.animation)     -- red while raging
+    Warrior.drawEyes()                  -- red while raging
     Anim.drawWeapon(shootTimer * player.attackSpeed / C.BASE_SHOOT_RATE)
     Warrior.draw()
     Brawler.draw()
@@ -3037,14 +3035,14 @@ local function drawScreen()
                 love.graphics.circle("line", e.x, e.y, e.radius * C.HALO_SCALE)
             end
             love.graphics.setColor(r * tint[1], g * tint[2], b * tint[3], 1)
-            Anim.draw(e, cyborgImage, e.animation, scale)
+            Anim.draw(e, cyborgImage, scale)
             if sheen then       -- and a shine over the body, which shows on any base color
                 love.graphics.setBlendMode("add")
                 love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.25 + 0.3 * pulse)
-                Anim.draw(e, cyborgImage, e.animation, scale)
+                Anim.draw(e, cyborgImage, scale)
                 love.graphics.setBlendMode("alpha")
             end
-            Effects.drawHitPulse(flash, function() Anim.draw(e, cyborgImage, e.animation, scale) end)
+            Effects.drawHitPulse(flash, function() Anim.draw(e, cyborgImage, scale) end)
         end
     end
     -- warnings go over every body, so none are hidden in a crowd

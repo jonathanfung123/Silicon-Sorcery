@@ -219,7 +219,7 @@ local function drawVampire(e, r, g, b)
     love.graphics.polygon("fill", x, y + s * 0.2, x - s * 0.9, y - s * 0.9, x - s * 0.2, y - s * 0.3)
     love.graphics.polygon("fill", x, y + s * 0.2, x + s * 0.9, y - s * 0.9, x + s * 0.2, y - s * 0.3)
     -- the arm on the side it faces: hangs by the cape, and swings down to strike
-    local _, _, _, _, face = Anim.offset(e)
+    local _, face = Anim.pose(e)
     local swing = Anim.armAngle(e) or 1.25
     local sx, sy = x + face * s * 0.45, y + s * 0.15
     local hx, hy = sx + face * math.cos(swing) * s, sy + math.sin(swing) * s
@@ -256,14 +256,8 @@ function Vampire.drawEnemy(e, r, g, b, flash)
     end
     if e.kind == "bat" then
         drawBat(e, r, g, b)
-    else        -- sways as it walks, and lunges with its punch
-        local ox, oy, lean = Anim.offset(e)
-        love.graphics.push()
-        love.graphics.translate(e.x + ox, e.y + oy)
-        love.graphics.rotate(lean)
-        love.graphics.translate(-e.x, -e.y)
+    else
         drawVampire(e, r, g, b)
-        love.graphics.pop()
     end
 end
 
