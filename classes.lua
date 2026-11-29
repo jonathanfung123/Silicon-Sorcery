@@ -83,7 +83,7 @@ Classes.byId = {
         id = "warrior",
         name = "Warrior",
         weapon = "sword",
-        masteries = { "cleaving_wave", "executioner", "iron_skin", "last_stand", "berserk", "undying_rage", "vampirism" },
+        masteries = { "cleaving_wave", "executioner", "iron_skin", "last_stand", "berserk", "undying_rage", "vampirism", "carnage" },
         masteryParents = { executioner = "cleaving_wave", last_stand = "iron_skin", undying_rage = "berserk" },
         sprite = "Warrior",
         -- "Shared" is the skills from other pools that don't shoot (see skills.lua)

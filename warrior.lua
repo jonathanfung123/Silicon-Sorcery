@@ -4,6 +4,7 @@
 local Skills = require 'skills'
 local Levels = require 'levels'
 local Sfx = require 'sfx'
+local C = require 'constants'
 local Skins = require 'skins'
 local Anim = require 'anim'
 
@@ -397,8 +398,19 @@ local function cleave(angle)
     wave = { x = player.x, y = player.y, angle = angle, width = width, timer = CLEAVE_SHOW_TIME }
 end
 
+-- Carnage: one step for every 10 health missing (0 without the mastery)
+function Warrior.carnageSteps()
+    if not Skills.find(player, "carnage") then return 0 end
+    return math.floor(math.max(0, player.maxHp - player.hp) / C.CARNAGE_HEALTH_STEP)
+end
+
+function Warrior.carnageAttackSpeed()
+    return Warrior.carnageSteps() * C.CARNAGE_ATTACK_SPEED
+end
+
 function Warrior.attackInterval()
-    local speed = player.attackSpeed + (player.warCryTimer > 0 and WARCRY_ATTACK_SPEED or 0)
+    local speed = player.attackSpeed + Warrior.carnageAttackSpeed()
+        + (player.warCryTimer > 0 and WARCRY_ATTACK_SPEED or 0)
         + (lastStanding() and LAST_STAND_ATTACK_SPEED or 0)
         + (Warrior.raging() and RAGE_ATTACK_SPEED or 0)
     return SWING_TIME / speed

@@ -46,7 +46,11 @@ C.MASTERY_EVERY_ROUNDS = 5         -- a mastery can be activated after every 5th
 C.MASTERY_MAX = 4                  -- ...up to this many times
 C.BOSS_ACTIVE_CHOICES = 3          -- active skills offered when the mastery tree is passed over
 C.ARMOR_SCALE = 100                -- hits deal ARMOR_SCALE / (ARMOR_SCALE + armor) of their damage
-C.ARMOR_POWER_PCT = 0.25           -- share of armor that counts as physical power (Reinforced Bullets, Juggernaut)
+C.ARMOR_POWER_PCT = 0.25           -- share of armor that counts as physical power (Reinforced Bullets)
+C.JUGGERNAUT_ARMOR_POWER_PCT = 0.10 -- the same for Juggernaut
+C.CARNAGE_HEALTH_STEP = 10         -- Carnage: missing health per step
+C.CARNAGE_ATTACK_SPEED = 0.01      -- ...attack speed per step
+C.CARNAGE_POWER = 1                -- ...physical power per step
 C.MANA_SIPHON_MAX_MANA = 50        -- extra max mana from Mana Siphon
 C.MANA_SIPHON_REGEN = 5            -- extra mana per second from Mana Siphon
 -- Keys (and mouse buttons 1 and 2) that cast the active skills, in the order learned
