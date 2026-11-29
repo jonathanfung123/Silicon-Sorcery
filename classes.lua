@@ -1,6 +1,6 @@
 -- What each class starts with. Keys match the `origin` values in scripts/intro.ink.
 --
--- weapon:    "wand", "gun", "bow", "sword" or "fists" (see Classes.weapons)
+-- weapon:    "wand", "gun", "bow", "sword", "fists" or "focus" (see Classes.weapons)
 -- stats:     fields of the player table to overwrite at the start of the run
 -- masteries: skill ids only this class can activate, one at a time at the mastery rounds.
 --            The order sets where each branch sits on the mastery tree.
@@ -18,6 +18,7 @@ Classes.weapons = {
     bow   = { projectile = "arrow",    damageType = "physical" },
     sword = { damageType = "physical" },
     fists = { damageType = "physical" },
+    focus = { projectile = "orb",      damageType = "magic" },
 }
  
 Classes.byId = {
@@ -78,6 +79,16 @@ Classes.byId = {
             fire_rate = { name = "Quick Draw", text = "Your bowstring sings." },
             attack_power = { name = "Broadheads", text = "Your arrows bite deeper." },
         },
+    },
+    golemancer = {
+        id = "golemancer",
+        name = "Golemancer",
+        weapon = "focus",
+        sprite = "Golemancer",
+        skillGroups = { "Golemancer" },
+        fillSkillChoices = true,
+        -- each mastery also offers another golem (see skillEffects in main.lua)
+        masteries = { "elementalist", "rock_solid", "volatile_golems" },
     },
     warrior = {
         id = "warrior",

@@ -7,7 +7,7 @@ local Records = {}
 
 local FILE = "records"
 -- Table columns, in the order of the class tiles
-local CLASS_IDS = { "wizard", "cyber", "brawler", "warrior", "ranger" }
+local CLASS_IDS = { "wizard", "cyber", "brawler", "warrior", "ranger", "golemancer" }
 
 -- Overall values are saved as "totalKills", a class's as "wizard.totalKills"
 local KEYS = { "totalKills", "bestKills", "totalRounds", "bestRounds" }

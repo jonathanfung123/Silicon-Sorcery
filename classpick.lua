@@ -55,6 +55,15 @@ local CLASSES = {
         weaponText = "Fast arrows toward your cursor. Physical damage.",
         classText = "Explosive and ice arrows. Masteries add arrows and bounces.",
     },
+    {
+        name = "Golemancer",
+        color = { 0.75, 0.55, 1 },
+        sprite = "sprites/golemancer.png",
+        projectile = "sprites/orb.png",
+        weapon = "Focus",
+        weaponText = "Magic orbs toward your cursor. Magic damage.",
+        classText = "Summons golems that fight beside her and buff allies.",
+    },
 }
 
 local MAX_WIDTH, HEIGHT, GAP = 185, 440, 8   -- tiles narrow to fit them all across
@@ -69,7 +78,7 @@ local titleFont, nameFont, headingFont, textFont
 local function load()
     if titleFont then return end
     titleFont = love.graphics.newFont(34)
-    nameFont = love.graphics.newFont(24)
+    nameFont = love.graphics.newFont(20)
     headingFont = love.graphics.newFont(18)
     textFont = love.graphics.newFont(14)
 

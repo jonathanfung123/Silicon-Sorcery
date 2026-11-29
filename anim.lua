@@ -288,7 +288,7 @@ function Anim.drawWeapon(charge)
     local angle, fade = player.rotation, Anim.attackFade(player)
     if player.weapon == "bow" then
         drawBow(player.x, player.y, angle, math.max(0, math.min(1, charge)))
-    elseif fade > 0.45 and (player.weapon == "gun" or player.weapon == "wand") then
+    elseif fade > 0.45 and (player.weapon == "gun" or player.weapon == "wand" or player.weapon == "focus") then
         local x, y = player.x + math.cos(angle) * 26, player.y + math.sin(angle) * 26
         local size = (fade - 0.45) / 0.55
         if player.weapon == "gun" then      -- muzzle flash
@@ -302,6 +302,11 @@ function Anim.drawWeapon(charge)
             end
             love.graphics.setColor(1, 1, 0.9, 1)
             love.graphics.circle("fill", x, y, 5 * size)
+        elseif player.weapon == "focus" then   -- a violet pulse from the orb
+            love.graphics.setColor(0.75, 0.45, 1, 0.6 * size)
+            love.graphics.circle("fill", x, y, 6 + 10 * (1 - size))
+            love.graphics.setColor(0.95, 0.85, 1, size)
+            love.graphics.circle("line", x, y, 8 + 14 * (1 - size))
         else                                -- a burst at the staff
             love.graphics.setColor(1, 0.5, 0.15, 0.6 * size)
             love.graphics.circle("fill", x, y, 6 + 10 * (1 - size))

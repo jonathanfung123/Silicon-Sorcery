@@ -97,7 +97,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard ign
 - **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by cooldown relics. The Wizard ignores active skill cooldowns and pays mana instead (see above).
 - **Type:** *Active* is cast by the player, *Passive* is always on. A **mastery** is only offered after boss rounds.
 - Distances are in pixels.
-- **Where the code is:** names, tags and cooldowns are in `skills.lua` (the source of truth if this page falls behind), class lists and starting stats in `classes.lua`. Effects are in `main.lua` (Wizard, Ranger and most Gunslinger skills), `cyber.lua`, `warrior.lua` and `brawler.lua`.
+- **Where the code is:** names, tags and cooldowns are in `skills.lua` (the source of truth if this page falls behind), class lists and starting stats in `classes.lua`. Effects are in `main.lua` (Wizard, Ranger and most Gunslinger skills), `cyber.lua`, `warrior.lua`, `brawler.lua` and `golems.lua` (the Golemancer's golems).
 
 ### Basic attacks (automatic, toward the cursor)
 
@@ -108,6 +108,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard ign
 | Brawler | A punch every 0.25 s (AS), 0.9x P, reach 50, 80° arc. Every third punch does double damage and knocks back. The dash hits everything it passes for 2x P, and you can't be hit while charging |
 | Warrior | A swing every 0.7 s (AS), 2.5x P, reach 80, 120° arc, with knockback |
 | Ranger | An arrow every 0.5 s (AS), 1x P. Arrows fly faster than bullets |
+| Golemancer | A magic orb every 0.5 s (AS), 1x M |
 
 Tanks and bosses are never knocked back.
 
@@ -195,6 +196,26 @@ Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium 
 | Chain Arrow | Mastery | - | Every arrow, from the bow or a skill, bounces once to the nearest other enemy after it hits, at full damage. Skill arrows explode or leave ice again where they bounce to |
 | Precision | Mastery | - | +50% critical strike chance, and critical strikes deal 75% extra damage instead of 50% |
 | Lucky Volley | Mastery | - | Needs any one of Precision, Multi-shot or Chain Arrow. Every arrow volley (bow or arrow skill) has a chance equal to your crit chance to fire 1 extra arrow. With Chain Arrow, each arrow also has that chance to bounce a second time |
+
+### Golemancer (150 HP)
+
+Focus only. Her skills each summon a golem. Only one of each kind can be out at once; casting the skill again brings that golem back beside her at full health.
+
+**Golems.** Each fights the enemies within 260 of it. A golem that gets more than 230 from her walks back until it is close again (and one left far behind simply appears beside her). They attack as often as she does (her attack speed, plus the Wind Golem's bonus) and have no armor of their own, except the melee golems (Stone and Fire), which have 50. Their power, for physical and magic alike, is her magic power: a melee golem hits for 1x of it, a ranged golem's bolt for 0.8x (range 280), both scaled by relics matching the skill's tags. Max HP is 60 plus 6 per point of her magic power. Each has a health bar under it. Monsters punch golems they reach when she is not in reach, and shots and boulders hit them too. At the start of each round living golems come along, healed.
+
+While a golem lives, its buff goes to her and every golem:
+
+| Skill | Type | Cooldown | Golem | Buff while it lives |
+| --- | --- | --- | --- | --- |
+| Stone Golem | Active | 8 | Melee, physical | +50 armor |
+| Fire Golem | Active | 8 | Melee, magic | +25% damage (magic and physical) |
+| Water Golem | Active | 8 | Ranged, magic | Regenerate 2% of max HP per second |
+| Wind Golem | Active | 8 | Ranged, physical | +20% attack speed and +15% move speed |
+| Elementalist | Mastery | - | - | Golem buffs are 10% stronger for each golem out. Then choose a new golem |
+| Rock Solid | Mastery | - | - | Golems have 30% more health. Then choose a new golem |
+| Volatile Golems | Mastery | - | - | An enemy a golem kills has a 25% chance to explode, dealing 1.5x M (magic) to every enemy within 80. Explosion kills don't explode again. Then choose a new golem |
+
+The run starts with a choice of 3 of the 4 golems. Each mastery is followed straight away by a choice of the golems she doesn't have yet. The pause screen lists the golem buffs that are up.
 
 ### Tags and augments
 
@@ -289,7 +310,7 @@ Portals appear only when the map changes. Once you have chosen your rewards afte
 
 Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building and stacking like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
 
-Each run starts on the class screen, with a tile each for **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP) and **Ranger** (bow, physical damage). Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
+Each run starts on the class screen, with a tile each for **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage) and **Golemancer** (focus, magic damage, summons golems). Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
 
 **Rage** (Warrior)
 
