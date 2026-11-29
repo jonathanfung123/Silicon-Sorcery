@@ -732,18 +732,6 @@ local function castFireArrow(aimX, aimY)
         { blastRadius = C.FIRE_ARROW_RADIUS * mods.area, blastDamageMult = mods.damage })
 end
 
--- Never stops at an enemy, so it only ends at the edge of the screen
-local function castPiercingShot(aimX, aimY)
-    local mods = Skills.mods(player, "piercing_shot")
-    local center = math.atan2(aimY - player.y, aimX - player.x)
-    local count = 1 + mods.projectiles + (luckyRoll() and 1 or 0)
-    for _, a in ipairs(fanAngles(center, count, math.rad(10))) do
-        addProjectile("piercing_shot", player.x, player.y, a, C.ARROW_SPEED * 1.4, C.PIERCING_SHOT_RADIUS,
-            mods.damage, { travelRemaining = screenWidth + screenHeight, hitEnemies = {} })
-    end
-    Sfx.play("swoosh", 1.2)
-end
-
 -- Fire Arrow's burn: damage once a second until it runs out
 local function updateBurns(dt)
     local due = {}      -- collected first, since a death removes from `enemies`
@@ -856,8 +844,12 @@ local function fireVolley(aimAngle, power)
     local speed = bow and C.ARROW_SPEED * power or 400
     for _, a in ipairs(angles) do
         local range = bow and C.BOW_RANGE * power or nil
+        -- charged arrows go through monsters: a medium one a few, a full one any number
+        local pierce = bow and power > 1
+            and (power >= C.BOW_MULT[3] and math.huge or C.BOW_PIERCE_MEDIUM) or nil
         addProjectile(Classes.weapons[player.weapon].projectile, player.x, player.y, a, speed, 5,
-            mods.damage * power, { range = range, travelRemaining = range, power = power })
+            mods.damage * power, { range = range, travelRemaining = range, power = power,
+                                   pierceLeft = pierce, hitEnemies = pierce and {} or nil })
     end
     if player.weapon == "wand" then Sfx.play("swoosh") end     -- once per volley
     if bow then Sfx.play("swoosh", 1.8 / math.sqrt(power)) end
@@ -933,7 +925,7 @@ local casts = {
     rail_laser = Cyber.castRailLaser,
     explosive_arrow = castExplosiveArrow,
     ice_arrow = castIceArrow,
-    piercing_shot = castPiercingShot,
+    rain_of_arrows = Bow.castRain,
     fire_arrow = castFireArrow,
 }
  
@@ -1247,31 +1239,24 @@ local function pickNewSkills()
     return choices
 end
  
--- Up to 3 random skills, active or passive, that the class can use with its weapon.
--- At least one is an active from the class's own pool. Masteries are left out, since they come later.
+-- Up to 3 random active skills the class can use with its weapon; a run never starts
+-- with a passive. Masteries are left out, since they come later.
 local function pickStartingSkills()
-    local available = unlearnedSkills()
+    local actives = {}
+    for _, def in ipairs(unlearnedSkills()) do
+        if def.type == "active" and not def.mastery then table.insert(actives, def) end
+    end
+
     local choices = {}
-    local function offer(index, at)
-        local def = table.remove(available, index)
-        table.insert(choices, at, {
+    while #choices < 3 and #actives > 0 do
+        local def = table.remove(actives, math.random(#actives))
+        table.insert(choices, {
             id = def.id,
             label = skillLabel(def),
             text = def.text,
             card = RewardPick.skill(def),
             apply = function() learnSkill(def.id, true) end,
         })
-    end
-
-    local own = {}      -- where the class's own actives sit in `available`
-    for i, def in ipairs(available) do
-        if def.type == "active" and def.pool == player.class.skillGroups[1] then table.insert(own, i) end
-    end
-    if #own > 0 then offer(own[math.random(#own)], 1) end
-
-    while #choices < 3 and #available > 0 do
-        -- placed anywhere, so the sure active isn't always the first tile
-        offer(math.random(#available), math.random(#choices + 1))
     end
     return choices
 end
@@ -1669,6 +1654,14 @@ local function finishRound()
         table.insert(pendingRewards, "mastery")
     end
     damageNumbers = {}
+    if Boss.isBossRound(round) then
+        local healed = math.min(player.maxHp - player.hp, player.maxHp * C.BOSS_HEAL_PCT)
+        if healed > 0 then      -- the number shows once the rewards are chosen
+            player.hp = player.hp + healed
+            table.insert(damageNumbers, { x = player.x, y = player.y - 50,
+                text = "+" .. math.floor(healed), stat = "heal", timer = 0 })
+        end
+    end
     nextReward()
 end
  
@@ -2010,6 +2003,7 @@ function love.load(args)
     narrator:init()
     Warrior.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Brawler.setup({ damageEnemy = damageEnemy, getPower = getPower })
+    Bow.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Cyber.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder })
@@ -2310,6 +2304,7 @@ function love.gameplay(dt)
     updateBurns(dt)
     updatePlagueVials(dt)
     updateIcePatches(dt)
+    Bow.updateRain(dt)
     updateLeech(dt)
     Warrior.update(dt)
     Brawler.update(dt)
@@ -2320,8 +2315,8 @@ function love.gameplay(dt)
     
     updateDamageNumbers(dt)
     
-    -- Health regeneration
-    if player.regen > 0 and not Skills.on(player, "soul_siphon") then
+    -- Health regeneration, but none while a portal waits, or standing about would heal fully
+    if player.regen > 0 and not Skills.on(player, "soul_siphon") and not Portal.isOpen() then
         player.hp = math.min(player.maxHp, player.hp + player.regen * dt)
     end
  
@@ -2551,7 +2546,7 @@ function love.gameplay(dt)
                 table.remove(bullets, b_idx)
             end
  
-        elseif b.kind == "piercing_round" or b.kind == "piercing_shot" then
+        elseif b.kind == "piercing_round" then
             local step = math.min(b.speed * dt, b.travelRemaining)
             b.x = b.x + b.dx * step
             b.y = b.y + b.dy * step
@@ -2602,7 +2597,13 @@ function love.gameplay(dt)
                         damageEnemy(e_idx, getProjectileDamage(b), b.stat)
                         hit = true
 
-                        if ARROW_KINDS[b.kind] then
+                        -- a charged arrow carries on until its last monster
+                        local through = b.pierceLeft and b.pierceLeft > 1
+                        if through then
+                            b.pierceLeft = b.pierceLeft - 1
+                            b.hitEnemies[e] = true
+                            hit = false
+                        elseif ARROW_KINDS[b.kind] then
                             arrowImpact(b)
                             -- Chain Arrow: one bounce to the nearest other enemy (Lucky Volley: maybe two)
                             if hasSkill("chain_arrow") and b.chainsLeft == nil then
@@ -2642,7 +2643,7 @@ function love.gameplay(dt)
                                 end
                             end
                         end
-                        break
+                        if not through then break end
                     end
                 end
                 if hit then
@@ -2747,7 +2748,7 @@ local function drawTutorial()
  
     y = y + 8
     heading("STATS")
-    entry("Health", "You lose when it reaches 0. Health regen restores some every second.")
+    entry("Health", "You lose when it reaches 0. Beating a boss restores half.")
     entry("Armor", "Flat damage removed from every hit, after damage reduction. Hits always deal at least 1.")
     entry("Damage reduction", "Percent of incoming damage ignored, up to 95%.")
     entry("Physical and magic power", "The base damage of physical and magic attacks. Multipliers add a percent bonus.")
@@ -3132,6 +3133,7 @@ local function drawScreen()
     Warrior.drawEyes()                  -- red while raging
     Anim.drawWeapon(Bow.equipped() and Bow.pull() or 0)
     Bow.draw()
+    Bow.drawRain()
     Warrior.draw()
     Brawler.draw()
     Cyber.draw()
@@ -3240,7 +3242,7 @@ local function drawScreen()
             bulletAnimation:draw(bulletImage, b.x, b.y, b.angle, 1.5, 1.5, bulletW / 2, bulletH / 2)
         elseif b.kind == "giant_fireball" then
             giantFireballAnimation:draw(giantFireballImage, b.x, b.y, b.angle, b.scale, b.scale, giantFireballW / 2, giantFireballH / 2)
-        elseif ARROW_KINDS[b.kind] or b.kind == "piercing_shot" then
+        elseif ARROW_KINDS[b.kind] then
             -- skill arrows are tinted and a little larger
             if b.kind == "explosive_arrow" then love.graphics.setColor(1, 0.6, 0.3, 1)
             elseif b.kind == "ice_arrow" then love.graphics.setColor(0.6, 0.9, 1, 1)
@@ -3248,12 +3250,6 @@ local function drawScreen()
                 love.graphics.setColor(1, 0.45, 0.05, 0.45)         -- a flame trailing behind
                 for i = 1, 3 do love.graphics.circle("fill", b.x - b.dx * i * 8, b.y - b.dy * i * 8, 9 - i * 2) end
                 love.graphics.setColor(1, 0.3, 0.1, 1)
-            elseif b.kind == "piercing_shot" then
-                love.graphics.setColor(1, 1, 0.7, 0.5)              -- a streak through the line
-                love.graphics.setLineWidth(5)
-                love.graphics.line(b.x - b.dx * 48, b.y - b.dy * 48, b.x, b.y)
-                love.graphics.setLineWidth(1)
-                love.graphics.setColor(1, 0.95, 0.5, 1)
             end
             local s = b.kind == "arrow" and (b.power or 1) ^ 0.6 or 1.3
             if b.kind == "arrow" and (b.power or 1) > 1 then
