@@ -148,7 +148,7 @@ Skills.list = {
     { id = "juggernaut", weapon = "sword", reserve = PASSIVE_MANA_RESERVE, name = "Juggernaut", pool = "Warrior", type = "passive",
       tags = { "stat" }, statAugment = "+25 armor",
       text = "Your armor becomes a weapon.",
-      desc = "Your physical power is increased by a quarter of your armor. Gain 40 armor." },
+      desc = "Your physical power is increased by 10% of your armor. Gain 40 armor." },
 
     -- Brawler (fists only; no "projectile" tags: it never shoots)
     { id = "piston_lunge", weapon = "fists", name = "Piston Lunge", short = "Lunge", pool = "Brawler", type = "active",
@@ -223,6 +223,10 @@ Skills.list = {
       tags = { "physical", "area", "melee" },
       text = "Your blade cuts the air itself.",
       desc = "Every fourth swing sends a shockwave far ahead." },
+    { id = "carnage", name = "Carnage", pool = "Warrior", type = "passive", icon = "sword",
+      tags = {},
+      text = "Every wound you take makes you swing harder.",
+      desc = "For every 10 health you are missing, gain 1% attack speed and 1 physical power." },
     { id = "berserk", name = "Berserk", pool = "Warrior", type = "passive", icon = "burst",
       tags = {},
       text = "Pain stops being a warning and starts being fuel.",

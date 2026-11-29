@@ -65,11 +65,11 @@ local function loadThreeFrameSheet(path, frameTime)
     return image, anim8.newAnimation(grid('1-2', 1, 1, 2), frameTime), fw, fh
 end
  
--- Physical power before its multiplier. With Armored Bullets, part of armor counts too.
+-- Physical power before its multiplier. With Reinforced Bullets or Juggernaut, part of
+-- armor counts too, and Carnage adds some for missing health.
 local function basePhysicalPower()
-    local base = player.attackPower
-    if player.armoredBullets then base = base + player.defense * C.ARMOR_POWER_PCT end
-    return base
+    return player.attackPower + player.defense * player.armorPowerPct
+        + Warrior.carnageSteps() * C.CARNAGE_POWER
 end
 
 -- Power stat * its own multiplier
@@ -777,7 +777,9 @@ end
 -- Seconds to recharge. Read every frame, so bonuses picked up mid-recharge apply right away.
 local function cooldownTime(id)
     local def = Skills.byId[id]
-    return def.cooldown * Skills.mods(player, id).cooldown / player[def.speedStat or "castSpeed"]
+    local speed = player[def.speedStat or "castSpeed"]
+    if def.speedStat == "attackSpeed" then speed = speed + Warrior.carnageAttackSpeed() end
+    return def.cooldown * Skills.mods(player, id).cooldown / speed
 end
  
 local function updateCharges(dt)
@@ -982,7 +984,7 @@ local skillEffects = {
         addDamageMult(-0.25)
     end,
     reinforced_bullets = function()
-        player.armoredBullets = true
+        player.armorPowerPct = math.max(player.armorPowerPct, C.ARMOR_POWER_PCT)
         player.defense = player.defense + 60
     end,
     spreading_plague = function()
@@ -1011,7 +1013,8 @@ local skillEffects = {
         player.lifesteal = roundTo(player.lifesteal + C.VAMPIRISM_LIFESTEAL, 3)
     end,
     juggernaut = function()
-        player.armoredBullets = true    -- part of armor counts as physical power
+        -- part of armor counts as physical power
+        player.armorPowerPct = math.max(player.armorPowerPct, C.JUGGERNAUT_ARMOR_POWER_PCT)
         player.defense = player.defense + 40
     end,
 }
@@ -1940,8 +1943,8 @@ function resetGame()
         hasOrbit = false,
         orbitAngle = 0,
         orbitHits = {},   -- one table per orb, filled as the orbs appear
-        -- Armored Bullets
-        armoredBullets = false,
+        -- Reinforced Bullets and Juggernaut: share of armor added to physical power
+        armorPowerPct = 0,
         -- Spreading Plague
         hasPlague = false,
         plagueTimer = 0,
@@ -2776,7 +2779,7 @@ function drawPauseMenu()
         "    Magic power: " .. fmt(player.magicPower + #player.soulTimers * C.SOUL_SIPHON_POWER),
         "    Physical multiplier: " .. pct(player.attackMult),
         "    Magic multiplier: " .. pct(player.magicMult),
-        "    Attack speed: " .. pct(player.attackSpeed),
+        "    Attack speed: " .. pct(player.attackSpeed + Warrior.carnageAttackSpeed()),
         "    Critical strike chance: " .. pct(math.min(1, player.critChance))
             .. " (+" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " damage)",
         "    Cast speed: " .. pct(player.castSpeed),

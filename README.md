@@ -164,7 +164,7 @@ Tanks and bosses are never knocked back.
 | Deflect | Passive | - | Swings and Whirlwind destroy enemy shots in their area |
 | Whirling Backswing | Passive | - | Every third swing is a full circle |
 | Bloodthirst | Passive | - | Heal 2 per kill |
-| Juggernaut | Passive | - | +40 armor, and a quarter of your armor counts as physical power |
+| Juggernaut | Passive | - | +40 armor, and 10% of your armor counts as physical power |
 | Celestial Cloak, Portal Jump | Passive | - | As for the Wizard (offered to the Warrior as ordinary skills) |
 | Titanium Bioskeleton, Overclocked Servos | Passive | - | As for the Gunslinger (offered as ordinary skills) |
 | Executioner | Mastery | - | Double damage to enemies below 30% health |
@@ -174,6 +174,7 @@ Tanks and bosses are never knocked back.
 | Berserk | Mastery | - | While Rage builds, each point on the meter gives 1% more damage and 0.5% damage reduction (see Rage below) |
 | Undying Rage | Mastery | - | Needs Berserk. Rage lasts 15 s instead of 7 |
 | Vampirism | Mastery | - | 2% lifesteal (see Lifesteal below) |
+| Carnage | Mastery | - | For every 10 health you are missing: +1% attack speed and +1 physical power |
 
 ### Ranger (150 HP, 5% critical strike chance)
 
