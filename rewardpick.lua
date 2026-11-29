@@ -60,10 +60,11 @@ local RELIC_RARITY = { rare = "blue", epic = "purple", legendary = "gold" }
 -- A gem, marked with whatever the relic boosts; `rarity` is an entry of Relics.rarities
 function RewardPick.relic(rarity, relic)
     local mark = "burst"
-    for _, rule in ipairs({ { "all damage", "burst" }, { "melee", "sword" }, { "ranged", "arrows" },
+    for _, rule in ipairs({ { "damage reduction", "aegis" }, { "move speed", "boot" }, { "armor", "shield" }, { "regen", "regen" },
+                            { "attack speed", "chevrons" }, { "all damage", "burst" }, { "melee", "sword" }, { "ranged", "arrows" },
                             { "magic", "orb" }, { "physical", "sword" },
                             { "projectile", "arrows" }, { "cooldown", "hourglass" },
-                            { "size", "rings" }, { "HP", "heart" } }) do
+                            { "area of effect", "rings" }, { "HP", "heart" } }) do
         if relic.effect:find(rule[1], 1, true) then
             mark = rule[2]
             break

@@ -187,6 +187,7 @@ local function getDamageReduction()
     if player.portalBuffTimer > 0 then r = r + C.PORTAL_REDUCTION end
     if player.warCryTimer > 0 then r = r + Warrior.WARCRY_REDUCTION end
     r = r + Warrior.damageReduction()       -- Last Stand
+    r = r + player.relicBonus.damageReduction
     return math.min(0.95, r)
 end
  
@@ -2689,7 +2690,7 @@ function drawPauseMenu()
     for _, tag in ipairs({ "all", "magic", "physical", "projectile", "melee", "ranged" }) do
         relicLine(bonus.damage[tag], "+" .. pct(bonus.damage[tag]) .. " " .. tag .. " damage")
     end
-    relicLine(bonus.area, "+" .. pct(bonus.area) .. " skill size")
+    relicLine(bonus.area, "+" .. pct(bonus.area) .. " increased area of effect")
     relicLine(1 - bonus.cooldown, pct(1 - bonus.cooldown) .. " shorter cooldowns")
     relicLine(bonus.projectiles, "+" .. bonus.projectiles .. " projectile")
  
@@ -2854,6 +2855,8 @@ local function drawScreen()
     end
     love.graphics.setColor(1, 1, 1, 1)
  
+    Warrior.drawAura()      -- Rage, under the sprite
+
     -- Draw player (light blue while the cloak is active, red flash on top when hit)
     local flash = player.hitFlashTimer / C.HIT_FLASH_TIME
     local tr, tg, tb = 1, 1, 1

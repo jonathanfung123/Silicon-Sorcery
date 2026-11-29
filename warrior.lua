@@ -40,7 +40,8 @@ local CLEAVE_DAMAGE_PCT = 2.0
 local CLEAVE_SHOW_TIME = 0.25
 local RAGE_MAX = 30                 -- Berserk
 local UNDYING_RAGE_MAX = 50         -- with Undying Rage
-local RAGE_PCT = 0.01               -- damage reduction and more damage per stack
+local RAGE_REDUCTION_PCT = 0.005    -- damage reduction per stack
+local RAGE_DAMAGE_PCT = 0.01        -- more damage per stack
 local RAGE_DURATION = 5             -- seconds each stack lasts
 local UNDYING_RAGE_DURATION = 10    -- with Undying Rage
 
@@ -99,6 +100,66 @@ function Warrior.addRage()
         if t < player.rage[oldest] then oldest = i end
     end
     player.rage[oldest] = rageDuration()
+end
+
+-- Rage aura: a flickering ki-style flame around the Warrior that grows with the stacks
+local AURA_POINTS = 40
+local auraMesh
+local auraVerts = {}
+
+-- One flame layer: a fan from the middle out to an outline whose top licks upward
+local function auraLayer(cx, cy, rx, ry, height, t, seed, inner, outer)
+    auraVerts[1] = { cx, cy + ry * 0.2, 0, 0, inner[1], inner[2], inner[3], inner[4] }
+    for i = 0, AURA_POINTS do
+        local a = (i % AURA_POINTS) / AURA_POINTS * 2 * math.pi
+        local c, s = math.cos(a), math.sin(a)
+        local up = math.max(0, -s)          -- 1 at the top, 0 from the sides down
+        local wobble = 1 + 0.15 * (love.math.noise(c * 2 + seed, s * 2, t * 3) - 0.5)
+        local tongue = love.math.noise(c * 3.5 + seed, s * 3.5, t * 4.5)
+        auraVerts[i + 2] = { cx + c * rx * wobble,
+                             cy + s * ry * wobble - up ^ 1.5 * height * (0.3 + tongue * tongue * 1.4),
+                             0, 0, outer[1], outer[2], outer[3], outer[4] }
+    end
+    auraMesh:setVertices(auraVerts)
+    love.graphics.draw(auraMesh)
+end
+
+-- Drawn under the player sprite while the Warrior has any Rage
+function Warrior.drawAura()
+    local stacks = rageStacks()
+    if stacks == 0 then return end
+    if not auraMesh then auraMesh = love.graphics.newMesh(AURA_POINTS + 2, "fan", "stream") end
+
+    local f = stacks / Warrior.rageMax()     -- 0 to 1: how full Rage is
+    local t = love.timer.getTime()
+    local cx, cy = player.x, player.y + 4
+    local rx, ry = 18 + 6 * f, 24 + 6 * f
+    local height = 14 + 30 * f
+    local alpha = 0.3 + 0.45 * f
+    local pulse = 1 + 0.06 * math.sin(t * 9)
+    -- red at a few stacks, burning toward gold as Rage fills
+    local outer = { 1, 0.25 + 0.4 * f, 0.1 + 0.05 * f, alpha }
+    local core = { 1, 0.9, 0.55, alpha * 0.9 }
+
+    love.graphics.setBlendMode("add")
+    auraLayer(cx, cy, rx * pulse, ry * pulse, height, t, 0, { outer[1], outer[2], outer[3], alpha * 0.15 }, outer)
+    auraLayer(cx, cy + 3, rx * 0.7, ry * 0.75, height * 0.6, t * 1.3, 7, { core[1], core[2], core[3], 0 }, core)
+
+    -- sparks streaking upward through the flame
+    local lineWidth = love.graphics.getLineWidth()
+    love.graphics.setLineWidth(2)
+    for i = 1, math.floor(4 + 10 * f) do
+        local run = t * 1.4 + i * 0.618
+        local phase = run % 1
+        local side = love.math.noise(i * 3.1, math.floor(run)) - 0.5
+        local x = cx + side * 1.8 * rx
+        local y = cy + ry * 0.6 - phase * (ry * 1.6 + height)
+        love.graphics.setColor(1, 0.8, 0.4, (1 - phase) * alpha)
+        love.graphics.line(x, y, x, y + 5 + 6 * f)
+    end
+    love.graphics.setLineWidth(lineWidth)
+    love.graphics.setBlendMode("alpha")
+    love.graphics.setColor(1, 1, 1, 1)
 end
 
 -- Each stack runs out on its own
@@ -160,12 +221,12 @@ end
 
 -- Last Stand's and Rage's share of damage ignored right now
 function Warrior.damageReduction()
-    return (lastStanding() and LAST_STAND_REDUCTION or 0) + rageStacks() * RAGE_PCT
+    return (lastStanding() and LAST_STAND_REDUCTION or 0) + rageStacks() * RAGE_REDUCTION_PCT
 end
 
 -- Executioner and Rage: how much harder to hit this enemy
 function Warrior.damageMult(e)
-    local mult = 1 + rageStacks() * RAGE_PCT
+    local mult = 1 + rageStacks() * RAGE_DAMAGE_PCT
     if e.maxHp and e.enemy_hp < e.maxHp * EXECUTE_BELOW and Skills.on(player, "executioner") then
         mult = mult * EXECUTE_MULT
     end

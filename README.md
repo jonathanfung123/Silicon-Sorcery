@@ -170,9 +170,9 @@ Tanks and bosses are never knocked back.
 | Iron Skin | Mastery | 8 (fixed) | Blocks one hit completely, including its monster effect. Not sped up by attack or cast speed; ready at each new round |
 | Last Stand | Mastery | - | Below 35% health: 30% damage reduction and +30% swing speed |
 | Cleaving Wave | Mastery | - | Every fourth swing sends a wave 260 long and 70 wide for 2x P |
-| Berserk | Mastery | - | Grants Rage: every hit you deal or take adds 1 stack, up to 30. Each stack gives 1% damage reduction and 1% more damage, and lasts 5 s on its own; at the cap, a new hit renews the stack closest to running out. Starts empty each round |
+| Berserk | Mastery | - | Grants Rage: every hit you deal or take adds 1 stack, up to 30. Each stack gives 0.5% damage reduction and 1% more damage, and lasts 5 s on its own; at the cap, a new hit renews the stack closest to running out. A flame aura surrounds the Warrior while he has Rage, growing and turning from red to gold as it fills. Starts empty each round |
 | Undying Rage | Mastery | - | Needs Berserk. Maximum Rage is 50, and each stack lasts 10 s |
-| Vampirism | Mastery | - | 3% lifesteal (see Lifesteal below) |
+| Vampirism | Mastery | - | 1% lifesteal (see Lifesteal below) |
 
 ### Ranger (150 HP)
 
@@ -195,7 +195,27 @@ Boons that raise the other damage type are not offered: a Wizard run sees no phy
 
 **Relics**
 
-A cleared round, boss rounds included, has a 35% chance to hand you a random relic: common (white), rare (blue), epic (purple) or legendary (gold). Each relic can only be owned once. A relic tied to a tag only drops if something you use right now has that tag: your basic attack, or a skill you have learned and can use with your weapon. A Warrior never finds projectile, ranged or magic relics, for example. Max HP and all-damage relics can drop for anyone. Most boost every skill with a matching tag, including your basic attack: magic, physical, projectile, **melee** (Whetstone, Brutal Gauntlet, Warlord Sigil) or **ranged** (Fletching, Hawkeye Scope, Deadeye Monocle).
+A cleared round, boss rounds included, has a 35% chance to hand you a random relic: common (white), rare (blue), epic (purple) or legendary (gold). Each relic can only be owned once. A relic tied to a tag only drops if something you use right now has that tag: your basic attack, or a skill you have learned and can use with your weapon. A Warrior never finds projectile, ranged or magic relics, for example. Max HP, move speed, armor, health regen, attack speed and damage reduction relics can drop for anyone. Damage relics boost every skill with a matching tag, including your basic attack.
+
+| Relic | Common | Rare | Epic |
+|---|---|---|---|
+| Magic damage | Ember Shard, +5% | Runed Crystal, +10% | Sorcerous Reactor, +15% |
+| Physical damage | Copper Casing, +5% | Tungsten Core, +10% | Titan Anvil, +15% |
+| Projectile damage | Bent Arrowhead, +5% | Ballistic Lens, +10% | Storm Quiver, +15% |
+| Melee damage | Whetstone, +5% | Brutal Gauntlet, +10% | Warlord Sigil, +15% |
+| Ranged damage | Fletching, +5% | Hawkeye Scope, +10% | Deadeye Monocle, +15% |
+| Shorter cooldowns | Loose Cog, 10% | Clockwork Heart, 15% | Chronometer, 20% |
+| Increased area of effect | Cracked Lens, +10% | Resonator, +20% | World Lens, +30% |
+| Max HP | Old Charm, +15 | Plated Vial, +30 | Colossus Heart, +45 |
+| Move speed | Worn Boots, +5% | Windstep Anklet, +10% | Galeheart Treads, +15% |
+| Armor | Riveted Plate, +10 | Tempered Bulwark, +20 | Aegis Core, +30 |
+| Health regen | Mending Moss, +1 HP/s | Troll Sinew, +2.5 HP/s | Undying Seed, +5 HP/s |
+| Attack speed | Quick Spring, +6% | Hummingbird Feather, +12% | Tempest Coil, +25% |
+
+Legendary relics:
+- **Splitter Prism** (projectile): +1 projectile to all projectile skills.
+- **Earthshaker Crown** (melee): +20% melee damage and +30% increased area of effect.
+- **Bastion Idol**: 10% damage reduction.
 
 **Lifesteal**
 

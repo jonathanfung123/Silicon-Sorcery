@@ -40,7 +40,6 @@ Classes.byId = {
         sprite = "Cybernetic",
         skillGroups = { "Cybernetic" },
         fillSkillChoices = true,    -- offer 2 skills from the one group
-        stats = { maxMana = 80, manaRegen = 3 },
         masteries = { "rapid_boots", "overclocked_servos", "ricochet", "reinforced_bullets", "titanium_bio" },
         masteryParents = { overclocked_servos = "rapid_boots", titanium_bio = "reinforced_bullets" },
     },
@@ -53,8 +52,7 @@ Classes.byId = {
         masteries = { "hydraulic_arms", "overclocked_servos", "reactive_plating", "titanium_bio" },
         masteryParents = { overclocked_servos = "hydraulic_arms", titanium_bio = "reactive_plating" },
         -- armor: hits deal 100 / (100 + armor) of their damage, so 40 armor takes about 71%
-        stats = { maxHp = 190, defense = 40, speed = 215,
-                  maxMana = 80, manaRegen = 4 },
+        stats = { maxHp = 190, defense = 40, speed = 215 },
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
         fillSkillChoices = true,
         upgradeText = {
@@ -87,8 +85,7 @@ Classes.byId = {
         sprite = "Warrior",
         -- "Shared" is the skills from other pools that don't shoot (see skills.lua)
         skillGroups = { "Warrior", "Shared" },
-        stats = { maxHp = 220, defense = 50, speed = 210,       -- 50 armor: hits deal 67%
-                  maxMana = 80, manaRegen = 4 },   -- the mana numbers are placeholders
+        stats = { maxHp = 220, defense = 50, speed = 210 },     -- 50 armor: hits deal 67%
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
         fillSkillChoices = true,    -- offer 2 skills even once one group is used up
         -- upgrade names and flavour text that would otherwise mention a staff or ammunition

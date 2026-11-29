@@ -217,7 +217,7 @@ Skills.list = {
     { id = "berserk", name = "Berserk", pool = "Warrior", type = "passive", icon = "burst",
       tags = {},
       text = "Pain stops being a warning and starts being fuel.",
-      desc = "Gain Rage: every hit you deal or take adds 1 stack, up to 30. Each stack gives 1% damage reduction and 1% more damage, and lasts 5 seconds on its own." },
+      desc = "Gain Rage: every hit you deal or take adds 1 stack, up to 30. Each stack gives 0.5% damage reduction and 1% more damage, and lasts 5 seconds on its own." },
     { id = "undying_rage", name = "Undying Rage", pool = "Warrior", type = "passive", icon = "burst",
       tags = {},
       text = "Your fury no longer knows where to stop.",
@@ -225,7 +225,7 @@ Skills.list = {
     { id = "vampirism", name = "Vampirism", pool = "Warrior", type = "passive", icon = "heart",
       tags = { "stat" }, statAugment = "+1% lifesteal",
       text = "Every wound you open closes one of your own.",
-      desc = "3% of the damage you deal is leeched back as health, a little at a time." },
+      desc = "1% of the damage you deal is leeched back as health, a little at a time." },
 }
 
 -- Skills that aren't offered right now, kept so they are ready for future use.

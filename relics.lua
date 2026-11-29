@@ -5,11 +5,12 @@
 --
 -- A relic with a `tag` only drops for a character that uses that tag right now: their basic
 -- attack or a skill they have learned (and can use with their weapon). Relics without one,
--- like max HP and all damage, can drop for anyone.
+-- like max HP, move speed, armor, regen, attack speed and damage reduction, can drop for anyone.
 --
 -- Avoid [ ] { } | characters in names and effects, since they become ink source.
  
 local Skills = require 'skills'
+local C = require 'constants'
 
 local Relics = {}
  
@@ -33,6 +34,18 @@ end
 local function cooldown(amount)
     return function(player) player.relicBonus.cooldown = player.relicBonus.cooldown * (1 - amount) end
 end
+local function moveSpeed(pct)
+    return function(player) player.speed = player.speed + pct * C.BASE_SPEED end
+end
+local function armor(amount)
+    return function(player) player.defense = player.defense + amount end
+end
+local function regen(amount)
+    return function(player) player.regen = player.regen + amount end
+end
+local function attackSpeed(pct)
+    return function(player) player.attackSpeed = player.attackSpeed + pct end
+end
 local function maxHp(amount)
     return function(player)
         player.maxHp = player.maxHp + amount
@@ -42,36 +55,57 @@ end
  
 Relics.pool = {
     common = {
-        { id = "ember_shard", name = "Ember Shard",    effect = "+8% magic damage", tag = "magic", apply = damage("magic", 0.08) },
-        { id = "copper_casing", name = "Copper Casing",  effect = "+8% physical damage", tag = "physical", apply = damage("physical", 0.08) },
-        { id = "bent_arrowhead", name = "Bent Arrowhead", effect = "+8% projectile damage", tag = "projectile", apply = damage("projectile", 0.08) },
-        { id = "loose_cog", name = "Loose Cog",      effect = "5% shorter cooldowns",  tag = "cooldown", apply = cooldown(0.05) },
+        { id = "ember_shard", name = "Ember Shard",    effect = "+5% magic damage",      tag = "magic", apply = damage("magic", 0.05) },
+        { id = "copper_casing", name = "Copper Casing",  effect = "+5% physical damage",   tag = "physical", apply = damage("physical", 0.05) },
+        { id = "bent_arrowhead", name = "Bent Arrowhead", effect = "+5% projectile damage", tag = "projectile", apply = damage("projectile", 0.05) },
+        { id = "whetstone", name = "Whetstone",      effect = "+5% melee damage",      tag = "melee", apply = damage("melee", 0.05) },
+        { id = "fletching", name = "Fletching",      effect = "+5% ranged damage",     tag = "ranged", apply = damage("ranged", 0.05) },
+        { id = "loose_cog", name = "Loose Cog",      effect = "10% shorter cooldowns", tag = "cooldown", apply = cooldown(0.10) },
+        { id = "cracked_lens", name = "Cracked Lens",   effect = "+10% increased area of effect", tag = "area", apply = area(0.10) },
         { id = "old_charm", name = "Old Charm",      effect = "+15 max HP",            apply = maxHp(15) },
-        { id = "whetstone", name = "Whetstone",      effect = "+10% melee damage",     tag = "melee", apply = damage("melee", 0.10) },
-        { id = "fletching", name = "Fletching",      effect = "+10% ranged damage",    tag = "ranged", apply = damage("ranged", 0.10) },
+        { id = "worn_boots", name = "Worn Boots",     effect = "+5% move speed",        apply = moveSpeed(0.05) },
+        { id = "riveted_plate", name = "Riveted Plate",  effect = "+10 armor",             apply = armor(10) },
+        { id = "mending_moss", name = "Mending Moss",   effect = "+1 HP regen per second", apply = regen(1) },
+        { id = "quick_spring", name = "Quick Spring",   effect = "+6% attack speed",      apply = attackSpeed(0.06) },
     },
     rare = {
-        { id = "runed_crystal", name = "Runed Crystal",  effect = "+18% magic damage", tag = "magic", apply = damage("magic", 0.18) },
-        { id = "tungsten_core", name = "Tungsten Core",  effect = "+18% physical damage", tag = "physical", apply = damage("physical", 0.18) },
-        { id = "ballistic_lens", name = "Ballistic Lens", effect = "+18% projectile damage", tag = "projectile", apply = damage("projectile", 0.18) },
-        { id = "resonator", name = "Resonator",      effect = "+20% skill size",        tag = "area", apply = area(0.20) },
-        { id = "clockwork_heart", name = "Clockwork Heart", effect = "10% shorter cooldowns", tag = "cooldown", apply = cooldown(0.10) },
-        { id = "plated_vial", name = "Plated Vial",    effect = "+40 max HP",             apply = maxHp(40) },
-        { id = "brutal_gauntlet", name = "Brutal Gauntlet", effect = "+22% melee damage",   tag = "melee", apply = damage("melee", 0.22) },
-        { id = "hawkeye_scope", name = "Hawkeye Scope",  effect = "+22% ranged damage",     tag = "ranged", apply = damage("ranged", 0.22) },
+        { id = "runed_crystal", name = "Runed Crystal",  effect = "+10% magic damage",      tag = "magic", apply = damage("magic", 0.10) },
+        { id = "tungsten_core", name = "Tungsten Core",  effect = "+10% physical damage",   tag = "physical", apply = damage("physical", 0.10) },
+        { id = "ballistic_lens", name = "Ballistic Lens", effect = "+10% projectile damage", tag = "projectile", apply = damage("projectile", 0.10) },
+        { id = "brutal_gauntlet", name = "Brutal Gauntlet", effect = "+10% melee damage",   tag = "melee", apply = damage("melee", 0.10) },
+        { id = "hawkeye_scope", name = "Hawkeye Scope",  effect = "+10% ranged damage",     tag = "ranged", apply = damage("ranged", 0.10) },
+        { id = "clockwork_heart", name = "Clockwork Heart", effect = "15% shorter cooldowns", tag = "cooldown", apply = cooldown(0.15) },
+        { id = "resonator", name = "Resonator",      effect = "+20% increased area of effect", tag = "area", apply = area(0.20) },
+        { id = "plated_vial", name = "Plated Vial",    effect = "+30 max HP",             apply = maxHp(30) },
+        { id = "windstep_anklet", name = "Windstep Anklet", effect = "+10% move speed",     apply = moveSpeed(0.10) },
+        { id = "tempered_bulwark", name = "Tempered Bulwark", effect = "+20 armor",         apply = armor(20) },
+        { id = "troll_sinew", name = "Troll Sinew",    effect = "+2.5 HP regen per second", apply = regen(2.5) },
+        { id = "hummingbird_feather", name = "Hummingbird Feather", effect = "+12% attack speed", apply = attackSpeed(0.12) },
     },
     epic = {
-        { id = "sorcerous_reactor", name = "Sorcerous Reactor", effect = "+35% all damage",  apply = damage("all", 0.35) },
-        { id = "chronometer", name = "Chronometer",    effect = "20% shorter cooldowns", tag = "cooldown", apply = cooldown(0.20) },
-        { id = "world_lens", name = "World Lens",     effect = "+40% skill size",     tag = "area", apply = area(0.40) },
-        { id = "warlord_sigil", name = "Warlord Sigil", effect = "+50% melee damage",  tag = "melee", apply = damage("melee", 0.50) },
-        { id = "deadeye_monocle", name = "Deadeye Monocle", effect = "+50% ranged damage", tag = "ranged", apply = damage("ranged", 0.50) },
+        { id = "sorcerous_reactor", name = "Sorcerous Reactor", effect = "+15% magic damage", tag = "magic", apply = damage("magic", 0.15) },
+        { id = "titan_anvil", name = "Titan Anvil",    effect = "+15% physical damage",   tag = "physical", apply = damage("physical", 0.15) },
+        { id = "storm_quiver", name = "Storm Quiver",   effect = "+15% projectile damage", tag = "projectile", apply = damage("projectile", 0.15) },
+        { id = "warlord_sigil", name = "Warlord Sigil",  effect = "+15% melee damage",      tag = "melee", apply = damage("melee", 0.15) },
+        { id = "deadeye_monocle", name = "Deadeye Monocle", effect = "+15% ranged damage",  tag = "ranged", apply = damage("ranged", 0.15) },
+        { id = "chronometer", name = "Chronometer",    effect = "20% shorter cooldowns",  tag = "cooldown", apply = cooldown(0.20) },
+        { id = "world_lens", name = "World Lens",     effect = "+30% increased area of effect", tag = "area", apply = area(0.30) },
+        { id = "colossus_heart", name = "Colossus Heart", effect = "+45 max HP",             apply = maxHp(45) },
+        { id = "galeheart_treads", name = "Galeheart Treads", effect = "+15% move speed",   apply = moveSpeed(0.15) },
+        { id = "aegis_core", name = "Aegis Core",     effect = "+30 armor",               apply = armor(30) },
+        { id = "undying_seed", name = "Undying Seed",   effect = "+5 HP regen per second",  apply = regen(5) },
+        { id = "tempest_coil", name = "Tempest Coil",   effect = "+25% attack speed",      apply = attackSpeed(0.25) },
     },
     legendary = {
         { id = "splitter_prism", name = "Splitter Prism", effect = "+1 projectile to all projectile skills", tag = "projectile",
           apply = function(player) player.relicBonus.projectiles = player.relicBonus.projectiles + 1 end },
+        { id = "earthshaker_crown", name = "Earthshaker Crown", effect = "+20% melee damage and +30% increased area of effect",
+          tag = "melee", apply = function(player) damage("melee", 0.20)(player); area(0.30)(player) end },
+        { id = "bastion_idol", name = "Bastion Idol",   effect = "10% damage reduction",
+          apply = function(player) player.relicBonus.damageReduction = player.relicBonus.damageReduction + 0.10 end },
     },
 }
+ 
 -- Relics awarded if no other relics can be awarded
 Relics.placeholder = {
     id = "scrap",
@@ -90,6 +124,7 @@ function Relics.newBonus()
         area = 0,
         cooldown = 1,       -- multiplies cooldown times
         projectiles = 0,
+        damageReduction = 0,
     }
 end
  
