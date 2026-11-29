@@ -67,7 +67,7 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Move | WASD or arrow keys |
 | Aim | Mouse (attacks fire automatically toward the cursor) |
 | Dash | Space (toward the cursor) |
-| Final Smash (Brawler, when charged) | Shift |
+| Final Smash (Brawler) or Rage (Warrior), when charged | Shift |
 | Cast active skills 1 and 2 | Left and right click, or 1 and 2 |
 | Cast active skills 3, 4 and 5 | Q, R and F, or 3, 4 and 5 |
 | Pause and view stats and skill tree | Escape or E |
@@ -171,8 +171,8 @@ Tanks and bosses are never knocked back.
 | Iron Skin | Mastery | 8 (fixed) | Blocks one hit completely, including its monster effect. Not sped up by attack or cast speed; ready at each new round |
 | Last Stand | Mastery | - | Below 35% health: 30% damage reduction and +30% swing speed |
 | Cleaving Wave | Mastery | - | Every fourth swing sends a wave 260 long and 70 wide for 2x P |
-| Berserk | Mastery | - | Grants Rage: every hit you deal or take adds 1 stack, up to 30. Each stack gives 0.5% damage reduction and 1% more damage, and lasts 5 s on its own; at the cap, a new hit renews the stack closest to running out. A flame aura surrounds the Warrior while he has Rage, growing and turning from red to gold as it fills. Starts empty each round |
-| Undying Rage | Mastery | - | Needs Berserk. Maximum Rage is 50, and each stack lasts 10 s |
+| Berserk | Mastery | - | While Rage builds, each point on the meter gives 1% more damage and 0.5% damage reduction (see Rage below) |
+| Undying Rage | Mastery | - | Needs Berserk. Rage lasts 15 s instead of 7 |
 | Vampirism | Mastery | - | 2% lifesteal (see Lifesteal below) |
 
 ### Ranger (150 HP, 5% critical strike chance)
@@ -275,6 +275,17 @@ Portals appear only when the map changes. Once you have chosen your rewards afte
 Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building and stacking like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
 
 Each run starts on the class screen, with a tile each for **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP) and **Ranger** (bow, physical damage). Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
+
+**Rage** (Warrior)
+
+Every Warrior has it from the start. Each hit dealt or taken, including poison and burn damage, adds 1 point to the meter, up to 30. The meter carries over between rounds. Press **Shift** when it is full to rage for 7 seconds while the meter drains:
+
+- move twice as fast
+- 50% more attack speed
+- 30% damage reduction
+- double damage
+
+Flame erupts around the Warrior, whose eyes glow red, and fire surrounds them until it ends. Afterwards the Warrior is exhausted for 5 seconds and the meter can't fill. A round that ends during Rage empties the meter, with no wait.
 
 **Final Smash** (Brawler)
 

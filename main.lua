@@ -1727,7 +1727,10 @@ function love.keypressed(key)
     if love.update == love.gameplay then
         if Dev.hotkey(key) then return end
         if C.CAST_KEYS[key] then castSlot(C.CAST_KEYS[key]) end
-        if key == "lshift" or key == "rshift" then Brawler.finalSmash() end
+        if key == "lshift" or key == "rshift" then     -- each does nothing for other classes
+            Brawler.finalSmash()
+            Warrior.activateRage()
+        end
         return
     end
  
@@ -1967,7 +1970,11 @@ function resetGame()
         lifesteal = 0,          -- share of damage dealt leeched back as health
         critChance = 0,         -- chance a hit is a critical strike; past 1 does nothing
         leech = {},             -- health each running leech still has to give back
-        rage = {},              -- Berserk: seconds left on each Rage stack (see warrior.lua)
+        rageCharge = 0,         -- Warrior's Rage (see warrior.lua)
+        rageTime = 0,
+        rageDuration = 0,
+        rageLockout = 0,
+        rageAge = 0,
  
         -- Dash variables
         dashForce = 1200,    -- dash speed in pixels per second
@@ -2195,7 +2202,7 @@ function love.gameplay(dt)
  
     -- 0 while frozen, a crawl while slowed afterwards
     -- the map can slow the walk (quicksand) or make it slide (ice)
-    local moveSpeed = Levels.moveSpeed(player.status, player.speed)
+    local moveSpeed = Levels.moveSpeed(player.status, player.speed) * Warrior.speedMult()
     local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed, dt)
     player.x = player.x + velocityX * dt
     player.y = player.y + velocityY * dt
@@ -2591,7 +2598,7 @@ local function drawTutorial()
     heading("CONTROLS")
     entry("Move", "WASD.")
     entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. The Warrior swings a sword; the Brawler punches; the Ranger shoots arrows.")
-    entry("Dash", "Space dashes toward your cursor, stopping there if close. Shift: Brawler's Final Smash.")
+    entry("Dash", "Space dashes to your cursor. Shift: Brawler's Final Smash or Warrior's Rage.")
     entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana, no cooldowns.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
     entry("Choices", "Click a class or reward tile, or use A and D then Enter.")
@@ -2765,7 +2772,7 @@ function drawPauseMenu()
         "    Armor: " .. fmt(player.defense) .. " (hits deal " .. pct(armorMult()) .. ")",
         "    Damage reduction: " .. pct(getDamageReduction()),
         "    Lifesteal: " .. pct(player.lifesteal),
-        "    Rage: " .. Warrior.rageStacks() .. " / " .. Warrior.rageMax(),
+        "    Rage: " .. math.floor(player.rageCharge) .. " / " .. Warrior.RAGE_MAX,
         "",
         "Damage",
         "    Physical power: " .. fmt(basePhysicalPower()),
@@ -2784,7 +2791,7 @@ function drawPauseMenu()
             if stats[i]:find("^Mana") then table.remove(stats, i) end
         end
     end
-    if not hasSkill("berserk") then
+    if player.class.id ~= "warrior" then
         for i = #stats, 1, -1 do
             if stats[i]:find("^    Rage") then table.remove(stats, i) end
         end
@@ -2989,6 +2996,7 @@ local function drawScreen()
     local sprite = playerSprites[player.spriteKey]
     Anim.draw(player, sprite.image, sprite.animation, 1.5)
     love.graphics.setColor(1, 1, 1, 1)
+    Warrior.drawEyes(sprite.animation)     -- red while raging
     Anim.drawWeapon(shootTimer * player.attackSpeed / C.BASE_SHOOT_RATE)
     Warrior.draw()
     Brawler.draw()
@@ -3266,22 +3274,10 @@ local function drawScreen()
         love.graphics.printf("Mana " .. math.floor(player.mana) .. " / " .. fmt(cap), barX, barY, barW, "center")
     end
  
-    -- Rage bar in the same place, for a Berserk Warrior (who has no mana)
-    if hasSkill("berserk") and not Skills.usesMana(player) then
-        local barW, barH = 240, 14
-        local barX, barY = (screenWidth - barW) / 2, screenHeight - 94
-        local stacks, max = Warrior.rageStacks(), Warrior.rageMax()
-        love.graphics.setColor(0, 0, 0, 0.6)
-        love.graphics.rectangle("fill", barX, barY, barW, barH, 4, 4)
-        love.graphics.setColor(0.9, 0.15, 0.1, 1)
-        love.graphics.rectangle("fill", barX, barY, barW * math.min(1, stacks / max), barH, 4, 4)
-        love.graphics.setColor(1, 1, 1, 0.8)
-        love.graphics.rectangle("line", barX, barY, barW, barH, 4, 4)
-        love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.printf("Rage " .. stacks .. " / " .. max, barX, barY, barW, "center")
-    end
-
+    Warrior.drawMeter(screenHeight - 94)       -- Warriors have no mana either
     Brawler.drawMeter(screenHeight - 94)       -- Brawlers have no mana, so the place is free
+
+    if love.update == love.gameplay then Warrior.drawRageText() end
 
     if love.update == love.gameplay or love.update == love.paused then
         drawSkillBar()

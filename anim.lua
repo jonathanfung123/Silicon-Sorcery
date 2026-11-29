@@ -151,6 +151,18 @@ function Anim.offset(actor)
     return ox, oy, lean, step, a.face
 end
 
+-- Runs `draw` in the pixel coordinates of the actor's sprite, following its movement
+function Anim.inSpriteSpace(actor, scale, draw)
+    local ox, oy, lean, _, face = Anim.offset(actor)
+    love.graphics.push()
+    love.graphics.translate(actor.x + ox, actor.y + oy)
+    love.graphics.rotate(lean)
+    love.graphics.scale(face * scale, scale)
+    love.graphics.translate(-FRAME / 2, -FRAME / 2)
+    draw()
+    love.graphics.pop()
+end
+
 -- Draws a character's current frame centred on it, in the current color
 function Anim.draw(actor, image, animation, scale)
     local sheet = sheets[image]

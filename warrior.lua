@@ -4,6 +4,7 @@
 local Skills = require 'skills'
 local Levels = require 'levels'
 local Sfx = require 'sfx'
+local Skins = require 'skins'
 local Anim = require 'anim'
 
 local Warrior = {}
@@ -39,12 +40,23 @@ local CLEAVE_LENGTH = 260
 local CLEAVE_WIDTH = 70
 local CLEAVE_DAMAGE_PCT = 2.0
 local CLEAVE_SHOW_TIME = 0.25
-local RAGE_MAX = 30                 -- Berserk
-local UNDYING_RAGE_MAX = 50         -- with Undying Rage
-local RAGE_REDUCTION_PCT = 0.005    -- damage reduction per stack
-local RAGE_DAMAGE_PCT = 0.01        -- more damage per stack
-local RAGE_DURATION = 5             -- seconds each stack lasts
-local UNDYING_RAGE_DURATION = 10    -- with Undying Rage
+-- Rage: every Warrior's power-up. Hits dealt and taken fill the meter; Shift spends it.
+local RAGE_MAX = 30                 -- points to fill, one per hit
+local RAGE_DURATION = 7             -- seconds of Rage, as the meter drains
+local UNDYING_RAGE_DURATION = 15    -- with Undying Rage
+local RAGE_LOCKOUT = 5              -- seconds after Rage before the meter fills again
+local RAGE_SPEED_MULT = 2           -- move speed while raging
+local RAGE_ATTACK_SPEED = 0.5
+local RAGE_REDUCTION = 0.3          -- damage reduction while raging
+local RAGE_DAMAGE_MULT = 2
+local BERSERK_REDUCTION_PCT = 0.005 -- Berserk: per point on the meter while building
+local BERSERK_DAMAGE_PCT = 0.01
+local RAGE_BURST_TIME = 0.8         -- the eruption of flame as Rage starts
+local RAGE_TEXT_TIME = 1.2
+
+-- Where the eyes are in a Warrior sprite's own pixels; frames 2 and 4 sit one lower
+local EYES = { { 14.5, 9.5 }, { 17.5, 9.5 } }
+local SKIN_EYES = { black_knight = { { 14, 10.5 }, { 18, 10.5 } } }
 
 Warrior.WARCRY_REDUCTION = 0.3
 
@@ -52,11 +64,13 @@ local damageEnemy, getPower         -- from main.lua
 local swordImage
 local swing = nil                   -- the swing being shown: angle, arc, reach, timer
 local wave = nil                    -- the Cleaving Wave being shown
+local rageFont
 
 function Warrior.setup(deps)
     damageEnemy, getPower = deps.damageEnemy, deps.getPower
     swordImage = love.graphics.newImage("sprites/sword.png")
     swordImage:setFilter("nearest", "nearest")
+    rageFont = love.graphics.newFont(96)
 end
 
 -- Clears anything still going when a round starts
@@ -68,39 +82,72 @@ function Warrior.reset()
     player.whirlwindTimer = 0
     player.whirlwindTick = 0
     player.warCryTimer = 0
-    player.rage = {}                -- Rage starts empty each round
+    -- the meter carries over, but a Rage still running ends with the round
+    if player.rageTime > 0 then player.rageTime, player.rageCharge = 0, 0 end
+    player.rageAge = 0              -- seconds since Rage began, for its animations
 end
 
 --
--- Rage (Berserk) ----------------------------------------------------------------
+-- Rage --------------------------------------------------------------------------
 --
+-- On the player: rageCharge is the meter, rageTime the seconds of Rage left (0 when
+-- not raging), rageDuration how long this one lasts and rageLockout the wait after it.
 
-function Warrior.rageMax()
-    return Skills.find(player, "undying_rage") and UNDYING_RAGE_MAX or RAGE_MAX
+Warrior.RAGE_MAX = RAGE_MAX
+
+local function isWarrior()
+    return player.class.id == "warrior"
 end
 
-local function rageDuration()
-    return Skills.find(player, "undying_rage") and UNDYING_RAGE_DURATION or RAGE_DURATION
+function Warrior.raging()
+    return isWarrior() and player.rageTime > 0
 end
 
-local function rageStacks()
-    return Skills.find(player, "berserk") and #player.rage or 0
-end
-Warrior.rageStacks = rageStacks
-
--- Any hit dealt or taken: 1 more stack, with its own timer. At the cap, the stack closest
--- to running out is renewed instead, so steady fighting keeps Rage full.
+-- Any hit dealt or taken: 1 more point, unless raging or just after
 function Warrior.addRage()
-    if not Skills.find(player, "berserk") then return end
-    if #player.rage < Warrior.rageMax() then
-        table.insert(player.rage, rageDuration())
-        return
+    if not isWarrior() or player.rageTime > 0 or player.rageLockout > 0 then return end
+    player.rageCharge = math.min(RAGE_MAX, player.rageCharge + 1)
+end
+
+-- For the dev tools
+function Warrior.fillRage()
+    if not isWarrior() or player.rageTime > 0 then return end
+    player.rageCharge, player.rageLockout = RAGE_MAX, 0
+end
+
+-- Does nothing until the meter is full, or with no monsters left to spend it on
+function Warrior.activateRage()
+    if not isWarrior() or player.rageCharge < RAGE_MAX or player.rageTime > 0
+        or player.hp <= 0 or Levels.frozen(player.status)
+        or (#enemies == 0 and toSpawn == 0) then return end
+    player.rageDuration = Skills.find(player, "undying_rage") and UNDYING_RAGE_DURATION or RAGE_DURATION
+    player.rageTime = player.rageDuration
+    player.rageAge = 0
+    Sfx.play("explosion", 0.6)
+end
+
+function Warrior.speedMult()
+    return Warrior.raging() and RAGE_SPEED_MULT or 1
+end
+
+-- Berserk's share: the meter's points, while it is building
+local function berserkPoints()
+    return Skills.find(player, "berserk") and player.rageTime <= 0 and player.rageCharge or 0
+end
+
+local function updateRage(dt)
+    if player.rageTime > 0 then
+        player.rageAge = player.rageAge + dt
+        player.rageTime = player.rageTime - dt
+        if player.rageTime <= 1e-6 then
+            player.rageTime, player.rageCharge = 0, 0
+            player.rageLockout = RAGE_LOCKOUT
+        else
+            player.rageCharge = RAGE_MAX * player.rageTime / player.rageDuration
+        end
+    elseif player.rageLockout > 0 then
+        player.rageLockout = math.max(0, player.rageLockout - dt)
     end
-    local oldest = 1
-    for i, t in ipairs(player.rage) do
-        if t < player.rage[oldest] then oldest = i end
-    end
-    player.rage[oldest] = rageDuration()
 end
 
 -- Rage aura: a flickering ki-style flame around the Warrior that grows with the stacks
@@ -125,50 +172,134 @@ local function auraLayer(cx, cy, rx, ry, height, t, seed, inner, outer)
     love.graphics.draw(auraMesh)
 end
 
--- Drawn under the player sprite while the Warrior has any Rage
-function Warrior.drawAura()
-    local stacks = rageStacks()
-    if stacks == 0 then return end
-    if not auraMesh then auraMesh = love.graphics.newMesh(AURA_POINTS + 2, "fan", "stream") end
-
-    local f = stacks / Warrior.rageMax()     -- 0 to 1: how full Rage is
+-- One flame around the player. `size` scales it and `alpha` fades it.
+local function flame(size, alpha)
     local t = love.timer.getTime()
     local cx, cy = player.x, player.y + 4
-    local rx, ry = 18 + 6 * f, 24 + 6 * f
-    local height = 14 + 30 * f
-    local alpha = 0.3 + 0.45 * f
+    local rx, ry = 24 * size, 30 * size
+    local height = 44 * size
     local pulse = 1 + 0.06 * math.sin(t * 9)
-    -- red at a few stacks, burning toward gold as Rage fills
-    local outer = { 1, 0.25 + 0.4 * f, 0.1 + 0.05 * f, alpha }
-    local core = { 1, 0.9, 0.55, alpha * 0.9 }
+    local outer = { 1, 0.65, 0.15, 0.75 * alpha }
+    local core = { 1, 0.9, 0.55, 0.68 * alpha }
+
+    -- a solid red tongue behind, so it reads as fire on light floors too
+    auraLayer(cx, cy, rx * 1.15 * pulse, ry * 1.1 * pulse, height * 1.2, t * 0.9, 3,
+        { 0.9, 0.25, 0, 0.55 * alpha }, { 0.75, 0.05, 0, 0.5 * alpha })
 
     love.graphics.setBlendMode("add")
-    auraLayer(cx, cy, rx * pulse, ry * pulse, height, t, 0, { outer[1], outer[2], outer[3], alpha * 0.15 }, outer)
+    auraLayer(cx, cy, rx * pulse, ry * pulse, height, t, 0, { outer[1], outer[2], outer[3], 0.12 * alpha }, outer)
     auraLayer(cx, cy + 3, rx * 0.7, ry * 0.75, height * 0.6, t * 1.3, 7, { core[1], core[2], core[3], 0 }, core)
 
     -- sparks streaking upward through the flame
     local lineWidth = love.graphics.getLineWidth()
     love.graphics.setLineWidth(2)
-    for i = 1, math.floor(4 + 10 * f) do
+    for i = 1, math.floor(14 * size) do
         local run = t * 1.4 + i * 0.618
         local phase = run % 1
         local side = love.math.noise(i * 3.1, math.floor(run)) - 0.5
         local x = cx + side * 1.8 * rx
         local y = cy + ry * 0.6 - phase * (ry * 1.6 + height)
-        love.graphics.setColor(1, 0.8, 0.4, (1 - phase) * alpha)
-        love.graphics.line(x, y, x, y + 5 + 6 * f)
+        love.graphics.setColor(1, 0.8, 0.4, (1 - phase) * 0.75 * alpha)
+        love.graphics.line(x, y, x, y + 11 * size)
     end
     love.graphics.setLineWidth(lineWidth)
     love.graphics.setBlendMode("alpha")
     love.graphics.setColor(1, 1, 1, 1)
 end
 
--- Each stack runs out on its own
-local function updateRage(dt)
-    for i = #player.rage, 1, -1 do
-        player.rage[i] = player.rage[i] - dt
-        if player.rage[i] <= 0 then table.remove(player.rage, i) end
+-- Drawn under the player sprite while raging: a great eruption of flame that
+-- shrinks down into the aura
+function Warrior.drawAura()
+    if not Warrior.raging() then return end
+    if not auraMesh then auraMesh = love.graphics.newMesh(AURA_POINTS + 2, "fan", "stream") end
+
+    local left = math.max(0, 1 - player.rageAge / RAGE_BURST_TIME)
+    if left > 0 then
+        flame(1 + 3 * left, left)
+        love.graphics.setColor(1, 0.55, 0.15, left)
+        love.graphics.setLineWidth(6 * left + 1)
+        love.graphics.circle("line", player.x, player.y, 30 + 150 * (1 - left))
+        love.graphics.setLineWidth(1)
     end
+    flame(1, 1)
+end
+
+-- Glowing red eyes, drawn over the player's sprite
+function Warrior.drawEyes(animation)
+    if not Warrior.raging() then return end
+    local skin = Skins.equipped("Warrior")
+    local bob = animation.position % 2 == 0 and 1 or 0
+    local glow = 0.8 + 0.2 * math.sin(love.timer.getTime() * 11)
+
+    Anim.inSpriteSpace(player, 1.5, function()
+        for _, eye in ipairs(skin and SKIN_EYES[skin.id] or EYES) do
+            local x, y = eye[1], eye[2] + bob
+            love.graphics.setBlendMode("add")
+            love.graphics.setColor(1, 0, 0, 0.3 * glow)
+            love.graphics.circle("fill", x, y, 2.6, 16)
+            love.graphics.setColor(1, 0.1, 0.05, 0.6 * glow)
+            love.graphics.circle("fill", x, y, 1.4, 12)
+            love.graphics.setBlendMode("alpha")
+            love.graphics.setColor(1, 0.15, 0.1, 1)
+            love.graphics.rectangle("fill", x - 0.7, y - 0.5, 1.4, 1)
+        end
+    end)
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+-- The big red RAGE that punches in as it starts
+function Warrior.drawRageText()
+    if not Warrior.raging() or player.rageAge >= RAGE_TEXT_TIME then return end
+    local t = player.rageAge / RAGE_TEXT_TIME
+    local scale = 1 + 1.2 * math.max(0, 1 - t * 6)      -- slams down to size
+    local alpha = math.min(1, (1 - t) * 2.5)
+    local shake = math.max(0, 1 - t * 2.5) * 6
+    local x = screenWidth / 2 + (love.math.random() - 0.5) * shake
+    local y = 150 + (love.math.random() - 0.5) * shake
+
+    local previous = love.graphics.getFont()
+    love.graphics.setFont(rageFont)
+    local width, height = rageFont:getWidth("RAGE"), rageFont:getHeight()
+    local function word(dx, dy)
+        love.graphics.print("RAGE", x + dx, y + dy, 0, scale, scale, width / 2, height / 2)
+    end
+    love.graphics.setColor(0, 0, 0, alpha)
+    for _, o in ipairs({ { -4, 0 }, { 4, 0 }, { 0, -4 }, { 0, 4 }, { 5, 6 } }) do word(o[1], o[2]) end
+    love.graphics.setColor(0.95, 0.05, 0.02, alpha)
+    word(0, 0)
+    love.graphics.setFont(previous)
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+-- The meter, `y` pixels from the top
+function Warrior.drawMeter(y)
+    if not isWarrior() then return end
+    local w, h = 240, 14
+    local x = (screenWidth - w) / 2
+    local fill, color = player.rageCharge / RAGE_MAX, { 0.85, 0.15, 0.1 }
+    local text = "Rage " .. math.floor(player.rageCharge) .. " / " .. RAGE_MAX
+    local alpha = 1
+    if player.rageTime > 0 then
+        color = { 1, 0.4, 0.05 }
+        text = "RAGE " .. math.ceil(player.rageTime - 1e-6) .. "s"
+    elseif player.rageLockout > 0 then
+        color, fill = { 0.4, 0.4, 0.4 }, player.rageLockout / RAGE_LOCKOUT
+        text = "Exhausted " .. math.ceil(player.rageLockout - 1e-6) .. "s"
+    elseif player.rageCharge >= RAGE_MAX then
+        alpha = 0.7 + 0.3 * math.sin(love.timer.getTime() * 8)
+        text = "RAGE ready - press Shift"
+    end
+
+    love.graphics.setColor(0, 0, 0, 0.6)
+    love.graphics.rectangle("fill", x, y, w, h, 4, 4)
+    love.graphics.setColor(color[1], color[2], color[3], alpha)
+    love.graphics.rectangle("fill", x, y, w * math.min(1, fill), h, 4, 4)
+    love.graphics.setColor(1, 1, 1, 0.8)
+    love.graphics.rectangle("line", x, y, w, h, 4, 4)
+    love.graphics.setColor(0, 0, 0, 1)
+    love.graphics.printf(text, x + 1, y + 1, w, "center")
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.printf(text, x, y, w, "center")
 end
 
 local function distanceTo(thing)
@@ -220,14 +351,15 @@ local function lastStanding()
     return Skills.on(player, "last_stand") and player.hp < player.maxHp * LAST_STAND_BELOW
 end
 
--- Last Stand's and Rage's share of damage ignored right now
+-- Last Stand's, Rage's and Berserk's share of damage ignored right now
 function Warrior.damageReduction()
-    return (lastStanding() and LAST_STAND_REDUCTION or 0) + rageStacks() * RAGE_REDUCTION_PCT
+    local rage = Warrior.raging() and RAGE_REDUCTION or berserkPoints() * BERSERK_REDUCTION_PCT
+    return (lastStanding() and LAST_STAND_REDUCTION or 0) + rage
 end
 
--- Executioner and Rage: how much harder to hit this enemy
+-- Executioner, Rage and Berserk: how much harder to hit this enemy
 function Warrior.damageMult(e)
-    local mult = 1 + rageStacks() * RAGE_DAMAGE_PCT
+    local mult = Warrior.raging() and RAGE_DAMAGE_MULT or 1 + berserkPoints() * BERSERK_DAMAGE_PCT
     if e.maxHp and e.enemy_hp < e.maxHp * EXECUTE_BELOW and Skills.on(player, "executioner") then
         mult = mult * EXECUTE_MULT
     end
@@ -263,6 +395,7 @@ end
 function Warrior.attackInterval()
     local speed = player.attackSpeed + (player.warCryTimer > 0 and WARCRY_ATTACK_SPEED or 0)
         + (lastStanding() and LAST_STAND_ATTACK_SPEED or 0)
+        + (Warrior.raging() and RAGE_ATTACK_SPEED or 0)
     return SWING_TIME / speed
 end
 

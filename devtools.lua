@@ -6,6 +6,7 @@
 local C = require 'constants'
 local Boss = require 'boss'
 local Brawler = require 'brawler'
+local Warrior = require 'warrior'
 local Classes = require 'classes'
 local Enemies = require 'enemies'
 local Levels = require 'levels'
@@ -190,7 +191,10 @@ local HOTKEYS = {
     y = function() hotLevel = wrap(hotLevel + 1, 0, #Levels.list) end,
     v = spawnOne,
     x = clearAll,
-    b = function() Brawler.fillSmash() end,
+    b = function()
+        Brawler.fillSmash()
+        Warrior.fillRage()
+    end,
     g = function() Dev.god = not Dev.god end,
     u = function()
         applyRandom(deps.pickUpgrades(3))
