@@ -67,6 +67,7 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Move | WASD or arrow keys |
 | Aim | Mouse (attacks fire automatically toward the cursor) |
 | Dash | Space (toward the cursor) |
+| Final Smash (Brawler, when charged) | Shift |
 | Cast active skills 1 and 2 | Left and right click, or 1 and 2 |
 | Cast active skills 3, 4 and 5 | Q, R and F, or 3, 4 and 5 |
 | Pause and view stats and skill tree | Escape or E |
@@ -273,6 +274,10 @@ Hazards affect only you, and a dash crosses them safely. Poison, lava and live p
 
 Each run starts on the class screen, with a tile each for **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP) and **Ranger** (bow, physical damage). Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
 
+**Final Smash** (Brawler)
+
+Every Brawler has it from the start. Dealing and taking damage fills a meter, which carries over between rounds; press **Shift** when it is full. A shockwave bursts toward your cursor in a narrow cone (35 degrees wide, 250 long). It kills every monster in it except bosses, which lose 35% of their max health, and wipes out enemy shots there. You can't be hurt for half a second.
+
 ## Dev tools
 
 For play-testing, start the game with `--dev`:
@@ -292,6 +297,7 @@ The main menu then has a **Dev tools** button: choose a class, round, what to sp
 | X | clear all enemies and shots (the round waits until you spawn again or change round) |
 | G | god mode |
 | U | one random upgrade and skill or augment |
+| B | fill the Final Smash meter (Brawler) |
 
 While running with `--dev`, nothing counts toward Accomplishments and the story is not marked as seen.
 

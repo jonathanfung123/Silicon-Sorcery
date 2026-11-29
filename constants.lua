@@ -32,6 +32,14 @@ C.MAX_DASH_DISTANCE = 150
 C.BASE_SHOOT_RATE = 0.5         -- seconds between shots
 C.BASE_SPEED = 200
  
+-- The Brawler's ultimate, charged by dealing and taking damage (see brawler.lua)
+C.SMASH_FULL_KILLS = 50             -- grunts' worth of damage dealt that fills the meter
+C.SMASH_RADIUS = 250                -- how far it reaches
+C.SMASH_ARC = math.rad(35)          -- width of the cone, centred on the cursor
+C.SMASH_BOSS_PCT = 0.35             -- share of a boss's max health it takes
+C.SMASH_INVULN_TIME = 0.5
+C.SMASH_SHOW_TIME = 0.6             -- how long the shockwave is drawn
+
 C.DOUBLE_UPGRADE_CHANCE = 0.05   -- chance per offered minor upgrade to be doubled
  
 C.MASTERY_EVERY_ROUNDS = 5         -- a mastery can be activated after every 5th (boss) round
