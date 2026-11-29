@@ -197,6 +197,10 @@ function Levels.describe(status)
     add(status.shock, "Shocked", 2, status.shockStacks)
     add(status.poison, "Poisoned", 3, status.poisonStacks)
     add(status.burn, "Burning", 4, status.burnStacks)
+    if status.bloodLeech then       -- a vampire's bite; see vampire.lua
+        table.insert(list, { text = "Leeched " .. math.ceil(status.bloodLeech.time - 1e-6) .. "s",
+                             color = { 1, 0.3, 0.45 } })
+    end
     if status.freeze > 0 then
         table.insert(list, { text = "Frozen", color = Levels.list[5].color })
     else

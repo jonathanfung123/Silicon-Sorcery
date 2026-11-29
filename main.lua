@@ -17,6 +17,7 @@ local Enemies = require 'enemies'
 local Pickups = require 'pickups'
 local Boss = require 'boss'
 local Levels = require 'levels'
+local Vampire = require 'vampire'
 local Sfx = require 'sfx'
 local Effects = require 'effects'
 local Skins = require 'skins'
@@ -218,12 +219,14 @@ local function updateStatus(dt)
         player.hp = player.hp - damage
         showPlayerDamage(damage)
         Warrior.addRage()
+        Vampire.onPlayerDamaged(damage)
     end
     if Levels.frozen(player.status) then player.dashing = false end
 end
  
--- `level` is the attacker's, which decides any effect the hit leaves behind
-local function hurtPlayer(amount, level)
+-- `level` is the attacker's, which decides any effect the hit leaves behind.
+-- `attacker` is the enemy that touched the player, if one did.
+local function hurtPlayer(amount, level, attacker)
     if player.invulnTimer > 0 then return end
     if Warrior.blocks() then        -- Iron Skin: no damage and no monster effect
         player.invulnTimer = C.PLAYER_INVULN_TIME
@@ -239,6 +242,9 @@ local function hurtPlayer(amount, level)
     player.invulnTimer = C.PLAYER_INVULN_TIME
     showPlayerDamage(damage)
     Levels.apply(player.status, level)
+    -- the bite takes hold first, so it feeds the vampire too
+    if attacker then Vampire.onHit(attacker) end
+    Vampire.onPlayerDamaged(damage)
     if player.class.id == "brawler" then Brawler.onHurt() end
  
     -- The hit that breaks the cloak is still reduced; the cloak fades 1 second later
@@ -1807,6 +1813,9 @@ function love.load(args)
     Cyber.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder })
+    Vampire.setup({ spawnEnemy = Enemies.spawn, showHeal = function(x, y, amount)
+        table.insert(damageNumbers, { x = x, y = y, text = "+" .. math.floor(amount), stat = "heal", timer = 0 })
+    end })
  
     resetGame()
  
@@ -2229,8 +2238,10 @@ function love.gameplay(dt)
         local stunned = (e.stunTimer or 0) > 0
         if stunned then
             e.stunTimer = e.stunTimer - dt      -- EMP Blast: neither moves nor attacks
-        elseif e.kind == "shooter" then
+        elseif e.kind == "shooter" or e.kind == "vampire" then
             Enemies.updateShooter(e, dt, e.speed * speedMult)
+        elseif e.kind == "bat" then
+            Vampire.moveBat(e, dt, e.speed * speedMult)
         else
             -- 0 when close (charge straight in), 1 when far (flank and cut the player off)
             local spread = (getDistance(player.x, player.y, e.x, e.y) - C.ENEMY_COMMIT_DIST)
@@ -2250,13 +2261,14 @@ function love.gameplay(dt)
     -- Contact damage
     for _, e in ipairs(enemies) do
         if getDistance(player.x, player.y, e.x, e.y) < player.radius + e.radius then
-            hurtPlayer(e.damage, e.level)
+            hurtPlayer(e.damage, e.level, e)
         end
     end
  
     Enemies.updateShots(dt)
     Enemies.updateTanks(dt)
     Boss.update(dt)
+    Vampire.update(dt)
     Enemies.updateBoulders(dt)
  
     -- Automatic attack toward the mouse: a punch, a sword swing, or a shot
@@ -2501,7 +2513,7 @@ local function drawTutorial()
     entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Potions sometimes drop and soon vanish. Every 5th round is a boss: kill it to win, then choose a mastery.")
     entry("Skills", "Choose a first skill as you start. Bosses reward a mastery or an active. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
-    entry("Monster levels", "Tougher ones join every 5 rounds: yellow (shock), green (poison), red (burn) and ice (freeze).")
+    entry("Monster levels", "Tougher ones join every 5 rounds: yellow (shock), green (poison), red (burn) and ice (freeze). Vampires leech: damage heals them.")
  
     y = y + 8
     heading("STATS")
@@ -2901,27 +2913,32 @@ local function drawScreen()
         elseif e.poisoned then r, g, b = 0.5, 1, 0.5                          -- poisoned: green
         elseif e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                -- slowed: blue
         if (e.stunTimer or 0) > 0 then r, g, b = 0.45, 0.9, 1 end             -- stunned: electric blue
-        local enemyType = C.ENEMY_TYPES[e.kind]
-        local tint = enemyType.tint
-        local scale = 1.5 * enemyType.radius / C.ENEMY_TYPES.grunt.radius
-        local sheen = Levels.list[e.level].color
-        local pulse = 0.5 + 0.5 * math.sin(love.timer.getTime() * 5)
-        if sheen then       -- glow around it, in the level's color
-            love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.3 + 0.15 * pulse)
-            love.graphics.circle("fill", e.x, e.y, e.radius * 1.4)
-            love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.9)
-            love.graphics.circle("line", e.x, e.y, e.radius * 1.4)
-        end
-        love.graphics.setColor(r * tint[1], g * tint[2], b * tint[3], 1)
-        e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
-        if sheen then       -- and a shine over the body, which shows on any base color
-            love.graphics.setBlendMode("add")
-            love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.25 + 0.3 * pulse)
+        if e.kind == "vampire" or e.kind == "bat" then
+            Vampire.drawEnemy(e, r, g, b, flash)
+        else
+            local enemyType = C.ENEMY_TYPES[e.kind]
+            local tint = enemyType.tint
+            local scale = 1.5 * enemyType.radius / C.ENEMY_TYPES.grunt.radius
+            local sheen = Levels.list[e.level].color
+            local pulse = 0.5 + 0.5 * math.sin(love.timer.getTime() * 5)
+            if sheen then       -- glow around it, in the level's color
+                love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.3 + 0.15 * pulse)
+                love.graphics.circle("fill", e.x, e.y, e.radius * C.HALO_SCALE)
+                love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.9)
+                love.graphics.circle("line", e.x, e.y, e.radius * C.HALO_SCALE)
+            end
+            love.graphics.setColor(r * tint[1], g * tint[2], b * tint[3], 1)
             e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
-            love.graphics.setBlendMode("alpha")
+            if sheen then       -- and a shine over the body, which shows on any base color
+                love.graphics.setBlendMode("add")
+                love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.25 + 0.3 * pulse)
+                e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
+                love.graphics.setBlendMode("alpha")
+            end
+            Effects.drawHitPulse(e, flash, cyborgImage, scale)
         end
-        Effects.drawHitPulse(e, flash, cyborgImage, scale)
     end
+    Vampire.drawOverlay(defaultFont)
     Effects.draw()
     love.graphics.setColor(1, 1, 1, 1)
  

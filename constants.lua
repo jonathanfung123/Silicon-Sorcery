@@ -127,6 +127,8 @@ C.ENEMY_GAP = 4                      -- space kept between two enemies, beyond t
 C.ENEMY_PLAYER_OVERLAP = 6           -- how far into the player an enemy may press, so it can hit
 C.SEPARATION_PASSES = 2
  
+C.HALO_SCALE = 1.15                  -- size of a monster level's glow, as a share of its radius
+
 -- Enemy types. hp and damage multiply the round's grunt values.
 -- A type joins waves at firstRound, taking `share` of the wave, growing by shareStep up to maxShare.
 C.ENEMY_TYPES = {
@@ -136,7 +138,26 @@ C.ENEMY_TYPES = {
     tank    = { hp = 12,  damage = 2, speed = 60,  radius = 36, tint = { 0.8, 0.35, 0.35 },
                 firstRound = 6, share = 0.05, shareStep = 0.01, maxShare = 0.15 },
     boss    = Boss.TYPE,    -- leads every 5th round
+    vampire = { hp = 4,    damage = 1,   speed = 90,  radius = 22, tint = { 0.6, 0.05, 0.2 },
+                firstRound = 11, share = 0.04, shareStep = 0.005, maxShare = 0.10 },
+    bat     = { hp = 0.25, damage = 0.4, speed = 320, radius = 9,  tint = { 0.4, 0.15, 0.45 } },  -- summoned only
 }
+-- Vampires keep their distance and call in bats, which circle the player and dive as a swarm
+C.VAMPIRE_FIRST_SUMMON = 1           -- seconds after walking on screen
+C.VAMPIRE_SUMMON_INTERVAL = 7
+C.VAMPIRE_SUMMON_COUNT = 4           -- bats per summon
+C.VAMPIRE_MAX_BATS = 8               -- alive at once, per vampire
+C.VAMPIRE_MAX_SUMMONS = 4            -- per vampire, so a round can't go on forever
+C.BAT_CIRCLE_RADIUS = 170            -- distance from the player while circling
+C.BAT_CIRCLE_LEAD = 0.5              -- radians ahead on the circle a bat aims
+C.BAT_SPREAD = 0.6                  -- how much a bat changes pace to hold its place in the ring
+C.BAT_CIRCLE_TIME = 2                -- seconds circling between dives
+C.BAT_DIVE_MULT = 1.5                -- times the bat's speed while diving
+C.BAT_DIVE_STAGGER = 0.08            -- seconds between one bat starting its dive and the next
+C.BAT_OVERSHOOT = 120                -- how far past the player a dive carries
+C.BLOOD_DOT_GAP = 18                 -- pixels between the dots running from the player to the vampire
+C.BLOOD_DOT_SPEED = 60               -- pixels a second they travel
+C.BLOOD_LEECH_TIME = 6               -- seconds the leech lasts after the latest bite
 C.SHOOTER_RANGE = 250                -- shooters approach until about this close
 C.SHOOTER_RETREAT_RANGE = 180        -- and back away when the player is closer than this
 C.SHOOTER_STRAFE_MULT = 0.5          -- sideways speed while holding range

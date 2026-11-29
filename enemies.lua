@@ -5,6 +5,7 @@
 local C = require 'constants'
 local Boss = require 'boss'
 local Levels = require 'levels'
+local Vampire = require 'vampire'
 
 local Enemies = {}
 
@@ -25,11 +26,17 @@ function Enemies.separate()
         return math.cos(a), math.sin(a), 0
     end
 
+    -- bats are left out: they fly through the crowd and the player
+    local walkers = {}
+    for _, e in ipairs(enemies) do
+        if e.kind ~= "bat" then walkers[#walkers + 1] = e end
+    end
+
     for _ = 1, C.SEPARATION_PASSES do
-        for i = 1, #enemies - 1 do
-            local a = enemies[i]
-            for j = i + 1, #enemies do
-                local b = enemies[j]
+        for i = 1, #walkers - 1 do
+            local a = walkers[i]
+            for j = i + 1, #walkers do
+                local b = walkers[j]
                 local spacing = a.radius + b.radius + C.ENEMY_GAP
                 -- cheap check first, since most pairs are far apart
                 if math.abs(a.x - b.x) < spacing and math.abs(a.y - b.y) < spacing then
@@ -46,7 +53,7 @@ function Enemies.separate()
             end
         end
 
-        for _, e in ipairs(enemies) do
+        for _, e in ipairs(walkers) do
             local spacing = e.radius + player.radius - C.ENEMY_PLAYER_OVERLAP
             local nx, ny, d = direction(player.x, player.y, e.x, e.y)
             if d < spacing then
@@ -58,7 +65,7 @@ function Enemies.separate()
 
     -- An enemy that has walked fully on screen stays there, whether it moves, is pushed
     -- or is knocked back, so it can always be seen and reached
-    for _, e in ipairs(enemies) do
+    for _, e in ipairs(walkers) do
         e.entered = e.entered or (e.x >= e.radius and e.x <= screenWidth - e.radius
             and e.y >= e.radius and e.y <= screenHeight - e.radius)
         if e.entered then
@@ -74,7 +81,8 @@ function Enemies.getSpawnInterval()
     return 1 / rate
 end
 
--- Shooters walk on screen, hold their range while drifting sideways, and fire at the player
+-- Shooters walk on screen, hold their range while drifting sideways, and fire at the player.
+-- Vampires move the same way but don't fire.
 function Enemies.updateShooter(e, dt, speed)
     if not e.entered then
         e.entered = e.x >= e.radius and e.x <= screenWidth - e.radius
@@ -100,7 +108,7 @@ function Enemies.updateShooter(e, dt, speed)
     e.x = e.x + math.cos(angle) * speed * dt
     e.y = e.y + math.sin(angle) * speed * dt
 
-    if not e.entered then return end
+    if not e.entered or e.kind ~= "shooter" then return end
     e.fireTimer = e.fireTimer - dt
     if e.fireTimer <= 0 then
         e.fireTimer = C.SHOOTER_FIRE_INTERVAL
@@ -134,7 +142,7 @@ end
 -- The types in a wave, in random spawn order
 function Enemies.buildSpawnQueue(size)
     local queue = {}
-    for _, name in ipairs({ "shooter", "tank" }) do
+    for _, name in ipairs({ "shooter", "tank", "vampire" }) do
         local t = C.ENEMY_TYPES[name]
         if round >= t.firstRound then
             local share = math.min(t.maxShare, t.share + t.shareStep * (round - t.firstRound))
@@ -184,6 +192,8 @@ function Enemies.spawn(kind, x, y, level)
     }
     newEnemy.animation:gotoFrame(math.random(1, 4)) -- so they don't all animate in sync
     if kind == "boss" then Boss.init(newEnemy) end
+    if kind == "vampire" then Vampire.init(newEnemy) end
+    if kind == "bat" then newEnemy.wingPhase = math.random() * 2 * math.pi end
     newEnemy.maxHp = newEnemy.enemy_hp
     table.insert(enemies, newEnemy)
 end

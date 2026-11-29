@@ -24,6 +24,7 @@ local SPAWNS = {
     { name = "Shooters", kind = "shooter", count = 5 },
     { name = "Tanks",    kind = "tank",    count = 2 },
     { name = "Boss",     kind = "boss",    count = 1 },
+    { name = "Vampires", kind = "vampire", count = 2 },
 }
 local MAX_ROUND, MAX_COUNT = 50, 30
 
