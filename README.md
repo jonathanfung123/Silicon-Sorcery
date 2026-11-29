@@ -78,13 +78,13 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Pick a class or reward tile | Click it, or A / D then Enter or Space |
 | Move the selection in menus | W (up) / S (down) |
 
-The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. Killing the boss ends the round, even with other enemies still standing, and after the first four boss rounds you also choose a class mastery or a new active skill (the Warrior has no masteries yet). The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
+The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. Killing the boss ends the round, even with other enemies still standing, and after the first four boss rounds you also take a node on your class's mastery tree, or a new active skill instead. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
 
-Boons, relics, skills and augments are offered as tiles. A light blue shimmer marks a rare boon or medium relic, and a gold one with sparkles marks a doubled boon or large relic.
+Boons, relics, skills and augments are offered as tiles. A light blue shimmer marks a rare boon or rare relic, purple an epic relic, and a gold one with sparkles a doubled boon or legendary relic.
 
 **Skills**
 
-Every new run begins by choosing a starting skill. After that, each of the first four boss rounds offers four choices: class masteries and new active skills. Each class learns only from its own list. Active skills take the cast buttons in the order you learn them, up to five. Every ability, including the dash, is ready again at the start of each round.
+Every new run begins by choosing a starting skill. After that, each of the first four boss rounds opens the **mastery tree**: your class's masteries as nodes on a round board, branching out from a start node. Glowing nodes can be taken; a node further along a branch unlocks once the one before it is taken. Click a node, or use **A** / **D** then **Enter**. The **Learn an active skill instead** button passes over the tree and offers 3 new active skills. The branches are set in `classes.lua` (`masteryParents`). Each class learns only from its own list. Active skills take the cast buttons in the order you learn them, up to five. Every ability, including the dash, is ready again at the start of each round.
 
 Only the Wizard uses mana: active skills cost 10, and some passives reserve part of the maximum (10%, or 25% for Mana Siphon). The other classes are limited by cooldowns alone.
 
@@ -94,7 +94,7 @@ Only the Wizard uses mana: active skills cost 10, and some passives reserve part
 - **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by cooldown relics.
 - **Type:** *Active* is cast by the player, *Passive* is always on. A **mastery** is only offered after boss rounds.
 - Distances are in pixels.
-- **Where the code is:** names, tags and cooldowns are in `skills.lua` (the source of truth if this page falls behind), class lists and starting stats in `classes.lua`. Effects are in `main.lua` (Wizard and most Gunslinger skills), `cyber.lua`, `warrior.lua` and `brawler.lua`.
+- **Where the code is:** names, tags and cooldowns are in `skills.lua` (the source of truth if this page falls behind), class lists and starting stats in `classes.lua`. Effects are in `main.lua` (Wizard, Ranger and most Gunslinger skills), `cyber.lua`, `warrior.lua` and `brawler.lua`.
 
 ### Basic attacks (automatic, toward the cursor)
 
@@ -104,6 +104,7 @@ Only the Wizard uses mana: active skills cost 10, and some passives reserve part
 | Gunslinger | A bullet every 0.5 s (AS), 1x P |
 | Brawler | A punch every 0.25 s (AS), 0.9x P, reach 50, 80° arc. Every third punch does double damage and knocks back. The dash hits everything it passes for 2x P, and you can't be hit while charging |
 | Warrior | A swing every 0.7 s (AS), 2.5x P, reach 80, 120° arc, with knockback |
+| Ranger | An arrow every 0.5 s (AS), 1x P. Arrows fly faster than bullets |
 
 Tanks and bosses are never knocked back.
 
@@ -113,7 +114,7 @@ Tanks and bosses are never knocked back.
 | --- | --- | --- | --- |
 | Giant Fireball | Active | 5 | A large fireball (2x M) that pierces enemies and travels to the aimed point, where it bursts into 8 fireballs |
 | Frostbite Staff | Active | 2.5 | A 60° cone of 7 icicles (1.5x M each) that slow by 30% for 2 s |
-| Spreading Plague | Active | 6 | Poisons the 5 closest enemies. Each takes 0.3x M plus 0.3x P every second; the poison jumps to another enemy when its host dies |
+| Spreading Plague | Active | 6 | Tosses a vial at the closest enemy (0.3 to 0.8 s in the air). It poisons the 5 enemies nearest the splash. Each takes 0.3x M plus 0.3x P every second; the poison jumps to another enemy when its host dies |
 | Arcane Orbit | Passive | - | 3 orbs circle you (radius 120), 2x M on touch, at most every 0.5 s per enemy. Spin speed follows cast speed |
 | Immolate | Passive | - | +25 max HP. Burns nearby enemies every second for 0.5x M plus 10% of your max HP. Radius grows with max HP, from 80 up to 260 |
 | Celestial Cloak | Mastery | 10 | Forms by itself: 50% damage reduction and 1.5x M per second within 90. Fades 1 s after you are hit, then recharges |
@@ -134,11 +135,11 @@ Tanks and bosses are never knocked back.
 | Pulse Cannon | Passive | - | 25% less damage. Bullets split into 2 fireballs on hit |
 | Rapid-fire Boots | Mastery | dash | Dash cooldown is divided by attack speed; each dash fires 2 bullets at the closest enemy |
 | Ricochet | Mastery | - | Bullets bounce to up to 2 more enemies at half damage |
-| Reinforced Bullets | Mastery | - | +15 armor, and armor counts as physical power |
+| Reinforced Bullets | Mastery | - | +60 armor, and a quarter of your armor counts as physical power |
 | Titanium Bioskeleton | Mastery | - | +30% damage reduction, +50 max HP, and 10 physical power for every skill you have when you take it, counting this one but not your starting skill |
 | Overclocked Servos | Mastery | - | +100% attack speed and +100% move speed |
 
-### Brawler (190 HP, 2 armor, 8% damage reduction)
+### Brawler (190 HP, 40 armor)
 
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
@@ -152,7 +153,7 @@ Tanks and bosses are never knocked back.
 | Titanium Bioskeleton | Mastery | - | As for the Gunslinger |
 | Overclocked Servos | Mastery | - | As for the Gunslinger |
 
-### Warrior (220 HP, 2 armor, 10% damage reduction)
+### Warrior (220 HP, 50 armor)
 
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
@@ -162,25 +163,47 @@ Tanks and bosses are never knocked back.
 | Deflect | Passive | - | Swings and Whirlwind destroy enemy shots in their area |
 | Whirling Backswing | Passive | - | Every third swing is a full circle |
 | Bloodthirst | Passive | - | Heal 2 per kill |
-| Juggernaut | Passive | - | +10 armor, and armor counts as physical power |
+| Juggernaut | Passive | - | +40 armor, and a quarter of your armor counts as physical power |
 | Celestial Cloak, Portal Jump | Passive | - | As for the Wizard (offered to the Warrior as ordinary skills) |
 | Titanium Bioskeleton, Overclocked Servos | Passive | - | As for the Gunslinger (offered as ordinary skills) |
 | Executioner | Mastery | - | Double damage to enemies below 30% health |
 | Iron Skin | Mastery | 8 (fixed) | Blocks one hit completely, including its monster effect. Not sped up by attack or cast speed; ready at each new round |
 | Last Stand | Mastery | - | Below 35% health: 30% damage reduction and +30% swing speed |
 | Cleaving Wave | Mastery | - | Every fourth swing sends a wave 260 long and 70 wide for 2x P |
+| Berserk | Mastery | - | Grants Rage: every hit you deal or take adds 1 stack, up to 30. Each stack gives 1% damage reduction and 1% more damage, and lasts 5 s on its own; at the cap, a new hit renews the stack closest to running out. Starts empty each round |
+| Undying Rage | Mastery | - | Needs Berserk. Maximum Rage is 50, and each stack lasts 10 s |
+| Vampirism | Mastery | - | 3% lifesteal (see Lifesteal below) |
+
+### Ranger (150 HP)
+
+Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium Bioskeleton, Overclocked Servos), like the Warrior.
+
+| Skill | Type | Cooldown | What it does |
+| --- | --- | --- | --- |
+| Explosive Arrow | Active | 5 (AS) | An arrow toward the cursor (1x P) that explodes on the enemy it hits: 2x P to everything within 70 |
+| Ice Arrow | Active | 8 (AS) | An arrow toward the cursor that hits the first enemy for 2.5x P and leaves ice (radius 80) for 10 s. Enemies on it are 30% slower |
+| Multi-shot | Mastery | - | +2 projectiles to the bow and every projectile skill |
+| Chain Arrow | Mastery | - | Every arrow, from the bow or a skill, bounces once to the nearest other enemy after it hits, at full damage. Skill arrows explode or leave ice again where they bounce to |
 
 ### Tags and augments
 
-Each skill has tags (projectile, magic, physical, area, cooldown, stat). Relics boost every skill with a matching tag, including the basic attack. The code for augmenting a skill (+1 projectile, size, cooldown, damage or a stronger stat bonus) still exists, but no reward currently offers augments.
+Each skill has tags (projectile, magic, physical, area, cooldown, stat, melee, ranged). Relics boost every skill with a matching tag, including the basic attack. **Melee** marks strikes up close (sword and fist attacks, EMP Blast); **ranged** marks skills that hit from afar (the wand and gun, and their shots, beams and strikes). Melee and ranged only decide which relics apply. The code for augmenting a skill (+1 projectile, size, cooldown, damage or a stronger stat bonus) still exists, but no reward currently offers augments.
 
 Extra Arms is shelved: it is defined in `skills.lua` but not offered.
 
-Boons that raise the other damage type are not offered: a Wizard run sees no physical boons, and the other classes see no magic boons. Relics are not filtered; any relic can drop for any class.
+Boons that raise the other damage type are not offered: a Wizard run sees no physical boons, and the other classes see no magic boons. Relics are filtered by tag instead (see below).
 
 **Relics**
 
-A cleared round has a 35% chance to offer 1 of 3 relics: small (white), medium (blue) or large (gold). A relic boosts every skill with the matching tag, including your basic attack.
+A cleared round, boss rounds included, has a 35% chance to hand you a random relic: common (white), rare (blue), epic (purple) or legendary (gold). Each relic can only be owned once. A relic tied to a tag only drops if something you use right now has that tag: your basic attack, or a skill you have learned and can use with your weapon. A Warrior never finds projectile, ranged or magic relics, for example. Max HP and all-damage relics can drop for anyone. Most boost every skill with a matching tag, including your basic attack: magic, physical, projectile, **melee** (Whetstone, Brutal Gauntlet, Warlord Sigil) or **ranged** (Fletching, Hawkeye Scope, Deadeye Monocle).
+
+**Lifesteal**
+
+Lifesteal works like leech. Every hit you deal starts its own leech worth that hit's damage times your lifesteal, at most 10% of your max HP. Each leech heals 2% of your max HP a second until it has given back its full amount. Any number can run at once, but together they heal at most 20% of your max HP a second; healing over that is lost. All leech stops when you reach full health. Vampirism is currently the only source.
+
+**Armor**
+
+Armor scales every hit down: a hit deals 100 / (100 + armor) of its damage, so 50 armor takes a third off and 100 armor halves it. Each point is worth a little less than the one before, so armor never makes you immune. Percent damage reduction (Celestial Cloak, Aegis, Titanium Bioskeleton and so on) applies on top. The Brawler starts with 40 armor and the Warrior with 50; the Wizard and Gunslinger start with none. The Warding boon gives about 12 armor.
 
 **Enemies**
 
@@ -199,9 +222,9 @@ Every 5 rounds a tougher level joins the waves. All enemy types can have a level
 | 4 | 16 | red | Burn: lose 2% of max HP a second for 3 seconds, and deal 25% less damage |
 | 5 | 21 | ice blue | Freeze: you can't move, dash, attack or cast for 1 second, then move at half speed for 3 seconds |
 
-Poison and burn ignore armor. After a freeze you can't be frozen again for a short while. Effects clear when a new round starts. A boss has the highest level of its round.
+Poison and burn ignore armor (percent damage reduction still applies). After a freeze you can't be frozen again for a short while. Effects clear when a new round starts. A boss has the highest level of its round.
 
-Each run starts on the class screen, with a tile each for **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP) and **Warrior** (sword, physical damage, 220 HP). Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
+Each run starts on the class screen, with a tile each for **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP) and **Ranger** (bow, physical damage). Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
 
 ## Dev tools
 

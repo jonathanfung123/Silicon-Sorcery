@@ -34,10 +34,11 @@ C.BASE_SPEED = 200
  
 C.DOUBLE_UPGRADE_CHANCE = 0.05   -- chance per offered minor upgrade to be doubled
  
-C.RELIC_EVERY_ROUNDS = 5           -- every 5th round: an upgrade and a choice of 3 epic relics
 C.MASTERY_EVERY_ROUNDS = 5         -- a mastery can be activated after every 5th (boss) round
 C.MASTERY_MAX = 4                  -- ...up to this many times
-C.MASTERY_CHOICES = 4              -- tiles after a boss: half masteries, half active skills
+C.BOSS_ACTIVE_CHOICES = 3          -- active skills offered when the mastery tree is passed over
+C.ARMOR_SCALE = 100                -- hits deal ARMOR_SCALE / (ARMOR_SCALE + armor) of their damage
+C.ARMOR_POWER_PCT = 0.25           -- share of armor that counts as physical power (Reinforced Bullets, Juggernaut)
 C.MANA_SIPHON_MAX_MANA = 50        -- extra max mana from Mana Siphon
 C.MANA_SIPHON_REGEN = 5            -- extra mana per second from Mana Siphon
 -- Keys (and mouse buttons 1 and 2) that cast the active skills, in the order learned
@@ -72,6 +73,11 @@ C.ORBITAL_SPRITE_SCALE = 2     -- sprite scale
 C.ORBITAL_BLAST_TIME = 0.2     -- how long the blast flash stays on screen
 C.PLAGUE_COUNT = 5            -- enemies poisoned at once
 C.PLAGUE_PCT = 0.3            -- per second, as a fraction of magic power and of physical power
+C.PLAGUE_VIAL_SPEED = 420     -- pixels per second the thrown vial covers
+C.PLAGUE_VIAL_MIN_TIME = 0.3  -- seconds in the air, however close the target
+C.PLAGUE_VIAL_MAX_TIME = 0.8  -- ...and however far
+C.PLAGUE_VIAL_ARC = 55        -- how high the vial's arc rises (pixels)
+C.PLAGUE_SPLASH_RADIUS = 70   -- size of the green splash where it shatters (only the look)
 C.PORTAL_RADIUS = 100         -- blast radius at the landing spot
 C.PORTAL_DAMAGE_PCT = 1.5     -- 1.5x magic power
 C.PORTAL_REDUCTION = 0.2      -- extra damage reduction after teleporting
@@ -85,6 +91,11 @@ C.IMMOLATE_HP_PCT = 0.1            -- plus 10% of max HP
 C.IMMOLATE_COLOR = { 1, 0.2, 0.15 }
 C.SOUL_SIPHON_DAMAGE_MULT = 0.25   -- +25% damage multiplier
 C.SOUL_SIPHON_HEAL = 3             -- HP restored per kill
+C.LEECH_INSTANCE_MAX_PCT = 0.10    -- one hit's leech can restore at most 10% of max HP
+C.LEECH_RATE_PCT = 0.02            -- each leech restores 2% of max HP a second
+C.LEECH_TOTAL_RATE_PCT = 0.20      -- all leech together: at most 20% of max HP a second
+C.VAMPIRISM_LIFESTEAL = 0.03       -- share of damage dealt leeched as health
+C.VAMPIRISM_AUGMENT = 0.01         -- more from each Vampirism augment
 C.SOUL_SIPHON_POWER = 1.5          -- magic power per kill
 C.SOUL_SIPHON_DURATION = 10        -- seconds each bonus lasts
 C.PIERCING_COUNT = 3               -- rounds per shot
@@ -156,7 +167,17 @@ C.PROJECTILES = {
     giant_fireball = { stat = "magic", pct = 2.0},
     icicle = { stat = "magic", pct = 1.5 },
     piercing_round = { stat = "attack", pct = 0.5 },
+
+    arrow = { stat = "attack", pct = 1.0 },             -- the Ranger's bow
+    explosive_arrow = { stat = "attack", pct = 1.0 },   -- plus its explosion
+    ice_arrow = { stat = "attack", pct = 2.5 },
 }
+C.ARROW_SPEED = 560                -- pixels per second, every kind of arrow
+C.EXPLOSIVE_ARROW_RADIUS = 70      -- the explosion around the enemy hit
+C.EXPLOSIVE_ARROW_DAMAGE_PCT = 2.0 -- 2x physical power to everything in it
+C.ICE_PATCH_RADIUS = 80
+C.ICE_PATCH_TIME = 10              -- seconds the ice stays
+C.ICE_PATCH_SLOW_MULT = 0.7        -- 30% slower while on it
  
 -- Written to LÖVE's save folder once the opening story has been finished
 C.INTRO_SEEN_FILE = "intro_seen"

@@ -38,6 +38,11 @@ local CLEAVE_LENGTH = 260
 local CLEAVE_WIDTH = 70
 local CLEAVE_DAMAGE_PCT = 2.0
 local CLEAVE_SHOW_TIME = 0.25
+local RAGE_MAX = 30                 -- Berserk
+local UNDYING_RAGE_MAX = 50         -- with Undying Rage
+local RAGE_PCT = 0.01               -- damage reduction and more damage per stack
+local RAGE_DURATION = 5             -- seconds each stack lasts
+local UNDYING_RAGE_DURATION = 10    -- with Undying Rage
 
 Warrior.WARCRY_REDUCTION = 0.3
 
@@ -61,6 +66,47 @@ function Warrior.reset()
     player.whirlwindTimer = 0
     player.whirlwindTick = 0
     player.warCryTimer = 0
+    player.rage = {}                -- Rage starts empty each round
+end
+
+--
+-- Rage (Berserk) ----------------------------------------------------------------
+--
+
+function Warrior.rageMax()
+    return Skills.find(player, "undying_rage") and UNDYING_RAGE_MAX or RAGE_MAX
+end
+
+local function rageDuration()
+    return Skills.find(player, "undying_rage") and UNDYING_RAGE_DURATION or RAGE_DURATION
+end
+
+local function rageStacks()
+    return Skills.find(player, "berserk") and #player.rage or 0
+end
+Warrior.rageStacks = rageStacks
+
+-- Any hit dealt or taken: 1 more stack, with its own timer. At the cap, the stack closest
+-- to running out is renewed instead, so steady fighting keeps Rage full.
+function Warrior.addRage()
+    if not Skills.find(player, "berserk") then return end
+    if #player.rage < Warrior.rageMax() then
+        table.insert(player.rage, rageDuration())
+        return
+    end
+    local oldest = 1
+    for i, t in ipairs(player.rage) do
+        if t < player.rage[oldest] then oldest = i end
+    end
+    player.rage[oldest] = rageDuration()
+end
+
+-- Each stack runs out on its own
+local function updateRage(dt)
+    for i = #player.rage, 1, -1 do
+        player.rage[i] = player.rage[i] - dt
+        if player.rage[i] <= 0 then table.remove(player.rage, i) end
+    end
 end
 
 local function distanceTo(thing)
@@ -112,17 +158,18 @@ local function lastStanding()
     return Skills.on(player, "last_stand") and player.hp < player.maxHp * LAST_STAND_BELOW
 end
 
--- Last Stand's share of damage ignored right now
+-- Last Stand's and Rage's share of damage ignored right now
 function Warrior.damageReduction()
-    return lastStanding() and LAST_STAND_REDUCTION or 0
+    return (lastStanding() and LAST_STAND_REDUCTION or 0) + rageStacks() * RAGE_PCT
 end
 
--- Executioner: how much harder to hit this enemy
+-- Executioner and Rage: how much harder to hit this enemy
 function Warrior.damageMult(e)
+    local mult = 1 + rageStacks() * RAGE_PCT
     if e.maxHp and e.enemy_hp < e.maxHp * EXECUTE_BELOW and Skills.on(player, "executioner") then
-        return EXECUTE_MULT
+        mult = mult * EXECUTE_MULT
     end
-    return 1
+    return mult
 end
 
 -- Iron Skin: true if this hit is blocked entirely
@@ -211,6 +258,7 @@ local function whirlwindReach()
 end
 
 function Warrior.update(dt)
+    updateRage(dt)
     if player.ironSkinTimer > 0 then player.ironSkinTimer = player.ironSkinTimer - dt end
     if wave then
         wave.timer = wave.timer - dt

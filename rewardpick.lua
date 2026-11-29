@@ -60,7 +60,8 @@ local RELIC_RARITY = { rare = "blue", epic = "purple", legendary = "gold" }
 -- A gem, marked with whatever the relic boosts; `rarity` is an entry of Relics.rarities
 function RewardPick.relic(rarity, relic)
     local mark = "burst"
-    for _, rule in ipairs({ { "all damage", "burst" }, { "magic", "orb" }, { "physical", "sword" },
+    for _, rule in ipairs({ { "all damage", "burst" }, { "melee", "sword" }, { "ranged", "arrows" },
+                            { "magic", "orb" }, { "physical", "sword" },
                             { "projectile", "arrows" }, { "cooldown", "hourglass" },
                             { "size", "rings" }, { "HP", "heart" } }) do
         if relic.effect:find(rule[1], 1, true) then
@@ -79,9 +80,10 @@ function RewardPick.skill(def)
     return {
         title = def.name,
         detail = def.desc,
-        icon = has.stat and "up" or has.projectile and "arrows" or has.area and "rings"
+        icon = def.icon or has.stat and "up" or has.projectile and "arrows" or has.area and "rings"
             or has.cooldown and "hourglass" or "shield",
-        iconColor = has.magic and ICON_COLOR.orb or has.physical and ICON_COLOR.sword or WHITE,
+        iconColor = def.icon and ICON_COLOR[def.icon]
+            or has.magic and ICON_COLOR.orb or has.physical and ICON_COLOR.sword or WHITE,
         tag = (def.mastery and "Mastery, " .. def.type or def.type == "active" and "Active skill" or "Passive skill")
             .. "\n" .. table.concat(def.tags, ", "),
     }
@@ -320,6 +322,9 @@ local function icon(name, color, x, y, s)
     love.graphics.setColor(color[1], color[2], color[3], 1)
     ;(ICONS[name] or orb)(x, y, s)
 end
+
+-- For other screens (the mastery tree): an icon by name, about 40 * s in radius
+RewardPick.drawIcon = icon
 
 --
 -- Drawing

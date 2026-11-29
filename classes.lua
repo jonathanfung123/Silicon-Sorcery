@@ -1,8 +1,11 @@
 -- What each class starts with. Keys match the `origin` values in scripts/intro.ink.
 --
--- weapon:    "wand", "gun", "sword" or "fists" (see Classes.weapons)
+-- weapon:    "wand", "gun", "bow", "sword" or "fists" (see Classes.weapons)
 -- stats:     fields of the player table to overwrite at the start of the run
--- masteries: skill ids only this class can activate, one at a time at the mastery rounds
+-- masteries: skill ids only this class can activate, one at a time at the mastery rounds.
+--            The order sets where each branch sits on the mastery tree.
+-- masteryParents: mastery id -> the mastery that must be taken first. Masteries without
+--            one branch straight from the tree's start node.
  
 local Classes = {}
  
@@ -11,6 +14,7 @@ local Classes = {}
 Classes.weapons = {
     wand  = { projectile = "fireball", damageType = "magic" },
     gun   = { projectile = "bullet",   damageType = "physical" },
+    bow   = { projectile = "arrow",    damageType = "physical" },
     sword = { damageType = "physical" },
     fists = { damageType = "physical" },
 }
@@ -27,6 +31,7 @@ Classes.byId = {
         fillSkillChoices = true,    -- offer 2 skills from the one group
         stats = { maxMana = 100, manaRegen = 5 },
         masteries = { "celestial_cloak", "portal_jump", "mana_siphon", "soul_siphon" },
+        masteryParents = { portal_jump = "celestial_cloak", soul_siphon = "mana_siphon" },
     },
     cyber = {
         id = "cyber",
@@ -36,7 +41,8 @@ Classes.byId = {
         skillGroups = { "Cybernetic" },
         fillSkillChoices = true,    -- offer 2 skills from the one group
         stats = { maxMana = 80, manaRegen = 3 },
-        masteries = { "rapid_boots", "overclocked_servos", "titanium_bio", "reinforced_bullets", "ricochet" },
+        masteries = { "rapid_boots", "overclocked_servos", "ricochet", "reinforced_bullets", "titanium_bio" },
+        masteryParents = { overclocked_servos = "rapid_boots", titanium_bio = "reinforced_bullets" },
     },
     brawler = {
         id = "brawler",
@@ -44,8 +50,10 @@ Classes.byId = {
         weapon = "fists",
         sprite = "Brawler",
         skillGroups = { "Brawler" },
-        masteries = { "hydraulic_arms", "reactive_plating", "titanium_bio", "overclocked_servos" },
-        stats = { maxHp = 190, defense = 2, damageReduction = 0.08, speed = 215,
+        masteries = { "hydraulic_arms", "overclocked_servos", "reactive_plating", "titanium_bio" },
+        masteryParents = { overclocked_servos = "hydraulic_arms", titanium_bio = "reactive_plating" },
+        -- armor: hits deal 100 / (100 + armor) of their damage, so 40 armor takes about 71%
+        stats = { maxHp = 190, defense = 40, speed = 215,
                   maxMana = 80, manaRegen = 4 },
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
         fillSkillChoices = true,
@@ -54,15 +62,32 @@ Classes.byId = {
             attack_power = { name = "Iron Knuckles", text = "Your blows land harder." },
         },
     },
+    ranger = {
+        id = "ranger",
+        name = "Ranger",
+        weapon = "bow",
+        sprite = "Ranger",
+        -- "Shared" is the skills from other pools that don't shoot (see skills.lua)
+        skillGroups = { "Ranger", "Shared" },
+        fillSkillChoices = true,
+        masteries = { "multi_shot", "chain_arrow" },
+        stats = { speed = 215 },
+        pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
+        upgradeText = {
+            fire_rate = { name = "Quick Draw", text = "Your bowstring sings." },
+            attack_power = { name = "Broadheads", text = "Your arrows bite deeper." },
+        },
+    },
     warrior = {
         id = "warrior",
         name = "Warrior",
         weapon = "sword",
-        masteries = { "executioner", "iron_skin", "last_stand", "cleaving_wave" },
+        masteries = { "cleaving_wave", "executioner", "iron_skin", "last_stand", "berserk", "undying_rage", "vampirism" },
+        masteryParents = { executioner = "cleaving_wave", last_stand = "iron_skin", undying_rage = "berserk" },
         sprite = "Warrior",
         -- "Shared" is the skills from other pools that don't shoot (see skills.lua)
         skillGroups = { "Warrior", "Shared" },
-        stats = { maxHp = 220, defense = 2, damageReduction = 0.10, speed = 210,
+        stats = { maxHp = 220, defense = 50, speed = 210,       -- 50 armor: hits deal 67%
                   maxMana = 80, manaRegen = 4 },   -- the mana numbers are placeholders
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
         fillSkillChoices = true,    -- offer 2 skills even once one group is used up

@@ -46,9 +46,19 @@ local CLASSES = {
         weaponText = "Swings in a wide arc toward your cursor. Heavy physical damage.",
         classText = "Tough, with 220 HP and armor. Never shoots. Learns its own skills.",
     },
+    {
+        name = "Ranger",
+        color = { 0.5, 0.85, 0.45 },
+        sprite = "sprites/ranger.png",
+        projectile = "sprites/arrow.png",
+        weapon = "Bow",
+        weaponText = "Fast arrows toward your cursor. Physical damage.",
+        classText = "Explosive and ice arrows. Masteries add arrows and bounces.",
+    },
 }
 
-local WIDTH, HEIGHT, GAP = 185, 440, 12      -- four tiles across
+local MAX_WIDTH, HEIGHT, GAP = 185, 440, 8   -- tiles narrow to fit them all across
+local EDGE = 8                  -- space kept at the sides of the screen
 local TOP = 90
 local INPUT_DELAY = 0.4         -- so skipping through the story can't pick a class by accident
 
@@ -59,9 +69,9 @@ local titleFont, nameFont, headingFont, textFont
 local function load()
     if titleFont then return end
     titleFont = love.graphics.newFont(34)
-    nameFont = love.graphics.newFont(28)
-    headingFont = love.graphics.newFont(20)
-    textFont = love.graphics.newFont(16)
+    nameFont = love.graphics.newFont(24)
+    headingFont = love.graphics.newFont(18)
+    textFont = love.graphics.newFont(14)
 
     for _, c in ipairs(CLASSES) do
         -- separate copies, so the sharp scaling here doesn't change how they look in game
@@ -78,8 +88,10 @@ local function load()
 end
 
 local function rect(i)
-    local total = #CLASSES * WIDTH + (#CLASSES - 1) * GAP
-    return (love.graphics.getWidth() - total) / 2 + (i - 1) * (WIDTH + GAP), TOP, WIDTH, HEIGHT
+    local screen = love.graphics.getWidth()
+    local width = math.min(MAX_WIDTH, (screen - 2 * EDGE - (#CLASSES - 1) * GAP) / #CLASSES)
+    local total = #CLASSES * width + (#CLASSES - 1) * GAP
+    return (screen - total) / 2 + (i - 1) * (width + GAP), TOP, width, HEIGHT
 end
 
 local function tileAt(x, y)
@@ -163,16 +175,17 @@ local function drawTile(i, c)
     -- icon: the character, with the weapon's shot beside it, on a light panel
     -- so the black blaster and bullet show up
     love.graphics.setColor(0.72, 0.75, 0.82, 1)
-    love.graphics.rectangle("fill", x + 10, y + 16, w - 20, 132, 8, 8)
+    love.graphics.rectangle("fill", x + 8, y + 16, w - 16, 132, 8, 8)
     love.graphics.setColor(1, 1, 1, 1)
-    c.spriteAnimation:draw(c.spriteImage, x + w / 2 - 76, y + 34, 0, 3, 3)
-    c.shotAnimation:draw(c.shotImage, x + w / 2 + 26, y + 54, 0, 1.7, 1.7)
+    local scale = math.min(3, (w - 24) / 52)        -- the character and its shot, side by side
+    c.spriteAnimation:draw(c.spriteImage, x + w / 2 - 26 * scale, y + 82 - 16 * scale, 0, scale, scale)
+    c.shotAnimation:draw(c.shotImage, x + w / 2 + 8 * scale, y + 82 - 9 * scale, 0, scale * 0.55, scale * 0.55)
 
     love.graphics.setFont(nameFont)
     love.graphics.setColor(c.color)
     love.graphics.printf(c.name, x, y + 155, w, "center")
 
-    local tx, tw = x + 14, w - 24
+    local tx, tw = x + 10, w - 18
     local function section(top, heading, text)
         love.graphics.setFont(headingFont)
         love.graphics.setColor(1, 0.85, 0.4, 1)

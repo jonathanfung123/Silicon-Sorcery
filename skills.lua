@@ -9,12 +9,16 @@ local AUGMENT_DAMAGE = 0.30         -- +damage per augment
 local AUGMENT_AREA = 0.25           -- +size per augment
 local AUGMENT_COOLDOWN = 0.85       -- cooldown multiplier per augment
 local MIN_COOLDOWN_MULT = 0.40      -- cooldowns never drop below this share of the original
+local MULTI_SHOT_PROJECTILES = 2    -- Multi-shot: added to every projectile skill and the basic attack
 
 -- Fields that only some skills have:
---   weapon:   the weapon ("wand", "gun", "sword" or "fists") that must be equipped to use the skill
+--   weapon:   the weapon ("wand", "gun", "bow", "sword" or "fists") that must be equipped to use the skill
 --   manaCost: mana spent on each cast (active skills)
 --   reserve:  share of max mana held back while the skill is on (passive skills)
 --   autocast: a passive with a cooldown that triggers by itself whenever it is ready
+--   icon:     the icon on its tile and mastery node, if not the one its tags suggest
+-- Tags "melee" (strikes up close) and "ranged" (hits from afar) only decide which relics boost a
+-- skill; they add no augments.
 -- Masteries aren't marked here. Each class lists its own in classes.lua, and they are
 -- never offered as ordinary skills (except in the Warrior's "Shared" group).
 local ACTIVE_MANA_COST = 10
@@ -26,11 +30,11 @@ local Classes = require 'classes'
 Skills.list = {
     -- Wizard
     { id = "giant_fireball", weapon = "wand", manaCost = ACTIVE_MANA_COST, name = "Giant Fireball", short = "Fireball", pool = "Wizard", type = "active",
-      cooldown = 5, tags = { "projectile", "magic", "area", "cooldown" },
+      cooldown = 5, tags = { "projectile", "magic", "area", "cooldown", "ranged" },
       text = "Your flames swell beyond reason.",
       desc = "Cast a giant fireball that pierces enemies and bursts into a ring of fireballs." },
     { id = "frostbite", weapon = "wand", manaCost = ACTIVE_MANA_COST, name = "Frostbite Staff", short = "Frost", pool = "Wizard", type = "active",
-      cooldown = 2.5, tags = { "projectile", "magic", "area", "cooldown" },
+      cooldown = 2.5, tags = { "projectile", "magic", "area", "cooldown", "ranged" },
       text = "Cold creeps along your staff.",
       desc = "Cast a cone of icicles that damage and slow enemies." },
     { id = "celestial_cloak", shared = true, reserve = PASSIVE_MANA_RESERVE, autocast = true,
@@ -39,9 +43,9 @@ Skills.list = {
       text = "Starlight settles over your shoulders.",
       desc = "A cloak reduces the damage you take and burns nearby enemies. It fades shortly after you are hit, then forms again once its cooldown is over." },
     { id = "spreading_plague", weapon = "wand", manaCost = ACTIVE_MANA_COST, name = "Spreading Plague", short = "Plague", pool = "Wizard", type = "active",
-      cooldown = 6, tags = { "projectile", "magic", "physical", "cooldown" },
+      cooldown = 6, tags = { "projectile", "magic", "physical", "cooldown", "ranged" },
       text = "A sickly green mist clings to your hands.",
-      desc = "Poison the 5 closest enemies. The poison spreads when a poisoned enemy dies." },
+      desc = "Toss a vial of poison at the closest enemy. When it shatters, the 5 enemies nearest the splash are poisoned. The poison spreads when a poisoned enemy dies." },
     { id = "arcane_orbit", weapon = "wand", reserve = PASSIVE_MANA_RESERVE, name = "Arcane Orbit", pool = "Wizard", type = "passive",
       tags = { "projectile", "magic", "area" },
       text = "Orbs of power circle you.",
@@ -65,15 +69,15 @@ Skills.list = {
 
     -- Cybernetic
     { id = "orbital_strike", weapon = "gun", manaCost = ACTIVE_MANA_COST, name = "Orbital Strike", short = "Orbital", pool = "Cybernetic", type = "active",
-      cooldown = 12, speedStat = "attackSpeed", tags = { "projectile", "physical", "area", "cooldown" },
+      cooldown = 12, speedStat = "attackSpeed", tags = { "projectile", "physical", "area", "cooldown", "ranged" },
       text = "Somewhere above, a satellite wakes.",
       desc = "Call down strikes on random spots. Attack speed means more strikes, more often." },
     { id = "pulse_cannon", weapon = "gun", reserve = PASSIVE_MANA_RESERVE, name = "Pulse Cannon", pool = "Cybernetic", type = "passive",
-      tags = { "projectile", "magic" },
+      tags = { "projectile", "magic", "ranged" },
       text = "Your arm whirs and splits into a cannon.",
       desc = "25% less damage. You fire bullets that split into fireballs on hit." },
     { id = "rapid_boots", name = "Rapid-fire Boots", pool = "Cybernetic", type = "passive",
-      tags = { "projectile", "physical", "cooldown" },
+      tags = { "projectile", "physical", "cooldown", "ranged" },
       text = "Your boots hum with restless energy.",
       desc = "Your dash cooldown is reduced by your attack speed, and you fire 2 bullets at the closest enemy when you dash." },
     { id = "titanium_bio", shared = true, brawler = true, name = "Titanium Bioskeleton", pool = "Cybernetic", type = "passive",
@@ -85,43 +89,43 @@ Skills.list = {
       text = "Your joints whine as the limiters come off.",
       desc = "Dramatically increase your attack and movement speed." },
     { id = "reinforced_bullets", name = "Reinforced Bullets", pool = "Cybernetic", type = "passive",
-      tags = { "stat" }, statAugment = "+8 armor",
+      tags = { "stat" }, statAugment = "+30 armor",
       text = "You load in your new ammunition.",
-      desc = "Your physical power is increased by your armor. Gain 15 armor." },
+      desc = "Your physical power is increased by a quarter of your armor. Gain 60 armor." },
     { id = "rocket_barrage", weapon = "gun", manaCost = ACTIVE_MANA_COST, name = "Rocket Barrage", short = "Rockets", pool = "Cybernetic", type = "active",
-      cooldown = 6.5, speedStat = "attackSpeed", tags = { "projectile", "physical", "area", "cooldown" },
+      cooldown = 6.5, speedStat = "attackSpeed", tags = { "projectile", "physical", "area", "cooldown", "ranged" },
       text = "Hatches open along your arm.",
       desc = "Fire 3 rockets toward the cursor that explode on impact." },
     { id = "auto_turret", weapon = "gun", manaCost = ACTIVE_MANA_COST, name = "Auto Turret", short = "Turret", pool = "Cybernetic", type = "active",
-      cooldown = 11, speedStat = "attackSpeed", tags = { "projectile", "physical", "cooldown" },
+      cooldown = 11, speedStat = "attackSpeed", tags = { "projectile", "physical", "cooldown", "ranged" },
       text = "A little machine unfolds at your feet.",
       desc = "Drop a turret that shoots the nearest enemy for 6 seconds." },
     { id = "emp_blast", brawler = true, manaCost = ACTIVE_MANA_COST, name = "EMP Blast", short = "EMP", pool = "Cybernetic", type = "active",
-      cooldown = 9.5, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown" },
+      cooldown = 9.5, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown", "melee" },
       text = "Static crackles across your plating.",
       desc = "Damage and stun enemies around you, and wipe out their shots." },
     { id = "rail_laser", weapon = "gun", manaCost = ACTIVE_MANA_COST, name = "Rail Laser", short = "Laser", pool = "Cybernetic", type = "active",
-      cooldown = 7, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown" },
+      cooldown = 7, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown", "ranged" },
       text = "Your arm hums, then glows white.",
       desc = "Fire a beam toward the cursor that pierces every enemy in line." },
     { id = "piercing_round", weapon = "gun", manaCost = ACTIVE_MANA_COST, name = "Piercing Round", short = "Pierce",
       pool = "Cybernetic", type = "active", cooldown = 2.5, speedStat = "attackSpeed",
-      tags = { "projectile", "physical", "cooldown" },
+      tags = { "projectile", "physical", "cooldown", "ranged" },
       text = "Your cannon hums, loaded with something sharper.",
       desc = "Fire three piercing rounds toward your cursor in a tight spread. Each round hits every enemy it passes through once." },
     { id = "ricochet", name = "Ricochet", pool = "Cybernetic", type = "passive",
-      tags = { "projectile", "physical" },
+      tags = { "projectile", "physical", "ranged" },
       text = "Your rounds learn to find a second target.",
       desc = "Bullets bounce to nearby enemies, dealing reduced damage on each bounce. Your basic weapon becomes a blaster." },
 
     -- Warrior (no "projectile" tags: the Warrior never shoots).
     -- The sword lock and the mana numbers are placeholders.
     { id = "whirlwind", weapon = "sword", manaCost = ACTIVE_MANA_COST, name = "Whirlwind", short = "Whirl", pool = "Warrior", type = "active",
-      cooldown = 6.5, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown" },
+      cooldown = 6.5, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown", "melee" },
       text = "Your blade begins to sing.",
       desc = "Spin for 2 seconds, striking everything around you while you move." },
     { id = "ground_slam", weapon = "sword", manaCost = ACTIVE_MANA_COST, name = "Ground Slam", short = "Slam", pool = "Warrior", type = "active",
-      cooldown = 8, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown" },
+      cooldown = 8, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown", "melee" },
       text = "The ground cracks under your heel.",
       desc = "Strike the ground, damaging and heavily slowing enemies around you." },
     { id = "war_cry", weapon = "sword", manaCost = ACTIVE_MANA_COST, name = "War Cry", short = "War Cry", pool = "Warrior", type = "active",
@@ -133,7 +137,7 @@ Skills.list = {
       text = "You learn to watch the shot, not the shooter.",
       desc = "Your swings destroy enemy shots." },
     { id = "whirling_backswing", weapon = "sword", reserve = PASSIVE_MANA_RESERVE, name = "Whirling Backswing", pool = "Warrior", type = "passive",
-      tags = { "physical", "area" },
+      tags = { "physical", "area", "melee" },
       text = "One swing flows into the next.",
       desc = "Every third swing strikes in a full circle." },
     { id = "bloodthirst", weapon = "sword", reserve = PASSIVE_MANA_RESERVE, name = "Bloodthirst", pool = "Warrior", type = "passive",
@@ -141,17 +145,17 @@ Skills.list = {
       text = "Victory tastes sweet.",
       desc = "Heal 2 HP for every enemy you defeat." },
     { id = "juggernaut", weapon = "sword", reserve = PASSIVE_MANA_RESERVE, name = "Juggernaut", pool = "Warrior", type = "passive",
-      tags = { "stat" }, statAugment = "+6 armor",
+      tags = { "stat" }, statAugment = "+25 armor",
       text = "Your armor becomes a weapon.",
-      desc = "Your physical power is increased by your armor. Gain 10 armor." },
+      desc = "Your physical power is increased by a quarter of your armor. Gain 40 armor." },
 
     -- Brawler (fists only; no "projectile" tags: it never shoots)
     { id = "piston_lunge", weapon = "fists", manaCost = ACTIVE_MANA_COST, name = "Piston Lunge", short = "Lunge", pool = "Brawler", type = "active",
-      cooldown = 5, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown" },
+      cooldown = 5, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown", "melee" },
       text = "Pistons coil in your legs.",
       desc = "Lunge toward the cursor and strike hard where you land." },
     { id = "seismic_fist", weapon = "fists", manaCost = ACTIVE_MANA_COST, name = "Seismic Fist", short = "Seismic", pool = "Brawler", type = "active",
-      cooldown = 6.5, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown" },
+      cooldown = 6.5, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown", "melee" },
       text = "Your knuckles hum against the ground.",
       desc = "A shockwave toward the cursor that damages and slows." },
     { id = "overdrive", weapon = "fists", manaCost = ACTIVE_MANA_COST, name = "Overdrive", short = "Overdrive", pool = "Brawler", type = "active",
@@ -159,21 +163,43 @@ Skills.list = {
       text = "Coolant boils. You feel fantastic.",
       desc = "For 5 seconds, punch much faster and heal a little when a punch lands." },
     { id = "shockwave_combo", weapon = "fists", reserve = PASSIVE_MANA_RESERVE, name = "Shockwave Combo", pool = "Brawler", type = "passive",
-      tags = { "physical", "area" },
+      tags = { "physical", "area", "melee" },
       text = "The third blow lands like thunder.",
       desc = "Every third punch also strikes everything around you." },
     { id = "hydraulic_arms", weapon = "fists", reserve = PASSIVE_MANA_RESERVE, name = "Hydraulic Arms", pool = "Brawler", type = "passive",
-      tags = { "area" },
+      tags = { "area", "melee" },
       text = "Your arms extend with a hiss.",
       desc = "Punches reach farther and knock enemies back twice as far." },
     { id = "reactive_plating", weapon = "fists", reserve = PASSIVE_MANA_RESERVE, name = "Reactive Plating", pool = "Brawler", type = "passive",
-      tags = { "physical", "area" },
+      tags = { "physical", "area", "melee" },
       text = "Your plating learns to hit back.",
       desc = "When you are hit, burst and damage nearby enemies." },
 
+    -- Ranger (bow only)
+    { id = "explosive_arrow", weapon = "bow", manaCost = ACTIVE_MANA_COST, name = "Explosive Arrow", short = "Explode",
+      pool = "Ranger", type = "active", cooldown = 5, speedStat = "attackSpeed",
+      tags = { "projectile", "physical", "area", "cooldown", "ranged" },
+      text = "You tie a charge behind the arrowhead.",
+      desc = "Shoot an arrow toward the cursor that explodes on the enemy it hits, damaging everything around it." },
+    { id = "ice_arrow", weapon = "bow", manaCost = ACTIVE_MANA_COST, name = "Ice Arrow", short = "Ice",
+      pool = "Ranger", type = "active", cooldown = 8, speedStat = "attackSpeed",
+      tags = { "projectile", "physical", "area", "cooldown", "ranged" },
+      text = "Frost creeps along the shaft.",
+      desc = "Shoot an arrow toward the cursor that hits the first enemy hard and leaves a patch of ice for 10 seconds. Enemies on the ice are 30% slower." },
+
+    -- Ranger masteries (listed in classes.lua)
+    { id = "multi_shot", name = "Multi-shot", pool = "Ranger", type = "passive", icon = "arrows",
+      tags = {},
+      text = "You learn to nock three arrows at once.",
+      desc = "+2 projectiles to your bow and every projectile skill." },
+    { id = "chain_arrow", name = "Chain Arrow", pool = "Ranger", type = "passive", icon = "chevrons",
+      tags = {},
+      text = "Your arrows refuse to stop at one.",
+      desc = "Your arrows and arrow skills bounce once to the nearest other enemy after they hit." },
+
     -- Warrior masteries (listed in classes.lua)
     { id = "executioner", weapon = "sword", reserve = PASSIVE_MANA_RESERVE, name = "Executioner", pool = "Warrior", type = "passive",
-      tags = {},
+      tags = { "melee" },
       text = "You learn where armor is thinnest.",
       desc = "Deal double damage to enemies below 30% health." },
     { id = "iron_skin", weapon = "sword", reserve = PASSIVE_MANA_RESERVE, name = "Iron Skin", pool = "Warrior", type = "passive",
@@ -185,26 +211,39 @@ Skills.list = {
       text = "You have no intention of falling.",
       desc = "Below 35% health, take 30% less damage and swing 30% faster." },
     { id = "cleaving_wave", weapon = "sword", reserve = PASSIVE_MANA_RESERVE, name = "Cleaving Wave", pool = "Warrior", type = "passive",
-      tags = { "physical", "area" },
+      tags = { "physical", "area", "melee" },
       text = "Your blade cuts the air itself.",
       desc = "Every fourth swing sends a shockwave far ahead." },
+    { id = "berserk", name = "Berserk", pool = "Warrior", type = "passive", icon = "burst",
+      tags = {},
+      text = "Pain stops being a warning and starts being fuel.",
+      desc = "Gain Rage: every hit you deal or take adds 1 stack, up to 30. Each stack gives 1% damage reduction and 1% more damage, and lasts 5 seconds on its own." },
+    { id = "undying_rage", name = "Undying Rage", pool = "Warrior", type = "passive", icon = "burst",
+      tags = {},
+      text = "Your fury no longer knows where to stop.",
+      desc = "Your maximum Rage is 50 stacks instead of 30, and each stack lasts 10 seconds instead of 5." },
+    { id = "vampirism", name = "Vampirism", pool = "Warrior", type = "passive", icon = "heart",
+      tags = { "stat" }, statAugment = "+1% lifesteal",
+      text = "Every wound you open closes one of your own.",
+      desc = "3% of the damage you deal is leeched back as health, a little at a time." },
 }
 
 -- Skills that aren't offered right now, kept so they are ready for future use.
 -- They still work like any other skill if a player ends up with one.
 Skills.shelved = {
     { id = "extra_arms", name = "Extra Arms", pool = "Cybernetic", type = "passive",
-      tags = { "projectile" },
+      tags = { "projectile", "ranged" },
       text = "You wave your new appendages around.",
       desc = "25% less damage. Your basic attack fires 2 extra shots." },
 }
 
 -- The basic attack takes part in tag bonuses too; which entry applies depends on the weapon
 Skills.basic = {
-    wand  = { tags = { "projectile", "magic" } },
-    gun   = { tags = { "projectile", "physical" } },
-    sword = { tags = { "physical", "area" } },
-    fists = { tags = { "physical", "area" } },
+    wand  = { tags = { "projectile", "magic", "ranged" } },
+    gun   = { tags = { "projectile", "physical", "ranged" } },
+    bow   = { tags = { "projectile", "physical", "ranged" } },
+    sword = { tags = { "physical", "area", "melee" } },
+    fists = { tags = { "physical", "area", "melee" } },
 }
 
 local function tagSet(tags)
@@ -318,7 +357,7 @@ function Skills.mods(player, id)
     local relicDamage = 0
     if has.magic or has.physical then
         relicDamage = bonus.damage.all
-        for _, tag in ipairs({ "magic", "physical", "projectile" }) do
+        for _, tag in ipairs({ "magic", "physical", "projectile", "melee", "ranged" }) do
             if has[tag] then relicDamage = relicDamage + bonus.damage[tag] end
         end
     end
@@ -326,7 +365,8 @@ function Skills.mods(player, id)
     return {
         damage = (1 + AUGMENT_DAMAGE * augments.damage) * (1 + relicDamage),
         area = has.area and (1 + AUGMENT_AREA * augments.area) * (1 + bonus.area) or 1,
-        projectiles = has.projectile and augments.projectile + bonus.projectiles or 0,
+        projectiles = has.projectile and augments.projectile + bonus.projectiles
+            + (Skills.find(player, "multi_shot") and MULTI_SHOT_PROJECTILES or 0) or 0,
         cooldown = has.cooldown and cooldownMult(augments.cooldown, bonus.cooldown) or 1,
     }
 end

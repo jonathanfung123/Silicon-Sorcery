@@ -31,3 +31,8 @@ All in a moment, it returns, but not like it once was. You find that the world t
     ~ origin = "warrior"
     Wands and blasters can wait. You wrap your fingers around an old blade. Whatever stands in your way, you will meet it up close.
     -> END
+
+* [Strike from afar - Take the longbow]
+    ~ origin = "ranger"
+    Let the machines come to you. You string an old bow and test its pull. Every one of them will fall before it gets close.
+    -> END

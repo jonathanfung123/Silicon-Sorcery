@@ -1,0 +1,470 @@
+-- The mastery tree shown after a boss round: the class's masteries as nodes on a round
+-- board, branching out from a start node. A node can only be taken once the node before
+-- it on its branch is (classes.lua lists each class's masteries and their parents).
+--
+-- Like RewardPick it only says which choice was picked; what the choice does stays with
+-- the menu script in main.lua. A choice's card is { mastery = id } for a node, or
+-- { alternative = label } for the button that passes over the tree.
+
+local Skills = require 'skills'
+local RewardPick = require 'rewardpick'
+local C = require 'constants'
+
+local MasteryTree = {}
+
+local DISC_RADIUS = 240
+local RING_STEP = 92            -- distance between a node and the next one along its branch
+local NODE_RADIUS, ROOT_RADIUS = 27, 19
+local PANEL_W, PANEL_GAP = 264, 20
+local TOP = 82                  -- top of the board
+local BUTTON_H = 50
+local INPUT_DELAY = 0.4         -- so a dash with Space can't pick by accident
+
+local GOLD = { 1, 0.82, 0.25 }
+local OPEN = { 0.5, 0.85, 1 }
+local DIM = { 0.38, 0.38, 0.46 }
+local WHITE = { 0.92, 0.92, 0.95 }
+local LOCKED_TEXT = { 1, 0.5, 0.45 }
+
+local class
+local nodes, byId = {}, {}      -- every mastery of the class, in its list order
+local root = { ox = 0, oy = 0 }
+local choices, heading = {}, ""
+local selectable = {}           -- open nodes, then the button: what A / D cycle through
+local selected = 1
+local hover                     -- the node under the mouse, open or not
+local altChoice, altLabel       -- the "learn an active skill instead" button, if offered
+local openedAt = 0
+local headingFont, titleFont, textFont, smallFont
+
+--
+-- Layout
+--
+
+-- How many branch ends lie under a node, so forks get room to spread
+local function countLeaves(n)
+    if #n.children == 0 then
+        n.leaves = 1
+    else
+        n.leaves = 0
+        for _, c in ipairs(n.children) do n.leaves = n.leaves + countLeaves(c) end
+    end
+    return n.leaves
+end
+
+-- Branches fan out from the start node; each node sits RING_STEP further out than its parent
+local function placeAll(rootChildren)
+    local total = 0
+    for _, n in ipairs(rootChildren) do total = total + countLeaves(n) end
+    -- two branches make a V, three or more go all the way round
+    local span = math.min(2 * math.pi, total * 2 * math.pi / 3)
+
+    local function place(n, depth, first)
+        local angle = -math.pi / 2 + span * (first + n.leaves / 2 - total / 2) / total
+        n.ox, n.oy = math.cos(angle) * RING_STEP * depth, math.sin(angle) * RING_STEP * depth
+        local at = first
+        for _, c in ipairs(n.children) do
+            place(c, depth + 1, at)
+            at = at + c.leaves
+        end
+    end
+    local at = 0
+    for _, n in ipairs(rootChildren) do
+        place(n, 1, at)
+        at = at + n.leaves
+    end
+
+    -- center the whole shape, start node included, on the board
+    local minX, maxX, minY, maxY = 0, 0, 0, 0
+    for _, n in ipairs(nodes) do
+        minX, maxX = math.min(minX, n.ox), math.max(maxX, n.ox)
+        minY, maxY = math.min(minY, n.oy), math.max(maxY, n.oy)
+    end
+    local dx, dy = -(minX + maxX) / 2, -(minY + maxY) / 2
+    for _, n in ipairs(nodes) do n.ox, n.oy = n.ox + dx, n.oy + dy end
+    root.ox, root.oy = dx, dy
+end
+
+-- Builds the tree for a class. `isTaken(id)` says whether the player has a mastery already.
+-- Called before main.lua opens the screen.
+function MasteryTree.prepare(newClass, isTaken)
+    class = newClass
+    nodes, byId = {}, {}
+    local parents = class.masteryParents or {}
+    for _, id in ipairs(class.masteries or {}) do
+        local def = Skills.byId[id]
+        local n = { id = id, def = def, card = RewardPick.skill(def), parentId = parents[id],
+                    children = {}, taken = isTaken(id) }
+        table.insert(nodes, n)
+        byId[id] = n
+    end
+
+    local rootChildren = {}
+    for _, n in ipairs(nodes) do
+        n.parent = n.parentId and byId[n.parentId]
+        table.insert(n.parent and n.parent.children or rootChildren, n)
+    end
+    placeAll(rootChildren)
+end
+
+-- Where everything goes on this screen size: the board on the left, the panel on its right
+local function frame()
+    local screenWidth = love.graphics.getWidth()
+    local left = math.max(8, (screenWidth - (2 * DISC_RADIUS + PANEL_GAP + PANEL_W)) / 2)
+    local cx, cy = left + DISC_RADIUS, TOP + DISC_RADIUS
+    local panelX = left + 2 * DISC_RADIUS + PANEL_GAP
+    return cx, cy, panelX
+end
+
+local function nodePosition(n)
+    local cx, cy = frame()
+    return cx + n.ox, cy + n.oy
+end
+
+local function buttonRect()
+    local _, cy, panelX = frame()
+    return panelX, cy + DISC_RADIUS - BUTTON_H - 20, PANEL_W, BUTTON_H
+end
+
+local function panelRect()
+    local panelX = select(3, frame())
+    local _, by = buttonRect()
+    local y = TOP + 8
+    return panelX, y, PANEL_W, (altChoice and by - 16 or TOP + 2 * DISC_RADIUS - 20) - y
+end
+
+--
+-- Opening and input
+--
+
+local function fonts()
+    if headingFont then return end
+    headingFont = love.graphics.newFont(24)
+    titleFont = love.graphics.newFont(20)
+    textFont = love.graphics.newFont(15)
+    smallFont = love.graphics.newFont(13)
+end
+
+function MasteryTree.open(cards, title)
+    fonts()
+    choices, heading = cards, title
+    altChoice, altLabel = nil, nil
+    for _, n in ipairs(nodes) do n.choice = nil end
+    for i, card in ipairs(cards) do
+        if card.mastery and byId[card.mastery] then
+            byId[card.mastery].choice = i
+        elseif card.alternative then
+            altChoice, altLabel = i, card.alternative
+        end
+    end
+
+    selectable = {}
+    for _, n in ipairs(nodes) do
+        if n.choice then table.insert(selectable, n) end
+    end
+    if altChoice then table.insert(selectable, "button") end
+    selected = 1
+    hover = nil
+    openedAt = love.timer.getTime()
+end
+
+local function state(n)
+    if n.taken then return "taken" end
+    return n.choice and "open" or "locked"
+end
+
+local function ready()
+    return love.timer.getTime() - openedAt >= INPUT_DELAY
+end
+
+-- The choice number of a selectable entry
+local function choiceOf(entry)
+    if entry == "button" then return altChoice end
+    return entry and entry.choice
+end
+
+local function nodeAt(x, y)
+    for _, n in ipairs(nodes) do
+        local nx, ny = nodePosition(n)
+        if (x - nx) ^ 2 + (y - ny) ^ 2 <= (NODE_RADIUS + 6) ^ 2 then return n end
+    end
+end
+
+local function onButton(x, y)
+    if not altChoice then return false end
+    local bx, by, bw, bh = buttonRect()
+    return x >= bx and x <= bx + bw and y >= by and y <= by + bh
+end
+
+local function indexOf(entry)
+    for i, e in ipairs(selectable) do
+        if e == entry then return i end
+    end
+end
+
+-- Returns the picked choice's number, or nil
+function MasteryTree.keypressed(key)
+    if #selectable == 0 then return end
+    if key == "a" or key == "w" or key == "left" or key == "up" then
+        selected = (selected - 2) % #selectable + 1
+        hover = nil
+    elseif key == "d" or key == "s" or key == "right" or key == "down" then
+        selected = selected % #selectable + 1
+        hover = nil
+    elseif (key == "return" or key == "kpenter" or key == "space") and ready() then
+        return choiceOf(selectable[selected])
+    end
+end
+
+function MasteryTree.mousemoved(x, y)
+    hover = nodeAt(x, y)
+    selected = indexOf(hover) or (onButton(x, y) and indexOf("button")) or selected
+end
+
+-- Returns the clicked choice's number, or nil (locked and taken nodes can't be clicked)
+function MasteryTree.mousepressed(x, y, button)
+    if button ~= 1 or not ready() then return end
+    local n = nodeAt(x, y)
+    if n and n.choice then
+        selected = indexOf(n)
+        return n.choice
+    end
+    if onButton(x, y) then return altChoice end
+end
+
+--
+-- Drawing
+--
+
+local function setColor(c, alpha)
+    love.graphics.setColor(c[1], c[2], c[3], alpha or 1)
+end
+
+-- The round board: a dark face, a gilded rim with notches, and faint rings
+local function drawBoard(cx, cy, time)
+    for k = 1, 4 do                                     -- soft shadow
+        love.graphics.setColor(0, 0, 0, 0.12)
+        love.graphics.circle("fill", cx, cy + 4, DISC_RADIUS + k * 4)
+    end
+    love.graphics.setColor(0.07, 0.07, 0.1, 0.98)
+    love.graphics.circle("fill", cx, cy, DISC_RADIUS)
+    love.graphics.setColor(0.1, 0.1, 0.15, 1)
+    love.graphics.circle("fill", cx, cy, DISC_RADIUS * 0.72)
+
+    love.graphics.setLineWidth(1)
+    for k = 1, 3 do                                     -- faint guide rings
+        setColor(GOLD, 0.06)
+        love.graphics.circle("line", cx, cy, DISC_RADIUS * k / 4)
+    end
+    for k = 0, 11 do                                    -- faint spokes, slowly turning
+        local a = k * math.pi / 6 + time * 0.02
+        setColor(GOLD, 0.04)
+        love.graphics.line(cx + math.cos(a) * 30, cy + math.sin(a) * 30,
+            cx + math.cos(a) * (DISC_RADIUS - 16), cy + math.sin(a) * (DISC_RADIUS - 16))
+    end
+
+    setColor(GOLD, 0.55)                                -- rim
+    love.graphics.setLineWidth(5)
+    love.graphics.circle("line", cx, cy, DISC_RADIUS)
+    setColor(GOLD, 0.25)
+    love.graphics.setLineWidth(2)
+    love.graphics.circle("line", cx, cy, DISC_RADIUS - 10)
+    for k = 0, 47 do                                    -- notches between the rims
+        local a = k * math.pi / 24
+        local inner = DISC_RADIUS - (k % 4 == 0 and 10 or 6)
+        setColor(GOLD, k % 4 == 0 and 0.6 or 0.3)
+        love.graphics.line(cx + math.cos(a) * inner, cy + math.sin(a) * inner,
+            cx + math.cos(a) * (DISC_RADIUS - 2), cy + math.sin(a) * (DISC_RADIUS - 2))
+    end
+    love.graphics.setLineWidth(1)
+end
+
+-- The line from a node's parent (or the start) out to the node
+local function drawEdge(n, time)
+    local x1, y1 = nodePosition(n.parent or root)
+    local x2, y2 = nodePosition(n)
+    local s = state(n)
+
+    love.graphics.setColor(0, 0, 0, 0.6)                -- a groove under every path
+    love.graphics.setLineWidth(11)
+    love.graphics.line(x1, y1, x2, y2)
+
+    if s == "taken" then
+        setColor(GOLD, 0.25)
+        love.graphics.setLineWidth(10)
+        love.graphics.line(x1, y1, x2, y2)
+        setColor(GOLD, 1)
+        love.graphics.setLineWidth(5)
+    elseif s == "open" then
+        setColor(OPEN, 0.45 + 0.3 * math.sin(time * 4))
+        love.graphics.setLineWidth(4)
+    else
+        setColor(DIM, 0.8)
+        love.graphics.setLineWidth(3)
+    end
+    love.graphics.line(x1, y1, x2, y2)
+    love.graphics.setLineWidth(1)
+
+    if s == "open" then                                 -- a spark running out to the open node
+        local p = (time * 0.8) % 1
+        setColor(WHITE, 0.9 * math.sin(p * math.pi))
+        love.graphics.circle("fill", x1 + (x2 - x1) * p, y1 + (y2 - y1) * p, 3.5)
+    end
+end
+
+local function drawRoot(time)
+    local x, y = nodePosition(root)
+    local color = GOLD
+    for k = 1, 3 do
+        setColor(color, (0.12 + 0.05 * math.sin(time * 2)) / k)
+        love.graphics.circle("fill", x, y, ROOT_RADIUS + k * 5)
+    end
+    love.graphics.setColor(0.12, 0.1, 0.06, 1)
+    love.graphics.circle("fill", x, y, ROOT_RADIUS)
+    setColor(color)
+    love.graphics.setLineWidth(3)
+    love.graphics.circle("line", x, y, ROOT_RADIUS)
+    love.graphics.setLineWidth(1)
+    local d = ROOT_RADIUS * 0.55                        -- a diamond in the middle
+    love.graphics.polygon("fill", x, y - d, x + d, y, x, y + d, x - d, y)
+
+    love.graphics.setFont(smallFont)
+    setColor(GOLD, 0.85)
+    love.graphics.printf(class and class.name or "", x - 60, y + ROOT_RADIUS + 6, 120, "center")
+end
+
+local function drawNode(n, time)
+    local x, y = nodePosition(n)
+    local s = state(n)
+    local focused = n == hover or (hover == nil and selectable[selected] == n)
+    local ring = s == "taken" and GOLD or s == "open" and OPEN or DIM
+    local r = NODE_RADIUS + (focused and s == "open" and 2 or 0)
+
+    if s ~= "locked" then                               -- glow: steady when taken, pulsing when open
+        local strength = s == "taken" and 0.16 or (0.1 + 0.12 * (0.5 + 0.5 * math.sin(time * 4)))
+        for k = 1, 3 do
+            setColor(ring, strength / k)
+            love.graphics.circle("fill", x, y, r + k * 6)
+        end
+    end
+
+    love.graphics.setColor(0.08, 0.08, 0.12, 1)
+    love.graphics.circle("fill", x, y, r)
+    if s == "taken" then
+        love.graphics.setColor(0.25, 0.2, 0.07, 1)
+        love.graphics.circle("fill", x, y, r - 4)
+    end
+
+    local iconColor = n.card.iconColor or WHITE
+    if s == "locked" then
+        iconColor = { iconColor[1] * 0.4, iconColor[2] * 0.4, iconColor[3] * 0.45 }
+    end
+    RewardPick.drawIcon(n.card.icon, iconColor, x, y, 0.42)
+
+    setColor(ring)                                      -- double frame
+    love.graphics.setLineWidth(s == "locked" and 2 or 4)
+    love.graphics.circle("line", x, y, r)
+    setColor(ring, 0.5)
+    love.graphics.setLineWidth(1)
+    love.graphics.circle("line", x, y, r + 5)
+
+    if focused then
+        setColor(WHITE, 0.9)
+        love.graphics.setLineWidth(2)
+        love.graphics.circle("line", x, y, r + 10)
+        love.graphics.setLineWidth(1)
+    end
+
+    love.graphics.setFont(smallFont)
+    setColor(s == "locked" and DIM or (s == "taken" and GOLD or WHITE), s == "locked" and 0.9 or 1)
+    love.graphics.printf(n.def.name, x - 65, y + r + 9, 130, "center")
+end
+
+-- What the panel describes: the hovered node, else the selected entry
+local function describedEntry()
+    return hover or selectable[selected]
+end
+
+local function drawPanel()
+    local px, py, pw, ph = panelRect()
+    love.graphics.setColor(0.08, 0.08, 0.12, 0.97)
+    love.graphics.rectangle("fill", px, py, pw, ph, 10, 10)
+    setColor(GOLD, 0.5)
+    love.graphics.setLineWidth(2)
+    love.graphics.rectangle("line", px, py, pw, ph, 10, 10)
+    love.graphics.setLineWidth(1)
+
+    local entry = describedEntry()
+    local tx, tw, y = px + 14, pw - 28, py + 14
+    local function text(font, color, str, alpha)
+        love.graphics.setFont(font)
+        setColor(color, alpha)
+        love.graphics.printf(str, tx, y, tw, "left")
+        local _, lines = font:getWrap(str, tw)
+        y = y + math.max(1, #lines) * font:getHeight() + 8
+    end
+
+    if entry == "button" then
+        text(titleFont, OPEN, altLabel)
+        text(textFont, WHITE, "Leave the tree for now and choose one of " .. C.BOSS_ACTIVE_CHOICES .. " new active skills instead. Your masteries will still be here after the next boss.")
+        return
+    end
+    if not entry then return end
+
+    local def, s = entry.def, state(entry)
+    text(titleFont, s == "taken" and GOLD or s == "open" and OPEN or WHITE, def.name)
+    local status = s == "taken" and "Mastery - taken" or s == "open" and "Mastery - available" or "Mastery - locked"
+    text(smallFont, s == "locked" and LOCKED_TEXT or WHITE, status, 0.85)
+    if s == "locked" and entry.parent and not entry.parent.taken then
+        text(smallFont, LOCKED_TEXT, "Take " .. entry.parent.def.name .. " first.")
+    end
+    if def.weapon then
+        text(smallFont, WHITE, def.weapon:sub(1, 1):upper() .. def.weapon:sub(2) .. " only.", 0.7)
+    end
+    text(textFont, WHITE, def.desc)
+    if #def.tags > 0 then text(smallFont, GOLD, table.concat(def.tags, ", "), 0.8) end
+    text(smallFont, WHITE, def.text, 0.55)
+end
+
+local function drawButton()
+    if not altChoice then return end
+    local bx, by, bw, bh = buttonRect()
+    local chosen = selectable[selected] == "button" and hover == nil
+    love.graphics.setColor(chosen and 0.17 or 0.08, chosen and 0.17 or 0.08, chosen and 0.23 or 0.12, 0.97)
+    love.graphics.rectangle("fill", bx, by, bw, bh, 10, 10)
+    setColor(OPEN, chosen and 1 or 0.5)
+    love.graphics.setLineWidth(chosen and 4 or 2)
+    love.graphics.rectangle("line", bx, by, bw, bh, 10, 10)
+    love.graphics.setLineWidth(1)
+    love.graphics.setFont(textFont)
+    setColor(WHITE)
+    love.graphics.printf(altLabel, bx, by + (bh - textFont:getHeight()) / 2, bw, "center")
+end
+
+function MasteryTree.draw()
+    local screenWidth, screenHeight = love.graphics.getDimensions()
+    local time = love.timer.getTime()
+    local cx, cy = frame()
+
+    love.graphics.setColor(0, 0, 0, 0.78)
+    love.graphics.rectangle("fill", 0, 0, screenWidth, screenHeight)
+
+    love.graphics.setFont(headingFont)
+    setColor(WHITE)
+    love.graphics.printf(heading, 40, 30, screenWidth - 80, "center")
+
+    drawBoard(cx, cy, time)
+    for _, n in ipairs(nodes) do drawEdge(n, time) end
+    drawRoot(time)
+    for _, n in ipairs(nodes) do drawNode(n, time) end
+    drawPanel()
+    drawButton()
+
+    love.graphics.setFont(textFont)
+    setColor(WHITE, 0.65)
+    love.graphics.printf("Click a glowing node, or use A / D then Enter.", 0,
+        math.min(screenHeight - 24, cy + DISC_RADIUS + 8), screenWidth, "center")
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+return MasteryTree

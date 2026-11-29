@@ -16,7 +16,7 @@ local Dev = {
     running = false,        -- the current run was started from the dev menu
 }
 
-local CLASSES = { { id = "wizard", name = "Wizard" }, { id = "cyber", name = "Gunslinger" }, { id = "brawler", name = "Brawler" }, { id = "warrior", name = "Warrior" } }
+local CLASSES = { { id = "wizard", name = "Wizard" }, { id = "cyber", name = "Gunslinger" }, { id = "brawler", name = "Brawler" }, { id = "warrior", name = "Warrior" }, { id = "ranger", name = "Ranger" } }
 -- `count` is what the Count row starts at when the type is chosen
 local SPAWNS = {
     { name = "Normal wave" },
@@ -97,9 +97,7 @@ local function giveUpgrades(target)
     applyRandom(deps.pickStartingSkills())
     for cleared = 1, target - 1 do
         applyRandom(deps.pickUpgrades(3))
-        if cleared % C.RELIC_EVERY_ROUNDS == 0 then
-            applyRandom(deps.pickRelics(3))
-        elseif math.random() < Relics.CHANCE then
+        if math.random() < Relics.CHANCE then
             Relics.grant(player, Relics.rollRandom(player))
         end
         if cleared % C.MASTERY_EVERY_ROUNDS == 0 and cleared <= C.MASTERY_EVERY_ROUNDS * C.MASTERY_MAX then

@@ -52,6 +52,9 @@ local CLASSES = {
         oneSkin("Warrior", "viking", "Viking", "warrior_viking"),
         oneSkin("Warrior", "paladin", "Paladin", "warrior_paladin"),
     } },
+    { name = "Ranger", skins = {
+        oneSkin("Ranger", "original", "Original", "ranger"),
+    } },
 }
 
 local WIDTH, HEIGHT, GAP = 170, 240, 20
@@ -144,8 +147,11 @@ local function rect(i)
 end
 
 local function tabRect(i)
-    local total = #CLASSES * TAB_W + (#CLASSES - 1) * GAP
-    return (love.graphics.getWidth() - total) / 2 + (i - 1) * (TAB_W + GAP), TAB_TOP, TAB_W, TAB_H
+    local screen = love.graphics.getWidth()
+    local gap = math.min(GAP, 10)
+    local w = math.min(TAB_W, (screen - 20 - (#CLASSES - 1) * gap) / #CLASSES)
+    local total = #CLASSES * w + (#CLASSES - 1) * gap
+    return (screen - total) / 2 + (i - 1) * (w + gap), TAB_TOP, w, TAB_H
 end
 
 local function inside(x, y, rx, ry, w, h)
