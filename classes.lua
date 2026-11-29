@@ -1,56 +1,48 @@
--- Classes: chosen at the start of a run. A class sets the starting weapon, the
--- player's look, and any changes to the starting stats.
---
--- weapon: "wand" or "gun". See Classes.weapons for what each one fires.
--- stats:  fields of the player table to overwrite at the start of the run,
---         e.g. { maxHp = 120, speed = 220, attackPower = 12 }. Empty means the
---         default stats from resetGame() are used as they are.
- 
+-- What each class starts with. Keys match the `origin` values in scripts/intro.ink.
+
 local Classes = {}
- 
--- What each weapon fires and which damage type it counts as.
--- projectile is a key of Constants.PROJECTILES in main.lua.
-Classes.weapons = {
-    wand = { projectile = "fireball", damageType = "magic" },
-    gun  = { projectile = "bullet",   damageType = "physical" },
-}
- 
-Classes.list = {
+
+Classes.byId = {
     wizard = {
         id = "wizard",
-        name = "Wizard",
-        weapon = "wand",
-        spriteKey = "starter",
-        stats = { maxMana = 100, manaRegen = 5 },
+        weapon = "fireball",
+        sprite = "starter",
+        skillGroups = { "Wizard", "Cybernetic" },
     },
-    gunslinger = {
-        id = "gunslinger",
-        name = "Gunslinger",
-        weapon = "gun",
-        spriteKey = "Cybernetic",
-        stats = { maxMana = 80, manaRegen = 3 },
+    cyber = {
+        id = "cyber",
+        weapon = "bullet",
+        sprite = "Cybernetic",
+        skillGroups = { "Wizard", "Cybernetic" },
+    },
+    warrior = {
+        id = "warrior",
+        weapon = "sword",
+        sprite = "Warrior",
+        -- "Shared" is the skills from other pools that don't shoot (see skills.lua)
+        skillGroups = { "Warrior", "Shared" },
+        stats = { maxHp = 220, defense = 2, damageReduction = 0.10, speed = 210 },
+        keepsSprite = true,         -- learning a first skill doesn't change the look
+        pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
+        fillSkillChoices = true,    -- offer 2 skills even once one group is used up
+        -- upgrade names and flavour text that would otherwise mention a staff or ammunition
+        upgradeText = {
+            fire_rate = { name = "Quick Hands", text = "Your blade feels lighter." },
+            attack_power = { name = "Honed Edge", text = "Your blade bites deeper." },
+        },
     },
 }
- 
--- The class used before the player has picked one
-Classes.default = "wizard"
- 
--- Applies a class to a fresh player. Call it before any skills are learned.
+
+-- Sets a fresh player up as this class
 function Classes.apply(player, id)
-    local class = Classes.list[id] or Classes.list[Classes.default]
- 
-    player.class = class.id
+    local class = Classes.byId[id]
+    if not class then return end
+    player.class = class
     player.weapon = class.weapon
-    player.startWeapon = class.weapon     -- stays the same when a skill changes player.weapon
-    player.spriteKey = class.spriteKey
- 
-    for key, value in pairs(class.stats) do
-        player[key] = value
-    end
-    -- keeps a changed max HP from leaving the player under or over full health
-    if class.stats.maxHp then player.hp = player.maxHp end
-    if class.stats.maxMana then player.mana = player.maxMana end
+    player.startWeapon = class.weapon
+    player.spriteKey = class.sprite
+    for stat, value in pairs(class.stats or {}) do player[stat] = value end
+    player.hp = player.maxHp
 end
- 
+
 return Classes
- 

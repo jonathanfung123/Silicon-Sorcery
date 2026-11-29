@@ -1,0 +1,254 @@
+-- Enemy spawning and behaviour: shooters, tanks and their shots and boulders.
+-- Uses the globals `player`, `enemies`, `enemyShots`, `boulders`, `blasts`, `round`,
+-- `waveSize`, `screenWidth`, `screenHeight` and `cyborgAnimation` from main.lua.
+
+local C = require 'constants'
+local Boss = require 'boss'
+local Levels = require 'levels'
+
+local Enemies = {}
+
+local hurtPlayer, getDistance       -- from main.lua
+
+function Enemies.setup(deps)
+    hurtPlayer, getDistance = deps.hurtPlayer, deps.getDistance
+end
+
+-- Pushes overlapping enemies apart, and off the player's center, so they surround instead of stacking
+function Enemies.separate()
+    -- Unit vector from (x1, y1) to (x2, y2), and the distance; random direction if they coincide
+    local function direction(x1, y1, x2, y2)
+        local dx, dy = x2 - x1, y2 - y1
+        local d = math.sqrt(dx * dx + dy * dy)
+        if d > 0 then return dx / d, dy / d, d end
+        local a = math.random() * 2 * math.pi
+        return math.cos(a), math.sin(a), 0
+    end
+
+    for _ = 1, C.SEPARATION_PASSES do
+        for i = 1, #enemies - 1 do
+            local a = enemies[i]
+            for j = i + 1, #enemies do
+                local b = enemies[j]
+                local spacing = a.radius + b.radius + C.ENEMY_GAP
+                -- cheap check first, since most pairs are far apart
+                if math.abs(a.x - b.x) < spacing and math.abs(a.y - b.y) < spacing then
+                    local nx, ny, d = direction(a.x, a.y, b.x, b.y)
+                    if d < spacing then
+                        -- bigger enemies are heavier, so they move less
+                        local massA, massB = a.radius^2, b.radius^2
+                        local pushA = (spacing - d) * massB / (massA + massB)
+                        local pushB = (spacing - d) - pushA
+                        a.x, a.y = a.x - nx * pushA, a.y - ny * pushA
+                        b.x, b.y = b.x + nx * pushB, b.y + ny * pushB
+                    end
+                end
+            end
+        end
+
+        for _, e in ipairs(enemies) do
+            local spacing = e.radius + player.radius - C.ENEMY_PLAYER_OVERLAP
+            local nx, ny, d = direction(player.x, player.y, e.x, e.y)
+            if d < spacing then
+                e.x = player.x + nx * spacing
+                e.y = player.y + ny * spacing
+            end
+        end
+    end
+
+    -- A shooter that has walked on screen stays there, so it can always be reached
+    for _, e in ipairs(enemies) do
+        if e.entered then
+            e.x = math.max(e.radius, math.min(screenWidth - e.radius, e.x))
+            e.y = math.max(e.radius, math.min(screenHeight - e.radius, e.y))
+        end
+    end
+end
+
+-- Seconds between enemy spawns, shrinking each round. Capped at a minimum spawn interval.
+function Enemies.getSpawnInterval()
+    local rate = math.min(C.MAX_SPAWNS_PER_SECOND, C.BASE_SPAWNS_PER_SECOND + C.SPAWN_RATE_PER_ROUND * (round - 1))
+    return 1 / rate
+end
+
+-- Shooters walk on screen, hold their range while drifting sideways, and fire at the player
+function Enemies.updateShooter(e, dt, speed)
+    if not e.entered then
+        e.entered = e.x >= e.radius and e.x <= screenWidth - e.radius
+            and e.y >= e.radius and e.y <= screenHeight - e.radius
+    end
+
+    local toPlayer = math.atan2(player.y - e.y, player.x - e.x)
+    local dist = getDistance(player.x, player.y, e.x, e.y)
+    local angle
+
+    if not e.entered then
+        -- head for the middle of the screen, which is sure to bring it into view
+        angle = math.atan2(screenHeight / 2 - e.y, screenWidth / 2 - e.x)
+    elseif dist < C.SHOOTER_RETREAT_RANGE then
+        angle = toPlayer + math.pi
+    elseif dist > C.SHOOTER_RANGE then
+        angle = toPlayer
+    else
+        angle = toPlayer + e.strafeDir * math.pi / 2
+        speed = speed * C.SHOOTER_STRAFE_MULT
+    end
+
+    e.x = e.x + math.cos(angle) * speed * dt
+    e.y = e.y + math.sin(angle) * speed * dt
+
+    if not e.entered then return end
+    e.fireTimer = e.fireTimer - dt
+    if e.fireTimer <= 0 then
+        e.fireTimer = C.SHOOTER_FIRE_INTERVAL
+        local aim = math.atan2(player.y - e.y, player.x - e.x)
+        table.insert(enemyShots, {
+            x = e.x,
+            y = e.y,
+            dx = math.cos(aim),
+            dy = math.sin(aim),
+            damage = e.damage,
+            level = e.level,
+        })
+    end
+end
+
+function Enemies.updateShots(dt)
+    for i = #enemyShots, 1, -1 do
+        local shot = enemyShots[i]
+        shot.x = shot.x + shot.dx * C.ENEMY_SHOT_SPEED * dt
+        shot.y = shot.y + shot.dy * C.ENEMY_SHOT_SPEED * dt
+
+        if getDistance(player.x, player.y, shot.x, shot.y) < player.radius + C.ENEMY_SHOT_RADIUS then
+            hurtPlayer(shot.damage, shot.level)
+            table.remove(enemyShots, i)
+        elseif shot.x < 0 or shot.x > screenWidth or shot.y < 0 or shot.y > screenHeight then
+            table.remove(enemyShots, i)
+        end
+    end
+end
+
+-- The types in a wave, in random spawn order
+function Enemies.buildSpawnQueue(size)
+    local queue = {}
+    for _, name in ipairs({ "shooter", "tank" }) do
+        local t = C.ENEMY_TYPES[name]
+        if round >= t.firstRound then
+            local share = math.min(t.maxShare, t.share + t.shareStep * (round - t.firstRound))
+            for _ = 1, math.max(1, math.floor(size * share + 0.5)) do table.insert(queue, name) end
+        end
+    end
+    while #queue < size do table.insert(queue, "grunt") end
+
+    for i = #queue, 2, -1 do
+        local j = math.random(i)
+        queue[i], queue[j] = queue[j], queue[i]
+    end
+    return queue
+end
+
+function Enemies.spawn(kind, x, y, level)
+    local enemyType = C.ENEMY_TYPES[kind]
+    level = level or 1
+    local power = Levels.list[level]
+    local newEnemy = {
+        kind = kind,
+        level = level,
+        x = x,
+        y = y,
+        enemy_hp = (C.ENEMY_BASE_HP + C.ENEMY_HP_PER_ROUND * (round - 1)) * enemyType.hp * power.hp,
+        damage = (C.ENEMY_BASE_DAMAGE + math.floor((round - 1) / C.ROUNDS_PER_DAMAGE_POINT)) * enemyType.damage * power.damage,
+        speed = enemyType.speed * power.speed * (1 + (math.random() * 2 - 1) * C.ENEMY_SPEED_VARIATION),
+        -- only grunts flank and cut the player off
+        flank = kind == "grunt" and (math.random() * 2 - 1) * C.ENEMY_MAX_FLANK or 0,
+        lead = kind == "grunt" and math.random() * C.ENEMY_MAX_LEAD or 0,
+        radius = enemyType.radius,
+
+        -- shooters only
+        entered = false,
+        strafeDir = math.random() < 0.5 and -1 or 1,
+        fireTimer = C.SHOOTER_FIRST_SHOT_MIN + math.random() * (C.SHOOTER_FIRE_INTERVAL - C.SHOOTER_FIRST_SHOT_MIN),
+
+        -- tanks only
+        onScreen = false,
+        summonTimer = C.TANK_SUMMON_INTERVAL / 2,
+        summonsLeft = C.TANK_MAX_SUMMONS,
+        throwTimer = C.TANK_THROW_INTERVAL_MIN / 2,
+
+        slowTimer = 0,                          -- time left on the frostbite slow
+        hitFlash = 0,                           -- Time left for hit flash effect
+        animation = cyborgAnimation:clone()     -- each enemy gets its own animation clock
+    }
+    newEnemy.animation:gotoFrame(math.random(1, 4)) -- so they don't all animate in sync
+    if kind == "boss" then Boss.init(newEnemy) end
+    table.insert(enemies, newEnemy)
+end
+
+-- Lands at (x, y), or where the player is now, so moving dodges it
+function Enemies.throwBoulder(tank, x, y)
+    table.insert(boulders, {
+        fromX = tank.x,
+        fromY = tank.y,
+        x = x or player.x,
+        y = y or player.y,
+        damage = tank.damage * C.BOULDER_DAMAGE_MULT,
+        level = tank.level,
+        timer = 0,
+    })
+end
+
+function Enemies.updateBoulders(dt)
+    for i = #boulders, 1, -1 do
+        local rock = boulders[i]
+        rock.timer = rock.timer + dt
+        if rock.timer >= C.BOULDER_FLIGHT_TIME then
+            if getDistance(player.x, player.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then
+                hurtPlayer(rock.damage, rock.level)
+            end
+            table.insert(blasts, { x = rock.x, y = rock.y, radius = C.BOULDER_BLAST_RADIUS,
+                                   timer = C.PORTAL_BLAST_TIME, color = { 0.75, 0.55, 0.35 } })
+            table.remove(boulders, i)
+        end
+    end
+end
+
+-- Summoning and throwing, for every tank that has walked on screen
+function Enemies.updateTanks(dt)
+    local summoners = {}
+    for _, e in ipairs(enemies) do
+        if e.kind == "tank" then
+            e.onScreen = e.onScreen or (e.x >= 0 and e.x <= screenWidth and e.y >= 0 and e.y <= screenHeight)
+            if e.onScreen then
+                e.throwTimer = e.throwTimer - dt
+                if e.throwTimer <= 0 then
+                    e.throwTimer = C.TANK_THROW_INTERVAL_MIN
+                        + math.random() * (C.TANK_THROW_INTERVAL_MAX - C.TANK_THROW_INTERVAL_MIN)
+                    Enemies.throwBoulder(e)
+                end
+
+                e.summonTimer = e.summonTimer - dt
+                if e.summonTimer <= 0 and e.summonsLeft > 0 then
+                    e.summonTimer = C.TANK_SUMMON_INTERVAL
+                    e.summonsLeft = e.summonsLeft - 1
+                    table.insert(summoners, e)
+                end
+            end
+        end
+    end
+
+    -- added after the loop, since summoning grows the list being walked
+    for _, tank in ipairs(summoners) do
+        local start = math.random() * 2 * math.pi
+        for i = 1, C.TANK_SUMMON_COUNT do
+            local a = start + i * (2 * math.pi / C.TANK_SUMMON_COUNT)
+            local reach = tank.radius + 24
+            Enemies.spawn("grunt", tank.x + math.cos(a) * reach, tank.y + math.sin(a) * reach, tank.level)
+            enemies[#enemies].summoned = true
+            waveSize = waveSize + 1       -- keeps the round progress bar honest
+        end
+        table.insert(blasts, { x = tank.x, y = tank.y, radius = tank.radius + 30,
+                               timer = C.PORTAL_BLAST_TIME, color = { 1, 0.3, 0.3 } })
+    end
+end
+
+return Enemies

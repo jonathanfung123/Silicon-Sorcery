@@ -3,11 +3,12 @@
 
 local Menu = {}
 
-local WIDTH, HEIGHT, GAP = 260, 46, 12
+local WIDTH, HEIGHT, GAP = 260, 40, 8     -- six buttons have to fit
 local TOP = 260                 -- below the title painted on the background
 
 local ITEMS = {
-    { id = "start",    label = "Start" },
+    { id = "resume",   label = "Resume", needsRun = true },
+    { id = "start",    label = "Start", labelWithRun = "New game" },
     { id = "tutorial", label = "Tutorial" },
     { id = "records",  label = "Accomplishments" },
     { id = "replay",   label = "Replay story", needsStory = true },
@@ -16,11 +17,14 @@ local ITEMS = {
 
 local selected = 1
 local storySeen = false         -- "Replay story" only makes sense once it has been seen
+local runPaused = false         -- a run was left from the pause screen and can be resumed
 
 local function visible()
     local list = {}
     for _, item in ipairs(ITEMS) do
-        if not item.needsStory or storySeen then table.insert(list, item) end
+        if (not item.needsStory or storySeen) and (not item.needsRun or runPaused) then
+            table.insert(list, item)
+        end
     end
     return list
 end
@@ -43,6 +47,11 @@ end
 
 function Menu.setStorySeen(seen)
     storySeen = seen
+    selected = math.min(selected, #visible())
+end
+
+function Menu.setRunPaused(paused)
+    runPaused = paused
     selected = math.min(selected, #visible())
 end
 
@@ -98,7 +107,8 @@ function Menu.draw(font)
         love.graphics.setLineWidth(1)
 
         love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.printf(item.label, x, y + (h - font:getHeight()) / 2, w, "center")
+        local label = runPaused and item.labelWithRun or item.label
+        love.graphics.printf(label, x, y + (h - font:getHeight()) / 2, w, "center")
     end
 end
 

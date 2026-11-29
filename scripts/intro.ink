@@ -21,3 +21,8 @@ All in a moment, it returns, but not like it once was. You find that the world t
     ~ origin = "gunslinger"
     Mistake? No, this is an opportunity. If you can combine your magic with these strange machines, ultimate power will finally be yours.
     -> END
+
+* [Trust your own strength - Take up the sword]
+    ~ origin = "warrior"
+    Wands and blasters can wait. You wrap your fingers around an old blade. Whatever stands in your way, you will meet it up close.
+    -> END

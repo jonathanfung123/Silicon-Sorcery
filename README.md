@@ -1,6 +1,6 @@
 # Silicon Sorcery
 
-A top-down survival game built with [LÖVE](https://love2d.org/) (Love2D). Fight off waves of enemies, collect upgrades, and ascend along the Wizard or Cybernetic path.
+A top-down survival game built with [LÖVE](https://love2d.org/) (Love2D). Fight off waves of enemies, collect upgrades, and ascend along the Wizard, Cybernetic or Warrior path.
 
 ## Requirements
 
@@ -49,6 +49,8 @@ love .
 
 The main menu has **Start**, **Tutorial**, **Accomplishments**, **Replay story** (once you have seen the story) and **Quit**. Choose with **W** / **S** or the mouse, and confirm with **Enter**, **Space** or a click. **T** also opens the tutorial.
 
+Going to the main menu from the pause screen keeps your run: the menu then offers **Resume** and **New game**. The run is held only while the game is open; quitting, or starting a new run, discards it.
+
 **Accomplishments** shows your total kills and rounds cleared across all runs, and your best single run for each. These are saved between launches.
 
 | Action | Control |
@@ -59,24 +61,31 @@ The main menu has **Start**, **Tutorial**, **Accomplishments**, **Replay story**
 | Cast active skills 1 and 2 | Left and right click, or 1 and 2 |
 | Cast active skills 3, 4 and 5 | Q, R and F, or 3, 4 and 5 |
 | Pause and view stats and skill tree | Escape or E |
-| Switch pause screens | Tab, Left / Right, or click the tabs |
+| Switch pause screens | Tab, Left / Right, A / D, or click the tabs |
+| Resume, restart or go to the main menu while paused | Click the button, or W / S then Enter |
 | Mute music | M |
 | Music volume down / up | - and = |
 | Continue dialogue / confirm a choice | Space, Enter or left click (click the choice you want) |
 | Move the selection in menus and dialogue | W (up) / S (down) |
 
-The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
+The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
 
 **Skills**
 
-Every 5th round you either learn a new Wizard or Cybernetic skill, or augment one you already have. There is no limit.
+Every 5th round you either learn a new skill, or augment one you already have. There is no limit. Wizard and Cybernetic characters learn from both of those pools.
 
 - **Active** (you cast them): Giant Fireball, Frostbite Staff, Orbital Strike, Celestial Cloak, Spreading Plague.
 - **Passive** (always on): Arcane Orbit, Portal Jump, Immolate, Soul Siphon, Rapid-fire Boots, Pulse Cannon, Extra Arms, Mana Siphon, Titanium Bioskeleton, Overclocked Servos, Reinforced Bullets, Piercing Round, Ricochet.
 
+The **Warrior** never shoots, and learns from its own list instead:
+
+- **Active:** Whirlwind, Ground Slam, War Cry.
+- **Passive:** Deflect (swings destroy enemy shots), Whirling Backswing, Bloodthirst, Juggernaut.
+- **Shared with the other classes:** Celestial Cloak, Portal Jump, Titanium Bioskeleton, Overclocked Servos.
+
 Skills have tags (projectile, magic, physical, area, cooldown, stat) that decide which augments they can get: +1 projectile, bigger size, shorter cooldown, more damage, or a stronger stat bonus.
 
-Upgrades and relics that boost the other damage type are not offered: a Fireball Wand run sees no physical buffs, and a Bullet Blaster run sees no magic buffs.
+Upgrades and relics that boost the other damage type are not offered: a Fireball Wand run sees no physical buffs, and a Bullet Blaster or Sword run sees no magic buffs. A Sword run sees no projectile relics.
 
 **Relics**
 
@@ -87,7 +96,21 @@ A cleared round has a 35% chance to offer 1 of 3 relics: small (white), medium (
 - **Shooters** (purple, from round 3) keep their distance and fire slow shots you can dodge.
 - **Tanks** (large and red, from round 6) are slow, very tough and hit twice as hard. They call in grunts and throw boulders: move out of the red circle before it lands.
 
-The opening story plays only the first time. After that, a new run just asks you to choose your starting set. To see the story again, choose **Replay story** on the main menu.
+**Monster levels**
+
+Every 5 rounds a tougher level joins the waves. All enemy types can have a level, shown by a pulsing glow. The newest level starts at a fifth of its first wave and grows to most of it.
+
+| Level | From round | Glow | Effect when it hits you |
+| --- | --- | --- | --- |
+| 1 | 1 | none | none |
+| 2 | 6 | yellow | none, just tougher |
+| 3 | 11 | green | Poison: lose 2% of max HP a second for 4 seconds |
+| 4 | 16 | red | Burn: lose 2% of max HP a second for 3 seconds, and deal 25% less damage |
+| 5 | 21 | ice blue | Freeze: you can't move, dash, attack or cast for 1 second, then move at half speed for 3 seconds |
+
+Poison and burn ignore armor. After a freeze you can't be frozen again for a short while. Effects clear when a new round starts. A boss has the highest level of its round.
+
+Each run starts on the class screen: a tile each for **Wizard** (Fireball Wand, magic damage), **Cybernetic** (Bullet Blaster, physical damage) and **Warrior** (Sword, physical damage). The Warrior has more health and armor, and swings in an arc that knocks smaller enemies back. Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
 
 ## Music
 

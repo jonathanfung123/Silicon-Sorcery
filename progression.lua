@@ -1,11 +1,11 @@
--- The skill tree shown on the pause screen: starting weapon, then the two skill
--- pools, their skills, and each skill's augments. The path taken is in gold.
+-- The skill tree shown on the pause screen: starting weapon, then the class's two
+-- skill groups, their skills, and each skill's augments. The path taken is in gold.
 
 local Skills = require 'skills'
 
 local Progression = {}
 
-local ROW_HEIGHT = 42
+local ROW_HEIGHT = 54
 local NODE_HEIGHT = 34
 local SKILL_X, SKILL_WIDTH = 24, 160            -- relative to the column
 local AUGMENT_X, AUGMENT_WIDTH, AUGMENT_GAP = 192, 39, 3
@@ -19,7 +19,7 @@ local OPEN_FILL = { 0.15, 0.15, 0.21 }
 
 local AUGMENT_KINDS = { "projectile", "damage", "area", "cooldown", "stat" }
 local AUGMENT_NAMES = { projectile = "Proj", damage = "Dmg", area = "Size", cooldown = "CD", stat = "Boost" }
-local STARTS = { wand = "Fireball Wand", gun = "Bullet Blaster" }
+local STARTS = { fireball = "Fireball Wand", bullet = "Bullet Blaster", sword = "Sword" }
 
 local function color(c)
     love.graphics.setColor(c[1], c[2], c[3], 1)
@@ -46,11 +46,11 @@ local function label(text, x, y, w, taken, align)
     love.graphics.printf(text, x, y, w, align or "center")
 end
 
--- One pool's skills as a trunk with a branch per skill. `learned` maps id to { entry, order }.
-local function drawColumn(pool, x, y, learned)
+-- One group's skills as a trunk with a branch per skill. `learned` maps id to { entry, order }.
+local function drawColumn(group, x, y, learned)
     local defs = {}
     for _, def in ipairs(Skills.list) do
-        if def.pool == pool then table.insert(defs, def) end
+        if Skills.inGroup(def, group) then table.insert(defs, def) end
     end
 
     local trunkX = x + 8
@@ -65,7 +65,7 @@ local function drawColumn(pool, x, y, learned)
     if deepest > 0 then line(true, trunkX, y + 26, trunkX, rowMiddle(deepest)) end
 
     node(x, y, SKILL_X + SKILL_WIDTH, 26, deepest > 0)
-    label(pool, x, y + 6, SKILL_X + SKILL_WIDTH, deepest > 0)
+    label(group, x, y + 6, SKILL_X + SKILL_WIDTH, deepest > 0)
 
     for i, def in ipairs(defs) do
         local have = learned[def.id]
@@ -109,16 +109,17 @@ function Progression.draw(player, x, y, width)
         learned[entry.id] = { entry = entry, order = order }
     end
 
-    local columns = { { "Wizard", x + 12 }, { "Cybernetic", x + width / 2 + 6 } }
+    local groups = player.class.skillGroups
+    local columns = { { groups[1], x + 12 }, { groups[2], x + width / 2 + 6 } }
     local center = x + width / 2
 
     -- starting weapon, branching into the two pools
     local rootBottom = y + 30
     for _, column in ipairs(columns) do
-        local pool, cx = column[1], column[2]
+        local group, cx = column[1], column[2]
         local taken = false
         for id in pairs(learned) do
-            if Skills.byId[id].pool == pool then taken = true end
+            if Skills.inGroup(Skills.byId[id], group) then taken = true end
         end
         local headerCenter = cx + (SKILL_X + SKILL_WIDTH) / 2
         line(taken, center, rootBottom, center, rootBottom + 8, headerCenter, rootBottom + 8, headerCenter, y + 50)
