@@ -34,6 +34,7 @@ end
 
 -- Kills are only written out by Records.save(), not on every kill
 function Records.addKill()
+    if Records.disabled then return end     -- dev runs don't count
     runKills = runKills + 1
     data.totalKills = data.totalKills + 1
     data.bestKills = math.max(data.bestKills, runKills)
@@ -41,6 +42,7 @@ function Records.addKill()
 end
 
 function Records.addRound()
+    if Records.disabled then return end
     runRounds = runRounds + 1
     data.totalRounds = data.totalRounds + 1
     data.bestRounds = math.max(data.bestRounds, runRounds)

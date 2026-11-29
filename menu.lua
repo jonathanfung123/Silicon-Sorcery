@@ -12,17 +12,20 @@ local ITEMS = {
     { id = "tutorial", label = "Tutorial" },
     { id = "records",  label = "Accomplishments" },
     { id = "replay",   label = "Replay story", needsStory = true },
+    { id = "dev",      label = "Dev tools", needsDev = true },
     { id = "quit",     label = "Quit" },
 }
 
 local selected = 1
 local storySeen = false         -- "Replay story" only makes sense once it has been seen
+local devMode = false           -- started with --dev
 local runPaused = false         -- a run was left from the pause screen and can be resumed
 
 local function visible()
     local list = {}
     for _, item in ipairs(ITEMS) do
-        if (not item.needsStory or storySeen) and (not item.needsRun or runPaused) then
+        if (not item.needsStory or storySeen) and (not item.needsRun or runPaused)
+            and (not item.needsDev or devMode) then
             table.insert(list, item)
         end
     end
@@ -48,6 +51,12 @@ end
 function Menu.setStorySeen(seen)
     storySeen = seen
     selected = math.min(selected, #visible())
+end
+
+-- Adds the Dev tools button, with tighter spacing so seven buttons fit
+function Menu.setDev(on)
+    devMode = on
+    if on then TOP, HEIGHT, GAP = 252, 38, 6 end
 end
 
 function Menu.setRunPaused(paused)
