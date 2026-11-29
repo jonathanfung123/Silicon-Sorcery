@@ -117,7 +117,7 @@ Tanks and bosses are never knocked back.
 | --- | --- | --- | --- |
 | Giant Fireball | Active | 5 | A large fireball (2x M) that pierces enemies and travels to the aimed point, where it bursts into 8 fireballs |
 | Frostbite Staff | Active | 2.5 | A 60° cone of 7 icicles (1.5x M each) that slow by 30% for 2 s |
-| Spreading Plague | Active | 6 | Lobs 3 poison vials in a fan toward the cursor. They fly over enemies as far as the cursor was when cast, then shatter, poisoning every enemy within 70 pixels. Each takes 0.3x M plus 0.3x P every second; when its host dies, the poison jumps to the closest unpoisoned enemy within 150 pixels, or is lost if there is none |
+| Spreading Plague | Active | 6 | Lobs 3 poison vials in a fan toward the cursor. They fly over enemies as far as the cursor was when cast, then shatter, giving every enemy within 70 pixels the same Poison that green monsters give you: 4 s per vial, up to 10 s, then each further vial adds a stack. A poisoned enemy loses 4% of its max HP every second (half magic, half physical, scaled by damage relics) and takes 50% more damage, each stack adding 1% to both. When its host dies, one dose of poison jumps to the closest unpoisoned enemy within 150 pixels, or is lost if there is none |
 | Arcane Orbit | Passive | - | 3 orbs circle you (radius 120), 2x M on touch, at most every 0.5 s per enemy. Spin speed follows cast speed |
 | Immolate | Passive | - | +25 max HP. Burns nearby enemies every second for 0.5x M plus 10% of your max HP. Radius grows with max HP, from 80 up to 260 |
 | Celestial Cloak | Mastery | 10 | Forms by itself: 50% damage reduction and 1.5x M per second within 90. Fades 1 s after you are hit, then recharges |
@@ -278,6 +278,11 @@ The arena changes as each new monster level arrives, and from round 26 the fight
 | 26 on | Steel Arena | Shock plates: off for 4 seconds, flash a warning for 1, then shock you for 1.5 |
 
 Portals appear only when the map changes. Once you have chosen your rewards after the last round on a map, a portal opens in the arena and you have to walk into it. A screen then shows the new map and a warning about its hazard, and waits for **Enter**, **Space** or a click. Otherwise the next round starts straight away.
+
+**Desert monsters** (rounds 6-10 only, including the round 10 boss's escorts)
+
+- **Sand worms** travel underground as a mound of sand, where nothing can hit them. The ground cracks and a red circle shows where one is about to come up. It strikes as it bursts out, stays put for 2.5 seconds, when you can kill it, then digs down again. It leaves a hole that halves your speed, like quicksand, for 10 seconds.
+- **Mummies** run at you. One that gets close lights a 1.5 second fuse and keeps coming, pulsing red faster and faster, then explodes for five times a grunt's damage. Kill it while it is pulsing and it drops and explodes where it fell 1.2 seconds later. Killed before that, it just dies.
 
 Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building and stacking like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
 

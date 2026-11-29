@@ -6,6 +6,8 @@ local C = require 'constants'
 local Boss = require 'boss'
 local Levels = require 'levels'
 local Vampire = require 'vampire'
+local Desert = require 'desert'
+local Arenas = require 'arenas'
 
 local Enemies = {}
 
@@ -29,7 +31,7 @@ function Enemies.separate()
     -- bats are left out: they fly through the crowd and the player
     local walkers = {}
     for _, e in ipairs(enemies) do
-        if e.kind ~= "bat" then walkers[#walkers + 1] = e end
+        if e.kind ~= "bat" and e.kind ~= "worm" then walkers[#walkers + 1] = e end
     end
 
     for _ = 1, C.SEPARATION_PASSES do
@@ -158,6 +160,12 @@ function Enemies.buildSpawnQueue(size)
             for _ = 1, math.max(1, math.floor(size * share + 0.5)) do table.insert(queue, name) end
         end
     end
+    if Arenas.themes[Arenas.forRound(round)].name == "Desert" then
+        for _, name in ipairs({ "worm", "mummy" }) do
+            local count = math.max(1, math.floor(size * C.ENEMY_TYPES[name].share + 0.5))
+            for _ = 1, count do table.insert(queue, name) end
+        end
+    end
     while #queue < size do table.insert(queue, "grunt") end
 
     for i = #queue, 2, -1 do
@@ -204,6 +212,11 @@ function Enemies.spawn(kind, x, y, level)
     if kind == "vampire" then Vampire.init(newEnemy) end
     if kind == "bat" then newEnemy.wingPhase = math.random() * 2 * math.pi end
     newEnemy.maxHp = newEnemy.enemy_hp
+    if kind == "mummy" then Desert.initMummy(newEnemy) end
+    if kind == "worm" then
+        Desert.addWorm(newEnemy)        -- starts underground, outside `enemies`
+        return
+    end
     table.insert(enemies, newEnemy)
 end
 

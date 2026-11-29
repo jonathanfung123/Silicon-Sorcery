@@ -85,7 +85,6 @@ C.ORBITAL_SPRITE_SCALE = 2     -- sprite scale
 C.ORBITAL_BLAST_TIME = 0.2     -- how long the blast flash stays on screen
 C.PLAGUE_VIAL_COUNT = 3       -- vials thrown per cast
 C.PLAGUE_VIAL_SPREAD = 15     -- degrees between the vials
-C.PLAGUE_PCT = 0.3            -- per second, as a fraction of magic power and of physical power
 C.PLAGUE_VIAL_SPEED = 420     -- pixels per second
 C.PLAGUE_VIAL_MIN_DISTANCE = 40  -- how far a vial flies when the cursor is right on the player
 C.PLAGUE_VIAL_ARC = 55        -- how high the lob rises (pixels)
@@ -160,7 +159,25 @@ C.HALO_SCALE = 1.15                  -- size of a monster level's glow, as a sha
 
 -- Enemy types. hp and damage multiply the round's grunt values.
 -- A type joins waves at firstRound, taking `share` of the wave, growing by shareStep up to maxShare.
+-- Desert only (see desert.lua). Worms travel underground, warn, burst up, then dig back down.
+C.WORM_UNDER_MIN = 1.5               -- seconds below ground before it can come up
+C.WORM_UNDER_MAX = 4                 -- and the longest it waits to get close
+C.WORM_WARN_TIME = 0.8
+C.WORM_UP_TIME = 2.5                 -- above ground, where it can be hurt
+C.WORM_STRIKE_RADIUS = 42            -- of the burst as it comes up
+-- Mummies light a fuse when close; one killed while lit still goes off where it fell
+C.MUMMY_FUSE_RANGE = 90
+C.MUMMY_FUSE = 1.5
+C.MUMMY_DEATH_FUSE = 1.2
+C.MUMMY_BLAST_RADIUS = 85
+C.MUMMY_PULSE_SLOW = 3               -- flashes a second as the fuse starts
+C.MUMMY_PULSE_FAST = 14              -- and as it ends
+
 C.ENEMY_TYPES = {
+    worm    = { hp = 3,   damage = 1.5, speed = 80,  radius = 22, tint = { 0.75, 0.45, 0.3 },
+                share = 0.10 },
+    mummy   = { hp = 1.5, damage = 5,   speed = 135, radius = 16, tint = { 0.85, 0.78, 0.55 },
+                share = 0.12 },
     grunt   = { hp = 1,   damage = 1, speed = 150, radius = 16, tint = { 1, 1, 1 } },
     shooter = { hp = 0.8, damage = 1, speed = 120, radius = 16, tint = { 0.85, 0.45, 1 },
                 firstRound = 3, share = 0.10, shareStep = 0.02, maxShare = 0.25 },

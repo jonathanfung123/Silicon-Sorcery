@@ -10,6 +10,7 @@ Arenas.FINAL_ROUND = 26             -- the steel arena from this round on
 Arenas.GRACE_TIME = 1.5             -- hazards do nothing this long into a round
 Arenas.APPLY_EVERY = 1              -- seconds between effects while standing in one
 Arenas.QUICKSAND_MULT = 0.5
+Arenas.HOLE_TIME = 10              -- seconds a worm hole lasts
 Arenas.ICE_GRIP = 2                 -- how fast you change speed on ice; lower slides more
 Arenas.PLATE_OFF, Arenas.PLATE_WARN, Arenas.PLATE_LIVE = 4, 1, 1.5
 
@@ -28,7 +29,7 @@ local function plate(x, y) return { x = x, y = y, w = 96, h = 96 } end
 Arenas.themes = {
     { name = "Meadow", hazards = {} },
     { name = "Desert",
-      warning = "Don't step in the quicksand - it'll slow you to half speed.",
+      warning = "Don't step in the quicksand - it halves your speed. Beware sand worms and mummies!",
       hazard = "quicksand",
       hazards = { pool(190, 420, 76, 48), pool(610, 170, 68, 44), pool(640, 440, 56, 40) } },
     { name = "Wasteland",
@@ -62,12 +63,18 @@ local theme = Arenas.themes[1]
 local clock = 0                     -- seconds into the round
 local cooldown = 0                  -- until a hazard can apply its effect again
 local slideX, slideY = 0, 0         -- walking speed carried over on ice
+local holes = {}                    -- left by sand worms; they slow like quicksand
 
 -- Call as each round starts
 function Arenas.reset(round)
     theme = Arenas.themes[Arenas.forRound(round)]
     clock, cooldown = 0, 0
     slideX, slideY = 0, 0
+    holes = {}
+end
+
+function Arenas.addHole(x, y)
+    table.insert(holes, { x = x, y = y + 8, rx = 30, ry = 20, life = Arenas.HOLE_TIME })
 end
 
 -- "off", "warn" or "live"
@@ -84,7 +91,11 @@ end
 
 -- The kind of hazard acting on the player right now, or nil
 function Arenas.hazardAt(player)
-    if clock < Arenas.GRACE_TIME or player.dashing then return nil end
+    if player.dashing then return nil end
+    for _, h in ipairs(holes) do
+        if inside(h, player.x, player.y + FEET) then return "quicksand" end
+    end
+    if clock < Arenas.GRACE_TIME then return nil end
     for _, h in ipairs(theme.hazards) do
         if inside(h, player.x, player.y + FEET) then return theme.hazard end
     end
@@ -92,6 +103,10 @@ end
 
 function Arenas.update(dt, player)
     clock = clock + dt
+    for i = #holes, 1, -1 do
+        holes[i].life = holes[i].life - dt
+        if holes[i].life <= 0 then table.remove(holes, i) end
+    end
     cooldown = math.max(0, cooldown - dt)
     local kind = Arenas.hazardAt(player)
     local level = EFFECT_LEVEL[kind]
@@ -418,6 +433,17 @@ function Arenas.draw(round, meadow)
     canvases[index] = canvases[index] or paint(index)
     love.graphics.draw(canvases[index], 0, 0)
     animate(Arenas.themes[index])
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+-- Worm holes, on top of the map; they fade out over their last 2 seconds
+function Arenas.drawHoles()
+    for _, h in ipairs(holes) do
+        local alpha = math.min(1, h.life / 2)
+        blob(h.x, h.y, h.rx + PX * 2, h.ry + PX * 2, 0x9a7a4a, alpha)
+        blob(h.x, h.y, h.rx, h.ry, 0x6e5230, alpha)
+        blob(h.x, h.y, h.rx * 0.55, h.ry * 0.55, 0x3a2a18, alpha)
+    end
     love.graphics.setColor(1, 1, 1, 1)
 end
 

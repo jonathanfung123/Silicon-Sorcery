@@ -98,6 +98,11 @@ local function build(status, name, time)
     end
 end
 
+-- One dose of poison, as an enemy's hit gives the player (Spreading Plague uses it on enemies)
+function Levels.poison(status)
+    build(status, "poison", Levels.POISON_TIME)
+end
+
 -- A hit landed from an enemy of this level
 function Levels.apply(status, level)
     local effect = Levels.list[level or 1].effect
