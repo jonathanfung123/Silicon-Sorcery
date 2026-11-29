@@ -15,6 +15,7 @@ local Enemies = require 'enemies'
 local Pickups = require 'pickups'
 local Boss = require 'boss'
 local Levels = require 'levels'
+local Dev = require 'devtools'
  
 local function loadSheet(path, frameTime)
     local image = love.graphics.newImage(path)
@@ -1020,6 +1021,7 @@ local function startRound()
     boulders = {}
     player.dashing = false
     player.screenFlashTimer = 0
+    Dev.afterStartRound()
 end
 
 -- Offers a new skill or an augment, asking which first when both are possible
@@ -1075,6 +1077,7 @@ end
 
 -- Queues the rewards for the wave that was just cleared
 local function finishRound()
+    if Dev.interceptClear() then return end
     Records.addRound()
     if round % C.SKILL_EVERY_ROUNDS == 0 then table.insert(pendingRewards, "skill") end
     table.insert(pendingRewards, "minor")
@@ -1099,6 +1102,9 @@ local function runMenuAction(action)
     elseif action == "resume" then
         ignoreDash = true       -- the Space that chose Resume shouldn't also dash
         love.update = love.gameplay
+    elseif action == "dev" then
+        Dev.openMenu()
+        love.update = love.devmenu
     elseif action == "records" then
         love.update = love.records
     elseif action == "quit" then
@@ -1113,6 +1119,26 @@ local function openMenu()
     love.update = love.menu
 end
 
+-- Restart and game over repeat the dev test if that is what was being played
+local function restartRun()
+    if Dev.running then
+        Dev.start()
+        ignoreDash = true
+    else
+        startGame()
+    end
+end
+
+-- What the dev menu asked for: "start", "back" or nothing
+local function runDevAction(action)
+    if action == "start" then
+        Dev.start()
+        ignoreDash = true
+    elseif action == "back" then
+        love.update = love.menu
+    end
+end
+
 -- What each pause screen button does
 local function runPauseAction(action)
     if action == "resume" then
@@ -1120,7 +1146,7 @@ local function runPauseAction(action)
         ignoreDash = true
     elseif action == "restart" then
         Records.save()
-        startGame()
+        restartRun()
     elseif action == "mainmenu" then
         Records.save()
         runPaused = true        -- kept as it is until a new run replaces it
@@ -1130,7 +1156,7 @@ end
 
 -- The intro just closed: on to round 1
 local function finishIntro()
-    markIntroSeen()
+    if not Dev.enabled then markIntroSeen() end
     ignoreDash = true       -- the key that closed the intro shouldn't also dash
     startRound()
     love.update = love.gameplay
@@ -1161,7 +1187,7 @@ function love.keypressed(key)
     --Game over: Enter starts a new run, Escape goes to the main menu
     if love.update == love.gameover then
         if key == "return" or key == "kpenter" then
-            startGame()
+            restartRun()
         elseif key == "escape" then
             openMenu()
         end
@@ -1180,6 +1206,11 @@ function love.keypressed(key)
         if key == "escape" or key == "return" or key == "kpenter" then
             love.update = love.menu
         end
+        return
+    end
+
+    if love.update == love.devmenu then
+        runDevAction(Dev.keypressed(key))
         return
     end
 
@@ -1210,6 +1241,7 @@ function love.keypressed(key)
     end
 
     if love.update == love.gameplay then
+        if Dev.hotkey(key) then return end
         if C.CAST_KEYS[key] then castSlot(C.CAST_KEYS[key]) end
         return
     end
@@ -1263,6 +1295,7 @@ end
  
 function love.mousemoved(x, y)
     if love.update == love.menu then Menu.mousemoved(x, y) end
+    if love.update == love.devmenu then Dev.mousemoved(x, y) end
     if love.update == love.paused then pauseButtonHover(x, y) end
     if love.update == love.introDialogue and pickingClass then ClassPick.mousemoved(x, y) end
 end
@@ -1270,6 +1303,8 @@ end
 function love.mousepressed(x, y, button)
     if love.update == love.menu then
         runMenuAction(Menu.mousepressed(x, y, button))
+    elseif love.update == love.devmenu then
+        runDevAction(Dev.mousepressed(x, y, button))
     elseif love.update == love.records then
         if button == 1 then love.update = love.menu end
     elseif love.update == love.introDialogue and pickingClass then
@@ -1293,7 +1328,7 @@ end
 -- Setup ----------------------------------------------------------------------
 --
  
-function love.load()
+function love.load(args)
     sti = require 'libraries/sti'
     narrator = require 'libraries/narrator'
     camera = require 'libraries/camera'
@@ -1353,6 +1388,21 @@ function love.load()
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder })
 
     resetGame()
+
+    -- started with --dev: play-testing tools, and nothing is recorded
+    if Dev.setup(args, { resetGame = resetGame, startRound = startRound, pickUpgrades = pickUpgrades,
+                         pickNewSkills = pickNewSkills, pickAugments = pickAugments, pickRelics = pickRelics }) then
+        Menu.setDev(true)
+        Records.disabled = true
+        -- god mode: whatever a frame took away is given back before anything checks for death
+        local play = love.gameplay
+        love.gameplay = function(dt)
+            local before = player.hp
+            play(dt)
+            if Dev.god then player.hp = math.max(player.hp, before) end
+        end
+    end
+
     openMenu()
 end
 
@@ -1459,6 +1509,7 @@ function resetGame()
     pauseTab = "stats"
     pauseSelected = 1           -- highlighted pause screen button
     runPaused = false
+    Dev.reset()
     Music.set("stop")     -- a new run starts the track from the beginning
 end
  
@@ -1473,6 +1524,10 @@ end
 
 function love.menu(dt)
     -- Menu input is handled in love.keypressed
+end
+
+function love.devmenu(dt)
+    -- Dev menu input is handled in love.keypressed
 end
 
 function love.records(dt)
@@ -2125,6 +2180,14 @@ local function drawScreen()
         drawMenu()
         return
     end
+    if love.update == love.devmenu then
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.draw(background, 0, 0, 0,
+            screenWidth / background:getWidth(),
+            screenHeight / background:getHeight())
+        Dev.drawMenu(menuFont, tutorialFont)
+        return
+    end
     if love.update == love.records then
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.draw(background, 0, 0, 0,
@@ -2383,6 +2446,7 @@ local function drawScreen()
         love.graphics.printf("Enemies left: " .. (toSpawn + #enemies), 0, 42, screenWidth - 10, "right")
     end
     Boss.draw(hudFont)
+    if love.update == love.gameplay then Dev.drawHud(defaultFont) end
     love.graphics.setFont(defaultFont)
 
     -- Round progress bar along the bottom of the screen (fills as the wave is defeated)
@@ -2421,7 +2485,7 @@ function love.draw()
     if love.update == love.gameplay then
         Music.set("play")
     elseif love.update == love.gameover
-        or (not runPaused and (love.update == love.menu or love.update == love.records)) then
+        or (not runPaused and (love.update == love.menu or love.update == love.records or love.update == love.devmenu)) then
         Music.set("stop")
     else
         Music.set("hold")     -- pause and upgrade screens: silent, keeping the position

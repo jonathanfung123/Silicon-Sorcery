@@ -112,6 +112,28 @@ Poison and burn ignore armor. After a freeze you can't be frozen again for a sho
 
 Each run starts on the class screen: a tile each for **Wizard** (Fireball Wand, magic damage), **Cybernetic** (Bullet Blaster, physical damage) and **Warrior** (Sword, physical damage). The Warrior has more health and armor, and swings in an arc that knocks smaller enemies back. Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
 
+## Dev tools
+
+For play-testing, start the game with `--dev`:
+
+```sh
+/Applications/love.app/Contents/MacOS/love . --dev
+```
+
+The main menu then has a **Dev tools** button: choose a class, round, what to spawn (a normal wave, grunts, shooters, tanks or the boss), monster level, count, god mode and automatic upgrades. A normal wave carries on like a real run; a chosen monster comes back each time you clear it.
+
+| Key during a fight | Does |
+| --- | --- |
+| [ and ] | previous / next round |
+| T | cycle the monster type |
+| Y | cycle the monster level |
+| V | spawn one of that monster |
+| X | clear all enemies and shots (the round waits until you spawn again or change round) |
+| G | god mode |
+| U | one random upgrade and skill or augment |
+
+While running with `--dev`, nothing counts toward Accomplishments and the story is not marked as seen.
+
 ## Music
 
 A short chime plays when a reward menu opens. You also grunt when you take damage. The mute and volume keys control these too.
