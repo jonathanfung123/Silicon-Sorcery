@@ -130,16 +130,21 @@ local function updateLeech(dt)
     player.hp = math.min(player.maxHp, player.hp + total)
 end
 
-local function damageEnemy(index, amount, stat)
+-- `raw` deals exactly `amount`: no multipliers or crits, and it charges no Final Smash
+local function damageEnemy(index, amount, stat, raw)
     local e = enemies[index]
-    amount = amount * Levels.damageMult(player.status)     -- weaker while burning or shocked
-    amount = amount * Warrior.damageMult(e)                 -- Executioner and Rage
+    if not raw then
+        amount = amount * Levels.damageMult(player.status)     -- weaker while burning or shocked
+        amount = amount * Warrior.damageMult(e)                 -- Executioner and Rage
+    end
     -- critical strike: a chance for extra damage (chance past 100% does nothing)
-    local crit = math.random() < player.critChance
+    local crit = not raw and math.random() < player.critChance
     if crit then
         amount = amount * (1 + (Skills.find(player, "precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS))
     end
-    startLeech(math.min(amount, math.max(0, e.enemy_hp)))
+    local removed = math.min(amount, math.max(0, e.enemy_hp))
+    startLeech(removed)
+    if not raw then Brawler.chargeFromHit(e, removed) end
     Warrior.addRage()                                       -- Berserk
     e.enemy_hp = e.enemy_hp - amount
     e.hitFlash = C.ENEMY_HIT_FLASH_TIME
@@ -222,6 +227,7 @@ end
 local function updateStatus(dt)
     for _, share in ipairs(Levels.update(player.status, dt)) do
         local damage = math.max(1, player.maxHp * share * (1 - getDamageReduction()))
+        Brawler.chargeFromHurt(math.min(damage, player.hp))
         player.hp = player.hp - damage
         showPlayerDamage(damage)
         Warrior.addRage()
@@ -242,6 +248,7 @@ local function hurtPlayer(amount, level, attacker)
     -- armor and percent reduction both scale the hit down (minimum 1)
     local damage = math.max(1, amount * armorMult() * (1 - getDamageReduction())
         * Levels.takenMult(player.status))     -- harder while poisoned or burning
+    Brawler.chargeFromHurt(math.min(damage, player.hp))
     player.hp = player.hp - damage
     Warrior.addRage()                   -- Berserk
     player.hitFlashTimer = C.HIT_FLASH_TIME
@@ -1691,6 +1698,7 @@ function love.keypressed(key)
     if love.update == love.gameplay then
         if Dev.hotkey(key) then return end
         if C.CAST_KEYS[key] then castSlot(C.CAST_KEYS[key]) end
+        if key == "lshift" or key == "rshift" then Brawler.finalSmash() end
         return
     end
  
@@ -1923,6 +1931,7 @@ function resetGame()
         punchCount = 0,
         platingTimer = 0,
         platingPending = false, -- Reactive Plating bursts on the next update
+        smashCharge = 0,        -- Final Smash meter, 0 to 1
         killHeal = 0,           -- Bloodthirst
         lifesteal = 0,          -- share of damage dealt leeched back as health
         critChance = 0,         -- chance a hit is a critical strike; past 1 does nothing
@@ -2527,7 +2536,7 @@ local function drawTutorial()
     heading("CONTROLS")
     entry("Move", "WASD.")
     entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. The Warrior swings a sword; the Brawler punches; the Ranger shoots arrows.")
-    entry("Dash", "Space dashes toward your cursor, stopping there if it is close. It has a short cooldown.")
+    entry("Dash", "Space dashes toward your cursor, stopping there if it is close. It has a short cooldown. Shift: Brawler's Final Smash.")
     entry("Cast skills", "Left click, right click, Q, R and F (or 1 to 5) cast your active skills at the cursor.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
     entry("Choices", "Click a class or reward tile, or use A and D then Enter.")
@@ -3170,6 +3179,8 @@ local function drawScreen()
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.printf("Rage " .. stacks .. " / " .. max, barX, barY, barW, "center")
     end
+
+    Brawler.drawMeter(screenHeight - 94)       -- Brawlers have no mana, so the place is free
 
     if love.update == love.gameplay or love.update == love.paused then
         drawSkillBar()

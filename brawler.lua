@@ -1,7 +1,8 @@
 -- The Brawler's fists, dash and skills. Nothing here fires a projectile.
--- Uses the globals `player`, `enemies`, `blasts`, `screenWidth` and `screenHeight`
+-- Uses the globals `player`, `enemies`, `enemyShots`, `blasts`, `screenWidth` and `screenHeight`
 -- from main.lua.
 
+local C = require 'constants'
 local Skills = require 'skills'
 local Skins = require 'skins'
 local Levels = require 'levels'
@@ -43,6 +44,7 @@ local BLAST_TIME = 0.25             -- matches the blast fade in main.lua
 
 local damageEnemy, getPower         -- from main.lua
 local punch = nil                   -- the punch being shown
+local smash = nil                   -- the Final Smash shockwave being shown
 local dashHits = {}                 -- enemies already struck by the current dash
 
 function Brawler.setup(deps)
@@ -52,6 +54,7 @@ end
 -- Clears anything still going when a round starts
 function Brawler.reset()
     punch = nil
+    smash = nil
     dashHits = {}
     player.overdriveTimer = 0
     player.punchCount = 0
@@ -208,6 +211,77 @@ function Brawler.castOverdrive()
     showBlast(50, { 1, 0.3, 0.2 })
 end
 
+--
+-- Final Smash, the ultimate. `player.smashCharge` runs from 0 to 1 and carries over
+-- between rounds.
+--
+
+local function charge(amount)
+    if player.class.id ~= "brawler" then return end
+    player.smashCharge = math.min(1, player.smashCharge + amount)
+end
+
+-- A hit removed `removed` health from this enemy. Tougher types are worth more:
+-- a whole grunt counts 1, a whole tank 12.
+function Brawler.chargeFromHit(e, removed)
+    charge(removed / e.maxHp * C.ENEMY_TYPES[e.kind].hp / C.SMASH_FULL_KILLS)
+end
+
+-- Losing a share of max health fills the same share of the meter
+function Brawler.chargeFromHurt(amount)
+    charge(amount / player.maxHp)
+end
+
+function Brawler.fillSmash()
+    charge(1)
+end
+
+-- Everything but a boss in a cone toward the cursor dies. Does nothing until the meter is full.
+function Brawler.finalSmash()
+    if player.class.id ~= "brawler" or player.smashCharge < 1
+        or player.hp <= 0 or Levels.frozen(player.status) then return end
+    player.smashCharge = 0
+
+    local radius, angle = C.SMASH_RADIUS, player.rotation     -- rotation follows the cursor
+    -- backwards, since a kill removes the enemy
+    for i = #enemies, 1, -1 do
+        local e = enemies[i]
+        if inArc(e, angle, C.SMASH_ARC, radius) then
+            local damage = e.kind == "boss" and e.maxHp * C.SMASH_BOSS_PCT or e.enemy_hp
+            damageEnemy(i, damage, "physical", true)    -- exactly this much
+        end
+    end
+    for i = #enemyShots, 1, -1 do
+        local shot = enemyShots[i]
+        if inArc({ x = shot.x, y = shot.y, radius = C.ENEMY_SHOT_RADIUS }, angle, C.SMASH_ARC, radius) then table.remove(enemyShots, i) end
+    end
+    player.invulnTimer = math.max(player.invulnTimer, C.SMASH_INVULN_TIME)
+    smash = { x = player.x, y = player.y, angle = angle, age = 0 }
+    Sfx.play("explosion", 0.5)
+end
+
+-- The meter, `y` pixels from the top
+function Brawler.drawMeter(y)
+    if player.class.id ~= "brawler" then return end
+    local w, h = 240, 14
+    local x = (screenWidth - w) / 2
+    local full = player.smashCharge >= 1
+    local alpha = full and 0.7 + 0.3 * math.sin(love.timer.getTime() * 8) or 1
+    local text = full and "Final Smash ready - press Shift"
+        or "Final Smash " .. math.floor(player.smashCharge * 100) .. "%"
+
+    love.graphics.setColor(0, 0, 0, 0.6)
+    love.graphics.rectangle("fill", x, y, w, h, 4, 4)
+    love.graphics.setColor(0.25, 0.7, 1, alpha)
+    love.graphics.rectangle("fill", x, y, w * player.smashCharge, h, 4, 4)
+    love.graphics.setColor(1, 1, 1, 0.8)
+    love.graphics.rectangle("line", x, y, w, h, 4, 4)
+    love.graphics.setColor(0, 0, 0, 1)
+    love.graphics.printf(text, x + 1, y + 1, w, "center")
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.printf(text, x, y, w, "center")
+end
+
 -- Reactive Plating: called when a hit lands on the player. The burst happens on the
 -- next update, so enemies aren't removed while their hits are still being checked.
 function Brawler.onHurt()
@@ -233,6 +307,10 @@ function Brawler.update(dt)
     if player.overdriveTimer > 0 and not Levels.frozen(player.status) then
         player.overdriveTimer = player.overdriveTimer - dt
     end
+    if smash then
+        smash.age = smash.age + dt
+        if smash.age >= C.SMASH_SHOW_TIME then smash = nil end
+    end
     if punch then
         punch.timer = punch.timer - dt
         if punch.timer <= 0 then punch = nil end
@@ -255,6 +333,20 @@ local function drawFist(x, y, angle, size)
 end
 
 function Brawler.draw()
+    if smash then       -- a flash over the cone, then waves racing down it
+        local t = smash.age / C.SMASH_SHOW_TIME
+        local out = 1 - (1 - math.min(1, t * 1.8)) ^ 3
+        love.graphics.setColor(0.6, 0.85, 1, 0.55 * (1 - t))
+        local from, to = smash.angle - C.SMASH_ARC / 2, smash.angle + C.SMASH_ARC / 2
+        love.graphics.arc("fill", smash.x, smash.y, C.SMASH_RADIUS * out, from, to)
+        for ring = 0, 2 do
+            love.graphics.setColor(1, 1, 1, (1 - t) * (1 - ring * 0.3))
+            love.graphics.setLineWidth(14 - ring * 4)
+            love.graphics.arc("line", "open", smash.x, smash.y, C.SMASH_RADIUS * out * (1 - ring * 0.22), from, to)
+        end
+        love.graphics.setLineWidth(1)
+    end
+
     if player.overdriveTimer > 0 then
         local pulse = 0.5 + 0.5 * math.sin(love.timer.getTime() * 12)
         love.graphics.setColor(1, 0.3, 0.2, 0.5 + 0.4 * pulse)
