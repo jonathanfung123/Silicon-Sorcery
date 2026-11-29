@@ -86,9 +86,10 @@ end
 local plagueVials = {}      -- Spreading Plague vials still in the air
 local icePatches = {}       -- Ice Arrow: patches of ice that slow enemies on them
 
--- Poisons the closest unpoisoned enemy to a point. Returns false if there is none.
+-- Poisons the closest unpoisoned enemy within C.PLAGUE_SPREAD_RANGE of a point.
+-- Returns false if there is none that close.
 local function poisonClosest(x, y)
-    local best, bestD = nil, math.huge
+    local best, bestD = nil, C.PLAGUE_SPREAD_RANGE
     for _, e in ipairs(enemies) do
         if not e.poisoned then
             local d = getDistance(x, y, e.x, e.y)
@@ -170,7 +171,7 @@ local function damageEnemy(index, amount, stat)
         end
         -- grunts called in by tanks are extras, so they leave nothing
         if not e.summoned then Pickups.roll(e.x, e.y) end
-        -- the poison moves to the closest unpoisoned enemy
+        -- the poison moves to the closest unpoisoned enemy nearby, if there is one
         if e.poisoned and Skills.on(player, "spreading_plague") then poisonClosest(e.x, e.y) end
     else
         Sfx.play("hit")
@@ -515,48 +516,51 @@ local function updateStrikes(dt)
     end
 end
  
--- Spreading Plague: toss a vial at the closest enemy. It poisons when it lands (see
--- updatePlagueVials). Returns false if there is no one to throw at.
-local function castPlague()
-    local target, bestD = nil, math.huge
-    for _, e in ipairs(enemies) do
-        local d = getDistance(player.x, player.y, e.x, e.y)
-        if d < bestD then target, bestD = e, d end
+-- Spreading Plague: lob a fan of vials toward the aim point. Each one flies as far as the
+-- cursor was when cast, passing over enemies, then shatters and poisons everyone around it.
+local function castPlague(aimX, aimY)
+    local mods = Skills.mods(player, "spreading_plague")
+    local center = math.atan2(aimY - player.y, aimX - player.x)
+    local distance = math.max(C.PLAGUE_VIAL_MIN_DISTANCE, getDistance(player.x, player.y, aimX, aimY))
+    for _, a in ipairs(fanAngles(center, C.PLAGUE_VIAL_COUNT + mods.projectiles, math.rad(C.PLAGUE_VIAL_SPREAD))) do
+        table.insert(plagueVials, {
+            fromX = player.x, fromY = player.y,
+            toX = player.x + math.cos(a) * distance, toY = player.y + math.sin(a) * distance,
+            timer = 0,
+            time = distance / C.PLAGUE_VIAL_SPEED,
+            splashRadius = C.PLAGUE_SPLASH_RADIUS * mods.area,
+        })
     end
-    if not target then return false end
-
-    table.insert(plagueVials, {
-        fromX = player.x, fromY = player.y,
-        toX = target.x, toY = target.y,     -- where the enemy was; the splash poisons whoever is closest
-        timer = 0,
-        time = math.max(C.PLAGUE_VIAL_MIN_TIME, math.min(C.PLAGUE_VIAL_MAX_TIME, bestD / C.PLAGUE_VIAL_SPEED)),
-        count = C.PLAGUE_COUNT + Skills.mods(player, "spreading_plague").projectiles,
-    })
     Sfx.play("swoosh", 1.4)     -- lighter than a fireball
-    return true
 end
 
--- Where a vial is now: along the line to its target, lifted by the arc
+-- A vial breaks: every enemy in the splash is poisoned
+local function shatterVial(v)
+    for _, e in ipairs(enemies) do
+        if getDistance(v.x, v.y, e.x, e.y) < v.splashRadius + e.radius then e.poisoned = true end
+    end
+    table.insert(blasts, { x = v.x, y = v.y, radius = v.splashRadius,
+                           timer = C.PORTAL_BLAST_TIME, color = { 0.45, 1, 0.35 } })
+    Sfx.play("hit", 0.6)
+end
+
+-- Where a vial is now: along the line to where it lands, lifted by the arc
 local function vialPosition(v)
-    local p = v.timer / v.time
+    local p = math.min(1, v.timer / v.time)
     local x = v.fromX + (v.toX - v.fromX) * p
     local groundY = v.fromY + (v.toY - v.fromY) * p
     return x, groundY - math.sin(p * math.pi) * C.PLAGUE_VIAL_ARC, groundY
 end
 
--- Vials in flight; each one that lands poisons the enemies nearest the splash
+-- Vials in flight; each shatters where it lands
 local function updatePlagueVials(dt)
     for i = #plagueVials, 1, -1 do
         local v = plagueVials[i]
         v.timer = v.timer + dt
         if v.timer >= v.time then
             table.remove(plagueVials, i)
-            for _ = 1, v.count do
-                if not poisonClosest(v.toX, v.toY) then break end
-            end
-            table.insert(blasts, { x = v.toX, y = v.toY, radius = C.PLAGUE_SPLASH_RADIUS,
-                                   timer = C.PORTAL_BLAST_TIME, color = { 0.45, 1, 0.35 } })
-            Sfx.play("hit", 0.6)
+            v.x, v.y = v.toX, v.toY
+            shatterVial(v)
         end
     end
 end

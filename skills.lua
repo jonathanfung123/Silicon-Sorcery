@@ -43,9 +43,9 @@ Skills.list = {
       text = "Starlight settles over your shoulders.",
       desc = "A cloak reduces the damage you take and burns nearby enemies. It fades shortly after you are hit, then forms again once its cooldown is over." },
     { id = "spreading_plague", weapon = "wand", manaCost = ACTIVE_MANA_COST, name = "Spreading Plague", short = "Plague", pool = "Wizard", type = "active",
-      cooldown = 6, tags = { "projectile", "magic", "physical", "cooldown", "ranged" },
+      cooldown = 6, tags = { "projectile", "magic", "physical", "area", "cooldown", "ranged" },
       text = "A sickly green mist clings to your hands.",
-      desc = "Toss a vial of poison at the closest enemy. When it shatters, the 5 enemies nearest the splash are poisoned. The poison spreads when a poisoned enemy dies." },
+      desc = "Lob 3 vials of poison toward the cursor. Each flies as far as the cursor is, then shatters, poisoning every enemy around it. The poison spreads when a poisoned enemy dies." },
     { id = "arcane_orbit", weapon = "wand", reserve = PASSIVE_MANA_RESERVE, name = "Arcane Orbit", pool = "Wizard", type = "passive",
       tags = { "projectile", "magic", "area" },
       text = "Orbs of power circle you.",
@@ -233,7 +233,7 @@ Skills.list = {
     { id = "vampirism", name = "Vampirism", pool = "Warrior", type = "passive", icon = "heart",
       tags = { "stat" }, statAugment = "+1% lifesteal",
       text = "Every wound you open closes one of your own.",
-      desc = "1% of the damage you deal is leeched back as health, a little at a time." },
+      desc = "2% of the damage you deal is leeched back as health, a little at a time." },
 }
 
 -- Skills that aren't offered right now, kept so they are ready for future use.

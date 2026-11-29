@@ -114,7 +114,7 @@ Tanks and bosses are never knocked back.
 | --- | --- | --- | --- |
 | Giant Fireball | Active | 5 | A large fireball (2x M) that pierces enemies and travels to the aimed point, where it bursts into 8 fireballs |
 | Frostbite Staff | Active | 2.5 | A 60° cone of 7 icicles (1.5x M each) that slow by 30% for 2 s |
-| Spreading Plague | Active | 6 | Tosses a vial at the closest enemy (0.3 to 0.8 s in the air). It poisons the 5 enemies nearest the splash. Each takes 0.3x M plus 0.3x P every second; the poison jumps to another enemy when its host dies |
+| Spreading Plague | Active | 6 | Lobs 3 poison vials in a fan toward the cursor. They fly over enemies as far as the cursor was when cast, then shatter, poisoning every enemy within 70 pixels. Each takes 0.3x M plus 0.3x P every second; when its host dies, the poison jumps to the closest unpoisoned enemy within 150 pixels, or is lost if there is none |
 | Arcane Orbit | Passive | - | 3 orbs circle you (radius 120), 2x M on touch, at most every 0.5 s per enemy. Spin speed follows cast speed |
 | Immolate | Passive | - | +25 max HP. Burns nearby enemies every second for 0.5x M plus 10% of your max HP. Radius grows with max HP, from 80 up to 260 |
 | Celestial Cloak | Mastery | 10 | Forms by itself: 50% damage reduction and 1.5x M per second within 90. Fades 1 s after you are hit, then recharges |
@@ -172,7 +172,7 @@ Tanks and bosses are never knocked back.
 | Cleaving Wave | Mastery | - | Every fourth swing sends a wave 260 long and 70 wide for 2x P |
 | Berserk | Mastery | - | Grants Rage: every hit you deal or take adds 1 stack, up to 30. Each stack gives 0.5% damage reduction and 1% more damage, and lasts 5 s on its own; at the cap, a new hit renews the stack closest to running out. A flame aura surrounds the Warrior while he has Rage, growing and turning from red to gold as it fills. Starts empty each round |
 | Undying Rage | Mastery | - | Needs Berserk. Maximum Rage is 50, and each stack lasts 10 s |
-| Vampirism | Mastery | - | 1% lifesteal (see Lifesteal below) |
+| Vampirism | Mastery | - | 2% lifesteal (see Lifesteal below) |
 
 ### Ranger (150 HP, 5% critical strike chance)
 
