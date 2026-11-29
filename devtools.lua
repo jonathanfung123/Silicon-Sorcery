@@ -93,6 +93,7 @@ end
 
 -- Roughly what a player would have picked up on the way to `target`
 local function giveUpgrades(target)
+    randomSkillOrAugment()      -- the starting skill (there is nothing to augment yet)
     for cleared = 1, target - 1 do
         applyRandom(deps.pickUpgrades(3))
         if cleared % C.SKILL_EVERY_ROUNDS == 0 then randomSkillOrAugment() end

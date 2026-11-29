@@ -20,6 +20,7 @@ Classes.byId = {
         name = "Wizard",
         weapon = "wand",
         sprite = "starter",
+        skilledSprite = "Wizard",   -- the look once a first skill is learned
         skillGroups = { "Wizard", "Cybernetic" },
         stats = { maxMana = 100, manaRegen = 5 },
         masteries = { "celestial_cloak", "portal_jump", "mana_siphon", "soul_siphon" },
@@ -43,7 +44,6 @@ Classes.byId = {
         skillGroups = { "Warrior", "Shared" },
         stats = { maxHp = 220, defense = 2, damageReduction = 0.10, speed = 210,
                   maxMana = 80, manaRegen = 4 },   -- the mana numbers are placeholders
-        keepsSprite = true,         -- learning a first skill doesn't change the look
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
         fillSkillChoices = true,    -- offer 2 skills even once one group is used up
         -- upgrade names and flavour text that would otherwise mention a staff or ammunition

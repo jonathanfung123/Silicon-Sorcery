@@ -47,9 +47,17 @@ love .
 
 ## How to play
 
-The main menu has **Start**, **Tutorial**, **Accomplishments**, **Replay story** (once you have seen the story) and **Quit**. Choose with **W** / **S** or the mouse, and confirm with **Enter**, **Space** or a click. **T** also opens the tutorial.
+The main menu has **Start**, **Tutorial**, **Accomplishments**, **Skins**, **Replay story** (once you have seen the story) and **Quit**. Choose with **W** / **S** or the mouse, and confirm with **Enter**, **Space** or a click. **T** also opens the tutorial.
 
 Going to the main menu from the pause screen keeps your run: the menu then offers **Resume** and **New game**. The run is held only while the game is open; quitting, or starting a new run, discards it.
+
+**Skins** changes how each class looks, with a tab per class:
+
+- **Wizard:** Original, Ember Mage, Frost Sage, Necromancer
+- **Cybernetic:** Original, Visor, Half Machine, Neon Hood
+- **Warrior:** Original, Black Knight, Viking, Paladin
+
+Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** then **Enter** to choose; **Escape** goes back. Each class remembers its own skin, and skins change nothing but the look. Your class decides your look for the whole run, whichever list your skills come from.
 
 **Accomplishments** shows your total kills and rounds cleared across all runs, and your best single run for each. These are saved between launches.
 
@@ -65,14 +73,17 @@ Going to the main menu from the pause screen keeps your run: the menu then offer
 | Resume, restart or go to the main menu while paused | Click the button, or W / S then Enter |
 | Mute music | M |
 | Music volume down / up | - and = |
-| Continue dialogue / confirm a choice | Space, Enter or left click (click the choice you want) |
-| Move the selection in menus and dialogue | W (up) / S (down) |
+| Continue dialogue / confirm a choice | Space, Enter or left click |
+| Pick a class or reward tile | Click it, or A / D then Enter or Space |
+| Move the selection in menus | W (up) / S (down) |
 
 The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
 
+Boons, relics, skills and augments are offered as tiles. A light blue shimmer marks a rare boon or medium relic, and a gold one with sparkles marks a doubled boon or large relic.
+
 **Skills**
 
-Every 5th round you either learn a new skill, or augment one you already have. There is no limit. Wizard and Cybernetic characters learn from both of those pools.
+Every new run begins by choosing a starting skill, picked at random in the same way as later ones. After that, every 5th round you either learn a new skill, or augment one you already have. There is no limit. Wizard and Cybernetic characters learn from both of those pools.
 
 - **Active** (you cast them): Giant Fireball, Frostbite Staff, Orbital Strike, Celestial Cloak, Spreading Plague.
 - **Passive** (always on): Arcane Orbit, Portal Jump, Immolate, Soul Siphon, Rapid-fire Boots, Pulse Cannon, Extra Arms, Mana Siphon, Titanium Bioskeleton, Overclocked Servos, Reinforced Bullets, Piercing Round, Ricochet.
@@ -136,6 +147,8 @@ While running with `--dev`, nothing counts toward Accomplishments and the story 
 
 ## Music
 
-A short chime plays when a reward menu opens. You also grunt when you take damage. The mute and volume keys control these too.
+A short chime plays when a reward menu opens. You also grunt when you take damage. Sword swings, fireballs, hits on enemies and enemy deaths have their own sounds. The mute and volume keys control all of these too.
 
-Combat rounds play "16-bit - Battle Theme I" by HydroGene (CC0). See `music/CREDITS.md`. Your volume setting is remembered.
+An enemy's body pulses red when you hit it, and it bursts apart when it dies.
+
+The main menu and its screens, the opening story and the class choice play "Last Journey" by crocdent (CC0). Combat rounds play "16-bit - Battle Theme I" by HydroGene (CC0). See `music/CREDITS.md`. Your volume setting is remembered.

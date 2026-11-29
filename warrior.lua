@@ -3,6 +3,7 @@
 
 local Skills = require 'skills'
 local Levels = require 'levels'
+local Sfx = require 'sfx'
 
 local Warrior = {}
 
@@ -100,6 +101,7 @@ end
 function Warrior.swing(angle)
     if player.whirlwindTimer > 0 then return end    -- already spinning
 
+    Sfx.play("swing")
     local mods = Skills.mods(player, "basic")
     local arc = SWING_ARC
     if Skills.find(player, "whirling_backswing") then
@@ -154,6 +156,7 @@ function Warrior.update(dt)
         if player.whirlwindTick <= 0 and player.whirlwindTimer > WHIRLWIND_TICK / 2 then
             player.whirlwindTick = player.whirlwindTick + WHIRLWIND_TICK
             local damage = getPower("attack") * WHIRLWIND_DAMAGE_PCT * Skills.mods(player, "whirlwind").damage
+            Sfx.play("swing", 1.15)
             hitEnemies(damage, 0, 2 * math.pi, reach)
         end
         deflectShots(0, 2 * math.pi, reach)

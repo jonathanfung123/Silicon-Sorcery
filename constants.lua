@@ -6,6 +6,8 @@ local Boss = require 'boss'
 local C = {}
  
 C.HIT_FLASH_TIME = 0.1          -- seconds to flash red when player, enemy is hit
+C.ENEMY_HIT_FLASH_TIME = 0.25   -- seconds of the red pulse on a hit enemy
+C.DEATH_EFFECT_TIME = 0.4       -- seconds the burst of a dying enemy lasts
 C.PLAYER_INVULN_TIME = 0.5      -- seconds of invulnerability after being hit
 C.PLAYER_NUMBER_COLOR = { 0.9, 0, 0 }   -- damage taken by the player
 -- Health potions: a killed enemy leaves at most one. heal is a share of max HP,

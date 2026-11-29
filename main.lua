@@ -15,7 +15,11 @@ local Enemies = require 'enemies'
 local Pickups = require 'pickups'
 local Boss = require 'boss'
 local Levels = require 'levels'
+local Sfx = require 'sfx'
+local Effects = require 'effects'
+local Skins = require 'skins'
 local Dev = require 'devtools'
+local RewardPick = require 'rewardpick'
  
 local function loadSheet(path, frameTime)
     local image = love.graphics.newImage(path)
@@ -88,8 +92,8 @@ local function damageEnemy(index, amount, stat)
     local e = enemies[index]
     amount = amount * Levels.damageMult(player.status)     -- weaker while burning
     e.enemy_hp = e.enemy_hp - amount
-    e.hitFlash = C.HIT_FLASH_TIME
- 
+    e.hitFlash = C.ENEMY_HIT_FLASH_TIME
+
     table.insert(damageNumbers, {
         x = e.x + math.random(-10, 10),
         y = e.y - e.radius,
@@ -100,6 +104,8 @@ local function damageEnemy(index, amount, stat)
  
     if e.enemy_hp <= 0 then
         table.remove(enemies, index)
+        Effects.death(e)
+        Sfx.play(e.kind == "boss" and "bossDeath" or "death", e.kind == "tank" and 0.75 or 1)
         score = score + 1
         Records.addKill()
         -- Bloodthirst
@@ -115,6 +121,8 @@ local function damageEnemy(index, amount, stat)
         if not e.summoned then Pickups.roll(e.x, e.y) end
         -- the poison moves to the closest unpoisoned enemy
         if e.poisoned and Skills.on(player, "spreading_plague") then poisonClosest(e.x, e.y) end
+    else
+        Sfx.play("hit")
     end
 end
  
@@ -248,7 +256,8 @@ local function castGiantFireball(aimX, aimY)
     local mods = Skills.mods(player, "giant_fireball")
     local dx, dy = aimX - player.x, aimY - player.y
     local dist = math.sqrt(dx * dx + dy * dy)
- 
+    Sfx.play("swoosh", 0.65)    -- deeper than the basic fireball
+
     for _, a in ipairs(fanAngles(math.atan2(dy, dx), 1 + mods.projectiles, math.rad(18))) do
         addProjectile("giant_fireball", player.x, player.y, a, 300, C.GIANT_FIREBALL_RADIUS * mods.area, mods.damage, {
             scale = C.GIANT_FIREBALL_SCALE * mods.area,
@@ -776,8 +785,8 @@ local function learnSkill(id, starting)
     local order = #player.skills - (player.startingSkill and 1 or 0)
  
     local class = player.class
-    -- The first skill picked after a round decides the player's look
-    if order == 1 and not class.keepsSprite then player.spriteKey = def.pool end
+    -- The class decides the look; the Wizard trades the stick for a staff with a first skill
+    if order == 1 and class.skilledSprite then player.spriteKey = class.skilledSprite end
     -- Every skill also grants 5% to its pool's multiplier
     if (class.pool or def.pool) == "Cybernetic" then
         player.attackMult = roundTo(player.attackMult + 0.05, 3)
@@ -835,6 +844,7 @@ local function pickNewSkills()
             id = def.id,
             label = skillLabel(def),
             text = def.text,
+            card = RewardPick.skill(def),
             apply = function() learnSkill(def.id) end,
         })
     end
@@ -862,6 +872,7 @@ local function pickStartingSkills()
             id = def.id,
             label = skillLabel(def),
             text = def.text,
+            card = RewardPick.skill(def),
             noSiphon = true,
             apply = function() learnSkill(def.id, true) end,
         })
@@ -883,6 +894,7 @@ local function pickMasteries()
             id = def.id,
             label = skillLabel(def),
             text = def.text,
+            card = RewardPick.skill(def),
             apply = function() learnSkill(def.id) end,
         })
     end
@@ -898,6 +910,7 @@ local function pickAugments(n)
             id = o.skill.id .. ":" .. o.kind,
             label = o.label,
             text = "Your power sharpens.",
+            card = RewardPick.augment(o.kind, o.label),
             apply = function() augmentSkill(o.skill, o.kind) end,
         })
     end
@@ -925,6 +938,7 @@ local function pickRelics(n)
             label = data.rarity.name .. " relic - " .. data.relic.name .. ": " .. data.relic.effect,
             text = "The relic hums in your hand.",
             color = data.rarity.color,
+            card = RewardPick.relic(data.rarity, data.relic),
             noSiphon = true,
             apply = function() Relics.grant(player, data) end,
         })
@@ -995,6 +1009,7 @@ local function pickUpgrades(n)
             label = label,
             text = text,
             color = color,
+            card = RewardPick.boon(u.id, label, u.rare, doubled),
             apply = function() u.apply(value) end,
         })
     end
@@ -1028,14 +1043,20 @@ local function startUpgrade(choices, intro)
     pendingUpgrade = nil
     if not quietNextMenu then Music.chime() end
     quietNextMenu = false
- 
-    local byId, colors = {}, {}
-    for _, u in ipairs(choices) do
+
+    local byId, colors, cards = {}, {}, {}
+    for i, u in ipairs(choices) do
+        cards[i] = u.card
         byId[u.id] = u
         if u.color then colors[u.label] = u.color end
     end
- 
+
+    -- real choices are shown as tiles; the story ending has none and stays in the dialog box
+    pickingReward = #cards > 0
+    if pickingReward then RewardPick.open(cards, intro) end
+
     narrator:startScript("upgrade", {
+        hideOptions = pickingReward,
         content = buildUpgradeScript(choices, intro),
         colors = colors,
         observe = {
@@ -1104,6 +1125,7 @@ local function startRound()
     bullets = {}
     strikes = {}
     blasts = {}
+    Effects.reset()
     enemyShots = {}
     boulders = {}
     player.dashing = false
@@ -1118,7 +1140,7 @@ local function startSkillReward()
  
     if canLearn and canAugment then
         local function route(id, label, text)
-            return { id = id, label = label, text = text, noSiphon = true,
+            return { id = id, label = label, text = text, noSiphon = true, card = RewardPick.route(id, label),
                      apply = function()
                          quietNextMenu = true      -- second step of the same reward
                          table.insert(pendingRewards, 1, id)
@@ -1173,7 +1195,8 @@ local function nextReward()
             Relics.grant(player, found)
             startUpgrade({
                 { id = "continue", label = found.rarity.name .. " relic - " .. found.relic.name,
-                  text = found.relic.effect, color = found.rarity.color, noSiphon = true, apply = function() end },
+                  text = found.relic.effect, color = found.rarity.color, noSiphon = true,
+                  card = RewardPick.relic(found.rarity, found.relic), apply = function() end },
             }, "You found a relic.")
             return
         end
@@ -1222,11 +1245,23 @@ local function runMenuAction(action)
         love.update = love.devmenu
     elseif action == "records" then
         love.update = love.records
+    elseif action == "skins" then
+        Skins.open()
+        love.update = love.skins
     elseif action == "quit" then
         love.event.quit()
     end
 end
- 
+
+-- What the skins screen asked for: "equipped", "back" or nothing
+local function runSkinAction(action)
+    if action == "equipped" then
+        playerSprites = Skins.sprites()     -- a paused run changes look too
+    elseif action == "back" then
+        love.update = love.menu
+    end
+end
+
 local function openMenu()
     Menu.reset()
     Menu.setStorySeen(hasSeenIntro())
@@ -1268,8 +1303,8 @@ local function runPauseAction(action)
         openMenu()
     end
 end
- 
--- The intro just closed: on to round 1
+
+-- The intro just closed: pick a starting skill, then round 1 starts
 local function finishIntro()
     if not Dev.enabled then markIntroSeen() end
     ignoreDash = true       -- the key that closed the intro shouldn't also dash
@@ -1279,6 +1314,9 @@ end
  
 local function openClassTiles()
     pickingClass = true
+    for _, name in ipairs({ "Wizard", "Cybernetic", "Warrior" }) do
+        ClassPick.setSprite(name, Skins.tilePath(name))
+    end
     ClassPick.open()
 end
  
@@ -1289,7 +1327,15 @@ local function pickClass(i)
     narrator:choose(i)
     if not narrator:isOpen() then finishIntro() end
 end
- 
+
+-- Tile numbers match the order of the choices in the menu script
+local function pickReward(i)
+    if not i then return end
+    pickingReward = false
+    ignoreDash = true
+    narrator:choose(i)      -- the choice's closing line then shows as usual
+end
+
 -- The story's last page stays up to be read; the next press opens the tiles
 local function storyAwaitsClass()
     return love.update == love.introDialogue and narrator:choiceState() == "ready"
@@ -1328,7 +1374,12 @@ function love.keypressed(key)
         runDevAction(Dev.keypressed(key))
         return
     end
- 
+
+    if love.update == love.skins then
+        runSkinAction(Skins.keypressed(key))
+        return
+    end
+
     -- Main menu: W/S select, Enter or Space confirm, T opens the tutorial
     if love.update == love.menu then
         runMenuAction(Menu.keypressed(key))
@@ -1366,6 +1417,11 @@ function love.keypressed(key)
         and narrator:isOpen()
     if not inDialogue then return end
  
+    if love.update == love.upgrade and pickingReward then
+        pickReward(RewardPick.keypressed(key))
+        return
+    end
+
     if love.update == love.introDialogue then
         if pickingClass then
             pickClass(ClassPick.keypressed(key))
@@ -1403,8 +1459,10 @@ end
 function love.mousemoved(x, y)
     if love.update == love.menu then Menu.mousemoved(x, y) end
     if love.update == love.devmenu then Dev.mousemoved(x, y) end
+    if love.update == love.skins then Skins.mousemoved(x, y) end
     if love.update == love.paused then pauseButtonHover(x, y) end
     if love.update == love.introDialogue and pickingClass then ClassPick.mousemoved(x, y) end
+    if love.update == love.upgrade and pickingReward then RewardPick.mousemoved(x, y) end
 end
  
 function love.mousepressed(x, y, button)
@@ -1412,10 +1470,14 @@ function love.mousepressed(x, y, button)
         runMenuAction(Menu.mousepressed(x, y, button))
     elseif love.update == love.devmenu then
         runDevAction(Dev.mousepressed(x, y, button))
+    elseif love.update == love.skins then
+        runSkinAction(Skins.mousepressed(x, y, button))
     elseif love.update == love.records then
         if button == 1 then love.update = love.menu end
     elseif love.update == love.introDialogue and pickingClass then
         pickClass(ClassPick.mousepressed(x, y, button))
+    elseif love.update == love.upgrade and pickingReward then
+        pickReward(RewardPick.mousepressed(x, y, button))
     elseif storyAwaitsClass() then
         if button == 1 then openClassTiles() end
     elseif love.update == love.paused then
@@ -1460,19 +1522,11 @@ function love.load(args)
     local customCursor = love.mouse.newCursor("sprites/cursor.png", 16, 16)
     love.mouse.setCursor(customCursor)
  
-    local function newSprite(path)
-        local image, animation = loadSheet(path, 0.2)
-        return { image = image, animation = animation }
-    end
- 
-    -- Keys match the skill pool names ("Wizard" and "Cybernetic")
-    playerSprites = {
-        starter    = newSprite("sprites/starter_wizard.png"),
-        Wizard     = newSprite("sprites/wizard.png"),
-        Cybernetic = newSprite("sprites/cyber_wizard.png"),
-        Warrior    = newSprite("sprites/warrior.png"),
-    }    
- 
+    Skins.load()
+
+    -- Keys match the skill pool names ("Wizard", "Cybernetic", "Warrior") and "starter"
+    playerSprites = Skins.sprites()     -- whichever skins are picked
+
     cyborgImage, cyborgAnimation = loadSheet("sprites/cyborg.png", 0.2)
  
     fireballImage, fireballAnimation, fireballW, fireballH = loadFireball("sprites/fireball.png", 0.1)
@@ -1600,6 +1654,7 @@ function resetGame()
     blasts = {}
     enemyShots = {}
     boulders = {}
+    Effects.reset()
     spawnQueue = {}
     levelQueue = {}             -- the level of each enemy still to spawn
     healthDrops = {}
@@ -1621,11 +1676,12 @@ function resetGame()
     ignoreDash = false
     replayIntro = false         -- set by the menu's "Replay story"
     pickingClass = false        -- the class tiles are up
+    pickingReward = false       -- the reward tiles are up
     pauseTab = "stats"
     pauseSelected = 1           -- highlighted pause screen button
     runPaused = false
     Dev.reset()
-    Music.set("stop")     -- a new run starts the track from the beginning
+    Music.rewind()        -- a new run starts the track from the beginning
 end
  
 --
@@ -1644,7 +1700,11 @@ end
 function love.devmenu(dt)
     -- Dev menu input is handled in love.keypressed
 end
- 
+
+function love.skins(dt)
+    Skins.update(dt)
+end
+
 function love.records(dt)
     -- Accomplishments input is handled in love.keypressed
 end
@@ -1731,6 +1791,7 @@ function love.gameplay(dt)
     updatePlague(dt)
     Warrior.update(dt)
     updateBlasts(dt)
+    Effects.update(dt)
     if player.portalBuffTimer > 0 then player.portalBuffTimer = player.portalBuffTimer - dt end
     
     updateDamageNumbers(dt)
@@ -1923,6 +1984,7 @@ function love.gameplay(dt)
             for _, a in ipairs(angles) do
                 addProjectile(Classes.weapons[player.weapon].projectile, player.x, player.y, a, 400, 5, mods.damage)
             end
+            if player.weapon == "fireball" then Sfx.play("swoosh") end     -- once per volley
         end
     end
  
@@ -2037,7 +2099,14 @@ function love.gameplay(dt)
  
     -- Wave cleared (a player who died on this frame gets the game over screen instead)
     if player.hp > 0 and toSpawn == 0 and #enemies == 0 then
-        finishRound()
+        if Effects.busy() then
+            -- let the last death play out; nothing left over can hurt the winner meanwhile
+            enemyShots = {}
+            boulders = {}
+            player.status = Levels.newStatus()
+        else
+            finishRound()
+        end
     end
 end
  
@@ -2098,13 +2167,13 @@ local function drawTutorial()
     entry("Dash", "Space dashes toward your cursor, stopping there if it is close. It has a short cooldown.")
     entry("Cast skills", "Left click, right click, Q, R and F (or 1 to 5) cast your active skills at the cursor.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
-    entry("Dialogue", "Click a choice, or use W and S then Space or Enter.")
+    entry("Choices", "Click a class or reward tile, or use A and D then Enter.")
     entry("Music", "M mutes. The - and = keys change the volume.")
  
     y = y + 8
     heading("UPGRADES")
     entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Enemies sometimes drop potions that heal; they vanish if left too long. Every 5th round is led by a boss.")
-    entry("Skills", "After every 5th round, learn a new skill or augment one you have. Actives are cast by you; passives are always on.")
+    entry("Skills", "Choose a first skill as you start. After every 5th round, learn a new skill or augment one you have. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
     entry("Monster levels", "Tougher ones join every 5 rounds: yellow, then green (poison), red (burn) and ice (freeze).")
  
@@ -2368,6 +2437,14 @@ local function drawScreen()
         Dev.drawMenu(menuFont, tutorialFont)
         return
     end
+    if love.update == love.skins then
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.draw(background, 0, 0, 0,
+            screenWidth / background:getWidth(),
+            screenHeight / background:getHeight())
+        Skins.draw()
+        return
+    end
     if love.update == love.records then
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.draw(background, 0, 0, 0,
@@ -2470,10 +2547,10 @@ local function drawScreen()
                 orbScale, orbScale, giantFireballW / 2, giantFireballH / 2)
         end
     end
- 
-    -- Draw enemies (light blue while slowed, red flash on top when hit)
+
+    -- Draw enemies (light blue while slowed, red pulse when hit)
     for _, e in ipairs(enemies) do
-        local flash = e.hitFlash / C.HIT_FLASH_TIME
+        local flash = e.hitFlash / C.ENEMY_HIT_FLASH_TIME
         local r, g, b = 1, 1, 1
         if e.poisoned and e.slowTimer > 0 then r, g, b = 0.3, 0.9, 0.9        -- poisoned and slowed: teal
         elseif e.poisoned then r, g, b = 0.5, 1, 0.5                          -- poisoned: green
@@ -2489,7 +2566,7 @@ local function drawScreen()
             love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.9)
             love.graphics.circle("line", e.x, e.y, e.radius * 1.4)
         end
-        love.graphics.setColor(r * tint[1], g * tint[2] * (1 - 0.8 * flash), b * tint[3] * (1 - 0.8 * flash), 1)
+        love.graphics.setColor(r * tint[1], g * tint[2], b * tint[3], 1)
         e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
         if sheen then       -- and a shine over the body, which shows on any base color
             love.graphics.setBlendMode("add")
@@ -2497,7 +2574,9 @@ local function drawScreen()
             e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
             love.graphics.setBlendMode("alpha")
         end
+        Effects.drawHitPulse(e, flash, cyborgImage, scale)
     end
+    Effects.draw()
     love.graphics.setColor(1, 1, 1, 1)
  
     -- Enemy shots: red orbs with a pale core
@@ -2683,8 +2762,12 @@ local function drawScreen()
  
     -- Dialogue UI is drawn last so it sits on top of everything
     love.graphics.setColor(1, 1, 1, 1)
-    narrator:draw()
- 
+    if love.update == love.upgrade and pickingReward then
+        RewardPick.draw()
+    else
+        narrator:draw()
+    end
+
     --Draw pause menu if game is paused
     if love.update == love.paused then
         drawPauseMenu()
@@ -2695,8 +2778,11 @@ end
 function love.draw()
     if love.update == love.gameplay then
         Music.set("play")
-    elseif love.update == love.gameover
-        or (not runPaused and (love.update == love.menu or love.update == love.records or love.update == love.devmenu)) then
+    elseif love.update == love.menu or love.update == love.records or love.update == love.tutorial
+        or love.update == love.skins
+        or love.update == love.devmenu or love.update == love.introDialogue then
+        Music.set("menu", runPaused)    -- the story and class choice before a run count too
+    elseif love.update == love.gameover then
         Music.set("stop")
     else
         Music.set("hold")     -- pause and upgrade screens: silent, keeping the position

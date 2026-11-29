@@ -3,14 +3,15 @@
 
 local Menu = {}
 
-local WIDTH, HEIGHT, GAP = 260, 40, 8     -- six buttons have to fit
-local TOP = 260                 -- below the title painted on the background
+local WIDTH, HEIGHT, GAP = 260, 34, 6     -- eight buttons have to fit
+local TOP = 252                 -- below the title painted on the background
 
 local ITEMS = {
     { id = "resume",   label = "Resume", needsRun = true },
     { id = "start",    label = "Start", labelWithRun = "New game" },
     { id = "tutorial", label = "Tutorial" },
     { id = "records",  label = "Accomplishments" },
+    { id = "skins",    label = "Skins" },
     { id = "replay",   label = "Replay story", needsStory = true },
     { id = "dev",      label = "Dev tools", needsDev = true },
     { id = "quit",     label = "Quit" },
@@ -53,10 +54,9 @@ function Menu.setStorySeen(seen)
     selected = math.min(selected, #visible())
 end
 
--- Adds the Dev tools button, with tighter spacing so seven buttons fit
+-- Adds the Dev tools button
 function Menu.setDev(on)
     devMode = on
-    if on then TOP, HEIGHT, GAP = 252, 38, 6 end
 end
 
 function Menu.setRunPaused(paused)
