@@ -6,6 +6,8 @@ local Relics = require 'relics'
 local Progression = require 'progression'
 local Music = require 'music'
 local Classes = require 'classes'
+local Menu = require 'menu'
+local Records = require 'records'
  
 local UI = {}
  
@@ -382,6 +384,7 @@ local function damageEnemy(index, amount, stat)
             player.hp = math.min(player.maxHp, player.hp + Constants.SOUL_SIPHON_HEAL)
             table.insert(player.soulTimers, Constants.SOUL_SIPHON_DURATION)
         end
+        Records.addKill()
         -- grunts called in by tanks are extras, so they leave nothing
         if not e.summoned then rollHealthDrop(e.x, e.y) end
         -- the poison moves to the closest unpoisoned enemy
@@ -1477,6 +1480,7 @@ local function nextReward()
 end
  
 local function finishRound()
+    Records.addRound()
     if round % Constants.RELIC_EVERY_ROUNDS == 0 then
         table.insert(pendingRewards, "minor")
         table.insert(pendingRewards, "epic_relic")
@@ -1492,7 +1496,6 @@ local function finishRound()
     if round % Constants.MASTERY_EVERY_ROUNDS == 0 and round <= Constants.MASTERY_EVERY_ROUNDS * Constants.MASTERY_MAX then
         table.insert(pendingRewards, "mastery")
     end
- 
     damageNumbers = {}
     nextReward()
 end
@@ -1501,14 +1504,38 @@ end
 -- Input ----------------------------------------------------------------------
 --
  
+-- What each start menu button does
+local function runMenuAction(action)
+    if action == "start" then
+        startGame()
+    elseif action == "replay" then
+        startGame()
+        replayIntro = true
+    elseif action == "tutorial" then
+        love.update = love.tutorial
+    elseif action == "records" then
+        love.update = love.records
+    elseif action == "quit" then
+        love.event.quit()
+    end
+end
+
+local function openMenu()
+    Menu.reset()
+    Menu.setStorySeen(hasSeenIntro())
+    love.update = love.menu
+end
+
 function love.keypressed(key)
     -- mute and volume work on every screen
     if Music.keypressed(key) then return end
- 
-    --Game over: Enter returns to the main menu
+
+    --Game over: Enter starts a new run, Escape goes to the main menu
     if love.update == love.gameover then
         if key == "return" or key == "kpenter" then
             startGame()
+        elseif key == "escape" then
+            openMenu()
         end
         return
     end
@@ -1520,17 +1547,19 @@ function love.keypressed(key)
         end
         return
     end
- 
-    -- Main menu: Enter starts the game, T opens the tutorial
-    if love.update == love.menu then
-        if key == "return" or key == "kpenter" then
-            startGame()
-        elseif key == "t" then
-            love.update = love.tutorial
+
+    if love.update == love.records then
+        if key == "escape" or key == "return" or key == "kpenter" then
+            love.update = love.menu
         end
         return
     end
- 
+
+    -- Main menu: W/S select, Enter or Space confirm, T opens the tutorial
+    if love.update == love.menu then
+        runMenuAction(Menu.keypressed(key))
+        return
+    end
     --Pause / resume 
     if key == "escape" or key == "tab" then
         if love.update == love.gameplay then
@@ -1585,8 +1614,16 @@ function love.keypressed(key)
     end
 end
  
+function love.mousemoved(x, y)
+    if love.update == love.menu then Menu.mousemoved(x, y) end
+end
+
 function love.mousepressed(x, y, button)
-    if love.update == love.paused then
+    if love.update == love.menu then
+        runMenuAction(Menu.mousepressed(x, y, button))
+    elseif love.update == love.records then
+        if button == 1 then love.update = love.menu end
+    elseif love.update == love.paused then
         if button == 1 then clickPauseTab(x, y) end
     elseif love.update == love.gameplay then
         if button == 1 or button == 2 then castSlot(button) end
@@ -1637,7 +1674,7 @@ function love.load()
     -- Names the save folder, so it doesn't depend on what the game folder is called
     love.filesystem.setIdentity("SiliconSorcery")
     Music.load()
- 
+    Records.load()
     cam = camera()
  
     -- Get the screen dimensions so we know where to spawn things
@@ -1687,7 +1724,7 @@ function love.load()
     narrator:init()
  
     resetGame()
-    love.update = love.menu
+    openMenu()
 end
  
 --Resets everything that changes during a run
@@ -1784,8 +1821,10 @@ function resetGame()
     shootTimer = 0
  
     score = 0
+    Records.newRun()
     pendingUpgrade = nil
     ignoreDash = false
+    replayIntro = false         -- set by the menu's "Replay story"
     pauseTab = "stats"
     Music.set("stop")     -- a new run starts the track from the beginning
 end
@@ -1900,7 +1939,16 @@ end
 function love.menu(dt)
     -- Menu input is handled in love.keypressed
 end
- 
+
+function love.records(dt)
+    -- Accomplishments input is handled in love.keypressed
+end
+
+-- Closing the game mid-run still keeps that run's kills
+function love.quit()
+    Records.save()
+end
+
 function love.tutorial(dt)
     -- Tutorial input is handled in love.keypressed
 end
@@ -1917,7 +1965,7 @@ function love.introDialogue(dt)
     if not narrator:isOpen() then
         narrator:startScript("intro", {
             -- nil makes the narrator read the full intro.ink
-            content = hasSeenIntro() and buildStartChoiceScript() or nil,
+            content = hasSeenIntro() and not replayIntro and buildStartChoiceScript() or nil,
             observe = {
                 -- the ink variable keeps its old name; "cyber" is the old value for the Gunslinger
                 origin = function(value)
@@ -1940,6 +1988,7 @@ end
  
 function love.gameplay(dt)
     if player.hp <= 0 then
+        Records.save()
         love.update = love.gameover
         return
     end
@@ -2288,10 +2337,9 @@ function UI.drawMenu()
     love.graphics.draw(background, 0, 0, 0,
         screenWidth / background:getWidth(),
         screenHeight / background:getHeight())
-    love.graphics.setFont(menuFont)
-    UI.printShadowed("Press Enter to start", screenHeight - 70)
-    UI.printShadowed("Press T for tutorial", screenHeight - 35)
+    Menu.draw(menuFont)
     love.graphics.setFont(defaultFont)
+    printShadowed("W / S to choose, Enter or click to confirm", screenHeight - 30)
 end
  
 function UI.drawTutorial()
@@ -2545,12 +2593,20 @@ function UI.drawScreen()
         love.graphics.printf("GAME OVER", 0, screenHeight / 2 - 30, screenWidth, "center")
         love.graphics.setColor(1, 1, 1)
         love.graphics.printf("Reached round " .. round .. "  -  Kills: " .. score, 0, screenHeight / 2, screenWidth, "center")
-        love.graphics.printf("Press Enter to continue", 0, screenHeight / 2 + 30, screenWidth, "center")
+        love.graphics.printf("Press Enter for a new run, or Escape for the main menu", 0, screenHeight / 2 + 30, screenWidth, "center")
         return
     end
     --draw main menu if in main menu state
     if love.update == love.menu then
         UI.drawMenu()
+        return
+    end
+    if love.update == love.records then
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.draw(background, 0, 0, 0,
+            screenWidth / background:getWidth(),
+            screenHeight / background:getHeight())
+        Records.draw(menuFont, tutorialFont)
         return
     end
     -- draw tutorial if in tutorial state
@@ -2824,7 +2880,7 @@ end
 function love.draw()
     if love.update == love.gameplay then
         Music.set("play")
-    elseif love.update == love.gameover or love.update == love.menu then
+    elseif love.update == love.gameover or love.update == love.menu or love.update == love.records then
         Music.set("stop")
     else
         Music.set("hold")     -- pause and upgrade screens: silent, keeping the position

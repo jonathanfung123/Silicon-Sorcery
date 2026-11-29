@@ -47,7 +47,9 @@ love .
 
 ## How to play
 
-On the main menu, press **Enter** to start or **T** for the tutorial.
+The main menu has **Start**, **Tutorial**, **Accomplishments**, **Replay story** (once you have seen the story) and **Quit**. Choose with **W** / **S** or the mouse, and confirm with **Enter**, **Space** or a click. **T** also opens the tutorial.
+
+**Accomplishments** shows your total kills and rounds cleared across all runs, and your best single run for each. These are saved between launches.
 
 | Action | Control |
 | --- | --- |
@@ -63,7 +65,7 @@ On the main menu, press **Enter** to start or **T** for the tutorial.
 | Continue dialogue / confirm a choice | Space, Enter or left click (click the choice you want) |
 | Move the selection in menus and dialogue | W (up) / S (down) |
 
-The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. The game ends when your health reaches 0; press **Enter** to start a new run.
+The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
 
 **Skills**
 
@@ -85,7 +87,7 @@ A cleared round has a 35% chance to offer 1 of 3 relics: small (white), medium (
 - **Shooters** (purple, from round 3) keep their distance and fire slow shots you can dodge.
 - **Tanks** (large and red, from round 6) are slow, very tough and hit twice as hard. They call in grunts and throw boulders: move out of the red circle before it lands.
 
-The opening story plays only the first time. After that, a new run just asks you to choose your starting set. To see the story again, delete the `intro_seen` file in the game's LÖVE save folder (on macOS, `~/Library/Application Support/LOVE/SiliconSorcery/`).
+The opening story plays only the first time. After that, a new run just asks you to choose your starting set. To see the story again, choose **Replay story** on the main menu.
 
 ## Music
 
