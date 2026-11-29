@@ -1628,6 +1628,14 @@ local function finishRound()
         table.insert(pendingRewards, "mastery")
     end
     damageNumbers = {}
+    if Boss.isBossRound(round) then
+        local healed = math.min(player.maxHp - player.hp, player.maxHp * C.BOSS_HEAL_PCT)
+        if healed > 0 then      -- the number shows once the rewards are chosen
+            player.hp = player.hp + healed
+            table.insert(damageNumbers, { x = player.x, y = player.y - 50,
+                text = "+" .. math.floor(healed), stat = "heal", timer = 0 })
+        end
+    end
     nextReward()
 end
  
@@ -2284,8 +2292,8 @@ function love.gameplay(dt)
     
     updateDamageNumbers(dt)
     
-    -- Health regeneration
-    if player.regen > 0 and not Skills.on(player, "soul_siphon") then
+    -- Health regeneration, but none while a portal waits, or standing about would heal fully
+    if player.regen > 0 and not Skills.on(player, "soul_siphon") and not Portal.isOpen() then
         player.hp = math.min(player.maxHp, player.hp + player.regen * dt)
     end
  
@@ -2712,7 +2720,7 @@ local function drawTutorial()
  
     y = y + 8
     heading("STATS")
-    entry("Health", "You lose when it reaches 0. Health regen restores some every second.")
+    entry("Health", "You lose when it reaches 0. Beating a boss restores half.")
     entry("Armor", "Flat damage removed from every hit, after damage reduction. Hits always deal at least 1.")
     entry("Damage reduction", "Percent of incoming damage ignored, up to 95%.")
     entry("Physical and magic power", "The base damage of physical and magic attacks. Multipliers add a percent bonus.")
