@@ -189,7 +189,7 @@ Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium 
 
 ### Tags and augments
 
-Each skill has tags (projectile, magic, physical, area, cooldown, stat, melee, ranged). Relics boost every skill with a matching tag, including the basic attack. **Melee** marks strikes up close (sword and fist attacks, EMP Blast); **ranged** marks skills that hit from afar (the wand and gun, and their shots, beams and strikes). Melee and ranged only decide which relics apply. The code for augmenting a skill (+1 projectile, size, cooldown, damage or a stronger stat bonus) still exists, but no reward currently offers augments.
+Each skill has tags (projectile, magic, physical, area, cooldown, stat, melee, ranged). Relics boost every skill with a matching tag, including the basic attack. **Melee** marks strikes up close (sword and fist attacks, EMP Blast); **ranged** marks skills that hit from afar (the wand and gun, and their shots, beams and strikes). Melee and ranged only decide which relics apply. The code for augmenting a skill (+1 projectile, area of effect, cooldown, damage or a stronger stat bonus) still exists, but no reward currently offers augments.
 
 Extra Arms is shelved: it is defined in `skills.lua` but not offered.
 

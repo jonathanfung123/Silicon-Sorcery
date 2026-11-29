@@ -151,10 +151,11 @@ end
 
 -- Call after each step of a dash
 function Brawler.dashStrike()
-    local damage = getPower("attack") * DASH_DAMAGE_PCT * Skills.mods(player, "basic").damage
+    local mods = Skills.mods(player, "basic")
+    local damage = getPower("attack") * DASH_DAMAGE_PCT * mods.damage
     for i = #enemies, 1, -1 do
         local e = enemies[i]
-        if not dashHits[e] and distanceTo(e) < player.radius + e.radius + DASH_MARGIN then
+        if not dashHits[e] and distanceTo(e) < e.radius + (player.radius + DASH_MARGIN) * mods.area then
             dashHits[e] = true
             damageEnemy(i, damage, "physical")
         end

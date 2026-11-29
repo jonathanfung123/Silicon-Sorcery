@@ -6,7 +6,7 @@
 local Skills = {}
 
 local AUGMENT_DAMAGE = 0.30         -- +damage per augment
-local AUGMENT_AREA = 0.25           -- +size per augment
+local AUGMENT_AREA = 0.25           -- +area of effect (radius, reach or width) per augment
 local AUGMENT_COOLDOWN = 0.85       -- cooldown multiplier per augment
 local MIN_COOLDOWN_MULT = 0.40      -- cooldowns never drop below this share of the original
 local MULTI_SHOT_PROJECTILES = 2    -- Multi-shot: added to every projectile skill and the basic attack
@@ -421,7 +421,7 @@ function Skills.augmentOptions(player)
         end
 
         if def.has.projectile then add("projectile", "+1 projectile") end
-        if def.has.area then add("area", "+" .. AUGMENT_AREA * 100 .. "% size") end
+        if def.has.area then add("area", "+" .. AUGMENT_AREA * 100 .. "% area of effect") end
         if def.has.cooldown and Skills.mods(player, s.id).cooldown > MIN_COOLDOWN_MULT then
             add("cooldown", math.floor((1 - AUGMENT_COOLDOWN) * 100 + 0.5) .. "% shorter cooldown")
         end

@@ -2730,7 +2730,7 @@ function drawPauseMenu()
     -- Skills, actives first: name and tags, then any augments on a second line
     local x, y = boxX + 270, boxY + 45
     local width = boxW - 270 - 16
-    local augmentNames = { damage = "damage", area = "size", cooldown = "cooldown", projectile = "projectile", stat = "boost" }
+    local augmentNames = { damage = "damage", area = "area", cooldown = "cooldown", projectile = "projectile", stat = "boost" }
  
     local function section(kind, title)
         love.graphics.setColor(0.6, 0.85, 1, 1)
