@@ -152,7 +152,7 @@ local function damageEnemy(index, amount, stat)
         Effects.death(e)
         Sfx.play(e.kind == "boss" and "bossDeath" or "death", e.kind == "tank" and 0.75 or 1)
         score = score + 1
-        Records.addKill()
+        Records.addKill(player.class.id)
         -- Bloodthirst
         if player.killHeal > 0 and player.hp > 0 then
             player.hp = math.min(player.maxHp, player.hp + player.killHeal)
@@ -1330,6 +1330,7 @@ end
 -- Sets up the next wave
 local function startRound()
     round = round + 1
+    if round == 1 then Records.startRun(player.class.id) end
     waveSize = C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)
     if Boss.isBossRound(round) then
         local escorts = math.floor(waveSize * Boss.ESCORT_SHARE)
@@ -1465,7 +1466,7 @@ end
 -- Queues the rewards for the wave that was just cleared
 local function finishRound()
     if Dev.interceptClear() then return end
-    Records.addRound()
+    Records.addRound(player.class.id)
     table.insert(pendingRewards, "minor")
     if math.random() < Relics.CHANCE then
         table.insert(pendingRewards, "relic")                         -- sometimes a random relic

@@ -60,7 +60,7 @@ Going to the main menu from the pause screen keeps your run: the menu then offer
 
 Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** then **Enter** to choose; **Escape** goes back. Each class remembers its own skin, and skins change nothing but the look. Your class decides your look for the whole run, whichever list your skills come from.
 
-**Accomplishments** shows your total kills and rounds cleared across all runs, and your best single run for each. These are saved between launches.
+**Accomplishments** is a table with a column for all runs and one for each class: runs played, best run (most rounds cleared), most kills in a run, total kills and total rounds cleared. These are saved between launches. Runs and class columns only count games played since class tracking was added, so the **All** column can be higher than the classes add up to.
 
 | Action | Control |
 | --- | --- |
