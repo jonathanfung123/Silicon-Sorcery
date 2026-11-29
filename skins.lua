@@ -1,25 +1,53 @@
--- Looks for the Cybernetic character: which one is picked (kept in the game's save
--- folder) and the screen for picking it. A skin changes nothing but the picture.
+-- Looks for each class: which one is picked (kept in the game's save folder)
+-- and the screen for picking it. A skin changes nothing but the picture.
 
 local anim8 = require 'libraries/anim8'
 
 local Skins = {}
 
-local FILE = "skin"
+local FILE = "skin"             -- one "Class=skin_id" line per class
 
-local LIST = {
-    { id = "original",     name = "Original",     path = "sprites/cyber_wizard.png" },
-    { id = "visor",        name = "Visor",        path = "sprites/cyber_wizard_visor.png" },
-    { id = "half_machine", name = "Half Machine", path = "sprites/cyber_wizard_half_machine.png" },
-    { id = "neon_hood",    name = "Neon Hood",    path = "sprites/cyber_wizard_neon_hood.png" },
+-- `sprites` maps main.lua's sprite keys to pictures. The first one is shown on the
+-- class tile. The Wizard has two: "starter" (stick) and "Wizard" (staff).
+local function wizardSkin(id, name, suffix)
+    return { id = id, name = name, sprites = {
+        { key = "starter", path = "sprites/starter_wizard" .. suffix .. ".png" },
+        { key = "Wizard",  path = "sprites/wizard" .. suffix .. ".png" },
+    } }
+end
+
+local function oneSkin(key, id, name, path)
+    return { id = id, name = name, sprites = { { key = key, path = "sprites/" .. path .. ".png" } } }
+end
+
+local CLASSES = {
+    { name = "Wizard", skins = {
+        wizardSkin("original", "Original", ""),
+        wizardSkin("ember_mage", "Ember Mage", "_ember_mage"),
+        wizardSkin("frost_sage", "Frost Sage", "_frost_sage"),
+        wizardSkin("necromancer", "Necromancer", "_necromancer"),
+    } },
+    { name = "Cybernetic", skins = {
+        oneSkin("Cybernetic", "original", "Original", "cyber_wizard"),
+        oneSkin("Cybernetic", "visor", "Visor", "cyber_wizard_visor"),
+        oneSkin("Cybernetic", "half_machine", "Half Machine", "cyber_wizard_half_machine"),
+        oneSkin("Cybernetic", "neon_hood", "Neon Hood", "cyber_wizard_neon_hood"),
+    } },
+    { name = "Warrior", skins = {
+        oneSkin("Warrior", "original", "Original", "warrior"),
+        oneSkin("Warrior", "black_knight", "Black Knight", "warrior_black_knight"),
+        oneSkin("Warrior", "viking", "Viking", "warrior_viking"),
+        oneSkin("Warrior", "paladin", "Paladin", "warrior_paladin"),
+    } },
 }
 
 local WIDTH, HEIGHT, GAP = 170, 240, 20
 local TOP = 170
+local TAB_W, TAB_H, TAB_TOP = 180, 36, 122
 local BACK_W, BACK_H, BACK_TOP = 200, 40, 470
 
-local equipped = 1
-local selected = 1              -- a tile's number, or #LIST + 1 for the Back button
+local tab = 1                   -- which class is shown
+local selected = 1              -- a tile's number, or one past the tiles for the Back button
 local titleFont, textFont
 
 local function sprite(path, nearest)
@@ -34,61 +62,108 @@ function Skins.load()
     titleFont = love.graphics.newFont(34)
     textFont = love.graphics.newFont(18)
 
-    local saved = love.filesystem.getInfo(FILE) and love.filesystem.read(FILE)
-    equipped = 1
-    for i, skin in ipairs(LIST) do
-        skin.game = sprite(skin.path)
-        skin.preview = sprite(skin.path, true)      -- sharp when drawn large
-        if skin.id == saved then equipped = i end
+    local saved = love.filesystem.getInfo(FILE) and love.filesystem.read(FILE) or ""
+    -- the first version saved only the Cybernetic skin's id
+    if saved ~= "" and not saved:find("=") then saved = "Cybernetic=" .. saved end
+
+    for _, class in ipairs(CLASSES) do
+        local id = saved:match(class.name .. "=([%w_]+)")
+        class.equipped = 1
+        for i, skin in ipairs(class.skins) do
+            if skin.id == id then class.equipped = i end
+            for _, s in ipairs(skin.sprites) do
+                s.game = sprite(s.path)
+                s.preview = sprite(s.path, true)    -- sharp when drawn large
+            end
+        end
     end
 end
 
--- The picked look, for drawing in game
-function Skins.current()
-    return LIST[equipped].game
+local function equippedSkin(class)
+    return class.skins[class.equipped]
 end
 
-function Skins.currentPath()
-    return LIST[equipped].path
+-- The picked looks for every class, keyed like main.lua's playerSprites
+function Skins.sprites()
+    local list = {}
+    for _, class in ipairs(CLASSES) do
+        for _, s in ipairs(equippedSkin(class).sprites) do list[s.key] = s.game end
+    end
+    return list
+end
+
+-- The picture for a class's tile on the class screen
+function Skins.tilePath(className)
+    for _, class in ipairs(CLASSES) do
+        if class.name == className then return equippedSkin(class).sprites[1].path end
+    end
+end
+
+local function showTab(i)
+    tab = (i - 1) % #CLASSES + 1
+    selected = CLASSES[tab].equipped
 end
 
 function Skins.open()
-    selected = equipped
+    showTab(1)
 end
 
 function Skins.update(dt)
-    for _, skin in ipairs(LIST) do skin.preview.animation:update(dt) end
+    for _, skin in ipairs(CLASSES[tab].skins) do
+        for _, s in ipairs(skin.sprites) do s.preview.animation:update(dt) end
+    end
 end
 
 local function rect(i)
-    if i > #LIST then
+    local count = #CLASSES[tab].skins
+    if i > count then
         return (love.graphics.getWidth() - BACK_W) / 2, BACK_TOP, BACK_W, BACK_H
     end
-    local total = #LIST * WIDTH + (#LIST - 1) * GAP
+    local total = count * WIDTH + (count - 1) * GAP
     return (love.graphics.getWidth() - total) / 2 + (i - 1) * (WIDTH + GAP), TOP, WIDTH, HEIGHT
 end
 
+local function tabRect(i)
+    local total = #CLASSES * TAB_W + (#CLASSES - 1) * GAP
+    return (love.graphics.getWidth() - total) / 2 + (i - 1) * (TAB_W + GAP), TAB_TOP, TAB_W, TAB_H
+end
+
+local function inside(x, y, rx, ry, w, h)
+    return x >= rx and x <= rx + w and y >= ry and y <= ry + h
+end
+
 local function itemAt(x, y)
-    for i = 1, #LIST + 1 do
-        local rx, ry, w, h = rect(i)
-        if x >= rx and x <= rx + w and y >= ry and y <= ry + h then return i end
+    for i = 1, #CLASSES[tab].skins + 1 do
+        if inside(x, y, rect(i)) then return i end
     end
 end
 
+local function save()
+    local lines = {}
+    for _, class in ipairs(CLASSES) do
+        table.insert(lines, class.name .. "=" .. equippedSkin(class).id)
+    end
+    love.filesystem.write(FILE, table.concat(lines, "\n"))     -- if it fails, the picks just aren't remembered
+end
+
 local function choose(i)
-    if i > #LIST then return "back" end
-    equipped = i
-    love.filesystem.write(FILE, LIST[i].id)     -- if it fails, the pick just isn't remembered
+    if i > #CLASSES[tab].skins then return "back" end
+    CLASSES[tab].equipped = i
+    save()
     return "equipped"
 end
 
 -- Returns "equipped", "back" or nil
 function Skins.keypressed(key)
-    local count = #LIST + 1
-    if key == "a" or key == "left" or key == "w" then
+    local count = #CLASSES[tab].skins + 1
+    if key == "a" or key == "left" then
         selected = (selected - 2) % count + 1
-    elseif key == "d" or key == "right" or key == "s" then
+    elseif key == "d" or key == "right" then
         selected = selected % count + 1
+    elseif key == "w" or key == "up" or key == "q" then
+        showTab(tab - 1)
+    elseif key == "s" or key == "down" or key == "tab" or key == "e" then
+        showTab(tab + 1)
     elseif key == "return" or key == "kpenter" or key == "space" then
         return choose(selected)
     elseif key == "escape" then
@@ -103,6 +178,12 @@ end
 -- Returns "equipped", "back" or nil
 function Skins.mousepressed(x, y, button)
     if button ~= 1 then return end
+    for i = 1, #CLASSES do
+        if inside(x, y, tabRect(i)) then
+            showTab(i)
+            return
+        end
+    end
     local i = itemAt(x, y)
     if i then
         selected = i
@@ -110,9 +191,8 @@ function Skins.mousepressed(x, y, button)
     end
 end
 
-local function panel(i)
-    local x, y, w, h = rect(i)
-    local chosen = i == selected
+-- A framed box, gold when highlighted
+local function box(chosen, x, y, w, h)
     if chosen then
         love.graphics.setColor(0.18, 0.15, 0.08, 0.97)
     else
@@ -128,43 +208,61 @@ local function panel(i)
     end
     love.graphics.rectangle("line", x, y, w, h, 10, 10)
     love.graphics.setLineWidth(1)
-    return x, y, w, h
+end
+
+local function label(text, x, y, w, h)
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.printf(text, x, y + (h - textFont:getHeight()) / 2, w, "center")
 end
 
 -- Draws the screen's contents over whatever background is already there
 function Skins.draw()
     local screenWidth = love.graphics.getWidth()
+    local class = CLASSES[tab]
 
     love.graphics.setColor(0, 0, 0, 0.82)
-    love.graphics.rectangle("fill", 10, 60, screenWidth - 20, 480, 8, 8)
+    love.graphics.rectangle("fill", 10, 45, screenWidth - 20, 510, 8, 8)
 
     love.graphics.setFont(titleFont)
     love.graphics.setColor(1, 1, 1, 1)
-    love.graphics.printf("CYBERNETIC SKINS", 0, 90, screenWidth, "center")
+    love.graphics.printf("SKINS", 0, 66, screenWidth, "center")
 
-    for i, skin in ipairs(LIST) do
-        local x, y, w = panel(i)
+    love.graphics.setFont(textFont)
+    for i, other in ipairs(CLASSES) do
+        local x, y, w, h = tabRect(i)
+        box(i == tab, x, y, w, h)
+        label(other.name, x, y, w, h)
+    end
+
+    for i, skin in ipairs(class.skins) do
+        local x, y, w, h = rect(i)
+        box(i == selected, x, y, w, h)
         -- a light backing, so the dark skins show up
         love.graphics.setColor(0.72, 0.75, 0.82, 1)
         love.graphics.rectangle("fill", x + 12, y + 12, w - 24, 150, 8, 8)
         love.graphics.setColor(1, 1, 1, 1)
-        skin.preview.animation:draw(skin.preview.image, x + w / 2 - 64, y + 23, 0, 4, 4)
+        local first = skin.sprites[1].preview
+        if skin.sprites[2] then     -- both of the Wizard's forms, side by side
+            local second = skin.sprites[2].preview
+            first.animation:draw(first.image, x + 15, y + 55, 0, 2, 2)
+            second.animation:draw(second.image, x + w - 79, y + 55, 0, 2, 2)
+        else
+            first.animation:draw(first.image, x + w / 2 - 64, y + 23, 0, 4, 4)
+        end
 
-        love.graphics.setFont(textFont)
         love.graphics.printf(skin.name, x, y + 176, w, "center")
-        if i == equipped then
+        if i == class.equipped then
             love.graphics.setColor(0.4, 1, 0.5, 1)
             love.graphics.printf("Equipped", x, y + 205, w, "center")
         end
     end
 
-    local x, y, w, h = panel(#LIST + 1)
-    love.graphics.setFont(textFont)
-    love.graphics.setColor(1, 1, 1, 1)
-    love.graphics.printf("Back", x, y + (h - textFont:getHeight()) / 2, w, "center")
+    local x, y, w, h = rect(#class.skins + 1)
+    box(selected > #class.skins, x, y, w, h)
+    label("Back", x, y, w, h)
 
     love.graphics.setColor(1, 1, 1, 0.7)
-    love.graphics.printf("Click a skin, or use A / D then Enter. Escape returns.", 0, 428, screenWidth, "center")
+    love.graphics.printf("Click, or A / D then Enter. W / S or Tab changes class. Escape returns.", 0, 428, screenWidth, "center")
     love.graphics.setColor(1, 1, 1, 1)
 end
 

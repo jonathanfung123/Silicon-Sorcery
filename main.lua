@@ -701,8 +701,8 @@ local function learnSkill(id)
     local order = #player.skills
 
     local class = player.class
-    -- The first skill decides the player's look
-    if order == 1 and not class.keepsSprite then player.spriteKey = def.pool end
+    -- The class decides the look; the Wizard trades the stick for a staff with a first skill
+    if order == 1 and class.skilledSprite then player.spriteKey = class.skilledSprite end
     -- Every skill also grants 5% to its pool's multiplier
     if (class.pool or def.pool) == "Cybernetic" then
         player.attackMult = roundTo(player.attackMult + 0.05, 3)
@@ -1127,7 +1127,7 @@ end
 -- What the skins screen asked for: "equipped", "back" or nothing
 local function runSkinAction(action)
     if action == "equipped" then
-        playerSprites.Cybernetic = Skins.current()     -- a paused run changes look too
+        playerSprites = Skins.sprites()     -- a paused run changes look too
     elseif action == "back" then
         love.update = love.menu
     end
@@ -1185,7 +1185,9 @@ end
 
 local function openClassTiles()
     pickingClass = true
-    ClassPick.setSprite("Cybernetic", Skins.currentPath())
+    for _, name in ipairs({ "Wizard", "Cybernetic", "Warrior" }) do
+        ClassPick.setSprite(name, Skins.tilePath(name))
+    end
     ClassPick.open()
 end
 
@@ -1383,20 +1385,10 @@ function love.load(args)
     local customCursor = love.mouse.newCursor("sprites/cursor.png", 16, 16)
     love.mouse.setCursor(customCursor)
  
-    local function newSprite(path)
-        local image, animation = loadSheet(path, 0.2)
-        return { image = image, animation = animation }
-    end
-
     Skins.load()
 
-    -- Keys match the skill pool names ("Wizard" and "Cybernetic")
-    playerSprites = {
-        starter    = newSprite("sprites/starter_wizard.png"),
-        Wizard     = newSprite("sprites/wizard.png"),
-        Cybernetic = Skins.current(),       -- whichever skin is picked
-        Warrior    = newSprite("sprites/warrior.png"),
-    }    
+    -- Keys match the skill pool names ("Wizard", "Cybernetic", "Warrior") and "starter"
+    playerSprites = Skins.sprites()     -- whichever skins are picked
 
     cyborgImage, cyborgAnimation = loadSheet("sprites/cyborg.png", 0.2)
 
@@ -2336,7 +2328,7 @@ local function drawScreen()
         end
     end
 
-    -- Draw enemies (light blue while slowed, red flash on top when hit)
+    -- Draw enemies (light blue while slowed, red pulse when hit)
     for _, e in ipairs(enemies) do
         local flash = e.hitFlash / C.ENEMY_HIT_FLASH_TIME
         local r, g, b = 1, 1, 1
@@ -2354,8 +2346,7 @@ local function drawScreen()
             love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.9)
             love.graphics.circle("line", e.x, e.y, e.radius * 1.4)
         end
-        Effects.drawHitGlow(e, flash)
-        love.graphics.setColor(r * tint[1], g * tint[2] * (1 - 0.8 * flash), b * tint[3] * (1 - 0.8 * flash), 1)
+        love.graphics.setColor(r * tint[1], g * tint[2], b * tint[3], 1)
         e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
         if sheen then       -- and a shine over the body, which shows on any base color
             love.graphics.setBlendMode("add")
@@ -2363,12 +2354,7 @@ local function drawScreen()
             e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
             love.graphics.setBlendMode("alpha")
         end
-        if flash > 0 then   -- the body lights up red, whatever its base color
-            love.graphics.setBlendMode("add")
-            love.graphics.setColor(1, 0, 0, 0.9 * flash)
-            e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
-            love.graphics.setBlendMode("alpha")
-        end
+        Effects.drawHitPulse(e, flash, cyborgImage, scale)
     end
     Effects.draw()
     love.graphics.setColor(1, 1, 1, 1)

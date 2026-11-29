@@ -7,6 +7,7 @@ Classes.byId = {
         id = "wizard",
         weapon = "fireball",
         sprite = "starter",
+        skilledSprite = "Wizard",   -- the look once a first skill is learned
         skillGroups = { "Wizard", "Cybernetic" },
     },
     cyber = {
@@ -22,7 +23,6 @@ Classes.byId = {
         -- "Shared" is the skills from other pools that don't shoot (see skills.lua)
         skillGroups = { "Warrior", "Shared" },
         stats = { maxHp = 220, defense = 2, damageReduction = 0.10, speed = 210 },
-        keepsSprite = true,         -- learning a first skill doesn't change the look
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
         fillSkillChoices = true,    -- offer 2 skills even once one group is used up
         -- upgrade names and flavour text that would otherwise mention a staff or ammunition

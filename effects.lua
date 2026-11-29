@@ -43,13 +43,27 @@ function Effects.update(dt)
     end
 end
 
--- Red glow behind an enemy that was just hit; `strength` runs from 1 down to 0
-function Effects.drawHitGlow(e, strength)
+-- Paints every visible pixel of a sprite in the current color
+local SILHOUETTE = [[
+    vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+        return vec4(color.rgb, color.a * step(0.5, Texel(tex, uv).a));
+    }
+]]
+local PULSE_ALPHA = 0.45        -- how red the body gets at the peak
+local silhouette
+
+-- Washes the whole body of an enemy that was just hit in red, fading in and out once
+-- as `strength` runs from 1 down to 0. Call after drawing the enemy.
+function Effects.drawHitPulse(e, strength, image, scale)
     if strength <= 0 then return end
-    love.graphics.setColor(1, 0.05, 0.05, 0.28 * strength)
-    for _, spread in ipairs({ 2.0, 1.65, 1.3 }) do      -- stacked, so it is densest in the middle
-        love.graphics.circle("fill", e.x, e.y, e.radius * spread)
-    end
+    silhouette = silhouette or love.graphics.newShader(SILHOUETTE)
+    -- starts part way up, so the hit shows at once
+    local alpha = PULSE_ALPHA * math.sin(math.pi * (0.2 + 0.8 * (1 - strength)))
+
+    love.graphics.setShader(silhouette)
+    love.graphics.setColor(1, 0.08, 0.08, alpha)
+    e.animation:draw(image, e.x, e.y, 0, scale, scale, 16, 16)
+    love.graphics.setShader()
 end
 
 function Effects.draw()

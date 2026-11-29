@@ -51,7 +51,13 @@ The main menu has **Start**, **Tutorial**, **Accomplishments**, **Skins**, **Rep
 
 Going to the main menu from the pause screen keeps your run: the menu then offers **Resume** and **New game**. The run is held only while the game is open; quitting, or starting a new run, discards it.
 
-**Skins** changes how the Cybernetic character looks: Original, Visor, Half Machine or Neon Hood. Click one, or use **A** / **D** then **Enter**; **Escape** goes back. The choice is saved and changes nothing but the look. It also shows when a Wizard takes on the Cybernetic look by learning a Cybernetic skill first.
+**Skins** changes how each class looks, with a tab per class:
+
+- **Wizard:** Original, Ember Mage, Frost Sage, Necromancer
+- **Cybernetic:** Original, Visor, Half Machine, Neon Hood
+- **Warrior:** Original, Black Knight, Viking, Paladin
+
+Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** then **Enter** to choose; **Escape** goes back. Each class remembers its own skin, and skins change nothing but the look. Your class decides your look for the whole run, whichever list your skills come from.
 
 **Accomplishments** shows your total kills and rounds cleared across all runs, and your best single run for each. These are saved between launches.
 
@@ -140,6 +146,6 @@ While running with `--dev`, nothing counts toward Accomplishments and the story 
 
 A short chime plays when a reward menu opens. You also grunt when you take damage. Sword swings, fireballs, hits on enemies and enemy deaths have their own sounds. The mute and volume keys control all of these too.
 
-An enemy glows red when you hit it and bursts apart when it dies.
+An enemy's body pulses red when you hit it, and it bursts apart when it dies.
 
 The main menu and its screens, the opening story and the class choice play "Last Journey" by crocdent (CC0). Combat rounds play "16-bit - Battle Theme I" by HydroGene (CC0). See `music/CREDITS.md`. Your volume setting is remembered.
