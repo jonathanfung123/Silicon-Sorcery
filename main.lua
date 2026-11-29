@@ -1164,13 +1164,17 @@ local function pickNewSkills()
     return choices
 end
  
--- Up to 3 random skills, active or passive, that the class can use with its weapon.
--- Masteries are left out, since they come later.
+-- Up to 3 random active skills the class can use with its weapon; a run never starts
+-- with a passive. Masteries are left out, since they come later.
 local function pickStartingSkills()
-    local available = unlearnedSkills()
+    local actives = {}
+    for _, def in ipairs(unlearnedSkills()) do
+        if def.type == "active" and not def.mastery then table.insert(actives, def) end
+    end
+
     local choices = {}
-    while #choices < 3 and #available > 0 do
-        local def = table.remove(available, math.random(#available))
+    while #choices < 3 and #actives > 0 do
+        local def = table.remove(actives, math.random(#actives))
         table.insert(choices, {
             id = def.id,
             label = skillLabel(def),
@@ -1182,7 +1186,7 @@ local function pickStartingSkills()
     end
     return choices
 end
- 
+
 -- The masteries the player can take now: not taken yet, and next to one already taken on
 -- the class's mastery tree (or branching straight from its start)
 local function pickTreeMasteries()
