@@ -273,6 +273,11 @@ The arena changes as each new monster level arrives, and from round 26 the fight
 
 Portals appear only when the map changes. Once you have chosen your rewards after the last round on a map, a portal opens in the arena and you have to walk into it. A screen then shows the new map and a warning about its hazard, and waits for **Enter**, **Space** or a click. Otherwise the next round starts straight away.
 
+**Desert monsters** (rounds 6-10 only, including the round 10 boss's escorts)
+
+- **Sand worms** travel underground as a mound of sand, where nothing can hit them. The ground cracks and a red circle shows where one is about to come up. It strikes as it bursts out, stays put for 2.5 seconds, when you can kill it, then digs down again. It leaves a hole that halves your speed, like quicksand, for 10 seconds.
+- **Mummies** run at you. One that gets close lights a 1.5 second fuse and keeps coming, pulsing red faster and faster, then explodes for five times a grunt's damage. Kill it while it is pulsing and it drops and explodes where it fell 1.2 seconds later. Killed before that, it just dies.
+
 Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building and stacking like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
 
 Each run starts on the class screen, with a tile each for **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP) and **Ranger** (bow, physical damage). Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.

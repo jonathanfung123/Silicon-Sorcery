@@ -20,6 +20,7 @@ local Levels = require 'levels'
 local Arenas = require 'arenas'
 local Portal = require 'portal'
 local Vampire = require 'vampire'
+local Desert = require 'desert'
 local Anim = require 'anim'
 local Melee = require 'melee'
 local Sfx = require 'sfx'
@@ -169,6 +170,7 @@ local function damageEnemy(index, amount, stat, raw)
         table.remove(enemies, index)
         if e.kind == "boss" then bossSlain = true end
         Effects.death(e)
+        Desert.onDeath(e)             -- a lit mummy still goes off
         Sfx.play(e.kind == "boss" and "bossDeath" or "death", e.kind == "tank" and 0.75 or 1)
         score = score + 1
         Records.addKill(player.class.id)
@@ -1401,6 +1403,7 @@ local function startRound()
     Boss.startRound(round)
     Arenas.reset(round)           -- this round's map and its hazards
     Portal.reset()
+    Desert.reset()
     enemySpawnTimer = math.huge   -- the first enemy appears right away
     shootTimer = 0
     Warrior.reset()
@@ -1876,6 +1879,7 @@ function love.load(args)
     Cyber.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder })
+    Desert.setup({ hurtPlayer = hurtPlayer })
     Vampire.setup({ spawnEnemy = Enemies.spawn, showHeal = function(x, y, amount)
         table.insert(damageNumbers, { x = x, y = y, text = "+" .. math.floor(amount), stat = "heal", timer = 0 })
     end })
@@ -2007,6 +2011,7 @@ function resetGame()
     boulders = {}
     Effects.reset()
     Cyber.reset()
+    Desert.reset()
     spawnQueue = {}
     levelQueue = {}             -- the level of each enemy still to spawn
     healthDrops = {}
@@ -2127,6 +2132,7 @@ local function dismissEscorts()
     enemies, spawnQueue, levelQueue = {}, {}, {}
     toSpawn = 0
     enemyShots, boulders = {}, {}
+    Desert.reset()
 end
 
 function love.gameplay(dt)
@@ -2319,6 +2325,8 @@ function love.gameplay(dt)
         local stunned = (e.stunTimer or 0) > 0
         if stunned then
             e.stunTimer = e.stunTimer - dt      -- EMP Blast: neither moves nor attacks
+        elseif e.kind == "worm" then
+            -- rooted where it came up
         elseif Melee.holds(e) then
             -- planted while it winds up a punch
         elseif e.kind == "shooter" or e.kind == "vampire" then
@@ -2350,6 +2358,7 @@ function love.gameplay(dt)
     Enemies.updateTanks(dt)
     Boss.update(dt)
     Vampire.update(dt)
+    Desert.update(dt)
     Enemies.updateBoulders(dt)
  
     -- Automatic attack toward the mouse: a punch, a sword swing, or a shot
@@ -2523,7 +2532,7 @@ function love.gameplay(dt)
     if bossSlain and player.hp > 0 then dismissEscorts() end
 
     -- Wave cleared (a player who died on this frame gets the game over screen instead)
-    if player.hp > 0 and toSpawn == 0 and #enemies == 0 then
+    if player.hp > 0 and toSpawn == 0 and #enemies == 0 and Desert.pending() == 0 then
         if Portal.isOpen() then
             -- walking to the portal after a boss: nothing can hurt on the way
             enemyShots = {}
@@ -2931,6 +2940,7 @@ local function drawScreen()
         return
     end
     Arenas.draw(round, meadow)
+    Arenas.drawHoles()
     Portal.draw(menuFont)
  
     -- Boulder landing spots, filling in as the rock comes down
@@ -3014,6 +3024,8 @@ local function drawScreen()
     end
 
     drawIcePatches()         -- on the ground, under the enemies
+    Desert.drawGround()
+    Desert.drawBombs()
 
     -- Draw enemies (light blue while slowed, red pulse when hit)
     for _, e in ipairs(enemies) do
@@ -3025,6 +3037,8 @@ local function drawScreen()
         if (e.stunTimer or 0) > 0 then r, g, b = 0.45, 0.9, 1 end             -- stunned: electric blue
         if e.kind == "vampire" or e.kind == "bat" then
             Vampire.drawEnemy(e, r, g, b, flash)
+        elseif e.kind == "worm" or e.kind == "mummy" then
+            Desert.drawEnemy(e, r, g, b, flash)
         else
             local enemyType = C.ENEMY_TYPES[e.kind]
             local tint = enemyType.tint
@@ -3232,7 +3246,7 @@ local function drawScreen()
     end
     if round > 0 then
         hudText("Round " .. round, 10, "right")
-        hudText("Enemies left: " .. (toSpawn + #enemies), 42, "right")
+        hudText("Enemies left: " .. (toSpawn + #enemies + Desert.pending()), 42, "right")
     end
     Boss.draw(hudFont)
     if love.update == love.gameplay then Dev.drawHud(defaultFont) end
@@ -3244,7 +3258,7 @@ local function drawScreen()
         local barW = screenWidth - 20
         local barY = screenHeight - barH - 10
  
-        local frac = (waveSize > 0) and (waveSize - toSpawn - #enemies) / waveSize or 0
+        local frac = (waveSize > 0) and (waveSize - toSpawn - #enemies - Desert.pending()) / waveSize or 0
  
         love.graphics.setColor(0, 0, 0, 0.6)                  -- background
         love.graphics.rectangle("fill", barX, barY, barW, barH, 4, 4)

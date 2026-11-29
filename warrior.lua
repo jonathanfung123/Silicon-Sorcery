@@ -6,6 +6,7 @@ local Levels = require 'levels'
 local Sfx = require 'sfx'
 local C = require 'constants'
 local Skins = require 'skins'
+local Desert = require 'desert'
 local Anim = require 'anim'
 
 local Warrior = {}
@@ -126,7 +127,7 @@ end
 function Warrior.activateRage()
     if not isWarrior() or player.rageCharge < RAGE_MAX or player.rageTime > 0
         or player.hp <= 0 or Levels.frozen(player.status)
-        or (#enemies == 0 and toSpawn == 0) then return end
+        or (#enemies == 0 and toSpawn == 0 and Desert.pending() == 0) then return end
     player.rageDuration = Skills.find(player, "undying_rage") and UNDYING_RAGE_DURATION or RAGE_DURATION
     player.rageTime = player.rageDuration
     player.rageAge = 0
