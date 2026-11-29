@@ -1205,8 +1205,9 @@ local function nextReward()
             local found = Relics.rollRandom(player)
             Relics.grant(player, found)
             startUpgrade({
-                { id = "continue", label = found.rarity.name .. " relic - " .. found.relic.name,
-                  text = found.relic.effect, color = found.rarity.color, noSiphon = true,
+                -- the effect goes in the label, since a text line starting with "+" would be read as an ink choice
+                { id = "continue", label = found.rarity.name .. " relic - " .. found.relic.name .. ": " .. found.relic.effect,
+                  text = "You pocket the " .. found.relic.name .. ".", color = found.rarity.color, noSiphon = true,
                   card = RewardPick.relic(found.rarity, found.relic), apply = function() end },
             }, "You found a relic.")
             return
