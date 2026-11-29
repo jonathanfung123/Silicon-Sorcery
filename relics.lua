@@ -5,7 +5,7 @@
 --
 -- A relic with a `tag` only drops for a character that uses that tag right now: their basic
 -- attack or a skill they have learned (and can use with their weapon). Relics without one,
--- like max HP, move speed, armor, regen, attack speed and damage reduction, can drop for anyone.
+-- like max HP, move speed, armor, regen, attack speed, crit chance and damage reduction, can drop for anyone.
 --
 -- Avoid [ ] { } | characters in names and effects, since they become ink source.
  
@@ -46,6 +46,9 @@ end
 local function attackSpeed(pct)
     return function(player) player.attackSpeed = player.attackSpeed + pct end
 end
+local function crit(amount)
+    return function(player) player.critChance = player.critChance + amount end
+end
 local function maxHp(amount)
     return function(player)
         player.maxHp = player.maxHp + amount
@@ -67,6 +70,7 @@ Relics.pool = {
         { id = "riveted_plate", name = "Riveted Plate",  effect = "+10 armor",             apply = armor(10) },
         { id = "mending_moss", name = "Mending Moss",   effect = "+1 HP regen per second", apply = regen(1) },
         { id = "quick_spring", name = "Quick Spring",   effect = "+6% attack speed",      apply = attackSpeed(0.06) },
+        { id = "lucky_coin", name = "Lucky Coin",     effect = "+5% critical strike chance", apply = crit(0.05) },
     },
     rare = {
         { id = "runed_crystal", name = "Runed Crystal",  effect = "+10% magic damage",      tag = "magic", apply = damage("magic", 0.10) },
@@ -81,6 +85,7 @@ Relics.pool = {
         { id = "tempered_bulwark", name = "Tempered Bulwark", effect = "+20 armor",         apply = armor(20) },
         { id = "troll_sinew", name = "Troll Sinew",    effect = "+2.5 HP regen per second", apply = regen(2.5) },
         { id = "hummingbird_feather", name = "Hummingbird Feather", effect = "+12% attack speed", apply = attackSpeed(0.12) },
+        { id = "weighted_dice", name = "Weighted Dice",  effect = "+10% critical strike chance", apply = crit(0.10) },
     },
     epic = {
         { id = "sorcerous_reactor", name = "Sorcerous Reactor", effect = "+15% magic damage", tag = "magic", apply = damage("magic", 0.15) },
@@ -95,6 +100,7 @@ Relics.pool = {
         { id = "aegis_core", name = "Aegis Core",     effect = "+30 armor",               apply = armor(30) },
         { id = "undying_seed", name = "Undying Seed",   effect = "+5 HP regen per second",  apply = regen(5) },
         { id = "tempest_coil", name = "Tempest Coil",   effect = "+25% attack speed",      apply = attackSpeed(0.25) },
+        { id = "fate_needle", name = "Fate Needle",    effect = "+15% critical strike chance", apply = crit(0.15) },
     },
     legendary = {
         { id = "splitter_prism", name = "Splitter Prism", effect = "+1 projectile to all projectile skills", tag = "projectile",

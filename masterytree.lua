@@ -1,6 +1,7 @@
 -- The mastery tree shown after a boss round: the class's masteries as nodes on a round
 -- board, branching out from a start node. A node can only be taken once the node before
--- it on its branch is (classes.lua lists each class's masteries and their parents).
+-- it on its branch is, or for a node where branches meet, any one of them
+-- (classes.lua lists each class's masteries and their parents).
 --
 -- Like RewardPick it only says which choice was picked; what the choice does stays with
 -- the menu script in main.lua. A choice's card is { mastery = id } for a node, or
@@ -53,11 +54,12 @@ local function countLeaves(n)
 end
 
 -- Branches fan out from the start node; each node sits RING_STEP further out than its parent
-local function placeAll(rootChildren)
+local function placeAll(rootChildren, converging)
     local total = 0
     for _, n in ipairs(rootChildren) do total = total + countLeaves(n) end
-    -- two branches make a V, three or more go all the way round
-    local span = math.min(2 * math.pi, total * 2 * math.pi / 3)
+    -- two branches make a V, three or more go all the way round. When branches meet again
+    -- at a shared node they stay in a narrower fan, so the joining edges don't cross the board.
+    local span = math.min(2 * math.pi, total * (converging and math.pi / 3 or 2 * math.pi / 3))
 
     local function place(n, depth, first)
         local angle = -math.pi / 2 + span * (first + n.leaves / 2 - total / 2) / total
@@ -93,18 +95,27 @@ function MasteryTree.prepare(newClass, isTaken)
     local parents = class.masteryParents or {}
     for _, id in ipairs(class.masteries or {}) do
         local def = Skills.byId[id]
-        local n = { id = id, def = def, card = RewardPick.skill(def), parentId = parents[id],
+        local p = parents[id]
+        local n = { id = id, def = def, card = RewardPick.skill(def),
+                    parentIds = type(p) == "table" and p or (p and { p } or {}),
                     children = {}, taken = isTaken(id) }
         table.insert(nodes, n)
         byId[id] = n
     end
 
+    -- the first parent is the branch a node is drawn on; any others just get an edge too
     local rootChildren = {}
+    local converging = false
     for _, n in ipairs(nodes) do
-        n.parent = n.parentId and byId[n.parentId]
+        n.parents = {}
+        for _, pid in ipairs(n.parentIds) do
+            if byId[pid] then table.insert(n.parents, byId[pid]) end
+        end
+        n.parent = n.parents[1]
+        if #n.parents > 1 then converging = true end
         table.insert(n.parent and n.parent.children or rootChildren, n)
     end
-    placeAll(rootChildren)
+    placeAll(rootChildren, converging)
 end
 
 -- Where everything goes on this screen size: the board on the left, the panel on its right
@@ -279,11 +290,13 @@ local function drawBoard(cx, cy, time)
     love.graphics.setLineWidth(1)
 end
 
--- The line from a node's parent (or the start) out to the node
-local function drawEdge(n, time)
-    local x1, y1 = nodePosition(n.parent or root)
+-- The line from one of a node's parents (or the start) out to the node. An edge from a
+-- parent that isn't taken stays dim, even when another parent has opened the node.
+local function drawEdge(n, from, time)
+    local x1, y1 = nodePosition(from)
     local x2, y2 = nodePosition(n)
     local s = state(n)
+    if from ~= root and not from.taken then s = "locked" end
 
     love.graphics.setColor(0, 0, 0, 0.6)                -- a groove under every path
     love.graphics.setLineWidth(11)
@@ -415,8 +428,17 @@ local function drawPanel()
     text(titleFont, s == "taken" and GOLD or s == "open" and OPEN or WHITE, def.name)
     local status = s == "taken" and "Mastery - taken" or s == "open" and "Mastery - available" or "Mastery - locked"
     text(smallFont, s == "locked" and LOCKED_TEXT or WHITE, status, 0.85)
-    if s == "locked" and entry.parent and not entry.parent.taken then
-        text(smallFont, LOCKED_TEXT, "Take " .. entry.parent.def.name .. " first.")
+    if s == "locked" and #entry.parents > 0 then
+        local names, anyTaken = {}, false
+        for _, p in ipairs(entry.parents) do
+            table.insert(names, p.def.name)
+            anyTaken = anyTaken or p.taken
+        end
+        if not anyTaken then
+            local list = #names == 1 and names[1]
+                or table.concat(names, ", ", 1, #names - 1) .. " or " .. names[#names]
+            text(smallFont, LOCKED_TEXT, "Take " .. list .. " first.")
+        end
     end
     if def.weapon then
         text(smallFont, WHITE, def.weapon:sub(1, 1):upper() .. def.weapon:sub(2) .. " only.", 0.7)
@@ -454,7 +476,10 @@ function MasteryTree.draw()
     love.graphics.printf(heading, 40, 30, screenWidth - 80, "center")
 
     drawBoard(cx, cy, time)
-    for _, n in ipairs(nodes) do drawEdge(n, time) end
+    for _, n in ipairs(nodes) do
+        if #n.parents == 0 then drawEdge(n, root, time) end
+        for _, p in ipairs(n.parents) do drawEdge(n, p, time) end
+    end
     drawRoot(time)
     for _, n in ipairs(nodes) do drawNode(n, time) end
     drawPanel()

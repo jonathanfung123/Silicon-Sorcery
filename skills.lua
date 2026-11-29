@@ -6,7 +6,7 @@
 local Skills = {}
 
 local AUGMENT_DAMAGE = 0.30         -- +damage per augment
-local AUGMENT_AREA = 0.25           -- +size per augment
+local AUGMENT_AREA = 0.25           -- +area of effect (radius, reach or width) per augment
 local AUGMENT_COOLDOWN = 0.85       -- cooldown multiplier per augment
 local MIN_COOLDOWN_MULT = 0.40      -- cooldowns never drop below this share of the original
 local MULTI_SHOT_PROJECTILES = 2    -- Multi-shot: added to every projectile skill and the basic attack
@@ -196,6 +196,14 @@ Skills.list = {
       tags = {},
       text = "Your arrows refuse to stop at one.",
       desc = "Your arrows and arrow skills bounce once to the nearest other enemy after they hit." },
+    { id = "lucky_volley", name = "Lucky Volley", pool = "Ranger", type = "passive", icon = "gem",
+      tags = {},
+      text = "Fortune favors the quick draw.",
+      desc = "Each arrow you loose has a chance equal to your critical strike chance to bring an extra arrow, and with Chain Arrow the same chance to bounce one more time." },
+    { id = "precision", name = "Precision", pool = "Ranger", type = "passive", icon = "crosshair",
+      tags = {},
+      text = "You stop aiming at enemies and start aiming at their weak points.",
+      desc = "+50% critical strike chance, and your critical strikes deal 75% extra damage instead of 50%." },
 
     -- Warrior masteries (listed in classes.lua)
     { id = "executioner", weapon = "sword", reserve = PASSIVE_MANA_RESERVE, name = "Executioner", pool = "Warrior", type = "passive",
@@ -294,6 +302,17 @@ end
 -- Weapon-locked skills do nothing otherwise.
 function Skills.on(player, id)
     return Skills.find(player, id) ~= nil and Skills.weaponOk(player, id)
+end
+
+-- Whether a mastery's prerequisite is met: no parent, the parent, or any one of a list
+function Skills.parentsMet(player, id)
+    local parents = (player.class.masteryParents or {})[id]
+    if not parents then return true end
+    if type(parents) == "string" then return Skills.find(player, parents) ~= nil end
+    for _, p in ipairs(parents) do
+        if Skills.find(player, p) then return true end
+    end
+    return false
 end
 
 -- Only some classes use mana; for the rest, skills are free and limited by cooldown alone
@@ -402,7 +421,7 @@ function Skills.augmentOptions(player)
         end
 
         if def.has.projectile then add("projectile", "+1 projectile") end
-        if def.has.area then add("area", "+" .. AUGMENT_AREA * 100 .. "% size") end
+        if def.has.area then add("area", "+" .. AUGMENT_AREA * 100 .. "% area of effect") end
         if def.has.cooldown and Skills.mods(player, s.id).cooldown > MIN_COOLDOWN_MULT then
             add("cooldown", math.floor((1 - AUGMENT_COOLDOWN) * 100 + 0.5) .. "% shorter cooldown")
         end
