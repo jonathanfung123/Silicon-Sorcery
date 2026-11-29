@@ -65,7 +65,9 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Action | Control |
 | --- | --- |
 | Move | WASD or arrow keys |
-| Aim | Mouse (attacks fire automatically toward the cursor) |
+| Aim | Mouse (attacks fire automatically toward the cursor, except the Ranger's bow) |
+| Shoot the bow (Ranger) | Left click; hold to charge |
+| Cast skills (Ranger) | Right click or 1, then Q or 2, R or 3, F or 4, and 5 |
 | Dash | Space (toward the cursor) |
 | Final Smash (Brawler) or Rage (Warrior), when charged | Shift |
 | Cast active skills 1 and 2 | Left and right click, or 1 and 2 |
@@ -176,6 +178,8 @@ Tanks and bosses are never knocked back.
 | Vampirism | Mastery | - | 2% lifesteal (see Lifesteal below) |
 
 ### Ranger (150 HP, 5% critical strike chance)
+
+The bow is fired by hand. Let go within 1.5 s for a normal arrow (range 400), after 1.5 s for 1.5x damage, speed and range, or after 3 s for 2x of each. You move 30% slower while holding, and clicking fast can't beat your attack speed. A freeze or pause drops the charge.
 
 Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium Bioskeleton, Overclocked Servos), like the Warrior.
 

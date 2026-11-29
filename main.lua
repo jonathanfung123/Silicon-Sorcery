@@ -21,6 +21,7 @@ local Arenas = require 'arenas'
 local Portal = require 'portal'
 local Vampire = require 'vampire'
 local Anim = require 'anim'
+local Bow = require 'bow'
 local Melee = require 'melee'
 local Sfx = require 'sfx'
 local Effects = require 'effects'
@@ -766,6 +767,44 @@ end
  
 -- Active skills -------------------------------------------------------------
  
+-- The basic ranged attack. `power` is the bow's charge: it scales damage, speed and
+-- range together. The wand and gun always use 1 and have no range limit.
+local function fireVolley(aimAngle, power)
+    local bow = player.weapon == "bow"
+    local mods = Skills.mods(player, "basic")
+    local count = 1 + mods.projectiles
+    if bow and luckyRoll() then count = count + 1 end   -- Lucky Volley
+    local angles = fanAngles(aimAngle, count, math.rad(10))
+
+    -- Extra Arms: more shots out to either side, 30 degrees and then wider
+    local arms = Skills.find(player, "extra_arms")
+    if arms then
+        for i = 1, 2 + arms.augments.projectile do
+            local side = (i % 2 == 1) and -1 or 1
+            table.insert(angles, aimAngle + side * math.rad(30 + 15 * math.floor((i - 1) / 2)))
+        end
+    end
+
+    local speed = bow and C.ARROW_SPEED * power or 400
+    for _, a in ipairs(angles) do
+        local range = bow and C.BOW_RANGE * power or nil
+        addProjectile(Classes.weapons[player.weapon].projectile, player.x, player.y, a, speed, 5,
+            mods.damage * power, { range = range, travelRemaining = range, power = power })
+    end
+    if player.weapon == "wand" then Sfx.play("swoosh") end     -- once per volley
+    if bow then Sfx.play("swoosh", 1.8 / math.sqrt(power)) end
+end
+
+local function looseArrows(power)
+    local mouseX, mouseY = love.mouse.getPosition()
+    Anim.attack(player)
+    fireVolley(math.atan2(mouseY - player.y, mouseX - player.x), power)
+end
+
+local function castLabels()
+    return Bow.equipped() and C.BOW_CAST_LABELS or C.CAST_LABELS
+end
+
 local function activeSkills()
     local list = {}
     for _, s in ipairs(player.skills) do
@@ -1402,6 +1441,7 @@ local function startRound()
     shootTimer = 0
     Warrior.reset()
     Brawler.reset()
+    Bow.reset()
     Cyber.reset()
     -- every round starts with all abilities ready
     for _, s in ipairs(player.skills) do s.charge = 1 end
@@ -1706,6 +1746,7 @@ function love.keypressed(key)
     --Pause / resume 
     if key == "escape" or key == "e" then
         if love.update == love.gameplay then
+            Bow.cancel()
             love.update = love.paused
             pauseTab = "stats"
             pauseSelected = 1
@@ -1725,7 +1766,8 @@ function love.keypressed(key)
  
     if love.update == love.gameplay then
         if Dev.hotkey(key) then return end
-        if C.CAST_KEYS[key] then castSlot(C.CAST_KEYS[key]) end
+        local castKeys = Bow.equipped() and C.BOW_CAST_KEYS or C.CAST_KEYS
+        if castKeys[key] then castSlot(castKeys[key]) end
         if key == "lshift" or key == "rshift" then     -- each does nothing for other classes
             Brawler.finalSmash()
             Warrior.activateRage()
@@ -1809,7 +1851,11 @@ function love.mousepressed(x, y, button)
             runPauseAction(pauseButtonAt(x, y))
         end
     elseif love.update == love.gameplay then
-        if button == 1 or button == 2 then castSlot(button) end
+        if Bow.equipped() then      -- left shoots, right casts the first skill
+            if button == 1 then Bow.press() elseif button == 2 then castSlot(1) end
+        elseif button == 1 or button == 2 then
+            castSlot(button)
+        end
     elseif button == 1 and (love.update == love.introDialogue or love.update == love.upgrade)
         and narrator:isOpen() and narrator:onClick(x, y) then
         love.keypressed("space")   -- confirm exactly as the keyboard does
@@ -2201,7 +2247,7 @@ function love.gameplay(dt)
  
     -- 0 while frozen, a crawl while slowed afterwards
     -- the map can slow the walk (quicksand) or make it slide (ice)
-    local moveSpeed = Levels.moveSpeed(player.status, player.speed) * Warrior.speedMult()
+    local moveSpeed = Levels.moveSpeed(player.status, player.speed) * Warrior.speedMult() * Bow.speedMult()
     local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed, dt)
     player.x = player.x + velocityX * dt
     player.y = player.y + velocityY * dt
@@ -2355,7 +2401,8 @@ function love.gameplay(dt)
     local isFists = player.weapon == "fists"
     local interval = isSword and Warrior.attackInterval() or isFists and Brawler.attackInterval()
         or C.BASE_SHOOT_RATE / player.attackSpeed
-    if shootTimer >= interval and not Levels.frozen(player.status) then
+    Bow.update(dt, looseArrows)            -- the bow is fired by hand
+    if not Bow.equipped() and shootTimer >= interval and not Levels.frozen(player.status) then
         shootTimer = 0
  
         local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
@@ -2365,26 +2412,7 @@ function love.gameplay(dt)
         elseif isFists then
             Brawler.punch(aimAngle)
         else
-            local mods = Skills.mods(player, "basic")
-            local count = 1 + mods.projectiles
-            if player.weapon == "bow" and luckyRoll() then count = count + 1 end   -- Lucky Volley
-            local angles = fanAngles(aimAngle, count, math.rad(10))
- 
-            -- Extra Arms: more shots out to either side, 30 degrees and then wider
-            local arms = Skills.find(player, "extra_arms")
-            if arms then
-                for i = 1, 2 + arms.augments.projectile do
-                    local side = (i % 2 == 1) and -1 or 1
-                    table.insert(angles, aimAngle + side * math.rad(30 + 15 * math.floor((i - 1) / 2)))
-                end
-            end
- 
-            local speed = player.weapon == "bow" and C.ARROW_SPEED or 400
-            for _, a in ipairs(angles) do
-                addProjectile(Classes.weapons[player.weapon].projectile, player.x, player.y, a, speed, 5, mods.damage)
-            end
-            if player.weapon == "wand" then Sfx.play("swoosh") end     -- once per volley
-            if player.weapon == "bow" then Sfx.play("swoosh", 1.8) end
+            fireVolley(aimAngle, 1)
         end
     end
  
@@ -2441,9 +2469,11 @@ function love.gameplay(dt)
         else
             b.x = b.x + b.dx * b.speed * dt
             b.y = b.y + b.dy * b.speed * dt
+            if b.travelRemaining then b.travelRemaining = b.travelRemaining - b.speed * dt end
  
-            -- Remove bullet if it goes off screen
-            if b.x < 0 or b.x > screenWidth or b.y < 0 or b.y > screenHeight then
+            -- Remove bullet if it goes off screen, or has flown its range
+            if b.x < 0 or b.x > screenWidth or b.y < 0 or b.y > screenHeight
+                or (b.travelRemaining and b.travelRemaining <= 0) then
                 table.remove(bullets, b_idx)
             else
                 local hit = false
@@ -2481,6 +2511,7 @@ function love.gameplay(dt)
                                     local a = math.atan2(target.y - b.y, target.x - b.x)
                                     b.dx, b.dy, b.angle = math.cos(a), math.sin(a), a
                                     b.chainsLeft = b.chainsLeft - 1
+                                    b.travelRemaining = b.range       -- enough to get there
                                     hit = false   -- keep the arrow alive
                                 end
                             end
@@ -2594,7 +2625,7 @@ local function drawTutorial()
  
     heading("CONTROLS")
     entry("Move", "WASD.")
-    entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. The Warrior swings a sword; the Brawler punches; the Ranger shoots arrows.")
+    entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. The Ranger instead clicks to shoot; hold to charge. Its skills: right click, Q, R, F.")
     entry("Dash", "Space dashes to your cursor. Shift: Brawler's Final Smash or Warrior's Rage.")
     entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana, no cooldowns.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
@@ -2698,7 +2729,7 @@ function drawSkillBar()
         love.graphics.rectangle("line", x, y, w, h, 4, 4)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.printf(Skills.byId[s.id].short, x, y + 3, w, "center")
-        love.graphics.printf(C.CAST_LABELS[i], x, y + 19, w, "center")
+        love.graphics.printf(castLabels()[i], x, y + 19, w, "center")
  
         if not Skills.weaponOk(player, s.id) then
             -- wrong weapon: darkened and crossed out
@@ -2824,7 +2855,7 @@ function drawPauseMenu()
             if def.type == kind then
                 slot, count = slot + 1, count + 1
                 local line = def.name
-                if kind == "active" then line = C.CAST_LABELS[slot] .. "  " .. line end
+                if kind == "active" then line = castLabels()[slot] .. "  " .. line end
                 love.graphics.print(line, x, y)
                 love.graphics.setColor(0.65, 0.65, 0.7, 1)
                 love.graphics.printf(table.concat(def.tags, ", "), x, y, width, "right")
@@ -2995,7 +3026,8 @@ local function drawScreen()
     Anim.draw(player, sprite.image, 1.5, Warrior.armPose() or Brawler.armPose(sprite.image))
     love.graphics.setColor(1, 1, 1, 1)
     Warrior.drawEyes()                  -- red while raging
-    Anim.drawWeapon(shootTimer * player.attackSpeed / C.BASE_SHOOT_RATE)
+    Anim.drawWeapon(Bow.equipped() and Bow.pull() or 0)
+    Bow.draw()
     Warrior.draw()
     Brawler.draw()
     Cyber.draw()
@@ -3090,7 +3122,10 @@ local function drawScreen()
             -- skill arrows are tinted and a little larger
             if b.kind == "explosive_arrow" then love.graphics.setColor(1, 0.6, 0.3, 1)
             elseif b.kind == "ice_arrow" then love.graphics.setColor(0.6, 0.9, 1, 1) end
-            local s = b.kind == "arrow" and 1 or 1.3
+            local s = b.kind == "arrow" and (b.power or 1) ^ 0.6 or 1.3
+            if b.kind == "arrow" and (b.power or 1) > 1 then
+                love.graphics.setColor(C.BOW_COLORS[b.power >= C.BOW_MULT[3] and 3 or 2])
+            end
             arrowAnimation:draw(arrowImage, b.x, b.y, b.angle, s, s, arrowW / 2, arrowH / 2)
             love.graphics.setColor(1, 1, 1, 1)
         elseif b.kind == "icicle" then
