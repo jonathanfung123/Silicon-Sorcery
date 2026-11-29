@@ -1,5 +1,5 @@
--- The Ranger's bow, fired by hand: a left click shoots, and holding charges a
--- stronger shot that goes when the button is let go.
+-- The Ranger's bow: it shoots by itself, and holding the left button instead charges
+-- a stronger shot that goes when the button is let go.
 -- Uses the global `player` from main.lua. On the player: bowHold is the seconds the
 -- button has been held (nil when it isn't), bowQueued the multiplier of a shot
 -- waiting for the reload, and bowReload the seconds until the next can go.
@@ -30,7 +30,7 @@ function Bow.press()
     player.bowHold, player.bowQueued = 0, nil
 end
 
--- 1 for a quick shot, 2 for a medium one, 3 at full charge
+-- 1 while not charged enough to count, 2 for a medium shot, 3 at full charge
 local function tier(hold)
     if hold >= C.BOW_MAX_TIME then return 3 end
     return hold >= C.BOW_MEDIUM_TIME and 2 or 1
@@ -50,14 +50,16 @@ function Bow.update(dt, fire)
         local now = tier(player.bowHold)
         if now > before then Sfx.play("hit", now == 3 and 2.6 or 2) end    -- a click at each step
         if not love.mouse.isDown(1) then
-            player.bowQueued = C.BOW_MULT[now]
+            -- let go too soon and there is no charged shot: the automatic ones just resume
+            player.bowQueued = now > 1 and C.BOW_MULT[now] or nil
             player.bowHold = nil
         end
     end
 
-    -- clicking fast can't beat the fire rate: the shot waits for the reload
-    if player.bowQueued and player.bowReload <= 1e-6 then
-        local mult = player.bowQueued
+    -- automatic shots pause while the string is held. A charged shot waits for the
+    -- reload too, so nothing beats the fire rate.
+    if not player.bowHold and player.bowReload <= 1e-6 then
+        local mult = player.bowQueued or C.BOW_MULT[1]
         player.bowQueued = nil
         player.bowReload = C.BASE_SHOOT_RATE / player.attackSpeed
         fire(mult)
@@ -73,7 +75,9 @@ end
 -- How far back the string is drawn, 0 to 1
 function Bow.pull()
     if player.bowQueued then return 1 end
-    if not player.bowHold then return 0 end
+    if not player.bowHold then      -- drawing back for the next automatic shot
+        return math.max(0, 1 - (player.bowReload or 0) * player.attackSpeed / C.BASE_SHOOT_RATE)
+    end
     return 0.35 + 0.65 * math.min(1, player.bowHold / C.BOW_MAX_TIME)
 end
 
