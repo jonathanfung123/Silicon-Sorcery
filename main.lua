@@ -17,6 +17,9 @@ local Enemies = require 'enemies'
 local Pickups = require 'pickups'
 local Boss = require 'boss'
 local Levels = require 'levels'
+local Arenas = require 'arenas'
+local Portal = require 'portal'
+local Vampire = require 'vampire'
 local Sfx = require 'sfx'
 local Effects = require 'effects'
 local Skins = require 'skins'
@@ -130,16 +133,21 @@ local function updateLeech(dt)
     player.hp = math.min(player.maxHp, player.hp + total)
 end
 
-local function damageEnemy(index, amount, stat)
+-- `raw` deals exactly `amount`: no multipliers or crits, and it charges no Final Smash
+local function damageEnemy(index, amount, stat, raw)
     local e = enemies[index]
-    amount = amount * Levels.damageMult(player.status)     -- weaker while burning or shocked
-    amount = amount * Warrior.damageMult(e)                 -- Executioner and Rage
+    if not raw then
+        amount = amount * Levels.damageMult(player.status)     -- weaker while burning or shocked
+        amount = amount * Warrior.damageMult(e)                 -- Executioner and Rage
+    end
     -- critical strike: a chance for extra damage (chance past 100% does nothing)
-    local crit = math.random() < player.critChance
+    local crit = not raw and math.random() < player.critChance
     if crit then
         amount = amount * (1 + (Skills.find(player, "precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS))
     end
-    startLeech(math.min(amount, math.max(0, e.enemy_hp)))
+    local removed = math.min(amount, math.max(0, e.enemy_hp))
+    startLeech(removed)
+    if not raw then Brawler.chargeFromHit(e, removed) end
     Warrior.addRage()                                       -- Berserk
     e.enemy_hp = e.enemy_hp - amount
     e.hitFlash = C.ENEMY_HIT_FLASH_TIME
@@ -222,15 +230,18 @@ end
 local function updateStatus(dt)
     for _, share in ipairs(Levels.update(player.status, dt)) do
         local damage = math.max(1, player.maxHp * share * (1 - getDamageReduction()))
+        Brawler.chargeFromHurt(math.min(damage, player.hp))
         player.hp = player.hp - damage
         showPlayerDamage(damage)
         Warrior.addRage()
+        Vampire.onPlayerDamaged(damage)
     end
     if Levels.frozen(player.status) then player.dashing = false end
 end
  
--- `level` is the attacker's, which decides any effect the hit leaves behind
-local function hurtPlayer(amount, level)
+-- `level` is the attacker's, which decides any effect the hit leaves behind.
+-- `attacker` is the enemy that touched the player, if one did.
+local function hurtPlayer(amount, level, attacker)
     if player.invulnTimer > 0 then return end
     if Warrior.blocks() then        -- Iron Skin: no damage and no monster effect
         player.invulnTimer = C.PLAYER_INVULN_TIME
@@ -240,12 +251,16 @@ local function hurtPlayer(amount, level)
     -- armor and percent reduction both scale the hit down (minimum 1)
     local damage = math.max(1, amount * armorMult() * (1 - getDamageReduction())
         * Levels.takenMult(player.status))     -- harder while poisoned or burning
+    Brawler.chargeFromHurt(math.min(damage, player.hp))
     player.hp = player.hp - damage
     Warrior.addRage()                   -- Berserk
     player.hitFlashTimer = C.HIT_FLASH_TIME
     player.invulnTimer = C.PLAYER_INVULN_TIME
     showPlayerDamage(damage)
     Levels.apply(player.status, level)
+    -- the bite takes hold first, so it feeds the vampire too
+    if attacker then Vampire.onHit(attacker) end
+    Vampire.onPlayerDamaged(damage)
     if player.class.id == "brawler" then Brawler.onHurt() end
  
     -- The hit that breaks the cloak is still reduced; the cloak fades 1 second later
@@ -815,7 +830,7 @@ local function castSlot(slot)
  
     local mouseX, mouseY = love.mouse.getPosition()
     if casts[s.id](mouseX, mouseY) ~= false then
-        s.charge = 0
+        if not Skills.noCooldown(player, s.id) then s.charge = 0 end    -- the Wizard pays mana instead
         player.mana = player.mana - cost
     end
 end
@@ -918,8 +933,11 @@ local upgradePool = {
       apply = function(v) player.damageReduction = math.min(0.95, roundTo(player.damageReduction + v / 100, 3)) end },
     { id = "cast_speed", base = 15, decimals = 0, rare = 0.03,   -- percent
       when = function()
-          return player.class.id == "wizard"     -- others have few or no spells
-              or Skills.find(player, "celestial_cloak") ~= nil or Skills.find(player, "portal_jump") ~= nil
+          -- only with something it speeds up: the Wizard's actives have no cooldown
+          for _, id in ipairs({ "celestial_cloak", "portal_jump", "arcane_orbit", "spreading_plague" }) do
+              if Skills.find(player, id) then return true end
+          end
+          return false
       end,
       label = function(v) return "Arcane Tempo - +" .. fmt(v) .. "% cast speed" end,
       text = "Your spells come faster than thought.",
@@ -1060,7 +1078,9 @@ local function skillLabel(def)
     local kind = def.mastery and "Mastery" or (def.type == "active" and "Active" or "Passive")
     local notes = {}
     if def.weapon then table.insert(notes, def.weapon:sub(1, 1):upper() .. def.weapon:sub(2) .. " only.") end
-    if def.manaCost and Skills.usesMana(player) then table.insert(notes, "Costs " .. def.manaCost .. " mana.") end
+    if Skills.noCooldown(player, def.id) then
+        table.insert(notes, "No cooldown: costs " .. Skills.manaCost(player, def.id) .. " mana.")
+    end
     if def.reserve and Skills.usesMana(player) then table.insert(notes, "Reserves " .. fmt(def.reserve * 100) .. "% of your mana.") end
     return def.name .. " - " .. kind
         .. (#def.tags > 0 and (" (" .. table.concat(def.tags, ", ") .. ")") or "")
@@ -1371,6 +1391,8 @@ local function startRound()
     bossSlain = false
     toSpawn = waveSize
     Boss.startRound(round)
+    Arenas.reset(round)           -- this round's map and its hazards
+    Portal.reset()
     enemySpawnTimer = math.huge   -- the first enemy appears right away
     shootTimer = 0
     Warrior.reset()
@@ -1483,7 +1505,12 @@ local function nextReward()
         end
     end
  
-    startRound()
+    if Portal.leadsToNewMap(round) then     -- the way on is a portal to walk into
+        player.status = Levels.newStatus()
+        Portal.open(player)
+    else
+        startRound()
+    end
     love.update = love.gameplay
 end
  
@@ -1624,6 +1651,11 @@ end
 function love.keypressed(key)
     -- mute and volume work on every screen
     if Music.keypressed(key) then return end
+
+    if love.update == love.transition then
+        if key == "return" or key == "kpenter" or key == "space" then Portal.skip() end
+        return
+    end
  
     --Game over: Enter starts a new run, Escape goes to the main menu
     if love.update == love.gameover then
@@ -1689,6 +1721,7 @@ function love.keypressed(key)
     if love.update == love.gameplay then
         if Dev.hotkey(key) then return end
         if C.CAST_KEYS[key] then castSlot(C.CAST_KEYS[key]) end
+        if key == "lshift" or key == "rshift" then Brawler.finalSmash() end
         return
     end
  
@@ -1746,7 +1779,9 @@ function love.mousemoved(x, y)
 end
  
 function love.mousepressed(x, y, button)
-    if love.update == love.menu then
+    if love.update == love.transition then
+        if button == 1 then Portal.skip() end
+    elseif love.update == love.menu then
         runMenuAction(Menu.mousepressed(x, y, button))
     elseif love.update == love.devmenu then
         runDevAction(Dev.mousepressed(x, y, button))
@@ -1830,6 +1865,9 @@ function love.load(args)
     Cyber.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder })
+    Vampire.setup({ spawnEnemy = Enemies.spawn, showHeal = function(x, y, amount)
+        table.insert(damageNumbers, { x = x, y = y, text = "+" .. math.floor(amount), stat = "heal", timer = 0 })
+    end })
  
     resetGame()
  
@@ -1918,6 +1956,7 @@ function resetGame()
         punchCount = 0,
         platingTimer = 0,
         platingPending = false, -- Reactive Plating bursts on the next update
+        smashCharge = 0,        -- Final Smash meter, 0 to 1
         killHeal = 0,           -- Bloodthirst
         lifesteal = 0,          -- share of damage dealt leeched back as health
         critChance = 0,         -- chance a hit is a critical strike; past 1 does nothing
@@ -2045,6 +2084,15 @@ function love.introDialogue(dt)
     if pickingClass then ClassPick.update(dt) end
 end
  
+-- The screen between rounds
+function love.transition(dt)
+    if Portal.update(dt) then
+        ignoreDash = true       -- the Space that skipped it shouldn't also dash
+        startRound()
+        love.update = love.gameplay
+    end
+end
+
 function love.upgrade(dt)
     -- Input is handled in love.keypressed
     narrator:update(dt)
@@ -2096,6 +2144,7 @@ function love.gameplay(dt)
         player.invulnTimer = player.invulnTimer - dt
     end
  
+    Arenas.update(dt, player)
     updateStatus(dt)
     updateCharges(dt)
     Skills.update(player, dt)
@@ -2139,9 +2188,11 @@ function love.gameplay(dt)
     end
  
     -- 0 while frozen, a crawl while slowed afterwards
+    -- the map can slow the walk (quicksand) or make it slide (ice)
     local moveSpeed = Levels.moveSpeed(player.status, player.speed)
-    player.x = player.x + (moveX * moveSpeed * dt)
-    player.y = player.y + (moveY * moveSpeed * dt)
+    local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed, dt)
+    player.x = player.x + velocityX * dt
+    player.y = player.y + velocityY * dt
  
     -- Dash toward the mouse, stopping at the cursor if it's closer than the max distance
     if player.dashCooldown > 0 then
@@ -2253,8 +2304,10 @@ function love.gameplay(dt)
         local stunned = (e.stunTimer or 0) > 0
         if stunned then
             e.stunTimer = e.stunTimer - dt      -- EMP Blast: neither moves nor attacks
-        elseif e.kind == "shooter" then
+        elseif e.kind == "shooter" or e.kind == "vampire" then
             Enemies.updateShooter(e, dt, e.speed * speedMult)
+        elseif e.kind == "bat" then
+            Vampire.moveBat(e, dt, e.speed * speedMult)
         else
             -- 0 when close (charge straight in), 1 when far (flank and cut the player off)
             local spread = (getDistance(player.x, player.y, e.x, e.y) - C.ENEMY_COMMIT_DIST)
@@ -2274,13 +2327,14 @@ function love.gameplay(dt)
     -- Contact damage
     for _, e in ipairs(enemies) do
         if getDistance(player.x, player.y, e.x, e.y) < player.radius + e.radius then
-            hurtPlayer(e.damage, e.level)
+            hurtPlayer(e.damage, e.level, e)
         end
     end
  
     Enemies.updateShots(dt)
     Enemies.updateTanks(dt)
     Boss.update(dt)
+    Vampire.update(dt)
     Enemies.updateBoulders(dt)
  
     -- Automatic attack toward the mouse: a punch, a sword swing, or a shot
@@ -2454,7 +2508,16 @@ function love.gameplay(dt)
 
     -- Wave cleared (a player who died on this frame gets the game over screen instead)
     if player.hp > 0 and toSpawn == 0 and #enemies == 0 then
-        if Effects.busy() then
+        if Portal.isOpen() then
+            -- walking to the portal after a boss: nothing can hurt on the way
+            enemyShots = {}
+            boulders = {}
+            player.status = Levels.newStatus()
+            if Portal.entered(player) then
+                Portal.travel(round + 1)
+                love.update = love.transition
+            end
+        elseif Effects.busy() then
             -- let the last death play out; nothing left over can hurt the winner meanwhile
             enemyShots = {}
             boulders = {}
@@ -2519,8 +2582,8 @@ local function drawTutorial()
     heading("CONTROLS")
     entry("Move", "WASD.")
     entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. The Warrior swings a sword; the Brawler punches; the Ranger shoots arrows.")
-    entry("Dash", "Space dashes toward your cursor, stopping there if it is close. It has a short cooldown.")
-    entry("Cast skills", "Left click, right click, Q, R and F (or 1 to 5) cast your active skills at the cursor.")
+    entry("Dash", "Space dashes toward your cursor, stopping there if close. Shift: Brawler's Final Smash.")
+    entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana, no cooldowns.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
     entry("Choices", "Click a class or reward tile, or use A and D then Enter.")
     entry("Music", "M mutes. The - and = keys change the volume.")
@@ -2530,7 +2593,8 @@ local function drawTutorial()
     entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Potions sometimes drop and soon vanish. Every 5th round is a boss: kill it to win, then choose a mastery.")
     entry("Skills", "Choose a first skill as you start. Bosses reward a mastery or an active. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
-    entry("Monster levels", "Tougher ones join every 5 rounds: yellow (shock), green (poison), red (burn) and ice (freeze).")
+    entry("Monster levels", "Tougher ones join every 5 rounds: yellow (shock), green (poison), red (burn) and ice (freeze). Vampires leech: damage heals them.")
+    entry("Maps", "After a boss, walk into the portal. New maps have hazards: dash to cross them.")
  
     y = y + 8
     heading("STATS")
@@ -2734,7 +2798,7 @@ function drawPauseMenu()
     -- Skills, actives first: name and tags, then any augments on a second line
     local x, y = boxX + 270, boxY + 45
     local width = boxW - 270 - 16
-    local augmentNames = { damage = "damage", area = "size", cooldown = "cooldown", projectile = "projectile", stat = "boost" }
+    local augmentNames = { damage = "damage", area = "area", cooldown = "cooldown", projectile = "projectile", stat = "boost" }
  
     local function section(kind, title)
         love.graphics.setColor(0.6, 0.85, 1, 1)
@@ -2840,10 +2904,18 @@ local function drawScreen()
  
     love.graphics.setColor(1, 1, 1, 1)
  
-    cam:attach()
-        gameMap:drawLayer(gameMap.layers["Ground"])
-        gameMap:drawLayer(gameMap.layers["Trees"])
-    cam:detach()
+    local function meadow()
+        cam:attach()
+            gameMap:drawLayer(gameMap.layers["Ground"])
+            gameMap:drawLayer(gameMap.layers["Trees"])
+        cam:detach()
+    end
+    if love.update == love.transition then
+        Portal.drawTravel(menuFont, meadow)
+        return
+    end
+    Arenas.draw(round, meadow)
+    Portal.draw(menuFont)
  
     -- Boulder landing spots, filling in as the rock comes down
     for _, rock in ipairs(boulders) do
@@ -2932,27 +3004,32 @@ local function drawScreen()
         elseif e.poisoned then r, g, b = 0.5, 1, 0.5                          -- poisoned: green
         elseif e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                -- slowed: blue
         if (e.stunTimer or 0) > 0 then r, g, b = 0.45, 0.9, 1 end             -- stunned: electric blue
-        local enemyType = C.ENEMY_TYPES[e.kind]
-        local tint = enemyType.tint
-        local scale = 1.5 * enemyType.radius / C.ENEMY_TYPES.grunt.radius
-        local sheen = Levels.list[e.level].color
-        local pulse = 0.5 + 0.5 * math.sin(love.timer.getTime() * 5)
-        if sheen then       -- glow around it, in the level's color
-            love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.3 + 0.15 * pulse)
-            love.graphics.circle("fill", e.x, e.y, e.radius * 1.4)
-            love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.9)
-            love.graphics.circle("line", e.x, e.y, e.radius * 1.4)
-        end
-        love.graphics.setColor(r * tint[1], g * tint[2], b * tint[3], 1)
-        e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
-        if sheen then       -- and a shine over the body, which shows on any base color
-            love.graphics.setBlendMode("add")
-            love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.25 + 0.3 * pulse)
+        if e.kind == "vampire" or e.kind == "bat" then
+            Vampire.drawEnemy(e, r, g, b, flash)
+        else
+            local enemyType = C.ENEMY_TYPES[e.kind]
+            local tint = enemyType.tint
+            local scale = 1.5 * enemyType.radius / C.ENEMY_TYPES.grunt.radius
+            local sheen = Levels.list[e.level].color
+            local pulse = 0.5 + 0.5 * math.sin(love.timer.getTime() * 5)
+            if sheen then       -- glow around it, in the level's color
+                love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.3 + 0.15 * pulse)
+                love.graphics.circle("fill", e.x, e.y, e.radius * C.HALO_SCALE)
+                love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.9)
+                love.graphics.circle("line", e.x, e.y, e.radius * C.HALO_SCALE)
+            end
+            love.graphics.setColor(r * tint[1], g * tint[2], b * tint[3], 1)
             e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
-            love.graphics.setBlendMode("alpha")
+            if sheen then       -- and a shine over the body, which shows on any base color
+                love.graphics.setBlendMode("add")
+                love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.25 + 0.3 * pulse)
+                e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
+                love.graphics.setBlendMode("alpha")
+            end
+            Effects.drawHitPulse(e, flash, cyborgImage, scale)
         end
-        Effects.drawHitPulse(e, flash, cyborgImage, scale)
     end
+    Vampire.drawOverlay(defaultFont)
     Effects.draw()
     love.graphics.setColor(1, 1, 1, 1)
  
@@ -3085,11 +3162,44 @@ local function drawScreen()
         end
     end
  
-    -- Draw UI/text (black)
+    -- Draw UI/text: black, or white with a shadow on the dark maps
     love.graphics.setFont(hudFont)
-    love.graphics.setColor(0, 0, 0)
-    love.graphics.print("HP: " .. math.floor(math.max(0, player.hp)) .. " / " .. fmt(player.maxHp), 10, 10)
-    love.graphics.print("Kills: " .. score, 10, 42)
+    local darkMap = Arenas.isDark(round)
+    local function hudText(text, y, align)
+        if darkMap then
+            love.graphics.setColor(0, 0, 0, 0.9)
+            love.graphics.printf(text, 12, y + 2, screenWidth - 20, align)
+            love.graphics.setColor(1, 1, 1, 1)
+        else
+            love.graphics.setColor(0, 0, 0)
+        end
+        love.graphics.printf(text, 10, y, screenWidth - 20, align)
+    end
+    -- the player's health bar: green, then yellow, then red once it is critical.
+    -- Kept short of the dev tools' panel.
+    do
+        local x, y, w, h = 10, 12, 164, 22
+        local hp = math.max(0, player.hp)
+        local share = math.min(1, hp / player.maxHp)
+        love.graphics.setColor(0, 0, 0, 0.7)
+        love.graphics.rectangle("fill", x, y, w, h, 4, 4)
+        if share > 0.6 then love.graphics.setColor(0.2, 0.7, 0.25)
+        elseif share > C.CRITICAL_HP_PCT then love.graphics.setColor(0.85, 0.65, 0.1)
+        else love.graphics.setColor(0.85, 0.15, 0.12) end
+        love.graphics.rectangle("fill", x, y, w * share, h, 4, 4)
+        love.graphics.setColor(1, 1, 1, 0.85)
+        love.graphics.rectangle("line", x, y, w, h, 4, 4)
+
+        local text = "HP " .. math.floor(hp) .. " / " .. fmt(player.maxHp)
+        local textY = y + (h - defaultFont:getHeight()) / 2
+        love.graphics.setFont(defaultFont)
+        love.graphics.setColor(0, 0, 0, 1)
+        love.graphics.printf(text, x + 1, textY + 1, w, "center")
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.printf(text, x, textY, w, "center")
+        love.graphics.setFont(hudFont)
+    end
+    hudText("Kills: " .. score, 42, "left")
     for i, entry in ipairs(Levels.describe(player.status)) do
         local y = 74 + (i - 1) * 28
         love.graphics.setColor(0, 0, 0, 0.75)
@@ -3097,10 +3207,9 @@ local function drawScreen()
         love.graphics.setColor(entry.color)
         love.graphics.print(entry.text, 11, y)
     end
-    love.graphics.setColor(0, 0, 0)
     if round > 0 then
-        love.graphics.printf("Round " .. round, 0, 10, screenWidth - 10, "right")
-        love.graphics.printf("Enemies left: " .. (toSpawn + #enemies), 0, 42, screenWidth - 10, "right")
+        hudText("Round " .. round, 10, "right")
+        hudText("Enemies left: " .. (toSpawn + #enemies), 42, "right")
     end
     Boss.draw(hudFont)
     if love.update == love.gameplay then Dev.drawHud(defaultFont) end
@@ -3157,6 +3266,8 @@ local function drawScreen()
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.printf("Rage " .. stacks .. " / " .. max, barX, barY, barW, "center")
     end
+
+    Brawler.drawMeter(screenHeight - 94)       -- Brawlers have no mana, so the place is free
 
     if love.update == love.gameplay or love.update == love.paused then
         drawSkillBar()

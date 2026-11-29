@@ -5,6 +5,7 @@
 
 local C = require 'constants'
 local Boss = require 'boss'
+local Brawler = require 'brawler'
 local Classes = require 'classes'
 local Enemies = require 'enemies'
 local Levels = require 'levels'
@@ -24,6 +25,7 @@ local SPAWNS = {
     { name = "Shooters", kind = "shooter", count = 5 },
     { name = "Tanks",    kind = "tank",    count = 2 },
     { name = "Boss",     kind = "boss",    count = 1 },
+    { name = "Vampires", kind = "vampire", count = 2 },
 }
 local MAX_ROUND, MAX_COUNT = 50, 30
 
@@ -188,6 +190,7 @@ local HOTKEYS = {
     y = function() hotLevel = wrap(hotLevel + 1, 0, #Levels.list) end,
     v = spawnOne,
     x = clearAll,
+    b = function() Brawler.fillSmash() end,
     g = function() Dev.god = not Dev.god end,
     u = function()
         applyRandom(deps.pickUpgrades(3))
@@ -208,7 +211,7 @@ function Dev.drawHud(font)
     love.graphics.setFont(font)
     local state = "DEV   spawn: " .. SPAWNS[hotKind < 2 and 2 or hotKind].name .. "  level: " .. levelName(hotLevel)
         .. "   god: " .. (Dev.god and "on" or "off")
-    local keys = "[ ] round   T type   Y level   V spawn   X clear   G god   U upgrade"
+    local keys = "[ ] round  T type  Y level  V spawn  X clear  G god  U upgrade  B charge"
     local w = 440
     local x = (screenWidth - w) / 2
     love.graphics.setColor(0, 0, 0, 0.65)

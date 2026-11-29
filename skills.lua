@@ -6,14 +6,15 @@
 local Skills = {}
 
 local AUGMENT_DAMAGE = 0.30         -- +damage per augment
-local AUGMENT_AREA = 0.25           -- +size per augment
+local AUGMENT_AREA = 0.25           -- +area of effect (radius, reach or width) per augment
 local AUGMENT_COOLDOWN = 0.85       -- cooldown multiplier per augment
 local MIN_COOLDOWN_MULT = 0.40      -- cooldowns never drop below this share of the original
 local MULTI_SHOT_PROJECTILES = 2    -- Multi-shot: added to every projectile skill and the basic attack
 
 -- Fields that only some skills have:
 --   weapon:   the weapon ("wand", "gun", "bow", "sword" or "fists") that must be equipped to use the skill
---   manaCost: mana spent on each cast (active skills)
+--   cooldown: seconds to recharge. A class that uses mana (the Wizard) ignores the cooldowns
+--             of active skills and pays mana instead, MANA_PER_COOLDOWN for each second
 --   reserve:  share of max mana held back while the skill is on (passive skills)
 --   autocast: a passive with a cooldown that triggers by itself whenever it is ready
 --   icon:     the icon on its tile and mastery node, if not the one its tags suggest
@@ -21,7 +22,7 @@ local MULTI_SHOT_PROJECTILES = 2    -- Multi-shot: added to every projectile ski
 -- skill; they add no augments.
 -- Masteries aren't marked here. Each class lists its own in classes.lua, and they are
 -- never offered as ordinary skills (except in the Warrior's "Shared" group).
-local ACTIVE_MANA_COST = 10
+local MANA_PER_COOLDOWN = 4         -- the Wizard's mana cost per second of an active's cooldown
 local PASSIVE_MANA_RESERVE = 0.10
 local MANA_SIPHON_RESERVE = 0.25
 
@@ -29,11 +30,11 @@ local Classes = require 'classes'
 
 Skills.list = {
     -- Wizard
-    { id = "giant_fireball", weapon = "wand", manaCost = ACTIVE_MANA_COST, name = "Giant Fireball", short = "Fireball", pool = "Wizard", type = "active",
+    { id = "giant_fireball", weapon = "wand", name = "Giant Fireball", short = "Fireball", pool = "Wizard", type = "active",
       cooldown = 5, tags = { "projectile", "magic", "area", "cooldown", "ranged" },
       text = "Your flames swell beyond reason.",
       desc = "Cast a giant fireball that pierces enemies and bursts into a ring of fireballs." },
-    { id = "frostbite", weapon = "wand", manaCost = ACTIVE_MANA_COST, name = "Frostbite Staff", short = "Frost", pool = "Wizard", type = "active",
+    { id = "frostbite", weapon = "wand", name = "Frostbite Staff", short = "Frost", pool = "Wizard", type = "active",
       cooldown = 2.5, tags = { "projectile", "magic", "area", "cooldown", "ranged" },
       text = "Cold creeps along your staff.",
       desc = "Cast a cone of icicles that damage and slow enemies." },
@@ -42,7 +43,7 @@ Skills.list = {
       cooldown = 10, tags = { "magic", "area", "cooldown" },
       text = "Starlight settles over your shoulders.",
       desc = "A cloak reduces the damage you take and burns nearby enemies. It fades shortly after you are hit, then forms again once its cooldown is over." },
-    { id = "spreading_plague", weapon = "wand", manaCost = ACTIVE_MANA_COST, name = "Spreading Plague", short = "Plague", pool = "Wizard", type = "active",
+    { id = "spreading_plague", weapon = "wand", name = "Spreading Plague", short = "Plague", pool = "Wizard", type = "active",
       cooldown = 6, tags = { "projectile", "magic", "physical", "area", "cooldown", "ranged" },
       text = "A sickly green mist clings to your hands.",
       desc = "Lob 3 vials of poison toward the cursor. Each flies as far as the cursor is, then shatters, poisoning every enemy around it. The poison spreads when a poisoned enemy dies." },
@@ -68,7 +69,7 @@ Skills.list = {
       desc = "Disable health regeneration, deal 25% more damage, and heal and gain temporary magic power on kills." },
 
     -- Cybernetic
-    { id = "orbital_strike", weapon = "gun", manaCost = ACTIVE_MANA_COST, name = "Orbital Strike", short = "Orbital", pool = "Cybernetic", type = "active",
+    { id = "orbital_strike", weapon = "gun", name = "Orbital Strike", short = "Orbital", pool = "Cybernetic", type = "active",
       cooldown = 12, speedStat = "attackSpeed", tags = { "projectile", "physical", "area", "cooldown", "ranged" },
       text = "Somewhere above, a satellite wakes.",
       desc = "Call down strikes on random spots. Attack speed means more strikes, more often." },
@@ -92,23 +93,23 @@ Skills.list = {
       tags = { "stat" }, statAugment = "+30 armor",
       text = "You load in your new ammunition.",
       desc = "Your physical power is increased by a quarter of your armor. Gain 60 armor." },
-    { id = "rocket_barrage", weapon = "gun", manaCost = ACTIVE_MANA_COST, name = "Rocket Barrage", short = "Rockets", pool = "Cybernetic", type = "active",
+    { id = "rocket_barrage", weapon = "gun", name = "Rocket Barrage", short = "Rockets", pool = "Cybernetic", type = "active",
       cooldown = 6.5, speedStat = "attackSpeed", tags = { "projectile", "physical", "area", "cooldown", "ranged" },
       text = "Hatches open along your arm.",
       desc = "Fire 3 rockets toward the cursor that explode on impact." },
-    { id = "auto_turret", weapon = "gun", manaCost = ACTIVE_MANA_COST, name = "Auto Turret", short = "Turret", pool = "Cybernetic", type = "active",
+    { id = "auto_turret", weapon = "gun", name = "Auto Turret", short = "Turret", pool = "Cybernetic", type = "active",
       cooldown = 11, speedStat = "attackSpeed", tags = { "projectile", "physical", "cooldown", "ranged" },
       text = "A little machine unfolds at your feet.",
       desc = "Drop a turret that shoots the nearest enemy for 6 seconds." },
-    { id = "emp_blast", brawler = true, manaCost = ACTIVE_MANA_COST, name = "EMP Blast", short = "EMP", pool = "Cybernetic", type = "active",
+    { id = "emp_blast", brawler = true, name = "EMP Blast", short = "EMP", pool = "Cybernetic", type = "active",
       cooldown = 9.5, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown", "melee" },
       text = "Static crackles across your plating.",
       desc = "Damage and stun enemies around you, and wipe out their shots." },
-    { id = "rail_laser", weapon = "gun", manaCost = ACTIVE_MANA_COST, name = "Rail Laser", short = "Laser", pool = "Cybernetic", type = "active",
+    { id = "rail_laser", weapon = "gun", name = "Rail Laser", short = "Laser", pool = "Cybernetic", type = "active",
       cooldown = 7, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown", "ranged" },
       text = "Your arm hums, then glows white.",
       desc = "Fire a beam toward the cursor that pierces every enemy in line." },
-    { id = "piercing_round", weapon = "gun", manaCost = ACTIVE_MANA_COST, name = "Piercing Round", short = "Pierce",
+    { id = "piercing_round", weapon = "gun", name = "Piercing Round", short = "Pierce",
       pool = "Cybernetic", type = "active", cooldown = 2.5, speedStat = "attackSpeed",
       tags = { "projectile", "physical", "cooldown", "ranged" },
       text = "Your cannon hums, loaded with something sharper.",
@@ -119,16 +120,16 @@ Skills.list = {
       desc = "Bullets bounce to nearby enemies, dealing reduced damage on each bounce. Your basic weapon becomes a blaster." },
 
     -- Warrior (no "projectile" tags: the Warrior never shoots).
-    -- The sword lock and the mana numbers are placeholders.
-    { id = "whirlwind", weapon = "sword", manaCost = ACTIVE_MANA_COST, name = "Whirlwind", short = "Whirl", pool = "Warrior", type = "active",
+    -- The sword lock is a placeholder.
+    { id = "whirlwind", weapon = "sword", name = "Whirlwind", short = "Whirl", pool = "Warrior", type = "active",
       cooldown = 6.5, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown", "melee" },
       text = "Your blade begins to sing.",
       desc = "Spin for 2 seconds, striking everything around you while you move." },
-    { id = "ground_slam", weapon = "sword", manaCost = ACTIVE_MANA_COST, name = "Ground Slam", short = "Slam", pool = "Warrior", type = "active",
+    { id = "ground_slam", weapon = "sword", name = "Ground Slam", short = "Slam", pool = "Warrior", type = "active",
       cooldown = 8, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown", "melee" },
       text = "The ground cracks under your heel.",
       desc = "Strike the ground, damaging and heavily slowing enemies around you." },
-    { id = "war_cry", weapon = "sword", manaCost = ACTIVE_MANA_COST, name = "War Cry", short = "War Cry", pool = "Warrior", type = "active",
+    { id = "war_cry", weapon = "sword", name = "War Cry", short = "War Cry", pool = "Warrior", type = "active",
       cooldown = 12, speedStat = "attackSpeed", tags = { "cooldown" },
       text = "A roar builds in your chest.",
       desc = "For 5 seconds, take 30% less damage and swing 30% faster." },
@@ -150,15 +151,15 @@ Skills.list = {
       desc = "Your physical power is increased by a quarter of your armor. Gain 40 armor." },
 
     -- Brawler (fists only; no "projectile" tags: it never shoots)
-    { id = "piston_lunge", weapon = "fists", manaCost = ACTIVE_MANA_COST, name = "Piston Lunge", short = "Lunge", pool = "Brawler", type = "active",
+    { id = "piston_lunge", weapon = "fists", name = "Piston Lunge", short = "Lunge", pool = "Brawler", type = "active",
       cooldown = 5, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown", "melee" },
       text = "Pistons coil in your legs.",
       desc = "Lunge toward the cursor and strike hard where you land." },
-    { id = "seismic_fist", weapon = "fists", manaCost = ACTIVE_MANA_COST, name = "Seismic Fist", short = "Seismic", pool = "Brawler", type = "active",
+    { id = "seismic_fist", weapon = "fists", name = "Seismic Fist", short = "Seismic", pool = "Brawler", type = "active",
       cooldown = 6.5, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown", "melee" },
       text = "Your knuckles hum against the ground.",
       desc = "A shockwave toward the cursor that damages and slows." },
-    { id = "overdrive", weapon = "fists", manaCost = ACTIVE_MANA_COST, name = "Overdrive", short = "Overdrive", pool = "Brawler", type = "active",
+    { id = "overdrive", weapon = "fists", name = "Overdrive", short = "Overdrive", pool = "Brawler", type = "active",
       cooldown = 12, speedStat = "attackSpeed", tags = { "cooldown" },
       text = "Coolant boils. You feel fantastic.",
       desc = "For 5 seconds, punch much faster and heal a little when a punch lands." },
@@ -176,12 +177,12 @@ Skills.list = {
       desc = "When you are hit, burst and damage nearby enemies." },
 
     -- Ranger (bow only)
-    { id = "explosive_arrow", weapon = "bow", manaCost = ACTIVE_MANA_COST, name = "Explosive Arrow", short = "Explode",
+    { id = "explosive_arrow", weapon = "bow", name = "Explosive Arrow", short = "Explode",
       pool = "Ranger", type = "active", cooldown = 5, speedStat = "attackSpeed",
       tags = { "projectile", "physical", "area", "cooldown", "ranged" },
       text = "You tie a charge behind the arrowhead.",
       desc = "Shoot an arrow toward the cursor that explodes on the enemy it hits, damaging everything around it." },
-    { id = "ice_arrow", weapon = "bow", manaCost = ACTIVE_MANA_COST, name = "Ice Arrow", short = "Ice",
+    { id = "ice_arrow", weapon = "bow", name = "Ice Arrow", short = "Ice",
       pool = "Ranger", type = "active", cooldown = 8, speedStat = "attackSpeed",
       tags = { "projectile", "physical", "area", "cooldown", "ranged" },
       text = "Frost creeps along the shaft.",
@@ -320,9 +321,19 @@ function Skills.usesMana(player)
     return player.class.usesMana == true
 end
 
--- What casting a skill costs this player
+-- True if this player casts the skill without a cooldown, paying mana instead (the Wizard's
+-- actives). The same skills keep their cooldowns for every other class.
+function Skills.noCooldown(player, id)
+    local def = Skills.byId[id]
+    return Skills.usesMana(player) and def.type == "active" and def.cooldown ~= nil
+end
+
+-- What casting a skill costs this player: in proportion to its cooldown, which shorter
+-- cooldown relics also cut. Free for classes without mana.
 function Skills.manaCost(player, id)
-    return Skills.usesMana(player) and Skills.byId[id].manaCost or 0
+    if not Skills.noCooldown(player, id) then return 0 end
+    local cooldown = Skills.byId[id].cooldown * Skills.mods(player, id).cooldown
+    return math.ceil(cooldown * MANA_PER_COOLDOWN)
 end
 
 -- The share of max mana held by passive skills that are on (0 to 1)
@@ -421,7 +432,7 @@ function Skills.augmentOptions(player)
         end
 
         if def.has.projectile then add("projectile", "+1 projectile") end
-        if def.has.area then add("area", "+" .. AUGMENT_AREA * 100 .. "% size") end
+        if def.has.area then add("area", "+" .. AUGMENT_AREA * 100 .. "% area of effect") end
         if def.has.cooldown and Skills.mods(player, s.id).cooldown > MIN_COOLDOWN_MULT then
             add("cooldown", math.floor((1 - AUGMENT_COOLDOWN) * 100 + 0.5) .. "% shorter cooldown")
         end

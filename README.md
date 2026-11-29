@@ -67,6 +67,7 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Move | WASD or arrow keys |
 | Aim | Mouse (attacks fire automatically toward the cursor) |
 | Dash | Space (toward the cursor) |
+| Final Smash (Brawler, when charged) | Shift |
 | Cast active skills 1 and 2 | Left and right click, or 1 and 2 |
 | Cast active skills 3, 4 and 5 | Q, R and F, or 3, 4 and 5 |
 | Pause and view stats and skill tree | Escape or E |
@@ -86,12 +87,12 @@ Boons, relics, skills and augments are offered as tiles. A light blue shimmer ma
 
 Every new run begins by choosing a starting skill. After that, each of the first four boss rounds opens the **mastery tree**: your class's masteries as nodes on a round board, branching out from a start node. Glowing nodes can be taken; a node further along a branch unlocks once the one before it is taken. Click a node, or use **A** / **D** then **Enter**. The **Learn an active skill instead** button passes over the tree and offers 3 new active skills. The branches are set in `classes.lua` (`masteryParents`). Each class learns only from its own list. Active skills take the cast buttons in the order you learn them, up to five. Every ability, including the dash, is ready again at the start of each round.
 
-Only the Wizard uses mana: active skills cost 10, and some passives reserve part of the maximum (10%, or 25% for Mana Siphon). The other classes are limited by cooldowns alone.
+Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard ignores it: their actives are ready again at once and cost 4 mana per second of cooldown instead (Giant Fireball 20, Frostbite Staff 10, Spreading Plague 24). Shorter cooldown relics lower those costs. Some passives reserve part of the maximum (10%, or 25% for Mana Siphon). The other classes have no mana and are limited by cooldowns alone, so any of them could share these skills.
 
 ### How to read the skill reference
 
 - **P** and **M** are your physical and magic power (both start at 10). "2x M" means twice your magic power, before relics.
-- **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by cooldown relics.
+- **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by cooldown relics. The Wizard ignores active skill cooldowns and pays mana instead (see above).
 - **Type:** *Active* is cast by the player, *Passive* is always on. A **mastery** is only offered after boss rounds.
 - Distances are in pixels.
 - **Where the code is:** names, tags and cooldowns are in `skills.lua` (the source of truth if this page falls behind), class lists and starting stats in `classes.lua`. Effects are in `main.lua` (Wizard, Ranger and most Gunslinger skills), `cyber.lua`, `warrior.lua` and `brawler.lua`.
@@ -189,7 +190,7 @@ Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium 
 
 ### Tags and augments
 
-Each skill has tags (projectile, magic, physical, area, cooldown, stat, melee, ranged). Relics boost every skill with a matching tag, including the basic attack. **Melee** marks strikes up close (sword and fist attacks, EMP Blast); **ranged** marks skills that hit from afar (the wand and gun, and their shots, beams and strikes). Melee and ranged only decide which relics apply. The code for augmenting a skill (+1 projectile, size, cooldown, damage or a stronger stat bonus) still exists, but no reward currently offers augments.
+Each skill has tags (projectile, magic, physical, area, cooldown, stat, melee, ranged). Relics boost every skill with a matching tag, including the basic attack. **Melee** marks strikes up close (sword and fist attacks, EMP Blast); **ranged** marks skills that hit from afar (the wand and gun, and their shots, beams and strikes). Melee and ranged only decide which relics apply. The code for augmenting a skill (+1 projectile, area of effect, cooldown, damage or a stronger stat bonus) still exists, but no reward currently offers augments.
 
 Extra Arms is shelved: it is defined in `skills.lua` but not offered.
 
@@ -234,8 +235,9 @@ Armor scales every hit down: a hit deals 100 / (100 + armor) of its damage, so 5
 
 **Enemies**
 
-- **Shooters** (purple, from round 3) keep their distance and fire slow shots you can dodge.
+- **Shooters** (purple, from round 3) keep their distance and fire slow shots you can dodge. Every 5 rounds they add a bullet to each volley, fanned out: 2 from round 6, 3 from 11, 4 from 16 and 5 from 21.
 - **Tanks** (large and red, from round 6) are slow, very tough and hit twice as hard. They call in grunts and throw boulders: move out of the red circle before it lands.
+- **Vampires** (caped, from round 11) keep their distance and summon swarms of very fast bats. The bats circle you, dive together, then circle again. A hit from a bat or vampire leeches you for 6 seconds, restarting on each new bite: all health you lose, from anything, goes to the vampire, even above its starting health. Killing the vampire ends the leech and its bats.
 
 **Monster levels**
 
@@ -253,7 +255,28 @@ Poison, burn and shock stack. Each hit adds its time again, up to 10 seconds. On
 
 Poison and burn damage ignores armor (percent damage reduction still applies). After a freeze you can't be frozen again for a short while. Effects clear when a new round starts. A boss has the highest level of its round.
 
+**Maps**
+
+The arena changes as each new monster level arrives, and from round 26 the fight moves to a steel arena.
+
+| Rounds | Map | Hazard |
+| --- | --- | --- |
+| 1-5 | Meadow | none |
+| 6-10 | Desert | Quicksand: you move at half speed |
+| 11-15 | Wasteland | Poison pools: poison you |
+| 16-20 | Volcano | Lava: burns you |
+| 21-25 | Ice Land | Ice sheets: you slide |
+| 26 on | Steel Arena | Shock plates: off for 4 seconds, flash a warning for 1, then shock you for 1.5 |
+
+Portals appear only when the map changes. Once you have chosen your rewards after the last round on a map, a portal opens in the arena and you have to walk into it. A screen then shows the new map and a warning about its hazard, and waits for **Enter**, **Space** or a click. Otherwise the next round starts straight away.
+
+Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building and stacking like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
+
 Each run starts on the class screen, with a tile each for **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP) and **Ranger** (bow, physical damage). Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
+
+**Final Smash** (Brawler)
+
+Every Brawler has it from the start. Dealing and taking damage fills a meter, which carries over between rounds; press **Shift** when it is full. A shockwave bursts toward your cursor in a narrow cone (35 degrees wide, 250 long). It kills every monster in it except bosses, which lose 35% of their max health, and wipes out enemy shots there. You can't be hurt for half a second.
 
 ## Dev tools
 
@@ -274,6 +297,7 @@ The main menu then has a **Dev tools** button: choose a class, round, what to sp
 | X | clear all enemies and shots (the round waits until you spawn again or change round) |
 | G | god mode |
 | U | one random upgrade and skill or augment |
+| B | fill the Final Smash meter (Brawler) |
 
 While running with `--dev`, nothing counts toward Accomplishments and the story is not marked as seen.
 
