@@ -17,6 +17,7 @@ local Boss = require 'boss'
 local Levels = require 'levels'
 local Sfx = require 'sfx'
 local Effects = require 'effects'
+local Skins = require 'skins'
 local Dev = require 'devtools'
  
 local function loadSheet(path, frameTime)
@@ -1115,8 +1116,20 @@ local function runMenuAction(action)
         love.update = love.devmenu
     elseif action == "records" then
         love.update = love.records
+    elseif action == "skins" then
+        Skins.open()
+        love.update = love.skins
     elseif action == "quit" then
         love.event.quit()
+    end
+end
+
+-- What the skins screen asked for: "equipped", "back" or nothing
+local function runSkinAction(action)
+    if action == "equipped" then
+        playerSprites.Cybernetic = Skins.current()     -- a paused run changes look too
+    elseif action == "back" then
+        love.update = love.menu
     end
 end
 
@@ -1172,6 +1185,7 @@ end
 
 local function openClassTiles()
     pickingClass = true
+    ClassPick.setSprite("Cybernetic", Skins.currentPath())
     ClassPick.open()
 end
 
@@ -1219,6 +1233,11 @@ function love.keypressed(key)
 
     if love.update == love.devmenu then
         runDevAction(Dev.keypressed(key))
+        return
+    end
+
+    if love.update == love.skins then
+        runSkinAction(Skins.keypressed(key))
         return
     end
 
@@ -1304,6 +1323,7 @@ end
 function love.mousemoved(x, y)
     if love.update == love.menu then Menu.mousemoved(x, y) end
     if love.update == love.devmenu then Dev.mousemoved(x, y) end
+    if love.update == love.skins then Skins.mousemoved(x, y) end
     if love.update == love.paused then pauseButtonHover(x, y) end
     if love.update == love.introDialogue and pickingClass then ClassPick.mousemoved(x, y) end
 end
@@ -1313,6 +1333,8 @@ function love.mousepressed(x, y, button)
         runMenuAction(Menu.mousepressed(x, y, button))
     elseif love.update == love.devmenu then
         runDevAction(Dev.mousepressed(x, y, button))
+    elseif love.update == love.skins then
+        runSkinAction(Skins.mousepressed(x, y, button))
     elseif love.update == love.records then
         if button == 1 then love.update = love.menu end
     elseif love.update == love.introDialogue and pickingClass then
@@ -1366,11 +1388,13 @@ function love.load(args)
         return { image = image, animation = animation }
     end
 
+    Skins.load()
+
     -- Keys match the skill pool names ("Wizard" and "Cybernetic")
     playerSprites = {
         starter    = newSprite("sprites/starter_wizard.png"),
         Wizard     = newSprite("sprites/wizard.png"),
-        Cybernetic = newSprite("sprites/cyber_wizard.png"),
+        Cybernetic = Skins.current(),       -- whichever skin is picked
         Warrior    = newSprite("sprites/warrior.png"),
     }    
 
@@ -1537,6 +1561,10 @@ end
 
 function love.devmenu(dt)
     -- Dev menu input is handled in love.keypressed
+end
+
+function love.skins(dt)
+    Skins.update(dt)
 end
 
 function love.records(dt)
@@ -2206,6 +2234,14 @@ local function drawScreen()
         Dev.drawMenu(menuFont, tutorialFont)
         return
     end
+    if love.update == love.skins then
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.draw(background, 0, 0, 0,
+            screenWidth / background:getWidth(),
+            screenHeight / background:getHeight())
+        Skins.draw()
+        return
+    end
     if love.update == love.records then
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.draw(background, 0, 0, 0,
@@ -2511,6 +2547,7 @@ function love.draw()
     if love.update == love.gameplay then
         Music.set("play")
     elseif love.update == love.menu or love.update == love.records or love.update == love.tutorial
+        or love.update == love.skins
         or love.update == love.devmenu or love.update == love.introDialogue then
         Music.set("menu", runPaused)    -- the story and class choice before a run count too
     elseif love.update == love.gameover then

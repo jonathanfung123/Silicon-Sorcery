@@ -47,9 +47,11 @@ love .
 
 ## How to play
 
-The main menu has **Start**, **Tutorial**, **Accomplishments**, **Replay story** (once you have seen the story) and **Quit**. Choose with **W** / **S** or the mouse, and confirm with **Enter**, **Space** or a click. **T** also opens the tutorial.
+The main menu has **Start**, **Tutorial**, **Accomplishments**, **Skins**, **Replay story** (once you have seen the story) and **Quit**. Choose with **W** / **S** or the mouse, and confirm with **Enter**, **Space** or a click. **T** also opens the tutorial.
 
 Going to the main menu from the pause screen keeps your run: the menu then offers **Resume** and **New game**. The run is held only while the game is open; quitting, or starting a new run, discards it.
+
+**Skins** changes how the Cybernetic character looks: Original, Visor, Half Machine or Neon Hood. Click one, or use **A** / **D** then **Enter**; **Escape** goes back. The choice is saved and changes nothing but the look. It also shows when a Wizard takes on the Cybernetic look by learning a Cybernetic skill first.
 
 **Accomplishments** shows your total kills and rounds cleared across all runs, and your best single run for each. These are saved between launches.
 

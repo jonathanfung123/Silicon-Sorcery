@@ -82,6 +82,16 @@ local function ready()
     return love.timer.getTime() - openedAt >= INPUT_DELAY
 end
 
+-- Changes a class's picture, for skins. Takes effect at the next open().
+function ClassPick.setSprite(name, path)
+    for _, c in ipairs(CLASSES) do
+        if c.name == name and c.sprite ~= path then
+            c.sprite = path
+            titleFont = nil         -- makes load() read the pictures again
+        end
+    end
+end
+
 function ClassPick.open()
     load()
     selected = 1
