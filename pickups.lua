@@ -87,7 +87,7 @@ function Pickups.draw()
                 love.graphics.setLineWidth(1)
             end
             love.graphics.setColor(1, 1, 1, 1)
-            love.graphics.draw(healthDropImage, drop.x, drop.y, 0, kind.scale, kind.scale, 16, 16)
+            love.graphics.draw(image, drop.x, drop.y, 0, kind.scale, kind.scale, 16, 16)
         end
     end
 end

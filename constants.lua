@@ -1,6 +1,8 @@
 -- Every tuning number and fixed table used by main.lua, in one table. Keeping
 -- them here stops main.lua running into Lua's limit of 200 local variables.
 
+local Boss = require 'boss'
+
 local C = {}
 
 C.HIT_FLASH_TIME = 0.1          -- seconds to flash red when player, enemy is hit
@@ -99,6 +101,7 @@ C.ENEMY_TYPES = {
                 firstRound = 3, share = 0.10, shareStep = 0.02, maxShare = 0.25 },
     tank    = { hp = 12,  damage = 2, speed = 60,  radius = 36, tint = { 0.8, 0.35, 0.35 },
                 firstRound = 6, share = 0.05, shareStep = 0.01, maxShare = 0.15 },
+    boss    = Boss.TYPE,    -- leads every 5th round
 }
 C.SHOOTER_RANGE = 250                -- shooters approach until about this close
 C.SHOOTER_RETREAT_RANGE = 180        -- and back away when the player is closer than this

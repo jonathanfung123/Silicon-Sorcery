@@ -13,6 +13,7 @@ local Warrior = require 'warrior'
 local C = require 'constants'
 local Enemies = require 'enemies'
 local Pickups = require 'pickups'
+local Boss = require 'boss'
  
 local function loadSheet(path, frameTime)
     local image = love.graphics.newImage(path)
@@ -975,8 +976,16 @@ end
 local function startRound()
     round = round + 1
     waveSize = C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)
+    if Boss.isBossRound(round) then
+        local escorts = math.floor(waveSize * Boss.ESCORT_SHARE)
+        spawnQueue = Enemies.buildSpawnQueue(escorts)
+        table.insert(spawnQueue, "boss")    -- taken from the end, so it enters first
+        waveSize = escorts + 1
+    else
+        spawnQueue = Enemies.buildSpawnQueue(waveSize)
+    end
     toSpawn = waveSize
-    spawnQueue = Enemies.buildSpawnQueue(waveSize)
+    Boss.startRound(round)
     enemySpawnTimer = math.huge   -- the first enemy appears right away
     shootTimer = 0
     Warrior.reset()
@@ -1318,6 +1327,7 @@ function love.load()
     narrator:init()
     Warrior.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
+    Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder })
 
     resetGame()
     openMenu()
@@ -1616,7 +1626,10 @@ function love.gameplay(dt)
         local enemyType = C.ENEMY_TYPES[kind]
         local margin = 14 + enemyType.radius   -- far enough out that big enemies don't pop into view
  
-        if side == 1 then       -- Top
+        if kind == "boss" then  -- always from the top, in the middle
+            spawnX = screenWidth / 2
+            spawnY = -margin
+        elseif side == 1 then   -- Top
             spawnX = math.random(0, screenWidth)
             spawnY = -margin
         elseif side == 2 then   -- Bottom
@@ -1677,6 +1690,7 @@ function love.gameplay(dt)
 
     Enemies.updateShots(dt)
     Enemies.updateTanks(dt)
+    Boss.update(dt)
     Enemies.updateBoulders(dt)
  
     -- Automatic attack toward the mouse: a sword swing, or a shot
@@ -1841,7 +1855,7 @@ local function drawTutorial()
 
     y = y + 8
     heading("UPGRADES")
-    entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Enemies sometimes drop potions that heal; they vanish if left too long.")
+    entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Enemies sometimes drop potions that heal; they vanish if left too long. Every 5th round is led by a boss.")
     entry("Skills", "After every 5th round, learn a new skill or augment one you have. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
 
@@ -2301,6 +2315,7 @@ local function drawScreen()
         love.graphics.printf("Round " .. round, 0, 10, screenWidth - 10, "right")
         love.graphics.printf("Enemies left: " .. (toSpawn + #enemies), 0, 42, screenWidth - 10, "right")
     end
+    Boss.draw(hudFont)
     love.graphics.setFont(defaultFont)
 
     -- Round progress bar along the bottom of the screen (fills as the wave is defeated)

@@ -9,7 +9,7 @@ local SWING_TIME = 0.7              -- seconds between swings
 local SWING_DAMAGE_PCT = 2.5        -- 2.5x physical power
 local SWING_REACH = 80              -- from the player to an enemy's edge (pixels)
 local SWING_ARC = math.rad(120)
-local KNOCKBACK = 25                -- pixels; tanks don't budge
+local KNOCKBACK = 25                -- pixels; tanks and bosses don't budge
 local SWING_SHOW_TIME = 0.18        -- how long a swing is drawn, and can deflect shots
 local BACKSWING_EVERY = 3           -- Whirling Backswing: every third swing is a full circle
 
@@ -73,7 +73,7 @@ local function hitEnemies(damage, angle, arc, reach, each)
 end
 
 local function knockBack(e)
-    if e.kind == "tank" then return end
+    if e.kind == "tank" or e.kind == "boss" then return end
     local d = distanceTo(e)
     if d > 0 then
         e.x = e.x + (e.x - player.x) / d * KNOCKBACK

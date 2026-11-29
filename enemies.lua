@@ -3,6 +3,7 @@
 -- `waveSize`, `screenWidth`, `screenHeight` and `cyborgAnimation` from main.lua.
 
 local C = require 'constants'
+local Boss = require 'boss'
 
 local Enemies = {}
 
@@ -174,15 +175,17 @@ function Enemies.spawn(kind, x, y)
         animation = cyborgAnimation:clone()     -- each enemy gets its own animation clock
     }
     newEnemy.animation:gotoFrame(math.random(1, 4)) -- so they don't all animate in sync
+    if kind == "boss" then Boss.init(newEnemy) end
     table.insert(enemies, newEnemy)
 end
 
-local function throwBoulder(tank)
+-- Lands at (x, y), or where the player is now, so moving dodges it
+function Enemies.throwBoulder(tank, x, y)
     table.insert(boulders, {
         fromX = tank.x,
         fromY = tank.y,
-        x = player.x,           -- lands where the player is now, so moving dodges it
-        y = player.y,
+        x = x or player.x,
+        y = y or player.y,
         damage = tank.damage * C.BOULDER_DAMAGE_MULT,
         timer = 0,
     })
@@ -214,7 +217,7 @@ function Enemies.updateTanks(dt)
                 if e.throwTimer <= 0 then
                     e.throwTimer = C.TANK_THROW_INTERVAL_MIN
                         + math.random() * (C.TANK_THROW_INTERVAL_MAX - C.TANK_THROW_INTERVAL_MIN)
-                    throwBoulder(e)
+                    Enemies.throwBoulder(e)
                 end
 
                 e.summonTimer = e.summonTimer - dt
