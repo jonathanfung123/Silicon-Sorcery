@@ -4,7 +4,8 @@
 -- stats:     fields of the player table to overwrite at the start of the run
 -- masteries: skill ids only this class can activate, one at a time at the mastery rounds.
 --            The order sets where each branch sits on the mastery tree.
--- masteryParents: mastery id -> the mastery that must be taken first. Masteries without
+-- masteryParents: mastery id -> the mastery that must be taken first, or a list of masteries
+--            of which any one will do. Masteries without
 --            one branch straight from the tree's start node.
  
 local Classes = {}
@@ -68,8 +69,10 @@ Classes.byId = {
         -- "Shared" is the skills from other pools that don't shoot (see skills.lua)
         skillGroups = { "Ranger", "Shared" },
         fillSkillChoices = true,
-        masteries = { "multi_shot", "chain_arrow" },
-        stats = { speed = 215 },
+        masteries = { "multi_shot", "precision", "chain_arrow", "lucky_volley" },
+        -- a list means any one of them opens the node; the first is the branch it is drawn on
+        masteryParents = { lucky_volley = { "precision", "multi_shot", "chain_arrow" } },
+        stats = { speed = 215, critChance = 0.05 },
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
         upgradeText = {
             fire_rate = { name = "Quick Draw", text = "Your bowstring sings." },

@@ -34,12 +34,14 @@ local ICON_COLOR = {
     both = { 0.75, 0.5, 1 },     boot = { 0.85, 0.65, 0.4 },   burst = { 1, 0.4, 0.25 },
     aegis = { 0.4, 0.85, 0.9 },  hourglass = { 0.75, 0.6, 1 }, arrows = { 0.95, 0.9, 0.6 },
     rings = { 0.5, 0.9, 0.8 },   up = { 0.55, 0.9, 0.55 },     book = { 0.9, 0.8, 0.55 },
+    crosshair = { 1, 0.85, 0.25 },
 }
 
 local BOON_ICONS = {
     max_hp = "heart", regen = "regen", fire_rate = "chevrons", defense = "shield",
     attack_power = "sword", magic_power = "orb", all_power = "both", speed = "boot",
     damage_mult = "burst", damage_reduction = "aegis", cast_speed = "hourglass",
+    crit_chance = "crosshair",
 }
 
 -- "Name - what it does"
@@ -60,7 +62,7 @@ local RELIC_RARITY = { rare = "blue", epic = "purple", legendary = "gold" }
 -- A gem, marked with whatever the relic boosts; `rarity` is an entry of Relics.rarities
 function RewardPick.relic(rarity, relic)
     local mark = "burst"
-    for _, rule in ipairs({ { "damage reduction", "aegis" }, { "move speed", "boot" }, { "armor", "shield" }, { "regen", "regen" },
+    for _, rule in ipairs({ { "critical", "crosshair" }, { "damage reduction", "aegis" }, { "move speed", "boot" }, { "armor", "shield" }, { "regen", "regen" },
                             { "attack speed", "chevrons" }, { "all damage", "burst" }, { "melee", "sword" }, { "ranged", "arrows" },
                             { "magic", "orb" }, { "physical", "sword" },
                             { "projectile", "arrows" }, { "cooldown", "hourglass" },
@@ -313,6 +315,16 @@ local ICONS = {
     arrows = arrows,
     rings = rings,
     gem = gem,
+    crosshair = function(x, y, s)   -- critical strikes
+        love.graphics.setLineWidth(5 * s)
+        love.graphics.circle("line", x, y, 26 * s)
+        love.graphics.line(x, y - 38 * s, x, y - 14 * s)
+        love.graphics.line(x, y + 14 * s, x, y + 38 * s)
+        love.graphics.line(x - 38 * s, y, x - 14 * s, y)
+        love.graphics.line(x + 14 * s, y, x + 38 * s, y)
+        love.graphics.setLineWidth(1)
+        love.graphics.circle("fill", x, y, 6 * s)
+    end,
     book = function(x, y, s)        -- learn something new
         polygon(x - 36 * s, y - 24 * s, x - 3 * s, y - 16 * s, x - 3 * s, y + 30 * s, x - 36 * s, y + 22 * s)
         polygon(x + 36 * s, y - 24 * s, x + 3 * s, y - 16 * s, x + 3 * s, y + 30 * s, x + 36 * s, y + 22 * s)

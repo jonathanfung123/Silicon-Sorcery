@@ -174,7 +174,7 @@ Tanks and bosses are never knocked back.
 | Undying Rage | Mastery | - | Needs Berserk. Maximum Rage is 50, and each stack lasts 10 s |
 | Vampirism | Mastery | - | 1% lifesteal (see Lifesteal below) |
 
-### Ranger (150 HP)
+### Ranger (150 HP, 5% critical strike chance)
 
 Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium Bioskeleton, Overclocked Servos), like the Warrior.
 
@@ -184,6 +184,8 @@ Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium 
 | Ice Arrow | Active | 8 (AS) | An arrow toward the cursor that hits the first enemy for 2.5x P and leaves ice (radius 80) for 10 s. Enemies on it are 30% slower |
 | Multi-shot | Mastery | - | +2 projectiles to the bow and every projectile skill |
 | Chain Arrow | Mastery | - | Every arrow, from the bow or a skill, bounces once to the nearest other enemy after it hits, at full damage. Skill arrows explode or leave ice again where they bounce to |
+| Precision | Mastery | - | +50% critical strike chance, and critical strikes deal 75% extra damage instead of 50% |
+| Lucky Volley | Mastery | - | Needs any one of Precision, Multi-shot or Chain Arrow. Every arrow volley (bow or arrow skill) has a chance equal to your crit chance to fire 1 extra arrow. With Chain Arrow, each arrow also has that chance to bounce a second time |
 
 ### Tags and augments
 
@@ -211,11 +213,16 @@ A cleared round, boss rounds included, has a 35% chance to hand you a random rel
 | Armor | Riveted Plate, +10 | Tempered Bulwark, +20 | Aegis Core, +30 |
 | Health regen | Mending Moss, +1 HP/s | Troll Sinew, +2.5 HP/s | Undying Seed, +5 HP/s |
 | Attack speed | Quick Spring, +6% | Hummingbird Feather, +12% | Tempest Coil, +25% |
+| Critical strike chance | Lucky Coin, +5% | Weighted Dice, +10% | Fate Needle, +15% |
 
 Legendary relics:
 - **Splitter Prism** (projectile): +1 projectile to all projectile skills.
 - **Earthshaker Crown** (melee): +20% melee damage and +30% increased area of effect.
 - **Bastion Idol**: 10% damage reduction.
+
+**Critical strikes**
+
+Every hit, including damage over time, has your critical strike chance to deal 50% extra damage. Critical hits show as yellow numbers with a "!". Everyone starts at 0% except the Ranger, who starts at 5%; chance past 100% does nothing. Sources: the Keen Eye boon (about +5%, not offered once you reach 100%), the Lucky Coin, Weighted Dice and Fate Needle relics, and the Ranger's Precision mastery.
 
 **Lifesteal**
 

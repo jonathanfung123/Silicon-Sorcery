@@ -133,6 +133,11 @@ local function damageEnemy(index, amount, stat)
     local e = enemies[index]
     amount = amount * Levels.damageMult(player.status)     -- weaker while burning
     amount = amount * Warrior.damageMult(e)                 -- Executioner and Rage
+    -- critical strike: a chance for extra damage (chance past 100% does nothing)
+    local crit = math.random() < player.critChance
+    if crit then
+        amount = amount * (1 + (Skills.find(player, "precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS))
+    end
     startLeech(math.min(amount, math.max(0, e.enemy_hp)))
     Warrior.addRage()                                       -- Berserk
     e.enemy_hp = e.enemy_hp - amount
@@ -141,8 +146,9 @@ local function damageEnemy(index, amount, stat)
     table.insert(damageNumbers, {
         x = e.x + math.random(-10, 10),
         y = e.y - e.radius,
-        text = tostring(math.floor(amount)),
+        text = tostring(math.floor(amount)) .. (crit and "!" or ""),
         stat = stat,
+        crit = crit,
         timer = 0,
     })
  
@@ -651,11 +657,17 @@ end
 
 local ARROW_KINDS = { arrow = true, explosive_arrow = true, ice_arrow = true }
 
+-- Lucky Volley: true with a chance equal to crit chance
+local function luckyRoll()
+    return hasSkill("lucky_volley") and math.random() < math.min(1, player.critChance)
+end
+
 -- A fan of arrows toward the aim point, one plus the skill's extra projectiles
 local function shootArrows(kind, skillId, aimX, aimY, extra)
     local mods = Skills.mods(player, skillId)
     local center = math.atan2(aimY - player.y, aimX - player.x)
-    for _, a in ipairs(fanAngles(center, 1 + mods.projectiles, math.rad(10))) do
+    local count = 1 + mods.projectiles + (luckyRoll() and 1 or 0)
+    for _, a in ipairs(fanAngles(center, count, math.rad(10))) do
         local fields = {}
         for k, v in pairs(extra) do fields[k] = v end
         addProjectile(kind, player.x, player.y, a, C.ARROW_SPEED, 6, mods.damage, fields)
@@ -885,6 +897,11 @@ local upgradePool = {
       label = function(v) return "Fleet of Foot - +" .. fmt(v) .. "% move speed" end,
       text = "The ground slips away beneath your boots.",
       apply = function(v) player.speed = player.speed + v / 100 * C.BASE_SPEED end },
+    { id = "crit_chance", base = 5, decimals = 0,  -- percent
+      when = function() return player.critChance < 1 end,
+      label = function(v) return "Keen Eye - +" .. fmt(v) .. "% critical strike chance" end,
+      text = "You start to see the gaps in their armor.",
+      apply = function(v) player.critChance = roundTo(player.critChance + v / 100, 2) end },
     --rare 3% chance upgrades
       { id = "damage_mult", base = 7, rare = 0.03,
       label = function(v) return "Overwhelming Force - +" .. fmt(v) .. "% damage multiplier" end,
@@ -958,6 +975,9 @@ local skillEffects = {
     end,
     bloodthirst = function()
         player.killHeal = 2
+    end,
+    precision = function()
+        player.critChance = player.critChance + C.PRECISION_CRIT_CHANCE
     end,
     vampirism = function()
         player.lifesteal = roundTo(player.lifesteal + C.VAMPIRISM_LIFESTEAL, 3)
@@ -1094,10 +1114,9 @@ end
 -- The masteries the player can take now: not taken yet, and next to one already taken on
 -- the class's mastery tree (or branching straight from its start)
 local function pickTreeMasteries()
-    local parents = player.class.masteryParents or {}
     local choices = {}
     for _, id in ipairs(player.class.masteries or {}) do
-        if not hasSkill(id) and (not parents[id] or hasSkill(parents[id])) then
+        if not hasSkill(id) and Skills.parentsMet(player, id) then
             local def = Skills.byId[id]
             table.insert(choices, {
                 id = id,
@@ -1895,6 +1914,7 @@ function resetGame()
         platingPending = false, -- Reactive Plating bursts on the next update
         killHeal = 0,           -- Bloodthirst
         lifesteal = 0,          -- share of damage dealt leeched back as health
+        critChance = 0,         -- chance a hit is a critical strike; past 1 does nothing
         leech = {},             -- health each running leech still has to give back
         rage = {},              -- Berserk: seconds left on each Rage stack (see warrior.lua)
  
@@ -2273,7 +2293,9 @@ function love.gameplay(dt)
             Brawler.punch(aimAngle)
         else
             local mods = Skills.mods(player, "basic")
-            local angles = fanAngles(aimAngle, 1 + mods.projectiles, math.rad(10))
+            local count = 1 + mods.projectiles
+            if player.weapon == "bow" and luckyRoll() then count = count + 1 end   -- Lucky Volley
+            local angles = fanAngles(aimAngle, count, math.rad(10))
  
             -- Extra Arms: more shots out to either side, 30 degrees and then wider
             local arms = Skills.find(player, "extra_arms")
@@ -2374,15 +2396,18 @@ function love.gameplay(dt)
 
                         if ARROW_KINDS[b.kind] then
                             arrowImpact(b)
-                            -- Chain Arrow: one bounce to the nearest other enemy
-                            if hasSkill("chain_arrow") and not b.chained then
+                            -- Chain Arrow: one bounce to the nearest other enemy (Lucky Volley: maybe two)
+                            if hasSkill("chain_arrow") and b.chainsLeft == nil then
+                                b.chainsLeft = 1 + (luckyRoll() and 1 or 0)
+                            end
+                            if hasSkill("chain_arrow") and b.chainsLeft > 0 then
                                 b.hitEnemies = b.hitEnemies or {}
                                 b.hitEnemies[e] = true
                                 local target = findRicochetTarget(b)
                                 if target then
                                     local a = math.atan2(target.y - b.y, target.x - b.x)
                                     b.dx, b.dy, b.angle = math.cos(a), math.sin(a), a
-                                    b.chained = true
+                                    b.chainsLeft = b.chainsLeft - 1
                                     hit = false   -- keep the arrow alive
                                 end
                             end
@@ -2669,6 +2694,8 @@ function drawPauseMenu()
         "    Physical multiplier: " .. pct(player.attackMult),
         "    Magic multiplier: " .. pct(player.magicMult),
         "    Attack speed: " .. pct(player.attackSpeed),
+        "    Critical strike chance: " .. pct(math.min(1, player.critChance))
+            .. " (+" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " damage)",
         "    Cast speed: " .. pct(player.castSpeed),
         "",
         "Relics (" .. #player.relics .. ")",
@@ -3004,6 +3031,7 @@ local function drawScreen()
         if n.stat ~= "player" and n.stat ~= "heal" then
             local alpha = 1 - (n.timer / C.DAMAGE_NUMBER_TIME)
             local c = (n.stat == "magic") and C.MAGIC_NUMBER_COLOR or C.PHYSICAL_NUMBER_COLOR
+            if n.crit then c = C.CRIT_NUMBER_COLOR end
             love.graphics.setColor(0, 0, 0, alpha * 0.8)              -- shadow, so the number reads on any background
             love.graphics.print(n.text, n.x + 1, n.y + 1)
             love.graphics.setColor(c[1], c[2], c[3], alpha)
