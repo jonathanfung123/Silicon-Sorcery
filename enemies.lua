@@ -81,6 +81,11 @@ function Enemies.getSpawnInterval()
     return 1 / rate
 end
 
+-- Bullets in a shooter's volley: 1 in rounds 1-5, 2 in rounds 6-10, and so on
+function Enemies.shotCount(atRound)
+    return math.min(C.SHOOTER_MAX_SHOTS, 1 + math.floor((atRound - 1) / C.SHOOTER_ROUNDS_PER_SHOT))
+end
+
 -- Shooters walk on screen, hold their range while drifting sideways, and fire at the player.
 -- Vampires move the same way but don't fire.
 function Enemies.updateShooter(e, dt, speed)
@@ -113,14 +118,18 @@ function Enemies.updateShooter(e, dt, speed)
     if e.fireTimer <= 0 then
         e.fireTimer = C.SHOOTER_FIRE_INTERVAL
         local aim = math.atan2(player.y - e.y, player.x - e.x)
-        table.insert(enemyShots, {
-            x = e.x,
-            y = e.y,
-            dx = math.cos(aim),
-            dy = math.sin(aim),
-            damage = e.damage,
-            level = e.level,
-        })
+        for i = 1, Enemies.shotCount(round) do
+            -- the first goes straight at the player, the rest alternate to either side
+            local a = aim + (i % 2 == 0 and 1 or -1) * math.floor(i / 2) * C.SHOOTER_SHOT_SPREAD
+            table.insert(enemyShots, {
+                x = e.x,
+                y = e.y,
+                dx = math.cos(a),
+                dy = math.sin(a),
+                damage = e.damage,
+                level = e.level,
+            })
+        end
     end
 end
 

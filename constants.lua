@@ -163,6 +163,9 @@ C.SHOOTER_RETREAT_RANGE = 180        -- and back away when the player is closer 
 C.SHOOTER_STRAFE_MULT = 0.5          -- sideways speed while holding range
 C.SHOOTER_FIRE_INTERVAL = 2.5        -- seconds between shots
 C.SHOOTER_FIRST_SHOT_MIN = 1.0       -- shortest wait before the first shot
+C.SHOOTER_ROUNDS_PER_SHOT = 5        -- shooters fire one more bullet every this many rounds
+C.SHOOTER_MAX_SHOTS = 5              -- bullets in one volley at most
+C.SHOOTER_SHOT_SPREAD = math.rad(12) -- angle between neighbouring bullets
 C.ENEMY_SHOT_SPEED = 220
 C.ENEMY_SHOT_RADIUS = 7
 -- Tanks call in grunts and lob boulders once they are on screen

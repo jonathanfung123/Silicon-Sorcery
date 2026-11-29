@@ -227,7 +227,7 @@ Armor scales every hit down: a hit deals 100 / (100 + armor) of its damage, so 5
 
 **Enemies**
 
-- **Shooters** (purple, from round 3) keep their distance and fire slow shots you can dodge.
+- **Shooters** (purple, from round 3) keep their distance and fire slow shots you can dodge. Every 5 rounds they add a bullet to each volley, fanned out: 2 from round 6, 3 from 11, 4 from 16 and 5 from 21.
 - **Tanks** (large and red, from round 6) are slow, very tough and hit twice as hard. They call in grunts and throw boulders: move out of the red circle before it lands.
 - **Vampires** (caped, from round 11) keep their distance and summon swarms of very fast bats. The bats circle you, dive together, then circle again. A hit from a bat or vampire leeches you for 6 seconds, restarting on each new bite: all health you lose, from anything, goes to the vampire, even above its starting health. Killing the vampire ends the leech and its bats.
 
