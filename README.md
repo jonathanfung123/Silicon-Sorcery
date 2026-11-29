@@ -94,7 +94,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard ign
 ### How to read the skill reference
 
 - **P** and **M** are your physical and magic power (both start at 10). "2x M" means twice your magic power, before relics.
-- **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by cooldown relics. The Wizard ignores active skill cooldowns and pays mana instead (see above).
+- **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by cooldown relics. **Every class except the Wizard recharges in half the time shown**, including the dash, Iron Skin and Reactive Plating. The Wizard ignores active skill cooldowns and pays mana instead (see above).
 - **Type:** *Active* is cast by the player, *Passive* is always on. A **mastery** is only offered after boss rounds.
 - Distances are in pixels.
 - **Where the code is:** names, tags and cooldowns are in `skills.lua` (the source of truth if this page falls behind), class lists and starting stats in `classes.lua`. Effects are in `main.lua` (Wizard, Ranger and most Gunslinger skills), `cyber.lua`, `warrior.lua` and `brawler.lua`.

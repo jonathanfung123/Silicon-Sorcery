@@ -287,7 +287,7 @@ end
 -- next update, so enemies aren't removed while their hits are still being checked.
 function Brawler.onHurt()
     if not Skills.on(player, "reactive_plating") or player.platingTimer > 0 then return end
-    player.platingTimer = PLATING_COOLDOWN
+    player.platingTimer = PLATING_COOLDOWN * Skills.classCooldownMult(player)
     player.platingPending = true
 end
 

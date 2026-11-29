@@ -880,7 +880,7 @@ local function cooldownTime(id)
     if Skills.paysMana(player, id) then return C.WIZARD_SPELL_COOLDOWN / player.castSpeed end
     local speed = player[def.speedStat or "castSpeed"]
     if def.speedStat == "attackSpeed" then speed = speed + Warrior.carnageAttackSpeed() end
-    return def.cooldown * Skills.mods(player, id).cooldown / speed
+    return def.cooldown * Skills.mods(player, id).cooldown * Skills.classCooldownMult(player) / speed
 end
  
 local function updateCharges(dt)

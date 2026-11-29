@@ -24,6 +24,7 @@ local MULTI_SHOT_PROJECTILES = 2    -- Multi-shot: added to every projectile ski
 local MANA_PER_COOLDOWN = 4         -- the Wizard's mana cost per second of an active's cooldown
 
 local Classes = require 'classes'
+local C = require 'constants'
 
 Skills.list = {
     -- Wizard
@@ -414,6 +415,11 @@ function Skills.dashCooldownMult(player)
     return owned and cooldownMult(count, player.relicBonus.cooldown) or 1
 end
 
+-- What this class's cooldowns are multiplied by: halved for everyone but the Wizard
+function Skills.classCooldownMult(player)
+    return player.class.id == "wizard" and 1 or C.NON_WIZARD_COOLDOWN_MULT
+end
+
 -- Seconds until the next dash (none for a Wizard's Portal Jump, which costs mana). Portal Jump is sped up by cast speed, Rapid-fire Boots by attack speed.
 function Skills.dashCooldown(player)
     local cooldown = player.dashDelay * Skills.dashCooldownMult(player)
@@ -422,7 +428,7 @@ function Skills.dashCooldown(player)
         cooldown = cooldown / player.castSpeed
     end
     if Skills.find(player, "rapid_boots") then cooldown = cooldown / player.attackSpeed end
-    return cooldown
+    return cooldown * Skills.classCooldownMult(player)
 end
 
 -- Every augment that would currently do something, as { skill, kind, label }

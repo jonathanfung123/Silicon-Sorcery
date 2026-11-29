@@ -41,6 +41,7 @@ C.SMASH_INVULN_TIME = 0.5
 C.SMASH_SHOW_TIME = 0.6             -- how long the shockwave is drawn
 
 C.BOSS_HEAL_PCT = 0.5             -- share of max HP restored for clearing a boss round
+C.NON_WIZARD_COOLDOWN_MULT = 0.5  -- every class but the Wizard recharges in this share of the time
 C.DOUBLE_UPGRADE_CHANCE = 0.05   -- chance per offered minor upgrade to be doubled
  
 C.MASTERY_EVERY_ROUNDS = 5         -- a mastery can be activated after every 5th (boss) round
