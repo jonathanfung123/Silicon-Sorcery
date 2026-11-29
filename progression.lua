@@ -20,7 +20,7 @@ local OPEN_FILL = { 0.15, 0.15, 0.21 }
  
 local AUGMENT_KINDS = { "projectile", "damage", "area", "cooldown", "stat" }
 local AUGMENT_NAMES = { projectile = "Proj", damage = "Dmg", area = "Size", cooldown = "CD", stat = "Boost" }
-local STARTS = { wand = "Wand", gun = "Gun", sword = "Sword" }
+local STARTS = { wand = "Wand", gun = "Gun", sword = "Sword", fists = "Fists" }
 -- skill groups are shown under the class they belong to
 local GROUP_NAMES = { Cybernetic = "Gunslinger" }
  

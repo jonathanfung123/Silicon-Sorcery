@@ -56,8 +56,11 @@ function Enemies.separate()
         end
     end
 
-    -- A shooter that has walked on screen stays there, so it can always be reached
+    -- An enemy that has walked fully on screen stays there, whether it moves, is pushed
+    -- or is knocked back, so it can always be seen and reached
     for _, e in ipairs(enemies) do
+        e.entered = e.entered or (e.x >= e.radius and e.x <= screenWidth - e.radius
+            and e.y >= e.radius and e.y <= screenHeight - e.radius)
         if e.entered then
             e.x = math.max(e.radius, math.min(screenWidth - e.radius, e.x))
             e.y = math.max(e.radius, math.min(screenHeight - e.radius, e.y))
@@ -181,6 +184,7 @@ function Enemies.spawn(kind, x, y, level)
     }
     newEnemy.animation:gotoFrame(math.random(1, 4)) -- so they don't all animate in sync
     if kind == "boss" then Boss.init(newEnemy) end
+    newEnemy.maxHp = newEnemy.enemy_hp
     table.insert(enemies, newEnemy)
 end
 

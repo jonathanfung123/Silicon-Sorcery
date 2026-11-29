@@ -27,11 +27,24 @@ local WARCRY_TIME = 5
 local WARCRY_ATTACK_SPEED = 0.3
 local BLAST_TIME = 0.25             -- matches the blast fade in main.lua
 
+local EXECUTE_BELOW = 0.3           -- Executioner: share of an enemy's health
+local EXECUTE_MULT = 2
+local IRON_SKIN_COOLDOWN = 8
+local LAST_STAND_BELOW = 0.35       -- share of the player's health
+local LAST_STAND_REDUCTION = 0.3
+local LAST_STAND_ATTACK_SPEED = 0.3
+local CLEAVE_EVERY = 4              -- Cleaving Wave: every fourth swing
+local CLEAVE_LENGTH = 260
+local CLEAVE_WIDTH = 70
+local CLEAVE_DAMAGE_PCT = 2.0
+local CLEAVE_SHOW_TIME = 0.25
+
 Warrior.WARCRY_REDUCTION = 0.3
 
 local damageEnemy, getPower         -- from main.lua
 local swordImage
 local swing = nil                   -- the swing being shown: angle, arc, reach, timer
+local wave = nil                    -- the Cleaving Wave being shown
 
 function Warrior.setup(deps)
     damageEnemy, getPower = deps.damageEnemy, deps.getPower
@@ -42,6 +55,9 @@ end
 -- Clears anything still going when a round starts
 function Warrior.reset()
     swing = nil
+    wave = nil
+    player.ironSkinTimer = 0        -- ready again each round
+    player.cleaveCount = 0
     player.whirlwindTimer = 0
     player.whirlwindTick = 0
     player.warCryTimer = 0
@@ -92,8 +108,52 @@ local function deflectShots(angle, arc, reach)
     end
 end
 
+local function lastStanding()
+    return Skills.on(player, "last_stand") and player.hp < player.maxHp * LAST_STAND_BELOW
+end
+
+-- Last Stand's share of damage ignored right now
+function Warrior.damageReduction()
+    return lastStanding() and LAST_STAND_REDUCTION or 0
+end
+
+-- Executioner: how much harder to hit this enemy
+function Warrior.damageMult(e)
+    if e.maxHp and e.enemy_hp < e.maxHp * EXECUTE_BELOW and Skills.on(player, "executioner") then
+        return EXECUTE_MULT
+    end
+    return 1
+end
+
+-- Iron Skin: true if this hit is blocked entirely
+function Warrior.blocks()
+    if not Skills.on(player, "iron_skin") or player.ironSkinTimer > 0 then return false end
+    player.ironSkinTimer = IRON_SKIN_COOLDOWN * Skills.mods(player, "iron_skin").cooldown
+    table.insert(blasts, { x = player.x, y = player.y, radius = 32,
+                           timer = BLAST_TIME, color = { 0.75, 0.8, 0.9 } })
+    return true
+end
+
+-- A shockwave in a straight line, hitting everything in it
+local function cleave(angle)
+    local mods = Skills.mods(player, "cleaving_wave")
+    local width = CLEAVE_WIDTH * mods.area
+    local damage = getPower("attack") * CLEAVE_DAMAGE_PCT * mods.damage
+    local dx, dy = math.cos(angle), math.sin(angle)
+    for i = #enemies, 1, -1 do
+        local e = enemies[i]
+        local along = (e.x - player.x) * dx + (e.y - player.y) * dy
+        local across = math.abs((e.x - player.x) * dy - (e.y - player.y) * dx)
+        if along > 0 and along < CLEAVE_LENGTH + e.radius and across < width / 2 + e.radius then
+            damageEnemy(i, damage, "physical")
+        end
+    end
+    wave = { x = player.x, y = player.y, angle = angle, width = width, timer = CLEAVE_SHOW_TIME }
+end
+
 function Warrior.attackInterval()
     local speed = player.attackSpeed + (player.warCryTimer > 0 and WARCRY_ATTACK_SPEED or 0)
+        + (lastStanding() and LAST_STAND_ATTACK_SPEED or 0)
     return SWING_TIME / speed
 end
 
@@ -117,6 +177,11 @@ function Warrior.swing(angle)
     hitEnemies(getPower("attack") * SWING_DAMAGE_PCT * mods.damage, angle, arc, reach, knockBack)
     deflectShots(angle, arc, reach)
     swing = { angle = angle, arc = arc, reach = reach, timer = SWING_SHOW_TIME }
+
+    if Skills.on(player, "cleaving_wave") then
+        player.cleaveCount = player.cleaveCount + 1
+        if player.cleaveCount % CLEAVE_EVERY == 0 then cleave(angle) end
+    end
 end
 
 function Warrior.castWhirlwind()
@@ -146,6 +211,11 @@ local function whirlwindReach()
 end
 
 function Warrior.update(dt)
+    if player.ironSkinTimer > 0 then player.ironSkinTimer = player.ironSkinTimer - dt end
+    if wave then
+        wave.timer = wave.timer - dt
+        if wave.timer <= 0 then wave = nil end
+    end
     if player.warCryTimer > 0 then player.warCryTimer = player.warCryTimer - dt end
 
     -- a freeze holds the spin where it is; it carries on afterwards
@@ -178,6 +248,23 @@ local function drawSword(angle, reach)
 end
 
 function Warrior.draw()
+    if wave then        -- a crescent travelling outward
+        local t = 1 - wave.timer / CLEAVE_SHOW_TIME
+        local d = 30 + (CLEAVE_LENGTH - 30) * t
+        local half = math.atan2(wave.width / 2, d)
+        love.graphics.setColor(0.9, 0.95, 1, 0.9 * (1 - t * 0.6))
+        love.graphics.setLineWidth(8)
+        love.graphics.arc("line", "open", wave.x, wave.y, d, wave.angle - half, wave.angle + half)
+        love.graphics.setLineWidth(1)
+    end
+    if Skills.on(player, "iron_skin") and player.ironSkinTimer <= 0 then
+        love.graphics.setColor(0.75, 0.8, 0.9, 0.8)     -- the block is ready
+        love.graphics.circle("line", player.x, player.y, 20, 6)
+    end
+    if lastStanding() then
+        love.graphics.setColor(1, 0.2, 0.15, 0.5 + 0.4 * math.sin(love.timer.getTime() * 8))
+        love.graphics.circle("line", player.x, player.y, 28)
+    end
     if player.warCryTimer > 0 then
         love.graphics.setColor(1, 0.35, 0.2, 0.9)
         love.graphics.setLineWidth(2)

@@ -1,6 +1,6 @@
 # Silicon Sorcery
 
-A top-down survival game built with [LÖVE](https://love2d.org/) (Love2D). Fight off waves of enemies, collect upgrades, and ascend along the Wizard, Cybernetic or Warrior path.
+A top-down survival game built with [LÖVE](https://love2d.org/) (Love2D). Fight off waves of enemies, collect upgrades, and ascend along the Wizard, Gunslinger, Brawler or Warrior path.
 
 ## Requirements
 
@@ -56,6 +56,7 @@ Going to the main menu from the pause screen keeps your run: the menu then offer
 - **Wizard:** Original, Ember Mage, Frost Sage, Necromancer
 - **Cybernetic:** Original, Visor, Half Machine, Neon Hood
 - **Warrior:** Original, Black Knight, Viking, Paladin
+- **Brawler:** Original, Endoskeleton, Boxer
 
 Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** then **Enter** to choose; **Escape** goes back. Each class remembers its own skin, and skins change nothing but the look. Your class decides your look for the whole run, whichever list your skills come from.
 
@@ -77,19 +78,19 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Pick a class or reward tile | Click it, or A / D then Enter or Space |
 | Move the selection in menus | W (up) / S (down) |
 
-The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
+The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. Killing the boss ends the round, even with other enemies still standing, and after the first four boss rounds you also choose a class mastery or a new active skill (the Warrior has no masteries yet). The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
 
 Boons, relics, skills and augments are offered as tiles. A light blue shimmer marks a rare boon or medium relic, and a gold one with sparkles marks a doubled boon or large relic.
 
 **Skills**
 
-Every new run begins by choosing a starting skill, picked at random in the same way as later ones. After that, every 5th round you either learn a new skill, or augment one you already have. There is no limit. Each class learns only from its own list.
+Every new run begins by choosing a starting skill, picked at random in the same way as later ones. After that, each of the first four boss rounds offers four choices: class masteries and new active skills. Each class learns only from its own list.
 
 The **Wizard**:
 
 - **Active** (you cast them): Giant Fireball, Frostbite Staff, Spreading Plague.
 - **Passive** (always on): Arcane Orbit, Immolate.
-- **Masteries** (every 10th round): Celestial Cloak, Portal Jump, Mana Siphon, Soul Siphon.
+- **Masteries** (offered after each of the first 4 bosses): Celestial Cloak, Portal Jump, Mana Siphon, Soul Siphon.
 
 The **Gunslinger** (the Cybernetic):
 
@@ -97,7 +98,15 @@ The **Gunslinger** (the Cybernetic):
 - **Passive:** Pulse Cannon.
 - **Masteries:** Rapid-fire Boots, Overclocked Servos, Titanium Bioskeleton, Reinforced Bullets, Ricochet.
 
+Only the Wizard uses mana: active skills cost it and some passives reserve part of it. The other classes are limited by cooldowns alone.
+
 Active skills take the cast buttons in the order you learn them. Every ability, including the dash, is ready again at the start of each round.
+
+The **Brawler** has metal fists instead of a gun. It punches about four times a second at short range, every third punch hits twice as hard and knocks back, and its dash damages everything it passes through (you can't be hit while charging).
+
+- **Active:** Piston Lunge, Seismic Fist, Overdrive, EMP Blast.
+- **Passive:** Shockwave Combo.
+- **Masteries:** Hydraulic Arms, Reactive Plating, Titanium Bioskeleton, Overclocked Servos.
 
 The **Warrior** never shoots, and learns from its own list instead:
 
@@ -132,7 +141,7 @@ Every 5 rounds a tougher level joins the waves. All enemy types can have a level
 
 Poison and burn ignore armor. After a freeze you can't be frozen again for a short while. Effects clear when a new round starts. A boss has the highest level of its round.
 
-Each run starts on the class screen: a tile each for **Wizard** (Fireball Wand, magic damage), **Cybernetic** (Bullet Blaster, physical damage) and **Warrior** (Sword, physical damage). The Warrior has more health and armor, and swings in an arc that knocks smaller enemies back. Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
+Each run starts on the class screen, with a tile each for **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP) and **Warrior** (sword, physical damage, 220 HP). Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
 
 ## Dev tools
 

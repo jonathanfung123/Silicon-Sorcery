@@ -27,6 +27,16 @@ local CLASSES = {
         classText = "You embrace the machines. Upgrades boost physical, not magic.",
     },
     {
+        name = "Brawler",
+        color = { 0.55, 0.85, 0.95 },
+        sprite = "sprites/brawler.png",
+        projectile = "sprites/fist.png",
+        still = true,
+        weapon = "Fists",
+        weaponText = "Fast punches up close; every third hits hard. Your dash hurts too.",
+        classText = "Metal arms, no gun. 190 HP and armor. Physical damage.",
+    },
+    {
         name = "Warrior",
         color = { 0.95, 0.75, 0.35 },
         sprite = "sprites/warrior.png",
@@ -38,7 +48,7 @@ local CLASSES = {
     },
 }
 
-local WIDTH, HEIGHT, GAP = 240, 440, 20
+local WIDTH, HEIGHT, GAP = 185, 440, 12      -- four tiles across
 local TOP = 90
 local INPUT_DELAY = 0.4         -- so skipping through the story can't pick a class by accident
 
@@ -84,10 +94,11 @@ local function ready()
 end
 
 -- Changes a class's picture, for skins. Takes effect at the next open().
-function ClassPick.setSprite(name, path)
+function ClassPick.setSprite(name, path, shot)
     for _, c in ipairs(CLASSES) do
         if (c.skin or c.name) == name and c.sprite ~= path then
             c.sprite = path
+            c.projectile = shot or c.projectile
             titleFont = nil         -- makes load() read the pictures again
         end
     end
@@ -152,16 +163,16 @@ local function drawTile(i, c)
     -- icon: the character, with the weapon's shot beside it, on a light panel
     -- so the black blaster and bullet show up
     love.graphics.setColor(0.72, 0.75, 0.82, 1)
-    love.graphics.rectangle("fill", x + 22, y + 16, w - 44, 132, 8, 8)
+    love.graphics.rectangle("fill", x + 10, y + 16, w - 20, 132, 8, 8)
     love.graphics.setColor(1, 1, 1, 1)
-    c.spriteAnimation:draw(c.spriteImage, x + w / 2 - 88, y + 34, 0, 3, 3)
-    c.shotAnimation:draw(c.shotImage, x + w / 2 + 20, y + 50, 0, 2, 2)
+    c.spriteAnimation:draw(c.spriteImage, x + w / 2 - 76, y + 34, 0, 3, 3)
+    c.shotAnimation:draw(c.shotImage, x + w / 2 + 26, y + 54, 0, 1.7, 1.7)
 
     love.graphics.setFont(nameFont)
     love.graphics.setColor(c.color)
     love.graphics.printf(c.name, x, y + 155, w, "center")
 
-    local tx, tw = x + 22, w - 44
+    local tx, tw = x + 14, w - 24
     local function section(top, heading, text)
         love.graphics.setFont(headingFont)
         love.graphics.setColor(1, 0.85, 0.4, 1)

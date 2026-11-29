@@ -20,6 +20,13 @@ local function oneSkin(key, id, name, path)
     return { id = id, name = name, sprites = { { key = key, path = "sprites/" .. path .. ".png" } } }
 end
 
+-- `glove` and `band` color the fists drawn as it punches; `shot` is the fist on the class tile
+local function brawlerSkin(id, name, suffix, glove, band)
+    local skin = oneSkin("Brawler", id, name, "brawler" .. suffix)
+    skin.glove, skin.band, skin.shot = glove, band, "sprites/fist" .. suffix .. ".png"
+    return skin
+end
+
 local CLASSES = {
     { name = "Wizard", skins = {
         wizardSkin("original", "Original", ""),
@@ -33,6 +40,11 @@ local CLASSES = {
         oneSkin("Cybernetic", "half_machine", "Half Machine", "cyber_wizard_half_machine"),
         oneSkin("Cybernetic", "neon_hood", "Neon Hood", "cyber_wizard_neon_hood"),
     } },
+    { name = "Brawler", skins = {
+        brawlerSkin("original", "Original", "", { 0.72, 0.75, 0.82 }, { 0.88, 0.28, 0.24 }),
+        brawlerSkin("endoskeleton", "Endoskeleton", "_endoskeleton", { 0.73, 0.76, 0.82 }, { 1, 0.16, 0.16 }),
+        brawlerSkin("boxer", "Boxer", "_boxer", { 0.24, 0.81, 0.35 }, { 0.96, 0.96, 0.96 }),
+    } },
     { name = "Warrior", skins = {
         oneSkin("Warrior", "original", "Original", "warrior"),
         oneSkin("Warrior", "black_knight", "Black Knight", "warrior_black_knight"),
@@ -43,7 +55,7 @@ local CLASSES = {
 
 local WIDTH, HEIGHT, GAP = 170, 240, 20
 local TOP = 170
-local TAB_W, TAB_H, TAB_TOP = 180, 36, 122
+local TAB_W, TAB_H, TAB_TOP = 170, 36, 122
 local BACK_W, BACK_H, BACK_TOP = 200, 40, 470
 
 local tab = 1                   -- which class is shown
@@ -90,6 +102,13 @@ function Skins.sprites()
         for _, s in ipairs(equippedSkin(class).sprites) do list[s.key] = s.game end
     end
     return list
+end
+
+-- The picked skin of a class
+function Skins.equipped(className)
+    for _, class in ipairs(CLASSES) do
+        if class.name == className then return equippedSkin(class) end
+    end
 end
 
 -- The picture for a class's tile on the class screen

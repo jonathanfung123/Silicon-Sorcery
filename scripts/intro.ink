@@ -22,6 +22,11 @@ All in a moment, it returns, but not like it once was. You find that the world t
     Mistake? No, this is an opportunity. If you can combine your magic with these strange machines, ultimate power will finally be yours.
     -> END
 
+* [Become the weapon - Take the cybernetic fists]
+    ~ origin = "brawler"
+    Why hold a weapon when you can be one? Metal closes around your arms, and you crack your new knuckles.
+    -> END
+
 * [Trust your own strength - Take up the sword]
     ~ origin = "warrior"
     Wands and blasters can wait. You wrap your fingers around an old blade. Whatever stands in your way, you will meet it up close.

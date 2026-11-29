@@ -6,7 +6,8 @@
 
 local RewardPick = {}
 
-local WIDTH, HEIGHT, GAP = 230, 370, 22
+local WIDTH, HEIGHT, GAP = 230, 400, 22     -- WIDTH shrinks when four have to fit
+local EDGE = 12                 -- space kept at the sides of the screen
 local TOP = 135
 local LIFT = 12                 -- how far the highlighted tile rises
 local INPUT_DELAY = 0.4         -- so a dash with Space can't pick by accident
@@ -81,7 +82,8 @@ function RewardPick.skill(def)
         icon = has.stat and "up" or has.projectile and "arrows" or has.area and "rings"
             or has.cooldown and "hourglass" or "shield",
         iconColor = has.magic and ICON_COLOR.orb or has.physical and ICON_COLOR.sword or WHITE,
-        tag = (def.type == "active" and "Active skill" or "Passive skill") .. "\n" .. table.concat(def.tags, ", "),
+        tag = (def.mastery and "Mastery, " .. def.type or def.type == "active" and "Active skill" or "Passive skill")
+            .. "\n" .. table.concat(def.tags, ", "),
     }
 end
 
@@ -114,8 +116,11 @@ function RewardPick.open(list, title)
 end
 
 local function rect(i)
-    local total = #choices * WIDTH + (#choices - 1) * GAP
-    return (love.graphics.getWidth() - total) / 2 + (i - 1) * (WIDTH + GAP), TOP, WIDTH, HEIGHT
+    local screen = love.graphics.getWidth()
+    local gap = #choices > 3 and 12 or GAP
+    local width = math.min(WIDTH, (screen - 2 * EDGE - (#choices - 1) * gap) / #choices)
+    local total = #choices * width + (#choices - 1) * gap
+    return (screen - total) / 2 + (i - 1) * (width + gap), TOP, width, HEIGHT
 end
 
 local function tileAt(x, y)
@@ -414,7 +419,7 @@ function RewardPick.draw()
 
     love.graphics.setFont(textFont)
     love.graphics.setColor(1, 1, 1, 0.65)
-    love.graphics.printf("Click a tile, or use A / D then Enter.", 0, TOP + HEIGHT + 30, screenWidth, "center")
+    love.graphics.printf("Click a tile, or use A / D then Enter.", 0, TOP + HEIGHT + 13, screenWidth, "center")
     love.graphics.setColor(1, 1, 1, 1)
 end
 

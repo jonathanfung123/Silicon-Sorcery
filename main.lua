@@ -10,6 +10,7 @@ local Records = require 'records'
 local ClassPick = require 'classpick'
 local Classes = require 'classes'
 local Warrior = require 'warrior'
+local Brawler = require 'brawler'
 local Cyber = require 'cyber'
 local C = require 'constants'
 local Enemies = require 'enemies'
@@ -92,6 +93,7 @@ end
 local function damageEnemy(index, amount, stat)
     local e = enemies[index]
     amount = amount * Levels.damageMult(player.status)     -- weaker while burning
+    amount = amount * Warrior.damageMult(e)                 -- Executioner
     e.enemy_hp = e.enemy_hp - amount
     e.hitFlash = C.ENEMY_HIT_FLASH_TIME
 
@@ -105,6 +107,7 @@ local function damageEnemy(index, amount, stat)
  
     if e.enemy_hp <= 0 then
         table.remove(enemies, index)
+        if e.kind == "boss" then bossSlain = true end
         Effects.death(e)
         Sfx.play(e.kind == "boss" and "bossDeath" or "death", e.kind == "tank" and 0.75 or 1)
         score = score + 1
@@ -142,6 +145,7 @@ local function getDamageReduction()
     if player.cloakActive then r = r + C.CLOAK_REDUCTION end
     if player.portalBuffTimer > 0 then r = r + C.PORTAL_REDUCTION end
     if player.warCryTimer > 0 then r = r + Warrior.WARCRY_REDUCTION end
+    r = r + Warrior.damageReduction()       -- Last Stand
     return math.min(0.95, r)
 end
  
@@ -174,6 +178,10 @@ end
 -- `level` is the attacker's, which decides any effect the hit leaves behind
 local function hurtPlayer(amount, level)
     if player.invulnTimer > 0 then return end
+    if Warrior.blocks() then        -- Iron Skin: no damage and no monster effect
+        player.invulnTimer = C.PLAYER_INVULN_TIME
+        return
+    end
  
     -- percent reduction first, then flat defense (minimum 1)
     local damage = math.max(1, amount * (1 - getDamageReduction()) - player.defense)
@@ -182,6 +190,7 @@ local function hurtPlayer(amount, level)
     player.invulnTimer = C.PLAYER_INVULN_TIME
     showPlayerDamage(damage)
     Levels.apply(player.status, level)
+    if player.class.id == "brawler" then Brawler.onHurt() end
  
     -- The hit that breaks the cloak is still reduced; the cloak fades 1 second later
     if player.cloakActive and not player.cloakExpiring then
@@ -558,6 +567,7 @@ local function updateCharges(dt)
             local running = (s.id == "celestial_cloak" and player.cloakActive)
                 or (s.id == "whirlwind" and player.whirlwindTimer > 0)
                 or (s.id == "war_cry" and player.warCryTimer > 0)
+                or (s.id == "overdrive" and player.overdriveTimer > 0)
                 or (s.id == "auto_turret" and Cyber.turretActive())
             if not running then
                 s.charge = math.min(1, s.charge + dt / cooldownTime(s.id))
@@ -582,6 +592,9 @@ local casts = {
     whirlwind = Warrior.castWhirlwind,
     ground_slam = Warrior.castGroundSlam,
     war_cry = Warrior.castWarCry,
+    piston_lunge = Brawler.castPistonLunge,
+    seismic_fist = Brawler.castSeismicFist,
+    overdrive = Brawler.castOverdrive,
     rocket_barrage = Cyber.castRocketBarrage,
     auto_turret = Cyber.castAutoTurret,
     emp_blast = Cyber.castEmpBlast,
@@ -593,7 +606,7 @@ local function castSlot(slot)
     if not s or s.charge < 1 or player.hp <= 0 or Levels.frozen(player.status) then return end
  
     -- wrong weapon, or not enough mana
-    local cost = Skills.byId[s.id].manaCost or 0
+    local cost = Skills.manaCost(player, s.id)
     if not Skills.weaponOk(player, s.id) or player.mana < cost then return end
  
     local mouseX, mouseY = love.mouse.getPosition()
@@ -831,8 +844,8 @@ local function skillLabel(def)
     local kind = def.mastery and "Mastery" or (def.type == "active" and "Active" or "Passive")
     local notes = {}
     if def.weapon then table.insert(notes, def.weapon:sub(1, 1):upper() .. def.weapon:sub(2) .. " only.") end
-    if def.manaCost then table.insert(notes, "Costs " .. def.manaCost .. " mana.") end
-    if def.reserve then table.insert(notes, "Reserves " .. fmt(def.reserve * 100) .. "% of your mana.") end
+    if def.manaCost and Skills.usesMana(player) then table.insert(notes, "Costs " .. def.manaCost .. " mana.") end
+    if def.reserve and Skills.usesMana(player) then table.insert(notes, "Reserves " .. fmt(def.reserve * 100) .. "% of your mana.") end
     return def.name .. " - " .. kind
         .. (#def.tags > 0 and (" (" .. table.concat(def.tags, ", ") .. ")") or "")
         .. ": " .. def.desc
@@ -887,16 +900,23 @@ local function pickStartingSkills()
     return choices
 end
  
--- The masteries of the player's class that they haven't activated yet, at most MASTERY_CHOICES of them
+-- What a boss round offers: masteries of the player's class they haven't activated, and
+-- active skills they haven't learned. Half of each, one making up for the other running out.
 local function pickMasteries()
-    local options = {}
+    local masteries, actives = {}, {}
     for _, id in ipairs(player.class.masteries or {}) do
-        if not hasSkill(id) then table.insert(options, Skills.byId[id]) end
+        if not hasSkill(id) then table.insert(masteries, Skills.byId[id]) end
+    end
+    -- unlearnedSkills leaves out actives once every cast key is taken
+    for _, def in ipairs(unlearnedSkills()) do
+        if def.type == "active" and not def.mastery then table.insert(actives, def) end
     end
  
     local choices = {}
-    while #choices < C.MASTERY_CHOICES and #options > 0 do
-        local def = table.remove(options, math.random(#options))
+    while #choices < C.MASTERY_CHOICES and #masteries + #actives > 0 do
+        -- take turns, masteries first
+        local from = (#choices % 2 == 0 and #masteries > 0 or #actives == 0) and masteries or actives
+        local def = table.remove(from, math.random(#from))
         table.insert(choices, {
             id = def.id,
             label = skillLabel(def),
@@ -932,7 +952,7 @@ local function damageTypes()
         [Classes.weapons[player.startWeapon].damageType] = true,
         [Classes.weapons[player.weapon].damageType] = true,
     }
-    types.projectile = player.weapon ~= "sword"
+    types.projectile = Classes.weapons[player.weapon].projectile ~= nil
     return types
 end
  
@@ -1123,11 +1143,13 @@ local function startRound()
         levelQueue = Levels.queue(round, waveSize)
     end
     player.status = Levels.newStatus()      -- effects don't carry into the next round
+    bossSlain = false
     toSpawn = waveSize
     Boss.startRound(round)
     enemySpawnTimer = math.huge   -- the first enemy appears right away
     shootTimer = 0
     Warrior.reset()
+    Brawler.reset()
     Cyber.reset()
     -- every round starts with all abilities ready
     for _, s in ipairs(player.skills) do s.charge = 1 end
@@ -1183,7 +1205,7 @@ local function nextReward()
         elseif reward == "mastery" then
             local choices = pickMasteries()
             if #choices > 0 then
-                startUpgrade(choices, "Your training bears fruit. Choose a mastery.")
+                startUpgrade(choices, "Choose a mastery or a new active skill.")
                 return
             end
         elseif reward == "skill" then
@@ -1227,7 +1249,7 @@ local function finishRound()
     elseif math.random() < Relics.CHANCE then
         table.insert(pendingRewards, "relic")                         -- otherwise sometimes a random one
     end
-    -- every 10th round, up to 4 times
+    -- after every boss round, up to 4 times
     if round % C.MASTERY_EVERY_ROUNDS == 0 and round <= C.MASTERY_EVERY_ROUNDS * C.MASTERY_MAX then
         table.insert(pendingRewards, "mastery")
     end
@@ -1328,6 +1350,7 @@ local function openClassTiles()
     for _, name in ipairs({ "Wizard", "Cybernetic", "Warrior" }) do
         ClassPick.setSprite(name, Skins.tilePath(name))
     end
+    ClassPick.setSprite("Brawler", Skins.tilePath("Brawler"), Skins.equipped("Brawler").shot)
     ClassPick.open()
 end
  
@@ -1556,6 +1579,7 @@ function love.load(args)
  
     narrator:init()
     Warrior.setup({ damageEnemy = damageEnemy, getPower = getPower })
+    Brawler.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Cyber.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder })
@@ -1564,7 +1588,8 @@ function love.load(args)
  
     -- started with --dev: play-testing tools, and nothing is recorded
     if Dev.setup(args, { resetGame = resetGame, startRound = startRound, pickUpgrades = pickUpgrades,
-                         pickNewSkills = pickNewSkills, pickAugments = pickAugments, pickRelics = pickRelics }) then
+                         pickNewSkills = pickNewSkills, pickAugments = pickAugments, pickRelics = pickRelics,
+                         pickStartingSkills = pickStartingSkills, pickMasteries = pickMasteries }) then
         Menu.setDev(true)
         Records.disabled = true
         -- god mode: whatever a frame took away is given back before anything checks for death
@@ -1639,6 +1664,13 @@ function resetGame()
         whirlwindTimer = 0,
         whirlwindTick = 0,
         swingCount = 0,         -- for Whirling Backswing
+        ironSkinTimer = 0,      -- time until Iron Skin can block again
+        cleaveCount = 0,        -- for Cleaving Wave
+        -- Brawler
+        overdriveTimer = 0,
+        punchCount = 0,
+        platingTimer = 0,
+        platingPending = false, -- Reactive Plating bursts on the next update
         killHeal = 0,           -- Bloodthirst
  
         -- Dash variables
@@ -1765,6 +1797,22 @@ function love.upgrade(dt)
     narrator:update(dt)
 end
  
+-- Once no boss is left, standing or still to come, everything else goes with it.
+-- They don't count as kills and leave no potions.
+local function dismissEscorts()
+    bossSlain = false
+    for _, e in ipairs(enemies) do
+        if e.kind == "boss" then return end
+    end
+    for _, kind in ipairs(spawnQueue) do
+        if kind == "boss" then return end
+    end
+    for _, e in ipairs(enemies) do Effects.death(e) end
+    enemies, spawnQueue, levelQueue = {}, {}, {}
+    toSpawn = 0
+    enemyShots, boulders = {}, {}
+end
+
 function love.gameplay(dt)
     if player.hp <= 0 then
         Records.save()
@@ -1803,6 +1851,7 @@ function love.gameplay(dt)
     updateStrikes(dt)
     updatePlague(dt)
     Warrior.update(dt)
+    Brawler.update(dt)
     Cyber.update(dt)
     updateBlasts(dt)
     Effects.update(dt)
@@ -1862,6 +1911,7 @@ function love.gameplay(dt)
                 if hasSkill("rapid_boots") then fireBulletVolley() end
             else
                 player.dashing = true
+                Brawler.dashStart()
                 player.dashDirX = dx / dist
                 player.dashDirY = dy / dist
                 player.dashRemaining = travel
@@ -1875,6 +1925,7 @@ function love.gameplay(dt)
         player.x = player.x + player.dashDirX * step
         player.y = player.y + player.dashDirY * step
         player.dashRemaining = player.dashRemaining - step
+        if player.weapon == "fists" then Brawler.dashStrike() end
  
         if player.dashRemaining <= 0 then
             player.dashing = false
@@ -1975,16 +2026,20 @@ function love.gameplay(dt)
     Boss.update(dt)
     Enemies.updateBoulders(dt)
  
-    -- Automatic attack toward the mouse: a sword swing, or a shot
+    -- Automatic attack toward the mouse: a punch, a sword swing, or a shot
     shootTimer = shootTimer + dt
     local isSword = player.weapon == "sword"
-    local interval = isSword and Warrior.attackInterval() or C.BASE_SHOOT_RATE / player.attackSpeed
+    local isFists = player.weapon == "fists"
+    local interval = isSword and Warrior.attackInterval() or isFists and Brawler.attackInterval()
+        or C.BASE_SHOOT_RATE / player.attackSpeed
     if shootTimer >= interval and not Levels.frozen(player.status) then
         shootTimer = 0
  
         local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
         if isSword then
             Warrior.swing(aimAngle)
+        elseif isFists then
+            Brawler.punch(aimAngle)
         else
             local mods = Skills.mods(player, "basic")
             local angles = fanAngles(aimAngle, 1 + mods.projectiles, math.rad(10))
@@ -2114,6 +2169,9 @@ function love.gameplay(dt)
         end
     end
  
+    -- Killing the boss ends the fight, whatever is left of its escorts
+    if bossSlain and player.hp > 0 then dismissEscorts() end
+
     -- Wave cleared (a player who died on this frame gets the game over screen instead)
     if player.hp > 0 and toSpawn == 0 and #enemies == 0 then
         if Effects.busy() then
@@ -2180,7 +2238,7 @@ local function drawTutorial()
  
     heading("CONTROLS")
     entry("Move", "WASD.")
-    entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. The Warrior swings a sword.")
+    entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. The Warrior swings a sword; the Brawler punches.")
     entry("Dash", "Space dashes toward your cursor, stopping there if it is close. It has a short cooldown.")
     entry("Cast skills", "Left click, right click, Q, R and F (or 1 to 5) cast your active skills at the cursor.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
@@ -2189,8 +2247,8 @@ local function drawTutorial()
  
     y = y + 8
     heading("UPGRADES")
-    entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Enemies sometimes drop potions that heal; they vanish if left too long. Every 5th round is led by a boss.")
-    entry("Skills", "Choose a first skill as you start. After every 5th round, learn a new skill or augment one you have. Actives are cast by you; passives are always on.")
+    entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Potions sometimes drop and soon vanish. Every 5th round is a boss: kill it to win, then choose a mastery.")
+    entry("Skills", "Choose a first skill as you start. Bosses reward a mastery or an active. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
     entry("Monster levels", "Tougher ones join every 5 rounds: yellow, then green (poison), red (burn) and ice (freeze).")
  
@@ -2292,7 +2350,7 @@ function drawSkillBar()
             love.graphics.setColor(0.9, 0.2, 0.2, 0.9)
             love.graphics.line(x + 4, y + 4, x + w - 4, y + h - 4)
             love.graphics.line(x + w - 4, y + 4, x + 4, y + h - 4)
-        elseif player.mana < (Skills.byId[s.id].manaCost or 0) then
+        elseif player.mana < Skills.manaCost(player, s.id) then
             -- not enough mana: red outline
             love.graphics.setColor(0.9, 0.2, 0.2, 0.9)
             love.graphics.setLineWidth(2)
@@ -2364,6 +2422,11 @@ function drawPauseMenu()
         "",
         "Relics (" .. #player.relics .. ")",
     }
+    if not Skills.usesMana(player) then
+        for i = #stats, 1, -1 do
+            if stats[i]:find("^Mana") then table.remove(stats, i) end
+        end
+    end
     local bonus = player.relicBonus
     local function relicLine(value, text)
         if value > 0.0001 then table.insert(stats, "    " .. text) end
@@ -2554,6 +2617,7 @@ local function drawScreen()
     sprite.animation:draw(sprite.image, player.x, player.y, 0, 1.5, 1.5, 16, 16)
     love.graphics.setColor(1, 1, 1, 1)
     Warrior.draw()
+    Brawler.draw()
     Cyber.draw()
  
     -- Arcane Orbit orbs (giant fireball sprite as a placeholder)
@@ -2756,7 +2820,7 @@ local function drawScreen()
     love.graphics.setColor(1, 1, 1, 1)
  
     -- Mana bar above the skill bar. The dark end is mana held back by passive skills.
-    do
+    if Skills.usesMana(player) then
         local barW, barH = 240, 14
         local barX, barY = (screenWidth - barW) / 2, screenHeight - 94
         local cap = Skills.manaCap(player)

@@ -35,9 +35,9 @@ C.BASE_SPEED = 200
 C.DOUBLE_UPGRADE_CHANCE = 0.05   -- chance per offered minor upgrade to be doubled
  
 C.RELIC_EVERY_ROUNDS = 5           -- every 5th round: an upgrade and a choice of 3 epic relics
-C.MASTERY_EVERY_ROUNDS = 10        -- a mastery can be activated after every 10th round
+C.MASTERY_EVERY_ROUNDS = 5         -- a mastery can be activated after every 5th (boss) round
 C.MASTERY_MAX = 4                  -- ...up to this many times
-C.MASTERY_CHOICES = 5              -- most masteries shown at once
+C.MASTERY_CHOICES = 4              -- tiles after a boss: half masteries, half active skills
 C.MANA_SIPHON_MAX_MANA = 50        -- extra max mana from Mana Siphon
 C.MANA_SIPHON_REGEN = 5            -- extra mana per second from Mana Siphon
 -- Keys (and mouse buttons 1 and 2) that cast the active skills, in the order learned

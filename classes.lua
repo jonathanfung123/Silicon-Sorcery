@@ -1,6 +1,6 @@
 -- What each class starts with. Keys match the `origin` values in scripts/intro.ink.
 --
--- weapon:    "wand", "gun" or "sword" (see Classes.weapons)
+-- weapon:    "wand", "gun", "sword" or "fists" (see Classes.weapons)
 -- stats:     fields of the player table to overwrite at the start of the run
 -- masteries: skill ids only this class can activate, one at a time at the mastery rounds
  
@@ -12,6 +12,7 @@ Classes.weapons = {
     wand  = { projectile = "fireball", damageType = "magic" },
     gun   = { projectile = "bullet",   damageType = "physical" },
     sword = { damageType = "physical" },
+    fists = { damageType = "physical" },
 }
  
 Classes.byId = {
@@ -21,6 +22,7 @@ Classes.byId = {
         weapon = "wand",
         sprite = "starter",
         skilledSprite = "Wizard",   -- the look once a first skill is learned
+        usesMana = true,            -- the only class whose skills cost or reserve mana
         skillGroups = { "Wizard" },
         fillSkillChoices = true,    -- offer 2 skills from the one group
         stats = { maxMana = 100, manaRegen = 5 },
@@ -36,11 +38,27 @@ Classes.byId = {
         stats = { maxMana = 80, manaRegen = 3 },
         masteries = { "rapid_boots", "overclocked_servos", "titanium_bio", "reinforced_bullets", "ricochet" },
     },
+    brawler = {
+        id = "brawler",
+        name = "Brawler",
+        weapon = "fists",
+        sprite = "Brawler",
+        skillGroups = { "Brawler" },
+        masteries = { "hydraulic_arms", "reactive_plating", "titanium_bio", "overclocked_servos" },
+        stats = { maxHp = 190, defense = 2, damageReduction = 0.08, speed = 215,
+                  maxMana = 80, manaRegen = 4 },
+        pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
+        fillSkillChoices = true,
+        upgradeText = {
+            fire_rate = { name = "Quick Hands", text = "Your fists blur." },
+            attack_power = { name = "Iron Knuckles", text = "Your blows land harder." },
+        },
+    },
     warrior = {
         id = "warrior",
         name = "Warrior",
         weapon = "sword",
-        masteries = {},             -- none yet
+        masteries = { "executioner", "iron_skin", "last_stand", "cleaving_wave" },
         sprite = "Warrior",
         -- "Shared" is the skills from other pools that don't shoot (see skills.lua)
         skillGroups = { "Warrior", "Shared" },
