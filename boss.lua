@@ -59,6 +59,7 @@ local function shoot(e, angle)
         dx = math.cos(angle),
         dy = math.sin(angle),
         damage = e.damage / Boss.TYPE.damage,    -- one grunt hit
+        level = e.level,
     })
 end
 
@@ -102,7 +103,7 @@ local function summon(e)
     for i = 1, count do
         local a = start + i * (2 * math.pi / count)
         local reach = e.radius + 24
-        spawnEnemy("grunt", e.x + math.cos(a) * reach, e.y + math.sin(a) * reach)
+        spawnEnemy("grunt", e.x + math.cos(a) * reach, e.y + math.sin(a) * reach, e.level)
         local grunt = enemies[#enemies]
         grunt.summoned = true       -- extras, so they leave no potions
         grunt.fromBoss = true

@@ -96,6 +96,20 @@ A cleared round has a 35% chance to offer 1 of 3 relics: small (white), medium (
 - **Shooters** (purple, from round 3) keep their distance and fire slow shots you can dodge.
 - **Tanks** (large and red, from round 6) are slow, very tough and hit twice as hard. They call in grunts and throw boulders: move out of the red circle before it lands.
 
+**Monster levels**
+
+Every 5 rounds a tougher level joins the waves. All enemy types can have a level, shown by a pulsing glow. The newest level starts at a fifth of its first wave and grows to most of it.
+
+| Level | From round | Glow | Effect when it hits you |
+| --- | --- | --- | --- |
+| 1 | 1 | none | none |
+| 2 | 6 | yellow | none, just tougher |
+| 3 | 11 | green | Poison: lose 2% of max HP a second for 4 seconds |
+| 4 | 16 | red | Burn: lose 2% of max HP a second for 3 seconds, and deal 25% less damage |
+| 5 | 21 | ice blue | Freeze: you can't move, dash, attack or cast for 1 second, then move at half speed for 3 seconds |
+
+Poison and burn ignore armor. After a freeze you can't be frozen again for a short while. Effects clear when a new round starts. A boss has the highest level of its round.
+
 Each run starts on the class screen: a tile each for **Wizard** (Fireball Wand, magic damage), **Cybernetic** (Bullet Blaster, physical damage) and **Warrior** (Sword, physical damage). The Warrior has more health and armor, and swings in an arc that knocks smaller enemies back. Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
 
 ## Music

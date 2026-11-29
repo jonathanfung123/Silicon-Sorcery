@@ -4,6 +4,7 @@
 
 local C = require 'constants'
 local Boss = require 'boss'
+local Levels = require 'levels'
 
 local Enemies = {}
 
@@ -107,6 +108,7 @@ function Enemies.updateShooter(e, dt, speed)
             dx = math.cos(aim),
             dy = math.sin(aim),
             damage = e.damage,
+            level = e.level,
         })
     end
 end
@@ -118,7 +120,7 @@ function Enemies.updateShots(dt)
         shot.y = shot.y + shot.dy * C.ENEMY_SHOT_SPEED * dt
 
         if getDistance(player.x, player.y, shot.x, shot.y) < player.radius + C.ENEMY_SHOT_RADIUS then
-            hurtPlayer(shot.damage)
+            hurtPlayer(shot.damage, shot.level)
             table.remove(enemyShots, i)
         elseif shot.x < 0 or shot.x > screenWidth or shot.y < 0 or shot.y > screenHeight then
             table.remove(enemyShots, i)
@@ -145,15 +147,18 @@ function Enemies.buildSpawnQueue(size)
     return queue
 end
 
-function Enemies.spawn(kind, x, y)
+function Enemies.spawn(kind, x, y, level)
     local enemyType = C.ENEMY_TYPES[kind]
+    level = level or 1
+    local power = Levels.list[level]
     local newEnemy = {
         kind = kind,
+        level = level,
         x = x,
         y = y,
-        enemy_hp = (C.ENEMY_BASE_HP + C.ENEMY_HP_PER_ROUND * (round - 1)) * enemyType.hp,
-        damage = (C.ENEMY_BASE_DAMAGE + math.floor((round - 1) / C.ROUNDS_PER_DAMAGE_POINT)) * enemyType.damage,
-        speed = enemyType.speed * (1 + (math.random() * 2 - 1) * C.ENEMY_SPEED_VARIATION),
+        enemy_hp = (C.ENEMY_BASE_HP + C.ENEMY_HP_PER_ROUND * (round - 1)) * enemyType.hp * power.hp,
+        damage = (C.ENEMY_BASE_DAMAGE + math.floor((round - 1) / C.ROUNDS_PER_DAMAGE_POINT)) * enemyType.damage * power.damage,
+        speed = enemyType.speed * power.speed * (1 + (math.random() * 2 - 1) * C.ENEMY_SPEED_VARIATION),
         -- only grunts flank and cut the player off
         flank = kind == "grunt" and (math.random() * 2 - 1) * C.ENEMY_MAX_FLANK or 0,
         lead = kind == "grunt" and math.random() * C.ENEMY_MAX_LEAD or 0,
@@ -187,6 +192,7 @@ function Enemies.throwBoulder(tank, x, y)
         x = x or player.x,
         y = y or player.y,
         damage = tank.damage * C.BOULDER_DAMAGE_MULT,
+        level = tank.level,
         timer = 0,
     })
 end
@@ -197,7 +203,7 @@ function Enemies.updateBoulders(dt)
         rock.timer = rock.timer + dt
         if rock.timer >= C.BOULDER_FLIGHT_TIME then
             if getDistance(player.x, player.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then
-                hurtPlayer(rock.damage)
+                hurtPlayer(rock.damage, rock.level)
             end
             table.insert(blasts, { x = rock.x, y = rock.y, radius = C.BOULDER_BLAST_RADIUS,
                                    timer = C.PORTAL_BLAST_TIME, color = { 0.75, 0.55, 0.35 } })
@@ -236,7 +242,7 @@ function Enemies.updateTanks(dt)
         for i = 1, C.TANK_SUMMON_COUNT do
             local a = start + i * (2 * math.pi / C.TANK_SUMMON_COUNT)
             local reach = tank.radius + 24
-            Enemies.spawn("grunt", tank.x + math.cos(a) * reach, tank.y + math.sin(a) * reach)
+            Enemies.spawn("grunt", tank.x + math.cos(a) * reach, tank.y + math.sin(a) * reach, tank.level)
             enemies[#enemies].summoned = true
             waveSize = waveSize + 1       -- keeps the round progress bar honest
         end

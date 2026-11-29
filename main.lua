@@ -14,6 +14,7 @@ local C = require 'constants'
 local Enemies = require 'enemies'
 local Pickups = require 'pickups'
 local Boss = require 'boss'
+local Levels = require 'levels'
  
 local function loadSheet(path, frameTime)
     local image = love.graphics.newImage(path)
@@ -83,6 +84,7 @@ end
 
 local function damageEnemy(index, amount, stat)
     local e = enemies[index]
+    amount = amount * Levels.damageMult(player.status)     -- weaker while burning
     e.enemy_hp = e.enemy_hp - amount
     e.hitFlash = C.HIT_FLASH_TIME
 
@@ -128,15 +130,8 @@ local function getDamageReduction()
 end
 
 -- A hit on the player from an enemy's touch or shot. Ignored while invulnerable.
-local function hurtPlayer(amount)
-    if player.invulnTimer > 0 then return end
-
-    -- percent reduction first, then flat defense (minimum 1)
-    local damage = math.max(1, amount * (1 - getDamageReduction()) - player.defense)
-    player.hp = player.hp - damage
-    player.hitFlashTimer = C.HIT_FLASH_TIME
-    player.invulnTimer = C.PLAYER_INVULN_TIME
-
+-- The number, red flash and grunt that go with any health lost
+local function showPlayerDamage(damage)
     table.insert(damageNumbers, {
         x = player.x,
         y = player.y - 50,
@@ -147,6 +142,30 @@ local function hurtPlayer(amount)
     player.screenFlashTimer = C.SCREEN_FLASH_TIME
     player.screenFlashStrength = player.hp <= player.maxHp * C.CRITICAL_HP_PCT and 1 or C.SCREEN_FLASH_NORMAL
     Music.hurt()
+end
+
+-- Poison and burn: damage over time. Armor doesn't stop it, and it isn't a "hit",
+-- so it grants no invulnerability and leaves the cloak alone.
+local function updateStatus(dt)
+    for _ = 1, Levels.update(player.status, dt) do
+        local damage = math.max(1, player.maxHp * Levels.DOT_PCT * (1 - getDamageReduction()))
+        player.hp = player.hp - damage
+        showPlayerDamage(damage)
+    end
+    if Levels.frozen(player.status) then player.dashing = false end
+end
+
+-- `level` is the attacker's, which decides any effect the hit leaves behind
+local function hurtPlayer(amount, level)
+    if player.invulnTimer > 0 then return end
+
+    -- percent reduction first, then flat defense (minimum 1)
+    local damage = math.max(1, amount * (1 - getDamageReduction()) - player.defense)
+    player.hp = player.hp - damage
+    player.hitFlashTimer = C.HIT_FLASH_TIME
+    player.invulnTimer = C.PLAYER_INVULN_TIME
+    showPlayerDamage(damage)
+    Levels.apply(player.status, level)
 
     -- The hit that breaks the cloak is still reduced; the cloak fades 1 second later
     if player.cloakActive and not player.cloakExpiring then
@@ -490,7 +509,7 @@ local casts = {
 
 local function castSlot(slot)
     local s = activeSkills()[slot]
-    if not s or s.charge < 1 or player.hp <= 0 then return end
+    if not s or s.charge < 1 or player.hp <= 0 or Levels.frozen(player.status) then return end
 
     local mouseX, mouseY = love.mouse.getPosition()
     if casts[s.id](mouseX, mouseY) ~= false then s.charge = 0 end
@@ -981,9 +1000,13 @@ local function startRound()
         spawnQueue = Enemies.buildSpawnQueue(escorts)
         table.insert(spawnQueue, "boss")    -- taken from the end, so it enters first
         waveSize = escorts + 1
+        levelQueue = Levels.queue(round, escorts)
+        table.insert(levelQueue, Levels.newest(round))     -- the boss's level
     else
         spawnQueue = Enemies.buildSpawnQueue(waveSize)
+        levelQueue = Levels.queue(round, waveSize)
     end
+    player.status = Levels.newStatus()      -- effects don't carry into the next round
     toSpawn = waveSize
     Boss.startRound(round)
     enemySpawnTimer = math.huge   -- the first enemy appears right away
@@ -1397,6 +1420,8 @@ function resetGame()
         spriteKey = "starter",  -- which entry of playerSprites to draw
         weapon = "fireball",  -- fireball, bullet or sword; set by the intro choice
         startWeapon = "fireball",  -- the intro choice, shown at the root of the skill tree
+
+        status = Levels.newStatus(),  -- poison, burn, freeze and slow
         class = Classes.byId.wizard,  -- replaced by the intro choice
     }
  
@@ -1409,6 +1434,7 @@ function resetGame()
     enemyShots = {}
     boulders = {}
     spawnQueue = {}
+    levelQueue = {}             -- the level of each enemy still to spawn
     healthDrops = {}
  
     -- Timers for enemies
@@ -1503,7 +1529,9 @@ function love.gameplay(dt)
         return
     end
  
-    playerSprites[player.spriteKey].animation:update(dt)
+    if not Levels.frozen(player.status) then
+        playerSprites[player.spriteKey].animation:update(dt)
+    end
     fireballAnimation:update(dt)
     bulletAnimation:update(dt)
     giantFireballAnimation:update(dt)
@@ -1523,6 +1551,7 @@ function love.gameplay(dt)
         player.invulnTimer = player.invulnTimer - dt
     end
 
+    updateStatus(dt)
     updateCharges(dt)
     updateCloak(dt)
     updateOrbit(dt)
@@ -1556,8 +1585,10 @@ function love.gameplay(dt)
         moveY = moveY / moveLength
     end
  
-    player.x = player.x + (moveX * player.speed * dt)
-    player.y = player.y + (moveY * player.speed * dt)
+    -- 0 while frozen, reduced while slowed afterwards
+    local moveSpeed = player.speed * Levels.moveMult(player.status)
+    player.x = player.x + (moveX * moveSpeed * dt)
+    player.y = player.y + (moveY * moveSpeed * dt)
  
     -- Dash toward the mouse, stopping at the cursor if it's closer than the max distance
     if player.dashCooldown > 0 then
@@ -1568,6 +1599,7 @@ function love.gameplay(dt)
     end
 
     if love.keyboard.isDown("space") and not ignoreDash
+        and not Levels.frozen(player.status)
         and not player.dashing and player.dashCooldown <= 0 then
         local dx, dy = mouseX - player.x, mouseY - player.y
         local dist = math.sqrt(dx * dx + dy * dy)
@@ -1643,11 +1675,11 @@ function love.gameplay(dt)
             spawnY = math.random(0, screenHeight)
         end
  
-        Enemies.spawn(kind, spawnX, spawnY)
+        Enemies.spawn(kind, spawnX, spawnY, table.remove(levelQueue))
     end
  
     -- Enemy movement
-    local playerVX, playerVY = moveX * player.speed, moveY * player.speed
+    local playerVX, playerVY = moveX * moveSpeed, moveY * moveSpeed
     for i = #enemies, 1, -1 do
         local e = enemies[i]
         e.animation:update(dt)
@@ -1684,7 +1716,7 @@ function love.gameplay(dt)
     -- Contact damage
     for _, e in ipairs(enemies) do
         if getDistance(player.x, player.y, e.x, e.y) < player.radius + e.radius then
-            hurtPlayer(e.damage)
+            hurtPlayer(e.damage, e.level)
         end
     end
 
@@ -1697,7 +1729,7 @@ function love.gameplay(dt)
     shootTimer = shootTimer + dt
     local isSword = player.weapon == "sword"
     local interval = isSword and Warrior.attackInterval() or C.BASE_SHOOT_RATE / player.attackSpeed
-    if shootTimer >= interval then
+    if shootTimer >= interval and not Levels.frozen(player.status) then
         shootTimer = 0
 
         local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
@@ -1858,6 +1890,7 @@ local function drawTutorial()
     entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Enemies sometimes drop potions that heal; they vanish if left too long. Every 5th round is led by a boss.")
     entry("Skills", "After every 5th round, learn a new skill or augment one you have. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
+    entry("Monster levels", "Tougher ones join every 5 rounds: yellow, then green (poison), red (burn) and ice (freeze).")
 
     y = y + 8
     heading("STATS")
@@ -2161,6 +2194,15 @@ local function drawScreen()
     local flash = player.hitFlashTimer / C.HIT_FLASH_TIME
     local tr, tg, tb = 1, 1, 1
     if player.cloakActive then tr, tg, tb = C.CLOAK_TINT[1], C.CLOAK_TINT[2], C.CLOAK_TINT[3] end
+    -- monster effects show on the player, the most pressing one winning
+    local status = player.status
+    if status.freeze > 0 then
+        tr, tg, tb = 0.45, 0.75, 1
+        love.graphics.setColor(0.6, 0.9, 1, 0.45)
+        love.graphics.circle("fill", player.x, player.y, 28, 6)
+    elseif status.burn > 0 then tr, tg, tb = 1, 0.55, 0.3
+    elseif status.poison > 0 then tr, tg, tb = 0.5, 1, 0.45
+    elseif status.slow > 0 then tr, tg, tb = 0.7, 0.85, 1 end
     love.graphics.setColor(tr, tg * (1 - 0.8 * flash), tb * (1 - 0.8 * flash), 1)
     local sprite = playerSprites[player.spriteKey]
     sprite.animation:draw(sprite.image, player.x, player.y, 0, 1.5, 1.5, 16, 16)
@@ -2187,15 +2229,32 @@ local function drawScreen()
         local enemyType = C.ENEMY_TYPES[e.kind]
         local tint = enemyType.tint
         local scale = 1.5 * enemyType.radius / C.ENEMY_TYPES.grunt.radius
+        local sheen = Levels.list[e.level].color
+        local pulse = 0.5 + 0.5 * math.sin(love.timer.getTime() * 5)
+        if sheen then       -- glow around it, in the level's color
+            love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.3 + 0.15 * pulse)
+            love.graphics.circle("fill", e.x, e.y, e.radius * 1.4)
+            love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.9)
+            love.graphics.circle("line", e.x, e.y, e.radius * 1.4)
+        end
         love.graphics.setColor(r * tint[1], g * tint[2] * (1 - 0.8 * flash), b * tint[3] * (1 - 0.8 * flash), 1)
         e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
+        if sheen then       -- and a shine over the body, which shows on any base color
+            love.graphics.setBlendMode("add")
+            love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.25 + 0.3 * pulse)
+            e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
+            love.graphics.setBlendMode("alpha")
+        end
     end
     love.graphics.setColor(1, 1, 1, 1)
  
     -- Enemy shots: red orbs with a pale core
     for _, shot in ipairs(enemyShots) do
-        love.graphics.setColor(0.9, 0.1, 0.2, 1)
+        local color = Levels.list[shot.level or 1].color or { 0.9, 0.1, 0.2 }
+        love.graphics.setColor(color[1], color[2], color[3], 1)
         love.graphics.circle("fill", shot.x, shot.y, C.ENEMY_SHOT_RADIUS)
+        love.graphics.setColor(0, 0, 0, 0.8)
+        love.graphics.circle("line", shot.x, shot.y, C.ENEMY_SHOT_RADIUS)
         love.graphics.setColor(1, 0.85, 0.85, 1)
         love.graphics.circle("fill", shot.x, shot.y, C.ENEMY_SHOT_RADIUS * 0.4)
     end
@@ -2311,6 +2370,14 @@ local function drawScreen()
     love.graphics.setColor(0, 0, 0)
     love.graphics.print("HP: " .. math.floor(math.max(0, player.hp)) .. " / " .. fmt(player.maxHp), 10, 10)
     love.graphics.print("Kills: " .. score, 10, 42)
+    for i, entry in ipairs(Levels.describe(player.status)) do
+        local y = 74 + (i - 1) * 28
+        love.graphics.setColor(0, 0, 0, 0.75)
+        love.graphics.rectangle("fill", 6, y, hudFont:getWidth(entry.text) + 10, hudFont:getHeight(), 4, 4)
+        love.graphics.setColor(entry.color)
+        love.graphics.print(entry.text, 11, y)
+    end
+    love.graphics.setColor(0, 0, 0)
     if round > 0 then
         love.graphics.printf("Round " .. round, 0, 10, screenWidth - 10, "right")
         love.graphics.printf("Enemies left: " .. (toSpawn + #enemies), 0, 42, screenWidth - 10, "right")

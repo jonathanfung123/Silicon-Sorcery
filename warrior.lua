@@ -2,6 +2,7 @@
 -- Uses the globals `player`, `enemies`, `enemyShots` and `blasts` from main.lua.
 
 local Skills = require 'skills'
+local Levels = require 'levels'
 
 local Warrior = {}
 
@@ -145,7 +146,8 @@ end
 function Warrior.update(dt)
     if player.warCryTimer > 0 then player.warCryTimer = player.warCryTimer - dt end
 
-    if player.whirlwindTimer > 0 then
+    -- a freeze holds the spin where it is; it carries on afterwards
+    if player.whirlwindTimer > 0 and not Levels.frozen(player.status) then
         local reach = whirlwindReach()
         player.whirlwindTick = player.whirlwindTick - dt
         -- the half tick stops a rounding leftover from adding a ninth hit at the very end
