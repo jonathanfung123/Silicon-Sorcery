@@ -229,8 +229,8 @@ C.PROJECTILES = {
 C.ARROW_SPEED = 560                -- pixels per second, every kind of arrow
 -- The Ranger's hand-fired bow (see bow.lua). BOW_MULT scales damage, range and speed.
 C.BOW_RANGE = 400                  -- how far a quick shot's arrows fly
-C.BOW_MEDIUM_TIME = 1.5            -- seconds held for a medium shot
-C.BOW_MAX_TIME = 3                 -- ...and for a full one
+C.BOW_MEDIUM_TIME = 0.5            -- seconds held for a medium shot
+C.BOW_MAX_TIME = 1                 -- ...and for a full one
 C.BOW_MULT = { 1, 1.5, 2 }         -- quick, medium, full
 C.BOW_COLORS = { { 1, 1, 1 }, { 1, 0.85, 0.2 }, { 1, 0.45, 0.1 } }
 C.BOW_MOVE_MULT = 0.7              -- move speed while holding...

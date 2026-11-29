@@ -180,7 +180,7 @@ Tanks and bosses are never knocked back.
 
 ### Ranger (150 HP, 5% critical strike chance)
 
-The bow is fired by hand. Let go within 1.5 s for a normal arrow (range 400), after 1.5 s for 1.5x damage, speed and range, or after 3 s for 2x of each. You move 30% slower while holding, and clicking fast can't beat your attack speed. A freeze or pause drops the charge.
+The bow is fired by hand. Let go within 0.5 s for a normal arrow (range 400), after 0.5 s for 1.5x damage, speed and range, or after 1 s for 2x of each. You move 30% slower while holding, and clicking fast can't beat your attack speed. A freeze or pause drops the charge.
 
 Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium Bioskeleton, Overclocked Servos), like the Warrior.
 
