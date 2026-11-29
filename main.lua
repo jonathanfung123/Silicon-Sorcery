@@ -22,6 +22,7 @@ local Portal = require 'portal'
 local Vampire = require 'vampire'
 local Desert = require 'desert'
 local Anim = require 'anim'
+local Bow = require 'bow'
 local Melee = require 'melee'
 local Sfx = require 'sfx'
 local Effects = require 'effects'
@@ -681,7 +682,7 @@ end
 
 -- Ranger ---------------------------------------------------------------------
 
-local ARROW_KINDS = { arrow = true, explosive_arrow = true, ice_arrow = true }
+local ARROW_KINDS = { arrow = true, explosive_arrow = true, ice_arrow = true, fire_arrow = true }
 
 -- Lucky Volley: true with a chance equal to crit chance
 local function luckyRoll()
@@ -712,6 +713,48 @@ local function castIceArrow(aimX, aimY)
     shootArrows("ice_arrow", "ice_arrow", aimX, aimY, { patchRadius = C.ICE_PATCH_RADIUS * mods.area })
 end
 
+local function castFireArrow(aimX, aimY)
+    local mods = Skills.mods(player, "fire_arrow")
+    shootArrows("fire_arrow", "fire_arrow", aimX, aimY,
+        { blastRadius = C.FIRE_ARROW_RADIUS * mods.area, blastDamageMult = mods.damage })
+end
+
+-- Never stops at an enemy, so it only ends at the edge of the screen
+local function castPiercingShot(aimX, aimY)
+    local mods = Skills.mods(player, "piercing_shot")
+    local center = math.atan2(aimY - player.y, aimX - player.x)
+    local count = 1 + mods.projectiles + (luckyRoll() and 1 or 0)
+    for _, a in ipairs(fanAngles(center, count, math.rad(10))) do
+        addProjectile("piercing_shot", player.x, player.y, a, C.ARROW_SPEED * 1.4, C.PIERCING_SHOT_RADIUS,
+            mods.damage, { travelRemaining = screenWidth + screenHeight, hitEnemies = {} })
+    end
+    Sfx.play("swoosh", 1.2)
+end
+
+-- Fire Arrow's burn: damage once a second until it runs out
+local function updateBurns(dt)
+    local due = {}      -- collected first, since a death removes from `enemies`
+    for _, e in ipairs(enemies) do
+        if e.burnTime then
+            e.burnTime = e.burnTime - dt
+            e.burnTick = e.burnTick + dt
+            if e.burnTick >= 1 - 1e-6 then
+                e.burnTick = e.burnTick - 1
+                table.insert(due, { enemy = e, damage = e.burnDamage })
+            end
+            if e.burnTime <= 1e-6 then e.burnTime = nil end
+        end
+    end
+    for _, hit in ipairs(due) do
+        for i, e in ipairs(enemies) do
+            if e == hit.enemy then
+                damageEnemy(i, hit.damage, "attack")
+                break
+            end
+        end
+    end
+end
+
 -- What an arrow skill does where it hits, on top of the arrow's own damage
 local function arrowImpact(b)
     if b.kind == "explosive_arrow" then
@@ -725,6 +768,17 @@ local function arrowImpact(b)
         table.insert(blasts, { x = b.x, y = b.y, radius = b.blastRadius,
                                timer = C.PORTAL_BLAST_TIME, color = { 1, 0.55, 0.2 } })
         Sfx.play("explosion", 1.15)
+    elseif b.kind == "fire_arrow" then
+        local damage = getPower("attack") * C.FIRE_ARROW_BURN_PCT * b.blastDamageMult
+        for _, e in ipairs(enemies) do
+            if getDistance(b.x, b.y, e.x, e.y) < b.blastRadius + e.radius then
+                if not e.burnTime then e.burnTick = 0 end   -- relighting can't delay damage
+                e.burnTime, e.burnDamage = C.FIRE_ARROW_BURN_TIME, damage
+            end
+        end
+        table.insert(blasts, { x = b.x, y = b.y, radius = b.blastRadius,
+                               timer = C.PORTAL_BLAST_TIME, color = { 1, 0.3, 0.05 } })
+        Sfx.play("explosion", 1.5)
     elseif b.kind == "ice_arrow" then
         table.insert(icePatches, { x = b.x, y = b.y, radius = b.patchRadius, timer = C.ICE_PATCH_TIME })
     end
@@ -768,6 +822,44 @@ end
  
 -- Active skills -------------------------------------------------------------
  
+-- The basic ranged attack. `power` is the bow's charge: it scales damage, speed and
+-- range together. The wand and gun always use 1 and have no range limit.
+local function fireVolley(aimAngle, power)
+    local bow = player.weapon == "bow"
+    local mods = Skills.mods(player, "basic")
+    local count = 1 + mods.projectiles
+    if bow and luckyRoll() then count = count + 1 end   -- Lucky Volley
+    local angles = fanAngles(aimAngle, count, math.rad(10))
+
+    -- Extra Arms: more shots out to either side, 30 degrees and then wider
+    local arms = Skills.find(player, "extra_arms")
+    if arms then
+        for i = 1, 2 + arms.augments.projectile do
+            local side = (i % 2 == 1) and -1 or 1
+            table.insert(angles, aimAngle + side * math.rad(30 + 15 * math.floor((i - 1) / 2)))
+        end
+    end
+
+    local speed = bow and C.ARROW_SPEED * power or 400
+    for _, a in ipairs(angles) do
+        local range = bow and C.BOW_RANGE * power or nil
+        addProjectile(Classes.weapons[player.weapon].projectile, player.x, player.y, a, speed, 5,
+            mods.damage * power, { range = range, travelRemaining = range, power = power })
+    end
+    if player.weapon == "wand" then Sfx.play("swoosh") end     -- once per volley
+    if bow then Sfx.play("swoosh", 1.8 / math.sqrt(power)) end
+end
+
+local function looseArrows(power)
+    local mouseX, mouseY = love.mouse.getPosition()
+    Anim.attack(player)
+    fireVolley(math.atan2(mouseY - player.y, mouseX - player.x), power)
+end
+
+local function castLabels()
+    return Bow.equipped() and C.BOW_CAST_LABELS or C.CAST_LABELS
+end
+
 local function activeSkills()
     local list = {}
     for _, s in ipairs(player.skills) do
@@ -826,6 +918,8 @@ local casts = {
     rail_laser = Cyber.castRailLaser,
     explosive_arrow = castExplosiveArrow,
     ice_arrow = castIceArrow,
+    piercing_shot = castPiercingShot,
+    fire_arrow = castFireArrow,
 }
  
 local function castSlot(slot)
@@ -1126,13 +1220,17 @@ local function pickNewSkills()
     return choices
 end
  
--- Up to 3 random skills, active or passive, that the class can use with its weapon.
--- Masteries are left out, since they come later.
+-- Up to 3 random active skills the class can use with its weapon; a run never starts
+-- with a passive. Masteries are left out, since they come later.
 local function pickStartingSkills()
-    local available = unlearnedSkills()
+    local actives = {}
+    for _, def in ipairs(unlearnedSkills()) do
+        if def.type == "active" and not def.mastery then table.insert(actives, def) end
+    end
+
     local choices = {}
-    while #choices < 3 and #available > 0 do
-        local def = table.remove(available, math.random(#available))
+    while #choices < 3 and #actives > 0 do
+        local def = table.remove(actives, math.random(#actives))
         table.insert(choices, {
             id = def.id,
             label = skillLabel(def),
@@ -1144,7 +1242,7 @@ local function pickStartingSkills()
     end
     return choices
 end
- 
+
 -- The masteries the player can take now: not taken yet, and next to one already taken on
 -- the class's mastery tree (or branching straight from its start)
 local function pickTreeMasteries()
@@ -1407,6 +1505,7 @@ local function startRound()
     shootTimer = 0
     Warrior.reset()
     Brawler.reset()
+    Bow.reset()
     Cyber.reset()
     -- every round starts with all abilities ready
     for _, s in ipairs(player.skills) do s.charge = 1 end
@@ -1711,6 +1810,7 @@ function love.keypressed(key)
     --Pause / resume 
     if key == "escape" or key == "e" then
         if love.update == love.gameplay then
+            Bow.cancel()
             love.update = love.paused
             pauseTab = "stats"
             pauseSelected = 1
@@ -1730,7 +1830,8 @@ function love.keypressed(key)
  
     if love.update == love.gameplay then
         if Dev.hotkey(key) then return end
-        if C.CAST_KEYS[key] then castSlot(C.CAST_KEYS[key]) end
+        local castKeys = Bow.equipped() and C.BOW_CAST_KEYS or C.CAST_KEYS
+        if castKeys[key] then castSlot(castKeys[key]) end
         if key == "lshift" or key == "rshift" then     -- each does nothing for other classes
             Brawler.finalSmash()
             Warrior.activateRage()
@@ -1814,7 +1915,11 @@ function love.mousepressed(x, y, button)
             runPauseAction(pauseButtonAt(x, y))
         end
     elseif love.update == love.gameplay then
-        if button == 1 or button == 2 then castSlot(button) end
+        if Bow.equipped() then      -- left shoots, right casts the first skill
+            if button == 1 then Bow.press() elseif button == 2 then castSlot(1) end
+        elseif button == 1 or button == 2 then
+            castSlot(button)
+        end
     elseif button == 1 and (love.update == love.introDialogue or love.update == love.upgrade)
         and narrator:isOpen() and narrator:onClick(x, y) then
         love.keypressed("space")   -- confirm exactly as the keyboard does
@@ -2172,6 +2277,7 @@ function love.gameplay(dt)
     updateOrbit(dt)
     updateStrikes(dt)
     updatePlague(dt)
+    updateBurns(dt)
     updatePlagueVials(dt)
     updateIcePatches(dt)
     updateLeech(dt)
@@ -2208,7 +2314,7 @@ function love.gameplay(dt)
  
     -- 0 while frozen, a crawl while slowed afterwards
     -- the map can slow the walk (quicksand) or make it slide (ice)
-    local moveSpeed = Levels.moveSpeed(player.status, player.speed) * Warrior.speedMult()
+    local moveSpeed = Levels.moveSpeed(player.status, player.speed) * Warrior.speedMult() * Bow.speedMult()
     local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed, dt)
     player.x = player.x + velocityX * dt
     player.y = player.y + velocityY * dt
@@ -2365,7 +2471,8 @@ function love.gameplay(dt)
     local isFists = player.weapon == "fists"
     local interval = isSword and Warrior.attackInterval() or isFists and Brawler.attackInterval()
         or C.BASE_SHOOT_RATE / player.attackSpeed
-    if shootTimer >= interval and not Levels.frozen(player.status) then
+    Bow.update(dt, looseArrows)            -- the bow does its own shooting
+    if not Bow.equipped() and shootTimer >= interval and not Levels.frozen(player.status) then
         shootTimer = 0
  
         local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
@@ -2375,26 +2482,7 @@ function love.gameplay(dt)
         elseif isFists then
             Brawler.punch(aimAngle)
         else
-            local mods = Skills.mods(player, "basic")
-            local count = 1 + mods.projectiles
-            if player.weapon == "bow" and luckyRoll() then count = count + 1 end   -- Lucky Volley
-            local angles = fanAngles(aimAngle, count, math.rad(10))
- 
-            -- Extra Arms: more shots out to either side, 30 degrees and then wider
-            local arms = Skills.find(player, "extra_arms")
-            if arms then
-                for i = 1, 2 + arms.augments.projectile do
-                    local side = (i % 2 == 1) and -1 or 1
-                    table.insert(angles, aimAngle + side * math.rad(30 + 15 * math.floor((i - 1) / 2)))
-                end
-            end
- 
-            local speed = player.weapon == "bow" and C.ARROW_SPEED or 400
-            for _, a in ipairs(angles) do
-                addProjectile(Classes.weapons[player.weapon].projectile, player.x, player.y, a, speed, 5, mods.damage)
-            end
-            if player.weapon == "wand" then Sfx.play("swoosh") end     -- once per volley
-            if player.weapon == "bow" then Sfx.play("swoosh", 1.8) end
+            fireVolley(aimAngle, 1)
         end
     end
  
@@ -2428,7 +2516,7 @@ function love.gameplay(dt)
                 table.remove(bullets, b_idx)
             end
  
-        elseif b.kind == "piercing_round" then
+        elseif b.kind == "piercing_round" or b.kind == "piercing_shot" then
             local step = math.min(b.speed * dt, b.travelRemaining)
             b.x = b.x + b.dx * step
             b.y = b.y + b.dy * step
@@ -2451,9 +2539,11 @@ function love.gameplay(dt)
         else
             b.x = b.x + b.dx * b.speed * dt
             b.y = b.y + b.dy * b.speed * dt
+            if b.travelRemaining then b.travelRemaining = b.travelRemaining - b.speed * dt end
  
-            -- Remove bullet if it goes off screen
-            if b.x < 0 or b.x > screenWidth or b.y < 0 or b.y > screenHeight then
+            -- Remove bullet if it goes off screen, or has flown its range
+            if b.x < 0 or b.x > screenWidth or b.y < 0 or b.y > screenHeight
+                or (b.travelRemaining and b.travelRemaining <= 0) then
                 table.remove(bullets, b_idx)
             else
                 local hit = false
@@ -2491,6 +2581,7 @@ function love.gameplay(dt)
                                     local a = math.atan2(target.y - b.y, target.x - b.x)
                                     b.dx, b.dy, b.angle = math.cos(a), math.sin(a), a
                                     b.chainsLeft = b.chainsLeft - 1
+                                    b.travelRemaining = b.range       -- enough to get there
                                     hit = false   -- keep the arrow alive
                                 end
                             end
@@ -2604,7 +2695,7 @@ local function drawTutorial()
  
     heading("CONTROLS")
     entry("Move", "WASD.")
-    entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. The Warrior swings a sword; the Brawler punches; the Ranger shoots arrows.")
+    entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. Ranger: hold left click to charge a shot. Its skills: right click, Q, R, F.")
     entry("Dash", "Space dashes to your cursor. Shift: Brawler's Final Smash or Warrior's Rage.")
     entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana, no cooldowns.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
@@ -2708,7 +2799,7 @@ function drawSkillBar()
         love.graphics.rectangle("line", x, y, w, h, 4, 4)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.printf(Skills.byId[s.id].short, x, y + 3, w, "center")
-        love.graphics.printf(C.CAST_LABELS[i], x, y + 19, w, "center")
+        love.graphics.printf(castLabels()[i], x, y + 19, w, "center")
  
         if not Skills.weaponOk(player, s.id) then
             -- wrong weapon: darkened and crossed out
@@ -2834,7 +2925,7 @@ function drawPauseMenu()
             if def.type == kind then
                 slot, count = slot + 1, count + 1
                 local line = def.name
-                if kind == "active" then line = C.CAST_LABELS[slot] .. "  " .. line end
+                if kind == "active" then line = castLabels()[slot] .. "  " .. line end
                 love.graphics.print(line, x, y)
                 love.graphics.setColor(0.65, 0.65, 0.7, 1)
                 love.graphics.printf(table.concat(def.tags, ", "), x, y, width, "right")
@@ -3006,7 +3097,8 @@ local function drawScreen()
     Anim.draw(player, sprite.image, 1.5, Warrior.armPose() or Brawler.armPose(sprite.image))
     love.graphics.setColor(1, 1, 1, 1)
     Warrior.drawEyes()                  -- red while raging
-    Anim.drawWeapon(shootTimer * player.attackSpeed / C.BASE_SHOOT_RATE)
+    Anim.drawWeapon(Bow.equipped() and Bow.pull() or 0)
+    Bow.draw()
     Warrior.draw()
     Brawler.draw()
     Cyber.draw()
@@ -3032,6 +3124,7 @@ local function drawScreen()
         if isPoisoned(e) and e.slowTimer > 0 then r, g, b = 0.3, 0.9, 0.9     -- poisoned and slowed: teal
         elseif isPoisoned(e) then r, g, b = 0.5, 1, 0.5                       -- poisoned: green
         elseif e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                -- slowed: blue
+        if e.burnTime then r, g, b = 1, 0.55, 0.25 end                        -- on fire: orange
         if (e.stunTimer or 0) > 0 then r, g, b = 0.45, 0.9, 1 end             -- stunned: electric blue
         if e.kind == "vampire" or e.kind == "bat" then
             Vampire.drawEnemy(e, r, g, b, flash)
@@ -3058,6 +3151,19 @@ local function drawScreen()
                 love.graphics.setBlendMode("alpha")
             end
             Effects.drawHitPulse(flash, function() Anim.draw(e, cyborgImage, scale) end)
+        end
+    end
+    -- little flames on anything burning
+    for _, e in ipairs(enemies) do
+        if e.burnTime then
+            for i = -1, 1 do
+                local flick = math.sin(love.timer.getTime() * 14 + i * 2 + e.x) * 3
+                local x, y = e.x + i * e.radius * 0.6, e.y + e.radius * 0.3
+                love.graphics.setColor(1, 0.35, 0.05, 0.85)
+                love.graphics.polygon("fill", x - 5, y, x + 5, y, x + flick * 0.5, y - 14 - flick)
+                love.graphics.setColor(1, 0.85, 0.2, 0.95)
+                love.graphics.polygon("fill", x - 2.5, y, x + 2.5, y, x + flick * 0.3, y - 7 - flick * 0.5)
+            end
         end
     end
     -- warnings go over every body, so none are hidden in a crowd
@@ -3101,11 +3207,25 @@ local function drawScreen()
             bulletAnimation:draw(bulletImage, b.x, b.y, b.angle, 1.5, 1.5, bulletW / 2, bulletH / 2)
         elseif b.kind == "giant_fireball" then
             giantFireballAnimation:draw(giantFireballImage, b.x, b.y, b.angle, b.scale, b.scale, giantFireballW / 2, giantFireballH / 2)
-        elseif ARROW_KINDS[b.kind] then
+        elseif ARROW_KINDS[b.kind] or b.kind == "piercing_shot" then
             -- skill arrows are tinted and a little larger
             if b.kind == "explosive_arrow" then love.graphics.setColor(1, 0.6, 0.3, 1)
-            elseif b.kind == "ice_arrow" then love.graphics.setColor(0.6, 0.9, 1, 1) end
-            local s = b.kind == "arrow" and 1 or 1.3
+            elseif b.kind == "ice_arrow" then love.graphics.setColor(0.6, 0.9, 1, 1)
+            elseif b.kind == "fire_arrow" then
+                love.graphics.setColor(1, 0.45, 0.05, 0.45)         -- a flame trailing behind
+                for i = 1, 3 do love.graphics.circle("fill", b.x - b.dx * i * 8, b.y - b.dy * i * 8, 9 - i * 2) end
+                love.graphics.setColor(1, 0.3, 0.1, 1)
+            elseif b.kind == "piercing_shot" then
+                love.graphics.setColor(1, 1, 0.7, 0.5)              -- a streak through the line
+                love.graphics.setLineWidth(5)
+                love.graphics.line(b.x - b.dx * 48, b.y - b.dy * 48, b.x, b.y)
+                love.graphics.setLineWidth(1)
+                love.graphics.setColor(1, 0.95, 0.5, 1)
+            end
+            local s = b.kind == "arrow" and (b.power or 1) ^ 0.6 or 1.3
+            if b.kind == "arrow" and (b.power or 1) > 1 then
+                love.graphics.setColor(C.BOW_COLORS[b.power >= C.BOW_MULT[3] and 3 or 2])
+            end
             arrowAnimation:draw(arrowImage, b.x, b.y, b.angle, s, s, arrowW / 2, arrowH / 2)
             love.graphics.setColor(1, 1, 1, 1)
         elseif b.kind == "icicle" then

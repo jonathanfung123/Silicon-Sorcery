@@ -187,6 +187,16 @@ Skills.list = {
       tags = { "projectile", "physical", "area", "cooldown", "ranged" },
       text = "Frost creeps along the shaft.",
       desc = "Shoot an arrow toward the cursor that hits the first enemy hard and leaves a patch of ice for 10 seconds. Enemies on the ice are 30% slower." },
+    { id = "piercing_shot", weapon = "bow", name = "Piercing Shot", short = "Pierce",
+      pool = "Ranger", type = "active", cooldown = 6, speedStat = "attackSpeed",
+      tags = { "projectile", "physical", "cooldown", "ranged" },
+      text = "You draw until the bow groans.",
+      desc = "Shoot a heavy arrow toward the cursor that flies straight through every enemy in its line." },
+    { id = "fire_arrow", weapon = "bow", name = "Fire Arrow", short = "Fire",
+      pool = "Ranger", type = "active", cooldown = 7, speedStat = "attackSpeed",
+      tags = { "projectile", "physical", "area", "cooldown", "ranged" },
+      text = "You dip the arrowhead in pitch and light it.",
+      desc = "Shoot a burning arrow toward the cursor that hits the first enemy hard and sets everything close to it on fire for 4 seconds." },
 
     -- Ranger masteries (listed in classes.lua)
     { id = "multi_shot", name = "Multi-shot", pool = "Ranger", type = "passive", icon = "arrows",

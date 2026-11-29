@@ -66,6 +66,8 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | --- | --- |
 | Move | WASD or arrow keys |
 | Aim | Mouse (attacks fire automatically toward the cursor) |
+| Charge a bow shot (Ranger) | Hold left click, then let go |
+| Cast skills (Ranger) | Right click or 1, then Q or 2, R or 3, F or 4, and 5 |
 | Dash | Space (toward the cursor) |
 | Final Smash (Brawler) or Rage (Warrior), when charged | Shift |
 | Cast active skills 1 and 2 | Left and right click, or 1 and 2 |
@@ -85,7 +87,7 @@ Boons, relics, skills and augments are offered as tiles. A light blue shimmer ma
 
 **Skills**
 
-Every new run begins by choosing a starting skill. After that, each of the first four boss rounds opens the **mastery tree**: your class's masteries as nodes on a round board, branching out from a start node. Glowing nodes can be taken; a node further along a branch unlocks once the one before it is taken. Click a node, or use **A** / **D** then **Enter**. The **Learn an active skill instead** button passes over the tree and offers 3 new active skills. The branches are set in `classes.lua` (`masteryParents`). Each class learns only from its own list. Active skills take the cast buttons in the order you learn them, up to five. Every ability, including the dash, is ready again at the start of each round.
+Every new run begins by choosing a starting skill. Only active skills are offered: three of them, drawn at random from your class's actives. After that, each of the first four boss rounds opens the **mastery tree**: your class's masteries as nodes on a round board, branching out from a start node. Glowing nodes can be taken; a node further along a branch unlocks once the one before it is taken. Click a node, or use **A** / **D** then **Enter**. The **Learn an active skill instead** button passes over the tree and offers 3 new active skills. The branches are set in `classes.lua` (`masteryParents`). Each class learns only from its own list. Active skills take the cast buttons in the order you learn them, up to five. Every ability, including the dash, is ready again at the start of each round.
 
 Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard ignores it: their actives are ready again at once and cost 4 mana per second of cooldown instead (Giant Fireball 20, Frostbite Staff 10, Spreading Plague 24). Shorter cooldown relics lower those costs. Some passives reserve part of the maximum (10%, or 25% for Mana Siphon). The other classes have no mana and are limited by cooldowns alone, so any of them could share these skills.
 
@@ -178,6 +180,8 @@ Tanks and bosses are never knocked back.
 
 ### Ranger (150 HP, 5% critical strike chance)
 
+The bow shoots by itself, with a range of 400. Hold the left button to charge instead: automatic shots pause, and letting go after 0.5 s fires an arrow with 1.5x damage, speed and range, or after 1 s with 2x of each. Let go sooner and nothing extra is fired. You move 30% slower while holding, a charged shot still waits for your reload, and a freeze or pause drops the charge.
+
 Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium Bioskeleton, Overclocked Servos), like the Warrior.
 
 | Skill | Type | Cooldown | What it does |
@@ -185,6 +189,8 @@ Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium 
 | Explosive Arrow | Active | 5 (AS) | An arrow toward the cursor (1x P) that explodes on the enemy it hits: 2x P to everything within 70 |
 | Ice Arrow | Active | 8 (AS) | An arrow toward the cursor that hits the first enemy for 2.5x P and leaves ice (radius 80) for 10 s. Enemies on it are 30% slower |
 | Multi-shot | Mastery | - | +2 projectiles to the bow and every projectile skill |
+| Piercing Shot | Active | 6 (AS) | A heavy arrow toward the cursor that flies through every enemy in its line, 2.5x P each |
+| Fire Arrow | Active | 7 (AS) | An arrow toward the cursor that hits the first enemy for 3x P. It and everything within 60 burns for 4 s, taking 0.6x P every second. Burning doesn't stack |
 | Chain Arrow | Mastery | - | Every arrow, from the bow or a skill, bounces once to the nearest other enemy after it hits, at full damage. Skill arrows explode or leave ice again where they bounce to |
 | Precision | Mastery | - | +50% critical strike chance, and critical strikes deal 75% extra damage instead of 50% |
 | Lucky Volley | Mastery | - | Needs any one of Precision, Multi-shot or Chain Arrow. Every arrow volley (bow or arrow skill) has a chance equal to your crit chance to fire 1 extra arrow. With Chain Arrow, each arrow also has that chance to bounce a second time |

@@ -283,7 +283,7 @@ local function drawBow(x, y, angle, pull)
     love.graphics.setLineWidth(1)
 end
 
--- Drawn over the player. `charge` runs from 0 just after a shot to 1 when the next is due.
+-- Drawn over the player. `charge` is how far back the bowstring is, 0 to 1.
 function Anim.drawWeapon(charge)
     local angle, fade = player.rotation, Anim.attackFade(player)
     if player.weapon == "bow" then
