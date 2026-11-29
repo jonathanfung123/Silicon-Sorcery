@@ -1,8 +1,9 @@
 -- Monsters' close attacks: in reach, one stops, winds up, then swings, and only
--- lands if the player is still there. Bats just hit whatever they touch.
+-- lands if the player (or the golem it went for) is still there. Bats just hit whatever they touch.
 -- Uses the globals `player` and `enemies` from main.lua.
 
 local C = require 'constants'
+local Golems = require 'golems'
 
 local Melee = {}
 
@@ -16,6 +17,11 @@ local function within(e, extra)
     return (player.x - e.x)^2 + (player.y - e.y)^2 < reach * reach
 end
 
+-- A golem within reach of the monster, if any (the player comes first)
+local function golemNear(e, extra)
+    return Golems.touching(e.x, e.y, e.radius + extra)
+end
+
 -- `hurt` is main.lua's hurtPlayer
 function Melee.update(dt, hurt)
     for _, e in ipairs(enemies) do
@@ -24,18 +30,28 @@ function Melee.update(dt, hurt)
             -- they attack in their own way (see desert.lua)
         elseif e.kind == "bat" then
             if within(e, 0) then hurt(e.damage, e.level, e) end
+            local g = golemNear(e, 0)
+            if g then Golems.hurt(g, e.damage) end
         elseif (e.stunTimer or 0) > 0 then
             e.melee = nil               -- a stun breaks the wind-up
         elseif not m then
             if within(e, C.ENEMY_PUNCH_START) then
                 e.melee = { phase = "windup", time = C.ENEMY_WINDUP }
+            else
+                local g = golemNear(e, C.ENEMY_PUNCH_START)
+                if g then e.melee = { phase = "windup", time = C.ENEMY_WINDUP, golem = g } end
             end
         else
             m.time = m.time - dt
             if m.time <= 0 then
                 if m.phase == "windup" then
                     m.phase, m.time = "recover", C.ENEMY_RECOVER
-                    if within(e, C.ENEMY_PUNCH_REACH) then hurt(e.damage, e.level, e) end
+                    if within(e, C.ENEMY_PUNCH_REACH) then
+                        hurt(e.damage, e.level, e)
+                    elseif m.golem then
+                        local g, reach = m.golem, m.golem.radius + e.radius + C.ENEMY_PUNCH_REACH
+                        if (g.x - e.x)^2 + (g.y - e.y)^2 < reach * reach then Golems.hurt(g, e.damage) end
+                    end
                 else
                     e.melee = nil
                 end

@@ -12,7 +12,7 @@ local MIN_COOLDOWN_MULT = 0.40      -- cooldowns never drop below this share of 
 local MULTI_SHOT_PROJECTILES = 2    -- Multi-shot: added to every projectile skill and the basic attack
 
 -- Fields that only some skills have:
---   weapon:   the weapon ("wand", "gun", "bow", "sword" or "fists") that must be equipped to use the skill
+--   weapon:   the weapon ("wand", "gun", "bow", "sword", "fists" or "focus") that must be equipped to use the skill
 --   cooldown: seconds to recharge. A class that uses mana (the Wizard) pays mana for active
 --             skills instead, MANA_PER_COOLDOWN for each second, with only a short cooldown
 --   autocast: a passive with a cooldown that triggers by itself whenever it is ready
@@ -200,6 +200,38 @@ Skills.list = {
       text = "You dip the arrowhead in pitch and light it.",
       desc = "Shoot a burning arrow toward the cursor that hits the first enemy hard and sets everything close to it on fire for 4 seconds." },
 
+    -- Golemancer (focus only): each summons its golem (see golems.lua)
+    { id = "stone_golem", weapon = "focus", name = "Stone Golem", short = "Stone", pool = "Golemancer", type = "active",
+      cooldown = 8, icon = "shield", tags = { "physical", "melee", "cooldown" },
+      text = "The ground rises to stand beside you.",
+      desc = "Summon a Stone Golem that punches nearby enemies for physical damage. While it lives, you and your golems have +50 armor." },
+    { id = "fire_golem", weapon = "focus", name = "Fire Golem", short = "Fire", pool = "Golemancer", type = "active",
+      cooldown = 8, icon = "burst", tags = { "magic", "melee", "cooldown" },
+      text = "Molten rock takes a burning shape.",
+      desc = "Summon a Fire Golem that strikes nearby enemies for magic damage. While it lives, you and your golems deal 25% more damage." },
+    { id = "water_golem", weapon = "focus", name = "Water Golem", short = "Water", pool = "Golemancer", type = "active",
+      cooldown = 8, icon = "regen", tags = { "magic", "ranged", "cooldown" },
+      text = "A tide gathers itself into a guardian.",
+      desc = "Summon a Water Golem that shoots enemies from afar for magic damage. While it lives, you and your golems regenerate 2% of max HP per second." },
+    { id = "wind_golem", weapon = "focus", name = "Wind Golem", short = "Wind", pool = "Golemancer", type = "active",
+      cooldown = 8, icon = "boot", tags = { "physical", "ranged", "cooldown" },
+      text = "The air hardens into a restless sentinel.",
+      desc = "Summon a Wind Golem that shoots enemies from afar for physical damage. While it lives, you and your golems have +20% attack speed and +15% move speed." },
+
+    -- Golemancer masteries (listed in classes.lua). Each also offers a new golem.
+    { id = "elementalist", name = "Elementalist", pool = "Golemancer", type = "passive", icon = "both",
+      tags = {},
+      text = "Each element strengthens the others.",
+      desc = "Golem buffs are 10% stronger for each golem you have out. Also choose a new golem." },
+    { id = "rock_solid", name = "Rock Solid", pool = "Golemancer", type = "passive", icon = "aegis",
+      tags = {},
+      text = "Your creations are built to last.",
+      desc = "Your golems have 30% more health. Also choose a new golem." },
+    { id = "volatile_golems", name = "Volatile Golems", pool = "Golemancer", type = "passive", icon = "burst",
+      tags = {},
+      text = "What your golems break, breaks loudly.",
+      desc = "Enemies your golems kill have a 25% chance to explode, dealing magic damage to enemies nearby. Also choose a new golem." },
+
     -- Ranger masteries (listed in classes.lua)
     { id = "multi_shot", name = "Multi-shot", pool = "Ranger", type = "passive", icon = "arrows",
       tags = {},
@@ -269,6 +301,7 @@ Skills.basic = {
     bow   = { tags = { "projectile", "physical", "ranged" } },
     sword = { tags = { "physical", "area", "melee" } },
     fists = { tags = { "physical", "area", "melee" } },
+    focus = { tags = { "projectile", "magic", "ranged" } },
 }
 
 local function tagSet(tags)

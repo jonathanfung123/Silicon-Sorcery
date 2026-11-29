@@ -23,6 +23,7 @@ local Vampire = require 'vampire'
 local Desert = require 'desert'
 local Anim = require 'anim'
 local Bow = require 'bow'
+local Golems = require 'golems'
 local Melee = require 'melee'
 local Sfx = require 'sfx'
 local Effects = require 'effects'
@@ -157,6 +158,7 @@ local function damageEnemy(index, amount, stat, raw)
         amount = amount * Levels.damageMult(player.status)     -- weaker while burning or shocked
         amount = amount * Warrior.damageMult(e)                 -- Executioner and Rage
         if e.status then amount = amount * Levels.takenMult(e.status) end   -- poisoned: takes more
+        amount = amount * (1 + Golems.damageBonus())            -- Fire Golem
     end
     -- critical strike: a chance for extra damage (chance past 100% does nothing)
     local crit = not raw and math.random() < player.critChance
@@ -228,7 +230,8 @@ end
  
 -- The share of a hit's damage that gets through armor: 100 armor halves it, 300 quarters it
 local function armorMult()
-    return C.ARMOR_SCALE / (C.ARMOR_SCALE + math.max(0, player.defense))
+    local armor = player.defense + Golems.armorBonus()      -- Stone Golem
+    return C.ARMOR_SCALE / (C.ARMOR_SCALE + math.max(0, armor))
 end
 
 -- Takes damage off the player, Tranquility drawing part of it from mana first.
@@ -927,6 +930,10 @@ local casts = {
     ice_arrow = castIceArrow,
     rain_of_arrows = Bow.castRain,
     fire_arrow = castFireArrow,
+    stone_golem = function() return Golems.summon("stone_golem") end,
+    fire_golem = function() return Golems.summon("fire_golem") end,
+    water_golem = function() return Golems.summon("water_golem") end,
+    wind_golem = function() return Golems.summon("wind_golem") end,
 }
  
 local function castSlot(slot)
@@ -1058,7 +1065,8 @@ local upgradePool = {
       when = function()
           -- never for the Wizard (mana upgrades instead), and only with something it speeds up
           if Skills.usesMana(player) then return false end
-          for _, id in ipairs({ "celestial_cloak", "arcane_orbit", "portal_jump" }) do
+          for _, id in ipairs({ "celestial_cloak", "arcane_orbit", "portal_jump",
+                                "stone_golem", "fire_golem", "water_golem", "wind_golem" }) do
               if Skills.find(player, id) then return true end
           end
           return false
@@ -1127,6 +1135,10 @@ local skillEffects = {
     vampirism = function()
         player.lifesteal = roundTo(player.lifesteal + C.VAMPIRISM_LIFESTEAL, 3)
     end,
+    -- Golemancer masteries also offer a new golem right after
+    elementalist = function() table.insert(pendingRewards, 1, "boss_active") end,
+    rock_solid = function() table.insert(pendingRewards, 1, "boss_active") end,
+    volatile_golems = function() table.insert(pendingRewards, 1, "boss_active") end,
     juggernaut = function()
         -- part of armor counts as physical power
         player.armorPowerPct = math.max(player.armorPowerPct, C.JUGGERNAUT_ARMOR_POWER_PCT)
@@ -1535,6 +1547,7 @@ local function startRound()
     plagueVials = {}
     icePatches = {}
     Effects.reset()
+    Golems.startRound()
     enemyShots = {}
     boulders = {}
     player.dashing = false
@@ -1755,7 +1768,7 @@ end
  
 local function openClassTiles()
     pickingClass = true
-    for _, name in ipairs({ "Wizard", "Cybernetic", "Warrior", "Ranger" }) do
+    for _, name in ipairs({ "Wizard", "Cybernetic", "Warrior", "Ranger", "Golemancer" }) do
         ClassPick.setSprite(name, Skins.tilePath(name))
     end
     ClassPick.setSprite("Brawler", Skins.tilePath("Brawler"), Skins.equipped("Brawler").shot)
@@ -1988,6 +2001,7 @@ function love.load(args)
     fireballImage, fireballAnimation, fireballW, fireballH = loadFireball("sprites/fireball.png", 0.1)
     bulletImage, bulletAnimation, bulletW, bulletH = loadFireball("sprites/simple_bullet.png", 0.1)
     arrowImage, arrowAnimation, arrowW, arrowH = loadFireball("sprites/arrow.png", 0.1)
+    orbImage, orbAnimation, orbW, orbH = loadFireball("sprites/orb.png", 0.15)
     giantFireballImage, giantFireballAnimation, giantFireballW, giantFireballH = loadFireball("sprites/giant_fireball.png", 0.1)
     bigHurtyImage, bigHurtyAnimation, bigHurtyW, bigHurtyH = loadThreeFrameSheet("sprites/big_hurty.png", 0.1)
     background = love.graphics.newImage("sprites/background.png")
@@ -2006,6 +2020,7 @@ function love.load(args)
     Bow.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Cyber.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
+    Golems.setup({ damageEnemy = damageEnemy, getDistance = getDistance, getPower = getPower })
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder })
     Desert.setup({ hurtPlayer = hurtPlayer })
     Vampire.setup({ spawnEnemy = Enemies.spawn, showHeal = function(x, y, amount)
@@ -2137,6 +2152,7 @@ function resetGame()
     enemyShots = {}
     boulders = {}
     Effects.reset()
+    Golems.reset()
     Cyber.reset()
     Desert.reset()
     spawnQueue = {}
@@ -2275,6 +2291,7 @@ function love.gameplay(dt)
     fireballAnimation:update(dt)
     bulletAnimation:update(dt)
     arrowAnimation:update(dt)
+    orbAnimation:update(dt)
     giantFireballAnimation:update(dt)
     bigHurtyAnimation:update(dt)
  
@@ -2319,6 +2336,9 @@ function love.gameplay(dt)
     if player.regen > 0 and not Skills.on(player, "soul_siphon") and not Portal.isOpen() then
         player.hp = math.min(player.maxHp, player.hp + player.regen * dt)
     end
+    if Golems.regenPct() > 0 and not Portal.isOpen() and player.hp > 0 then     -- Water Golem
+        player.hp = math.min(player.maxHp, player.hp + player.maxHp * Golems.regenPct() * dt)
+    end
  
     -- Keep track of player rotation based on mouse position
     local mouseX, mouseY = love.mouse.getPosition()
@@ -2340,6 +2360,7 @@ function love.gameplay(dt)
     -- 0 while frozen, a crawl while slowed afterwards
     -- the map can slow the walk (quicksand) or make it slide (ice)
     local moveSpeed = Levels.moveSpeed(player.status, player.speed) * Warrior.speedMult() * Bow.speedMult()
+        * (1 + Golems.moveSpeedBonus())        -- Wind Golem
     local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed, dt)
     player.x = player.x + velocityX * dt
     player.y = player.y + velocityY * dt
@@ -2494,13 +2515,14 @@ function love.gameplay(dt)
     Vampire.update(dt)
     Desert.update(dt)
     Enemies.updateBoulders(dt)
+    Golems.update(dt)
  
     -- Automatic attack toward the mouse: a punch, a sword swing, or a shot
     shootTimer = shootTimer + dt
     local isSword = player.weapon == "sword"
     local isFists = player.weapon == "fists"
     local interval = isSword and Warrior.attackInterval() or isFists and Brawler.attackInterval()
-        or C.BASE_SHOOT_RATE / player.attackSpeed
+        or C.BASE_SHOOT_RATE / (player.attackSpeed + Golems.attackSpeedBonus())   -- Wind Golem
     Bow.update(dt, looseArrows)            -- the bow does its own shooting
     if not Bow.equipped() and shootTimer >= interval and not Levels.frozen(player.status) then
         shootTimer = 0
@@ -2898,10 +2920,10 @@ function drawPauseMenu()
         string.format("Health regen: %.1f HP/s", player.regen),
         "Mana: " .. math.floor(player.mana) .. " / " .. fmt(player.maxMana),
         string.format("Mana regen: %.1f per second", player.manaRegen),
-        "Speed: " .. pct(player.speed / C.BASE_SPEED),
+        "Speed: " .. pct(player.speed / C.BASE_SPEED * (1 + Golems.moveSpeedBonus())),
         "",
         "Defense",
-        "    Armor: " .. fmt(player.defense) .. " (hits deal " .. pct(armorMult()) .. ")",
+        "    Armor: " .. fmt(player.defense + Golems.armorBonus()) .. " (hits deal " .. pct(armorMult()) .. ")",
         "    Damage reduction: " .. pct(getDamageReduction()),
         "    Lifesteal: " .. pct(player.lifesteal),
         "    Rage: " .. math.floor(player.rageCharge) .. " / " .. Warrior.RAGE_MAX,
@@ -2911,13 +2933,21 @@ function drawPauseMenu()
         "    Magic power: " .. fmt(player.magicPower + #player.soulTimers * C.SOUL_SIPHON_POWER),
         "    Physical multiplier: " .. pct(player.attackMult),
         "    Magic multiplier: " .. pct(player.magicMult),
-        "    Attack speed: " .. pct(player.attackSpeed + Warrior.carnageAttackSpeed()),
+        "    Attack speed: " .. pct(player.attackSpeed + Warrior.carnageAttackSpeed() + Golems.attackSpeedBonus()),
         "    Critical strike chance: " .. pct(math.min(1, player.critChance))
             .. " (+" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " damage)",
         "    Cast speed: " .. pct(player.castSpeed),
         "",
         "Relics (" .. #player.relics .. ")",
     }
+    -- golem buffs that are up, just above the relics
+    local buffs = Golems.describeBuffs()
+    if #buffs > 0 then
+        local at = #stats - 1
+        table.insert(stats, at, "")
+        table.insert(stats, at + 1, "Golem buffs")
+        for i, line in ipairs(buffs) do table.insert(stats, at + 1 + i, "    " .. line) end
+    end
     if not Skills.usesMana(player) then
         for i = #stats, 1, -1 do
             if stats[i]:find("^Mana") then table.remove(stats, i) end
@@ -3109,6 +3139,7 @@ local function drawScreen()
     end
     love.graphics.setColor(1, 1, 1, 1)
  
+    Golems.draw()
     Warrior.drawAura()      -- Rage, under the sprite
 
     -- Draw player (light blue while the cloak is active, red flash on top when hit)
@@ -3257,6 +3288,8 @@ local function drawScreen()
             end
             arrowAnimation:draw(arrowImage, b.x, b.y, b.angle, s, s, arrowW / 2, arrowH / 2)
             love.graphics.setColor(1, 1, 1, 1)
+        elseif b.kind == "orb" then
+            orbAnimation:draw(orbImage, b.x, b.y, 0, 1, 1, orbW / 2, orbH / 2)
         elseif b.kind == "icicle" then
             love.graphics.setColor(0.35, 0.6, 1, 1)  -- light blue, so they read as ice
             giantFireballAnimation:draw(giantFireballImage, b.x, b.y, b.angle, b.scale, b.scale, giantFireballW / 2, giantFireballH / 2)

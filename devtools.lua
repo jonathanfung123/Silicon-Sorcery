@@ -19,7 +19,7 @@ local Dev = {
     running = false,        -- the current run was started from the dev menu
 }
 
-local CLASSES = { { id = "wizard", name = "Wizard" }, { id = "cyber", name = "Gunslinger" }, { id = "brawler", name = "Brawler" }, { id = "warrior", name = "Warrior" }, { id = "ranger", name = "Ranger" } }
+local CLASSES = { { id = "wizard", name = "Wizard" }, { id = "cyber", name = "Gunslinger" }, { id = "brawler", name = "Brawler" }, { id = "warrior", name = "Warrior" }, { id = "ranger", name = "Ranger" }, { id = "golemancer", name = "Golemancer" } }
 -- `count` is what the Count row starts at when the type is chosen
 local SPAWNS = {
     { name = "Normal wave" },

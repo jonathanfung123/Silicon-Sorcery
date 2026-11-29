@@ -246,10 +246,41 @@ C.PROJECTILES = {
     piercing_round = { stat = "attack", pct = 0.5 },
 
     arrow = { stat = "attack", pct = 1.0 },             -- the Ranger's bow
+    orb = { stat = "magic", pct = 1.0 },                -- the Golemancer's focus
     explosive_arrow = { stat = "attack", pct = 1.0 },   -- plus its explosion
     ice_arrow = { stat = "attack", pct = 2.5 },
     fire_arrow = { stat = "attack", pct = 3.0 },        -- plus the burn
 }
+-- The Golemancer's golems (see golems.lua)
+C.GOLEM_BASE_HP = 60               -- plus GOLEM_HP_PER_POWER for each point of her magic power
+C.GOLEM_HP_PER_POWER = 6
+C.GOLEM_RADIUS = 16
+C.GOLEM_SPEED = 220
+C.GOLEM_FOLLOW_SPEED_MULT = 1.4    -- faster while running back to her
+C.GOLEM_SPAWN_DIST = 40            -- how far from her a golem appears
+C.GOLEM_LEASH = 230                -- farther than this from her and it walks back
+C.GOLEM_FOLLOW_STOP = 70           -- ...until it is this close
+C.GOLEM_TELEPORT_DIST = 600        -- farther than this and it simply appears beside her
+C.GOLEM_AGGRO = 260                -- how far a golem looks for enemies to fight
+C.GOLEM_MELEE_REACH = 10           -- edge to edge
+C.GOLEM_MELEE_PCT = 1.0            -- a melee golem's hit, times its power
+C.GOLEM_RANGED_PCT = 0.8           -- a ranged golem's bolt, times its power
+C.GOLEM_RANGED_RANGE = 280
+C.GOLEM_BOLT_SPEED = 450
+C.GOLEM_BOLT_RADIUS = 5
+C.GOLEM_SWING_TIME = 0.2
+C.GOLEM_INVULN_TIME = 0.3          -- after an enemy's hit
+C.MELEE_GOLEM_ARMOR = 50           -- Stone and Fire Golems' own armor
+C.VOLATILE_CHANCE = 0.25           -- Volatile Golems: chance a golem's kill bursts
+C.VOLATILE_RADIUS = 80
+C.VOLATILE_DAMAGE_PCT = 1.5        -- times her magic power, to each enemy in the burst
+C.STONE_GOLEM_ARMOR = 50           -- to every ally while it lives
+C.FIRE_GOLEM_DAMAGE = 0.25         -- more magic and physical damage
+C.WATER_GOLEM_REGEN_PCT = 0.02     -- of each ally's max HP, per second
+C.WIND_GOLEM_ATTACK_SPEED = 0.20
+C.WIND_GOLEM_MOVE_SPEED = 0.15
+C.ELEMENTALIST_PER_GOLEM = 0.10    -- stronger golem buffs for each golem out
+C.ROCK_SOLID_HP = 0.30             -- more golem health
 C.ARROW_SPEED = 560                -- pixels per second, every kind of arrow
 -- The Ranger's bow (see bow.lua). BOW_MULT scales damage, range and speed.
 C.BOW_RANGE = 400                  -- how far an automatic shot's arrows fly

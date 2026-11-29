@@ -36,3 +36,8 @@ All in a moment, it returns, but not like it once was. You find that the world t
     ~ origin = "ranger"
     Let the machines come to you. You string an old bow and test its pull. Every one of them will fall before it gets close.
     -> END
+
+* [Raise allies from the earth - Take the golem focus]
+    ~ origin = "golemancer"
+    Why fight alone? You press the glowing focus to the ground, and stone, flame, water and wind answer, ready to rise at your call.
+    -> END

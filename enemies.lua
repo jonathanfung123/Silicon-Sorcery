@@ -8,6 +8,7 @@ local Levels = require 'levels'
 local Vampire = require 'vampire'
 local Desert = require 'desert'
 local Arenas = require 'arenas'
+local Golems = require 'golems'
 
 local Enemies = {}
 
@@ -141,8 +142,12 @@ function Enemies.updateShots(dt)
         shot.x = shot.x + shot.dx * C.ENEMY_SHOT_SPEED * dt
         shot.y = shot.y + shot.dy * C.ENEMY_SHOT_SPEED * dt
 
+        local golem = Golems.touching(shot.x, shot.y, C.ENEMY_SHOT_RADIUS)
         if getDistance(player.x, player.y, shot.x, shot.y) < player.radius + C.ENEMY_SHOT_RADIUS then
             hurtPlayer(shot.damage, shot.level)
+            table.remove(enemyShots, i)
+        elseif golem then               -- golems block shots too
+            Golems.hurt(golem, shot.damage)
             table.remove(enemyShots, i)
         elseif shot.x < 0 or shot.x > screenWidth or shot.y < 0 or shot.y > screenHeight then
             table.remove(enemyShots, i)
@@ -240,6 +245,9 @@ function Enemies.updateBoulders(dt)
         if rock.timer >= C.BOULDER_FLIGHT_TIME then
             if getDistance(player.x, player.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then
                 hurtPlayer(rock.damage, rock.level)
+            end
+            for _, g in ipairs(Golems.list()) do
+                if getDistance(g.x, g.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then Golems.hurt(g, rock.damage) end
             end
             table.insert(blasts, { x = rock.x, y = rock.y, radius = C.BOULDER_BLAST_RADIUS,
                                    timer = C.PORTAL_BLAST_TIME, color = { 0.75, 0.55, 0.35 } })
