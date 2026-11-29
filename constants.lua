@@ -51,6 +51,10 @@ C.JUGGERNAUT_ARMOR_POWER_PCT = 0.10 -- the same for Juggernaut
 C.CARNAGE_HEALTH_STEP = 10         -- Carnage: missing health per step
 C.CARNAGE_ATTACK_SPEED = 0.01      -- ...attack speed per step
 C.CARNAGE_POWER = 1                -- ...physical power per step
+C.WIZARD_SPELL_COOLDOWN = 0.5     -- the Wizard's short cooldown on each active, divided by cast speed
+C.PORTAL_MANA_PCT = 0.10          -- Portal Jump for the Wizard: share of max mana per teleport
+C.TRANQUILITY_SHARE = 0.5         -- Tranquility: share of damage taken from mana first
+C.SOUL_SIPHON_MANA = 5            -- mana restored per kill by Soul Siphon
 C.MANA_SIPHON_MAX_MANA = 50        -- extra max mana from Mana Siphon
 C.MANA_SIPHON_REGEN = 5            -- extra mana per second from Mana Siphon
 -- Keys (and mouse buttons 1 and 2) that cast the active skills, in the order learned

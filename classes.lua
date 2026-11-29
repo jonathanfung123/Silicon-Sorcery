@@ -27,12 +27,12 @@ Classes.byId = {
         weapon = "wand",
         sprite = "starter",
         skilledSprite = "Wizard",   -- the look once a first skill is learned
-        usesMana = true,            -- the only class whose skills cost or reserve mana
+        usesMana = true,            -- the only class whose skills cost mana
         skillGroups = { "Wizard" },
         fillSkillChoices = true,    -- offer 2 skills from the one group
         stats = { maxMana = 100, manaRegen = 5 },
-        masteries = { "celestial_cloak", "portal_jump", "mana_siphon", "soul_siphon" },
-        masteryParents = { portal_jump = "celestial_cloak", soul_siphon = "mana_siphon" },
+        masteries = { "celestial_cloak", "portal_jump", "mana_siphon", "soul_siphon", "tranquility" },
+        masteryParents = { soul_siphon = "mana_siphon" },
     },
     cyber = {
         id = "cyber",

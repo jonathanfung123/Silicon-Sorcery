@@ -194,6 +194,7 @@ local function damageEnemy(index, amount, stat, raw)
         -- Soul Siphon: heal, and gain magic power for a while
         if Skills.on(player, "soul_siphon") then
             player.hp = math.min(player.maxHp, player.hp + C.SOUL_SIPHON_HEAL)
+            player.mana = math.min(player.maxMana, player.mana + C.SOUL_SIPHON_MANA)
             table.insert(player.soulTimers, C.SOUL_SIPHON_DURATION)
         end
         -- grunts called in by tanks are extras, so they leave nothing
@@ -230,6 +231,18 @@ local function armorMult()
     return C.ARMOR_SCALE / (C.ARMOR_SCALE + math.max(0, player.defense))
 end
 
+-- Takes damage off the player, Tranquility drawing part of it from mana first.
+-- Returns the health actually lost.
+local function loseHealth(damage)
+    if Skills.find(player, "tranquility") then
+        local fromMana = math.min(math.max(0, player.mana), damage * C.TRANQUILITY_SHARE)
+        player.mana = player.mana - fromMana
+        damage = damage - fromMana
+    end
+    player.hp = player.hp - damage
+    return damage
+end
+
 -- The number, red flash and grunt that go with any health lost
 local function showPlayerDamage(damage)
     table.insert(damageNumbers, {
@@ -250,7 +263,7 @@ local function updateStatus(dt)
     for _, share in ipairs(Levels.update(player.status, dt)) do
         local damage = math.max(1, player.maxHp * share * (1 - getDamageReduction()))
         Brawler.chargeFromHurt(math.min(damage, player.hp))
-        player.hp = player.hp - damage
+        damage = loseHealth(damage)
         showPlayerDamage(damage)
         Warrior.addRage()
         Vampire.onPlayerDamaged(damage)
@@ -271,7 +284,7 @@ local function hurtPlayer(amount, level, attacker)
     local damage = math.max(1, amount * armorMult() * (1 - getDamageReduction())
         * Levels.takenMult(player.status))     -- harder while poisoned or burning
     Brawler.chargeFromHurt(math.min(damage, player.hp))
-    player.hp = player.hp - damage
+    damage = loseHealth(damage)
     Warrior.addRage()                   -- Berserk
     player.hitFlashTimer = C.HIT_FLASH_TIME
     player.invulnTimer = C.PLAYER_INVULN_TIME
@@ -871,6 +884,8 @@ end
 -- Seconds to recharge. Read every frame, so bonuses picked up mid-recharge apply right away.
 local function cooldownTime(id)
     local def = Skills.byId[id]
+    -- the Wizard pays mana for actives, so only a short cooldown stops spamming them
+    if Skills.paysMana(player, id) then return C.WIZARD_SPELL_COOLDOWN / player.castSpeed end
     local speed = player[def.speedStat or "castSpeed"]
     if def.speedStat == "attackSpeed" then speed = speed + Warrior.carnageAttackSpeed() end
     return def.cooldown * Skills.mods(player, id).cooldown / speed
@@ -933,7 +948,7 @@ local function castSlot(slot)
     local mouseX, mouseY = love.mouse.getPosition()
     if casts[s.id](mouseX, mouseY) ~= false then
         Anim.attack(player)
-        if not Skills.noCooldown(player, s.id) then s.charge = 0 end    -- the Wizard pays mana instead
+        s.charge = 0
         player.mana = player.mana - cost
     end
 end
@@ -1020,6 +1035,19 @@ local upgradePool = {
       label = function(v) return "Fleet of Foot - +" .. fmt(v) .. "% move speed" end,
       text = "The ground slips away beneath your boots.",
       apply = function(v) player.speed = player.speed + v / 100 * C.BASE_SPEED end },
+    { id = "max_mana", base = 20, decimals = 0,
+      when = function() return Skills.usesMana(player) end,
+      label = function(v) return "Deep Reserves - +" .. fmt(v) .. " max mana" end,
+      text = "Your well of power runs deeper.",
+      apply = function(v)
+          player.maxMana = player.maxMana + v
+          player.mana = math.min(player.maxMana, player.mana + v)
+      end },
+    { id = "mana_regen", base = 1.5,
+      when = function() return Skills.usesMana(player) end,
+      label = function(v) return "Flowing Thoughts - +" .. fmt(v) .. " mana per second" end,
+      text = "Magic seeps back into you faster.",
+      apply = function(v) player.manaRegen = roundTo(player.manaRegen + v, 1) end },
     { id = "crit_chance", base = 5, decimals = 0,  -- percent
       when = function() return player.critChance < 1 end,
       label = function(v) return "Keen Eye - +" .. fmt(v) .. "% critical strike chance" end,
@@ -1036,8 +1064,9 @@ local upgradePool = {
       apply = function(v) player.damageReduction = math.min(0.95, roundTo(player.damageReduction + v / 100, 3)) end },
     { id = "cast_speed", base = 15, decimals = 0, rare = 0.03,   -- percent
       when = function()
-          -- only with something it speeds up: the Wizard's actives have no cooldown
-          for _, id in ipairs({ "celestial_cloak", "portal_jump", "arcane_orbit" }) do
+          -- never for the Wizard (mana upgrades instead), and only with something it speeds up
+          if Skills.usesMana(player) then return false end
+          for _, id in ipairs({ "celestial_cloak", "arcane_orbit", "portal_jump" }) do
               if Skills.find(player, id) then return true end
           end
           return false
@@ -1067,7 +1096,6 @@ local skillEffects = {
         player.speed = player.speed + C.BASE_SPEED                 -- +100% movement speed
     end,
     mana_siphon = function()
-        player.castSpeed = player.castSpeed + 1.0                -- + 100% cast speed
         player.maxMana = player.maxMana + C.MANA_SIPHON_MAX_MANA
         player.manaRegen = player.manaRegen + C.MANA_SIPHON_REGEN
     end,
@@ -1116,7 +1144,7 @@ local skillEffects = {
  
 -- What each repeatable augment of a "stat" skill adds
 local statAugments = {
-    mana_siphon = function() player.castSpeed = roundTo(player.castSpeed + 0.25, 2) end,
+    mana_siphon = function() player.maxMana = player.maxMana + 10 end,
     titanium_bio = function()
         player.damageReduction = math.min(0.95, roundTo(player.damageReduction + 0.05, 3))
         player.maxHp = player.maxHp + 20
@@ -1181,10 +1209,9 @@ local function skillLabel(def)
     local kind = def.mastery and "Mastery" or (def.type == "active" and "Active" or "Passive")
     local notes = {}
     if def.weapon then table.insert(notes, def.weapon:sub(1, 1):upper() .. def.weapon:sub(2) .. " only.") end
-    if Skills.noCooldown(player, def.id) then
-        table.insert(notes, "No cooldown: costs " .. Skills.manaCost(player, def.id) .. " mana.")
+    if Skills.paysMana(player, def.id) then
+        table.insert(notes, "Costs " .. Skills.manaCost(player, def.id) .. " mana, with a short cooldown.")
     end
-    if def.reserve and Skills.usesMana(player) then table.insert(notes, "Reserves " .. fmt(def.reserve * 100) .. "% of your mana.") end
     return def.name .. " - " .. kind
         .. (#def.tags > 0 and (" (" .. table.concat(def.tags, ", ") .. ")") or "")
         .. ": " .. def.desc
@@ -1232,7 +1259,6 @@ local function pickStartingSkills()
             label = skillLabel(def),
             text = def.text,
             card = RewardPick.skill(def),
-            noSiphon = true,
             apply = function() learnSkill(def.id, true) end,
         })
     end
@@ -1538,7 +1564,7 @@ local function startSkillReward()
  
     if canLearn and canAugment then
         local function route(id, label, text)
-            return { id = id, label = label, text = text, noSiphon = true, card = RewardPick.route(id, label),
+            return { id = id, label = label, text = text, card = RewardPick.route(id, label),
                      apply = function()
                          quietNextMenu = true      -- second step of the same reward
                          table.insert(pendingRewards, 1, id)
@@ -1575,7 +1601,7 @@ local function nextReward()
                 if canLearnActive then
                     table.insert(choices, {
                         id = "boss_active", label = "Learn an active skill instead",
-                        text = "You set your training aside for now.", noSiphon = true,
+                        text = "You set your training aside for now.",
                         card = { alternative = "Learn an active skill instead" },
                         apply = function()
                             quietNextMenu = true    -- second step of the same reward
@@ -1614,7 +1640,7 @@ local function nextReward()
             startUpgrade({
                 -- the effect goes in the label, since a text line starting with "+" would be read as an ink choice
                 { id = "continue", label = found.rarity.name .. " relic - " .. found.relic.name .. ": " .. found.relic.effect,
-                  text = "You pocket the " .. found.relic.name .. ".", color = found.rarity.color, noSiphon = true,
+                  text = "You pocket the " .. found.relic.name .. ".", color = found.rarity.color,
                   card = RewardPick.relic(found.rarity, found.relic), apply = function() end },
             }, "You found a relic.")
             return
@@ -1871,11 +1897,8 @@ function love.keypressed(key)
         if not narrator:isOpen() then
             if love.update == love.upgrade then
                 if pendingUpgrade then
-                    -- checked first, and skipped on the conversion screen, so neither pays out Mana Siphon
-                    local siphon = hasSkill("mana_siphon") and not pendingUpgrade.noSiphon
                     pendingUpgrade.apply()
                     pendingUpgrade = nil
-                    if siphon then addPower("magic", 1) end
                 end
                 ignoreDash = true
                 nextReward()
@@ -2342,8 +2365,13 @@ function love.gameplay(dt)
  
         if dist > 1 then  -- ignore the dash if the cursor is right on top of the player
             local travel = math.min(dist, C.MAX_DASH_DISTANCE)
-            if hasSkill("portal_jump") then
+            local portalCost = Skills.usesMana(player) and player.maxMana * C.PORTAL_MANA_PCT or 0
+            if hasSkill("portal_jump") and player.mana < portalCost then
+                -- not enough mana to teleport: nothing happens
+            elseif hasSkill("portal_jump") then
                 -- teleport straight to the cursor (or the max distance toward it)
+                player.mana = player.mana - portalCost
+                ignoreDash = true       -- no cooldown, but each teleport needs its own press
                 player.x = math.max(0, math.min(player.x + dx / dist * travel, screenWidth - player.radius))
                 player.y = math.max(0, math.min(player.y + dy / dist * travel, screenHeight - player.radius))
                 player.dashCooldown = Skills.dashCooldown(player)
@@ -2867,9 +2895,7 @@ function drawPauseMenu()
     local stats = {
         "Health: " .. math.floor(math.max(0, player.hp)) .. " / " .. fmt(player.maxHp),
         string.format("Health regen: %.1f HP/s", player.regen),
-        "Mana: " .. math.floor(player.mana) .. " / " .. fmt(Skills.manaCap(player))
-            .. (Skills.reservedFraction(player) > 0 and (" (" .. fmt(player.maxMana) .. " max, "
-                .. fmt(Skills.reservedFraction(player) * 100) .. "% reserved)") or ""),
+        "Mana: " .. math.floor(player.mana) .. " / " .. fmt(player.maxMana),
         string.format("Mana regen: %.1f per second", player.manaRegen),
         "Speed: " .. pct(player.speed / C.BASE_SPEED),
         "",
@@ -3394,24 +3420,18 @@ local function drawScreen()
     end
     love.graphics.setColor(1, 1, 1, 1)
  
-    -- Mana bar above the skill bar. The dark end is mana held back by passive skills.
+    -- Mana bar above the skill bar
     if Skills.usesMana(player) then
         local barW, barH = 240, 14
         local barX, barY = (screenWidth - barW) / 2, screenHeight - 94
-        local cap = Skills.manaCap(player)
         love.graphics.setColor(0, 0, 0, 0.6)
         love.graphics.rectangle("fill", barX, barY, barW, barH, 4, 4)
         love.graphics.setColor(0.25, 0.5, 1, 1)
         love.graphics.rectangle("fill", barX, barY, barW * math.max(0, player.mana) / player.maxMana, barH, 4, 4)
-        if cap < player.maxMana then
-            local reservedW = barW * (player.maxMana - cap) / player.maxMana
-            love.graphics.setColor(0.15, 0.15, 0.25, 1)
-            love.graphics.rectangle("fill", barX + barW - reservedW, barY, reservedW, barH, 4, 4)
-        end
         love.graphics.setColor(1, 1, 1, 0.8)
         love.graphics.rectangle("line", barX, barY, barW, barH, 4, 4)
         love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.printf("Mana " .. math.floor(player.mana) .. " / " .. fmt(cap), barX, barY, barW, "center")
+        love.graphics.printf("Mana " .. math.floor(player.mana) .. " / " .. fmt(player.maxMana), barX, barY, barW, "center")
     end
  
     Warrior.drawMeter(screenHeight - 94)       -- Warriors have no mana either

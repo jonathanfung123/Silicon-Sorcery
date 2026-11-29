@@ -89,7 +89,7 @@ Boons, relics, skills and augments are offered as tiles. A light blue shimmer ma
 
 Every new run begins by choosing a starting skill from three, at least one of which is an active skill of your class's own. After that, each of the first four boss rounds opens the **mastery tree**: your class's masteries as nodes on a round board, branching out from a start node. Glowing nodes can be taken; a node further along a branch unlocks once the one before it is taken. Click a node, or use **A** / **D** then **Enter**. The **Learn an active skill instead** button passes over the tree and offers 3 new active skills. The branches are set in `classes.lua` (`masteryParents`). Each class learns only from its own list. Active skills take the cast buttons in the order you learn them, up to five. Every ability, including the dash, is ready again at the start of each round.
 
-Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard ignores it: their actives are ready again at once and cost 4 mana per second of cooldown instead (Giant Fireball 20, Frostbite Staff 10, Spreading Plague 24). Shorter cooldown relics lower those costs. Some passives reserve part of the maximum (10%, or 25% for Mana Siphon). The other classes have no mana and are limited by cooldowns alone, so any of them could share these skills.
+Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard ignores it: their actives cost 4 mana per second of cooldown instead (Giant Fireball 20, Frostbite Staff 10, Spreading Plague 24) and only have a short 0.5 s cooldown each, divided by cast speed, so they can't be spammed. Mana regenerates over time and nothing reserves any of it. The Wizard never finds cooldown relics or the cast speed boon; instead only classes with mana are offered the Deep Reserves (about +20 max mana) and Flowing Thoughts (about +1.5 mana per second) boons and the max mana and mana regen relics. The other classes have no mana and are limited by cooldowns alone, so any of them could share these skills.
 
 ### How to read the skill reference
 
@@ -121,9 +121,10 @@ Tanks and bosses are never knocked back.
 | Arcane Orbit | Passive | - | 3 orbs circle you (radius 120), 2x M on touch, at most every 0.5 s per enemy. Spin speed follows cast speed |
 | Immolate | Passive | - | +25 max HP. Burns nearby enemies every second for 0.5x M plus 10% of your max HP. Radius grows with max HP, from 80 up to 260 |
 | Celestial Cloak | Mastery | 10 | Forms by itself: 50% damage reduction and 1.5x M per second within 90. Fades 1 s after you are hit, then recharges |
-| Portal Jump | Mastery | dash | The dash becomes a teleport (up to 150) that blasts radius 100 for 1.5x M, then gives 20% damage reduction for 1 s. Dash cooldown is divided by cast speed |
-| Mana Siphon | Mastery | - | +100% cast speed, +50 max mana, +5 mana regen. Each later reward you choose (not relics) adds 1 magic power |
-| Soul Siphon | Mastery | - | No health regeneration, +25% damage. Each kill heals 3 and adds 1.5 magic power for 10 s |
+| Portal Jump | Mastery | - | No prerequisite. The dash becomes a teleport (up to 150) that blasts radius 100 for 1.5x M, then gives 20% damage reduction for 1 s. No cooldown: each teleport costs 10% of max mana and needs its own press of Space. For other classes (as a shared skill) it uses the dash cooldown divided by cast speed and costs nothing |
+| Mana Siphon | Mastery | - | +50 max mana, +5 mana regen |
+| Soul Siphon | Mastery | - | No health regeneration, +25% damage. Each kill heals 3, restores 5 mana and adds 1.5 magic power for 10 s |
+| Tranquility | Mastery | - | No prerequisite. Half of all damage you take (hits and damage over time) comes out of your mana first; only the rest, plus whatever your mana can't cover, comes off your health |
 
 ### Gunslinger (150 HP)
 
@@ -205,7 +206,7 @@ Boons that raise the other damage type are not offered: a Wizard run sees no phy
 
 **Relics**
 
-A cleared round, boss rounds included, has a 35% chance to hand you a random relic: common (white), rare (blue), epic (purple) or legendary (gold). Each relic can only be owned once. A relic tied to a tag only drops if something you use right now has that tag: your basic attack, or a skill you have learned and can use with your weapon. A Warrior never finds projectile, ranged or magic relics, for example. Max HP, move speed, armor, health regen, attack speed and damage reduction relics can drop for anyone. Damage relics boost every skill with a matching tag, including your basic attack.
+A cleared round, boss rounds included, has a 35% chance to hand you a random relic: common (white), rare (blue), epic (purple) or legendary (gold). Each relic can only be owned once. A relic tied to a tag only drops if something you use right now has that tag: your basic attack, or a skill you have learned and can use with your weapon. A Warrior never finds projectile, ranged or magic relics, for example. Max HP, move speed, armor, health regen, attack speed, crit chance and damage reduction relics can drop for anyone. Max mana and mana regen relics only drop for classes with mana (the Wizard), and cooldown relics never drop for them. Damage relics boost every skill with a matching tag, including your basic attack.
 
 | Relic | Common | Rare | Epic |
 |---|---|---|---|
@@ -222,6 +223,8 @@ A cleared round, boss rounds included, has a 35% chance to hand you a random rel
 | Health regen | Mending Moss, +1 HP/s | Troll Sinew, +2.5 HP/s | Undying Seed, +5 HP/s |
 | Attack speed | Quick Spring, +6% | Hummingbird Feather, +12% | Tempest Coil, +25% |
 | Critical strike chance | Lucky Coin, +5% | Weighted Dice, +10% | Fate Needle, +15% |
+| Max mana (mana users) | Mana Pearl, +15 | Azure Chalice, +30 | Astral Reservoir, +45 |
+| Mana regen (mana users) | Dripping Rune, +1/s | Wellspring Stone, +2/s | Eternal Spring, +3/s |
 
 Legendary relics:
 - **Splitter Prism** (projectile): +1 projectile to all projectile skills.

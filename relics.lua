@@ -4,7 +4,8 @@
 -- When nothing is left, Ancient Scrap is given, which does nothing and can be had again.
 --
 -- A relic with a `tag` only drops for a character that uses that tag right now: their basic
--- attack or a skill they have learned (and can use with their weapon). Relics without one,
+-- attack or a skill they have learned (and can use with their weapon). Mana relics only drop
+-- for a class that uses mana, and cooldown relics never do. Relics without one,
 -- like max HP, move speed, armor, regen, attack speed, crit chance and damage reduction, can drop for anyone.
 --
 -- Avoid [ ] { } | characters in names and effects, since they become ink source.
@@ -49,6 +50,15 @@ end
 local function crit(amount)
     return function(player) player.critChance = player.critChance + amount end
 end
+local function maxMana(amount)
+    return function(player)
+        player.maxMana = player.maxMana + amount
+        player.mana = math.min(player.maxMana, player.mana + amount)
+    end
+end
+local function manaRegen(amount)
+    return function(player) player.manaRegen = player.manaRegen + amount end
+end
 local function maxHp(amount)
     return function(player)
         player.maxHp = player.maxHp + amount
@@ -70,6 +80,8 @@ Relics.pool = {
         { id = "riveted_plate", name = "Riveted Plate",  effect = "+10 armor",             apply = armor(10) },
         { id = "mending_moss", name = "Mending Moss",   effect = "+1 HP regen per second", apply = regen(1) },
         { id = "quick_spring", name = "Quick Spring",   effect = "+6% attack speed",      apply = attackSpeed(0.06) },
+        { id = "mana_pearl", name = "Mana Pearl",     effect = "+15 max mana",          mana = true, apply = maxMana(15) },
+        { id = "dripping_rune", name = "Dripping Rune",  effect = "+1 mana regen per second", mana = true, apply = manaRegen(1) },
         { id = "lucky_coin", name = "Lucky Coin",     effect = "+5% critical strike chance", apply = crit(0.05) },
     },
     rare = {
@@ -85,6 +97,8 @@ Relics.pool = {
         { id = "tempered_bulwark", name = "Tempered Bulwark", effect = "+20 armor",         apply = armor(20) },
         { id = "troll_sinew", name = "Troll Sinew",    effect = "+2.5 HP regen per second", apply = regen(2.5) },
         { id = "hummingbird_feather", name = "Hummingbird Feather", effect = "+12% attack speed", apply = attackSpeed(0.12) },
+        { id = "azure_chalice", name = "Azure Chalice",  effect = "+30 max mana",          mana = true, apply = maxMana(30) },
+        { id = "wellspring_stone", name = "Wellspring Stone", effect = "+2 mana regen per second", mana = true, apply = manaRegen(2) },
         { id = "weighted_dice", name = "Weighted Dice",  effect = "+10% critical strike chance", apply = crit(0.10) },
     },
     epic = {
@@ -100,6 +114,8 @@ Relics.pool = {
         { id = "aegis_core", name = "Aegis Core",     effect = "+30 armor",               apply = armor(30) },
         { id = "undying_seed", name = "Undying Seed",   effect = "+5 HP regen per second",  apply = regen(5) },
         { id = "tempest_coil", name = "Tempest Coil",   effect = "+25% attack speed",      apply = attackSpeed(0.25) },
+        { id = "astral_reservoir", name = "Astral Reservoir", effect = "+45 max mana",      mana = true, apply = maxMana(45) },
+        { id = "eternal_spring", name = "Eternal Spring", effect = "+3 mana regen per second", mana = true, apply = manaRegen(3) },
         { id = "fate_needle", name = "Fate Needle",    effect = "+15% critical strike chance", apply = crit(0.15) },
     },
     legendary = {
@@ -151,7 +167,11 @@ local function availableRelics(player, rarityId)
     local used = Relics.usedTags(player)
  
     for _, relic in ipairs(Relics.pool[rarityId]) do
-        if not player.ownedRelics[relic.id] and (not relic.tag or used[relic.tag]) then
+        -- mana relics only for classes with mana; the Wizard gets no cooldown relics
+        local fits = (not relic.tag or used[relic.tag])
+            and (not relic.mana or Skills.usesMana(player))
+            and not (relic.tag == "cooldown" and Skills.usesMana(player))
+        if not player.ownedRelics[relic.id] and fits then
             table.insert(available, relic)
         end
     end

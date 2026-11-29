@@ -34,14 +34,14 @@ local ICON_COLOR = {
     both = { 0.75, 0.5, 1 },     boot = { 0.85, 0.65, 0.4 },   burst = { 1, 0.4, 0.25 },
     aegis = { 0.4, 0.85, 0.9 },  hourglass = { 0.75, 0.6, 1 }, arrows = { 0.95, 0.9, 0.6 },
     rings = { 0.5, 0.9, 0.8 },   up = { 0.55, 0.9, 0.55 },     book = { 0.9, 0.8, 0.55 },
-    crosshair = { 1, 0.85, 0.25 },
+    crosshair = { 1, 0.85, 0.25 }, mana = { 0.35, 0.55, 1 }, manaregen = { 0.4, 0.75, 1 },
 }
 
 local BOON_ICONS = {
     max_hp = "heart", regen = "regen", fire_rate = "chevrons", defense = "shield",
     attack_power = "sword", magic_power = "orb", all_power = "both", speed = "boot",
     damage_mult = "burst", damage_reduction = "aegis", cast_speed = "hourglass",
-    crit_chance = "crosshair",
+    crit_chance = "crosshair", max_mana = "mana", mana_regen = "manaregen",
 }
 
 -- "Name - what it does"
@@ -62,7 +62,7 @@ local RELIC_RARITY = { rare = "blue", epic = "purple", legendary = "gold" }
 -- A gem, marked with whatever the relic boosts; `rarity` is an entry of Relics.rarities
 function RewardPick.relic(rarity, relic)
     local mark = "burst"
-    for _, rule in ipairs({ { "critical", "crosshair" }, { "damage reduction", "aegis" }, { "move speed", "boot" }, { "armor", "shield" }, { "regen", "regen" },
+    for _, rule in ipairs({ { "mana regen", "manaregen" }, { "max mana", "mana" }, { "critical", "crosshair" }, { "damage reduction", "aegis" }, { "move speed", "boot" }, { "armor", "shield" }, { "regen", "regen" },
                             { "attack speed", "chevrons" }, { "all damage", "burst" }, { "melee", "sword" }, { "ranged", "arrows" },
                             { "magic", "orb" }, { "physical", "sword" },
                             { "projectile", "arrows" }, { "cooldown", "hourglass" },
@@ -315,6 +315,19 @@ local ICONS = {
     arrows = arrows,
     rings = rings,
     gem = gem,
+    mana = function(x, y, s)        -- a drop of mana
+        polygon(x, y - 38 * s, x + 22 * s, y + 2 * s, x - 22 * s, y + 2 * s)
+        love.graphics.circle("fill", x, y + 10 * s, 24 * s)
+    end,
+    manaregen = function(x, y, s)   -- the drop, with a plus cut out
+        polygon(x, y - 38 * s, x + 22 * s, y + 2 * s, x - 22 * s, y + 2 * s)
+        love.graphics.circle("fill", x, y + 10 * s, 24 * s)
+        local r, g, b = love.graphics.getColor()
+        love.graphics.setColor(DARK)
+        love.graphics.rectangle("fill", x - 3.5 * s, y - 2 * s, 7 * s, 26 * s)
+        love.graphics.rectangle("fill", x - 13 * s, y + 7.5 * s, 26 * s, 7 * s)
+        love.graphics.setColor(r, g, b, 1)
+    end,
     crosshair = function(x, y, s)   -- critical strikes
         love.graphics.setLineWidth(5 * s)
         love.graphics.circle("line", x, y, 26 * s)
