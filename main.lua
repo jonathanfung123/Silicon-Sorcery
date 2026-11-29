@@ -1220,14 +1220,18 @@ local function pickNewSkills()
     return choices
 end
  
--- Up to 3 random skills, active or passive, that the class can use with its weapon.
--- At least one is an active from the class's own pool. Masteries are left out, since they come later.
+-- Up to 3 random active skills the class can use with its weapon; a run never starts
+-- with a passive. Masteries are left out, since they come later.
 local function pickStartingSkills()
-    local available = unlearnedSkills()
+    local actives = {}
+    for _, def in ipairs(unlearnedSkills()) do
+        if def.type == "active" and not def.mastery then table.insert(actives, def) end
+    end
+
     local choices = {}
-    local function offer(index, at)
-        local def = table.remove(available, index)
-        table.insert(choices, at, {
+    while #choices < 3 and #actives > 0 do
+        local def = table.remove(actives, math.random(#actives))
+        table.insert(choices, {
             id = def.id,
             label = skillLabel(def),
             text = def.text,
@@ -1235,17 +1239,6 @@ local function pickStartingSkills()
             noSiphon = true,
             apply = function() learnSkill(def.id, true) end,
         })
-    end
-
-    local own = {}      -- where the class's own actives sit in `available`
-    for i, def in ipairs(available) do
-        if def.type == "active" and def.pool == player.class.skillGroups[1] then table.insert(own, i) end
-    end
-    if #own > 0 then offer(own[math.random(#own)], 1) end
-
-    while #choices < 3 and #available > 0 do
-        -- placed anywhere, so the sure active isn't always the first tile
-        offer(math.random(#available), math.random(#choices + 1))
     end
     return choices
 end
