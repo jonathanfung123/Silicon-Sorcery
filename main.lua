@@ -11,6 +11,8 @@ local ClassPick = require 'classpick'
 local Classes = require 'classes'
 local Warrior = require 'warrior'
 local C = require 'constants'
+local Enemies = require 'enemies'
+local Pickups = require 'pickups'
  
 local function loadSheet(path, frameTime)
     local image = love.graphics.newImage(path)
@@ -65,57 +67,6 @@ local function getDistance(x1, y1, x2, y2)
     return math.sqrt((x2 - x1)^2 + (y2 - y1)^2)
 end
 
--- Pushes overlapping enemies apart, and off the player's center, so they surround instead of stacking
-local function separateEnemies()
-    -- Unit vector from (x1, y1) to (x2, y2), and the distance; random direction if they coincide
-    local function direction(x1, y1, x2, y2)
-        local dx, dy = x2 - x1, y2 - y1
-        local d = math.sqrt(dx * dx + dy * dy)
-        if d > 0 then return dx / d, dy / d, d end
-        local a = math.random() * 2 * math.pi
-        return math.cos(a), math.sin(a), 0
-    end
-
-    for _ = 1, C.SEPARATION_PASSES do
-        for i = 1, #enemies - 1 do
-            local a = enemies[i]
-            for j = i + 1, #enemies do
-                local b = enemies[j]
-                local spacing = a.radius + b.radius + C.ENEMY_GAP
-                -- cheap check first, since most pairs are far apart
-                if math.abs(a.x - b.x) < spacing and math.abs(a.y - b.y) < spacing then
-                    local nx, ny, d = direction(a.x, a.y, b.x, b.y)
-                    if d < spacing then
-                        -- bigger enemies are heavier, so they move less
-                        local massA, massB = a.radius^2, b.radius^2
-                        local pushA = (spacing - d) * massB / (massA + massB)
-                        local pushB = (spacing - d) - pushA
-                        a.x, a.y = a.x - nx * pushA, a.y - ny * pushA
-                        b.x, b.y = b.x + nx * pushB, b.y + ny * pushB
-                    end
-                end
-            end
-        end
-
-        for _, e in ipairs(enemies) do
-            local spacing = e.radius + player.radius - C.ENEMY_PLAYER_OVERLAP
-            local nx, ny, d = direction(player.x, player.y, e.x, e.y)
-            if d < spacing then
-                e.x = player.x + nx * spacing
-                e.y = player.y + ny * spacing
-            end
-        end
-    end
-
-    -- A shooter that has walked on screen stays there, so it can always be reached
-    for _, e in ipairs(enemies) do
-        if e.entered then
-            e.x = math.max(e.radius, math.min(screenWidth - e.radius, e.x))
-            e.y = math.max(e.radius, math.min(screenHeight - e.radius, e.y))
-        end
-    end
-end
-
 -- Poisons the closest unpoisoned enemy to a point. Returns false if there is none.
 local function poisonClosest(x, y)
     local best, bestD = nil, math.huge
@@ -127,86 +78,6 @@ local function poisonClosest(x, y)
     end
     if best then best.poisoned = true end
     return best ~= nil
-end
-
--- Maybe leaves a potion where an enemy died, kept on screen and above the bottom bar
-local function rollHealthDrop(x, y)
-    -- spread over the wave, so every round averages the same number of potions
-    local plannedSize = C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)
-    local scale = C.HEALTH_DROP_WAVE / plannedSize
-
-    local roll = math.random()
-    for _, kind in ipairs(C.HEALTH_DROPS) do
-        local chance = kind.chance * scale
-        if roll < chance then
-            table.insert(healthDrops, {
-                kind = kind,
-                age = 0,
-                x = math.max(30, math.min(screenWidth - 30, x)),
-                y = math.max(30, math.min(screenHeight - 60, y)),
-            })
-            return
-        end
-        roll = roll - chance
-    end
-end
-
--- Drinks any potion the player is touching (at full health it is left there),
--- and removes potions that have been lying around too long
-local function updateHealthDrops(dt)
-    for i = #healthDrops, 1, -1 do
-        local drop = healthDrops[i]
-        drop.age = drop.age + dt
-        local reach = player.radius + C.HEALTH_DROP_RADIUS * drop.kind.scale
-        local dx, dy = drop.x - player.x, drop.y - player.y
-        if player.hp < player.maxHp and dx * dx + dy * dy < reach * reach then
-            local healed = math.min(player.maxHp - player.hp, player.maxHp * drop.kind.heal)
-            player.hp = player.hp + healed
-            table.insert(damageNumbers, {
-                x = player.x,
-                y = player.y - 50,
-                text = "+" .. math.ceil(healed),
-                stat = "heal",
-                timer = 0,
-            })
-            table.remove(healthDrops, i)
-        elseif drop.age >= C.HEALTH_DROP_LIFETIME then
-            table.remove(healthDrops, i)
-        end
-    end
-end
-
-local function drawHealthDrops()
-    local time = love.timer.getTime()
-    for _, drop in ipairs(healthDrops) do
-        local kind = drop.kind
-        -- blink when nearly gone, by hiding it every other eighth of a second
-        local left = C.HEALTH_DROP_LIFETIME - (drop.age or 0)
-        local visible = left > C.HEALTH_DROP_WARNING or math.floor(left * 8) % 2 == 0
-        if visible then
-            if kind.glow then
-                local r, g, b = kind.glow[1], kind.glow[2], kind.glow[3]
-                local radius = 13 * kind.scale * (1 + 0.15 * math.sin(time * 5))
-                if kind.rays then
-                    love.graphics.setColor(r, g, b, 0.9)
-                    love.graphics.setLineWidth(3)
-                    for i = 0, 7 do
-                        local a = time + i * math.pi / 4
-                        love.graphics.line(drop.x + math.cos(a) * radius, drop.y + math.sin(a) * radius,
-                            drop.x + math.cos(a) * radius * 1.6, drop.y + math.sin(a) * radius * 1.6)
-                    end
-                end
-                love.graphics.setColor(r, g, b, 0.45)
-                love.graphics.circle("fill", drop.x, drop.y, radius)
-                love.graphics.setColor(r, g, b, 1)
-                love.graphics.setLineWidth(2)
-                love.graphics.circle("line", drop.x, drop.y, radius)
-                love.graphics.setLineWidth(1)
-            end
-            love.graphics.setColor(1, 1, 1, 1)
-            love.graphics.draw(healthDropImage, drop.x, drop.y, 0, kind.scale, kind.scale, 16, 16)
-        end
-    end
 end
 
 local function damageEnemy(index, amount, stat)
@@ -231,7 +102,7 @@ local function damageEnemy(index, amount, stat)
             player.hp = math.min(player.maxHp, player.hp + player.killHeal)
         end
         -- grunts called in by tanks are extras, so they leave nothing
-        if not e.summoned then rollHealthDrop(e.x, e.y) end
+        if not e.summoned then Pickups.roll(e.x, e.y) end
         -- the poison moves to the closest unpoisoned enemy
         if e.poisoned and player.hasPlague then poisonClosest(e.x, e.y) end
     end
@@ -253,12 +124,6 @@ local function getDamageReduction()
     if player.portalBuffTimer > 0 then r = r + C.PORTAL_REDUCTION end
     if player.warCryTimer > 0 then r = r + Warrior.WARCRY_REDUCTION end
     return math.min(0.95, r)
-end
-
--- Seconds between enemy spawns, shrinking each round. Capped at a minimum spawn interval.
-local function getSpawnInterval()
-    local rate = math.min(C.MAX_SPAWNS_PER_SECOND, C.BASE_SPAWNS_PER_SECOND + C.SPAWN_RATE_PER_ROUND * (round - 1))
-    return 1 / rate
 end
 
 -- A hit on the player from an enemy's touch or shot. Ignored while invulnerable.
@@ -286,62 +151,6 @@ local function hurtPlayer(amount)
     if player.cloakActive and not player.cloakExpiring then
         player.cloakExpiring = true
         player.cloakExpireTimer = C.CLOAK_EXPIRE_DELAY
-    end
-end
-
--- Shooters walk on screen, hold their range while drifting sideways, and fire at the player
-local function updateShooter(e, dt, speed)
-    if not e.entered then
-        e.entered = e.x >= e.radius and e.x <= screenWidth - e.radius
-            and e.y >= e.radius and e.y <= screenHeight - e.radius
-    end
-
-    local toPlayer = math.atan2(player.y - e.y, player.x - e.x)
-    local dist = getDistance(player.x, player.y, e.x, e.y)
-    local angle
-
-    if not e.entered then
-        -- head for the middle of the screen, which is sure to bring it into view
-        angle = math.atan2(screenHeight / 2 - e.y, screenWidth / 2 - e.x)
-    elseif dist < C.SHOOTER_RETREAT_RANGE then
-        angle = toPlayer + math.pi
-    elseif dist > C.SHOOTER_RANGE then
-        angle = toPlayer
-    else
-        angle = toPlayer + e.strafeDir * math.pi / 2
-        speed = speed * C.SHOOTER_STRAFE_MULT
-    end
-
-    e.x = e.x + math.cos(angle) * speed * dt
-    e.y = e.y + math.sin(angle) * speed * dt
-
-    if not e.entered then return end
-    e.fireTimer = e.fireTimer - dt
-    if e.fireTimer <= 0 then
-        e.fireTimer = C.SHOOTER_FIRE_INTERVAL
-        local aim = math.atan2(player.y - e.y, player.x - e.x)
-        table.insert(enemyShots, {
-            x = e.x,
-            y = e.y,
-            dx = math.cos(aim),
-            dy = math.sin(aim),
-            damage = e.damage,
-        })
-    end
-end
-
-local function updateEnemyShots(dt)
-    for i = #enemyShots, 1, -1 do
-        local shot = enemyShots[i]
-        shot.x = shot.x + shot.dx * C.ENEMY_SHOT_SPEED * dt
-        shot.y = shot.y + shot.dy * C.ENEMY_SHOT_SPEED * dt
-
-        if getDistance(player.x, player.y, shot.x, shot.y) < player.radius + C.ENEMY_SHOT_RADIUS then
-            hurtPlayer(shot.damage)
-            table.remove(enemyShots, i)
-        elseif shot.x < 0 or shot.x > screenWidth or shot.y < 0 or shot.y > screenHeight then
-            table.remove(enemyShots, i)
-        end
     end
 end
 
@@ -1162,31 +971,12 @@ end
 -- Rounds ---------------------------------------------------------------------
 --
 
--- The types in a wave, in random spawn order
-local function buildSpawnQueue(size)
-    local queue = {}
-    for _, name in ipairs({ "shooter", "tank" }) do
-        local t = C.ENEMY_TYPES[name]
-        if round >= t.firstRound then
-            local share = math.min(t.maxShare, t.share + t.shareStep * (round - t.firstRound))
-            for _ = 1, math.max(1, math.floor(size * share + 0.5)) do table.insert(queue, name) end
-        end
-    end
-    while #queue < size do table.insert(queue, "grunt") end
-
-    for i = #queue, 2, -1 do
-        local j = math.random(i)
-        queue[i], queue[j] = queue[j], queue[i]
-    end
-    return queue
-end
-
 -- Sets up the next wave
 local function startRound()
     round = round + 1
     waveSize = C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)
     toSpawn = waveSize
-    spawnQueue = buildSpawnQueue(waveSize)
+    spawnQueue = Enemies.buildSpawnQueue(waveSize)
     enemySpawnTimer = math.huge   -- the first enemy appears right away
     shootTimer = 0
     Warrior.reset()
@@ -1516,7 +1306,7 @@ function love.load()
     giantFireballImage, giantFireballAnimation, giantFireballW, giantFireballH = loadFireball("sprites/giant_fireball.png", 0.1)
     bigHurtyImage, bigHurtyAnimation, bigHurtyW, bigHurtyH = loadThreeFrameSheet("sprites/big_hurty.png", 0.1)
     background = love.graphics.newImage("sprites/background.png")
-    healthDropImage = love.graphics.newImage("sprites/potion.png")
+    Pickups.load()
 
     defaultFont = love.graphics.getFont()
     menuFont = love.graphics.newFont(24)
@@ -1527,6 +1317,7 @@ function love.load()
 
     narrator:init()
     Warrior.setup({ damageEnemy = damageEnemy, getPower = getPower })
+    Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
 
     resetGame()
     openMenu()
@@ -1635,104 +1426,6 @@ function resetGame()
     Music.set("stop")     -- a new run starts the track from the beginning
 end
  
-local function spawnEnemy(kind, x, y)
-    local enemyType = C.ENEMY_TYPES[kind]
-    local newEnemy = {
-        kind = kind,
-        x = x,
-        y = y,
-        enemy_hp = (C.ENEMY_BASE_HP + C.ENEMY_HP_PER_ROUND * (round - 1)) * enemyType.hp,
-        damage = (C.ENEMY_BASE_DAMAGE + math.floor((round - 1) / C.ROUNDS_PER_DAMAGE_POINT)) * enemyType.damage,
-        speed = enemyType.speed * (1 + (math.random() * 2 - 1) * C.ENEMY_SPEED_VARIATION),
-        -- only grunts flank and cut the player off
-        flank = kind == "grunt" and (math.random() * 2 - 1) * C.ENEMY_MAX_FLANK or 0,
-        lead = kind == "grunt" and math.random() * C.ENEMY_MAX_LEAD or 0,
-        radius = enemyType.radius,
-
-        -- shooters only
-        entered = false,
-        strafeDir = math.random() < 0.5 and -1 or 1,
-        fireTimer = C.SHOOTER_FIRST_SHOT_MIN + math.random() * (C.SHOOTER_FIRE_INTERVAL - C.SHOOTER_FIRST_SHOT_MIN),
-
-        -- tanks only
-        onScreen = false,
-        summonTimer = C.TANK_SUMMON_INTERVAL / 2,
-        summonsLeft = C.TANK_MAX_SUMMONS,
-        throwTimer = C.TANK_THROW_INTERVAL_MIN / 2,
-
-        slowTimer = 0,                          -- time left on the frostbite slow
-        hitFlash = 0,                           -- Time left for hit flash effect
-        animation = cyborgAnimation:clone()     -- each enemy gets its own animation clock
-    }
-    newEnemy.animation:gotoFrame(math.random(1, 4)) -- so they don't all animate in sync
-    table.insert(enemies, newEnemy)
-end
-
-local function throwBoulder(tank)
-    table.insert(boulders, {
-        fromX = tank.x,
-        fromY = tank.y,
-        x = player.x,           -- lands where the player is now, so moving dodges it
-        y = player.y,
-        damage = tank.damage * C.BOULDER_DAMAGE_MULT,
-        timer = 0,
-    })
-end
-
-local function updateBoulders(dt)
-    for i = #boulders, 1, -1 do
-        local rock = boulders[i]
-        rock.timer = rock.timer + dt
-        if rock.timer >= C.BOULDER_FLIGHT_TIME then
-            if getDistance(player.x, player.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then
-                hurtPlayer(rock.damage)
-            end
-            table.insert(blasts, { x = rock.x, y = rock.y, radius = C.BOULDER_BLAST_RADIUS,
-                                   timer = C.PORTAL_BLAST_TIME, color = { 0.75, 0.55, 0.35 } })
-            table.remove(boulders, i)
-        end
-    end
-end
-
--- Summoning and throwing, for every tank that has walked on screen
-local function updateTanks(dt)
-    local summoners = {}
-    for _, e in ipairs(enemies) do
-        if e.kind == "tank" then
-            e.onScreen = e.onScreen or (e.x >= 0 and e.x <= screenWidth and e.y >= 0 and e.y <= screenHeight)
-            if e.onScreen then
-                e.throwTimer = e.throwTimer - dt
-                if e.throwTimer <= 0 then
-                    e.throwTimer = C.TANK_THROW_INTERVAL_MIN
-                        + math.random() * (C.TANK_THROW_INTERVAL_MAX - C.TANK_THROW_INTERVAL_MIN)
-                    throwBoulder(e)
-                end
-
-                e.summonTimer = e.summonTimer - dt
-                if e.summonTimer <= 0 and e.summonsLeft > 0 then
-                    e.summonTimer = C.TANK_SUMMON_INTERVAL
-                    e.summonsLeft = e.summonsLeft - 1
-                    table.insert(summoners, e)
-                end
-            end
-        end
-    end
-
-    -- added after the loop, since summoning grows the list being walked
-    for _, tank in ipairs(summoners) do
-        local start = math.random() * 2 * math.pi
-        for i = 1, C.TANK_SUMMON_COUNT do
-            local a = start + i * (2 * math.pi / C.TANK_SUMMON_COUNT)
-            local reach = tank.radius + 24
-            spawnEnemy("grunt", tank.x + math.cos(a) * reach, tank.y + math.sin(a) * reach)
-            enemies[#enemies].summoned = true
-            waveSize = waveSize + 1       -- keeps the round progress bar honest
-        end
-        table.insert(blasts, { x = tank.x, y = tank.y, radius = tank.radius + 30,
-                               timer = C.PORTAL_BLAST_TIME, color = { 1, 0.3, 0.3 } })
-    end
-end
-
 --
 -- Update states --------------------------------------------------------------
 --
@@ -1907,11 +1600,11 @@ function love.gameplay(dt)
     player.x = math.max(0, math.min(player.x, screenWidth - player.radius))
     player.y = math.max(0, math.min(player.y, screenHeight - player.radius))
  
-    updateHealthDrops(dt)
+    Pickups.update(dt)
 
     -- Spawn the rest of this wave
     enemySpawnTimer = enemySpawnTimer + dt
-    if toSpawn > 0 and enemySpawnTimer >= getSpawnInterval() then
+    if toSpawn > 0 and enemySpawnTimer >= Enemies.getSpawnInterval() then
         enemySpawnTimer = 0
         toSpawn = toSpawn - 1
  
@@ -1937,7 +1630,7 @@ function love.gameplay(dt)
             spawnY = math.random(0, screenHeight)
         end
  
-        spawnEnemy(kind, spawnX, spawnY)
+        Enemies.spawn(kind, spawnX, spawnY)
     end
  
     -- Enemy movement
@@ -1958,7 +1651,7 @@ function love.gameplay(dt)
         end
 
         if e.kind == "shooter" then
-            updateShooter(e, dt, e.speed * speedMult)
+            Enemies.updateShooter(e, dt, e.speed * speedMult)
         else
             -- 0 when close (charge straight in), 1 when far (flank and cut the player off)
             local spread = (getDistance(player.x, player.y, e.x, e.y) - C.ENEMY_COMMIT_DIST)
@@ -1973,7 +1666,7 @@ function love.gameplay(dt)
         end
     end
 
-    separateEnemies()
+    Enemies.separate()
 
     -- Contact damage
     for _, e in ipairs(enemies) do
@@ -1982,9 +1675,9 @@ function love.gameplay(dt)
         end
     end
 
-    updateEnemyShots(dt)
-    updateTanks(dt)
-    updateBoulders(dt)
+    Enemies.updateShots(dt)
+    Enemies.updateTanks(dt)
+    Enemies.updateBoulders(dt)
  
     -- Automatic attack toward the mouse: a sword swing, or a shot
     shootTimer = shootTimer + dt
@@ -2447,7 +2140,7 @@ local function drawScreen()
         love.graphics.circle("line", player.x, player.y, radius)
     end
 
-    drawHealthDrops()
+    Pickups.draw()
     love.graphics.setColor(1, 1, 1, 1)
 
     -- Draw player (light blue while the cloak is active, red flash on top when hit)
