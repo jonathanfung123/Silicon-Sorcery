@@ -12,16 +12,16 @@ local CLASSES = {
         color = { 0.45, 0.6, 1 },
         sprite = "sprites/starter_wizard.png",
         projectile = "sprites/fireball.png",
-        weapon = "Fireball Wand",
+        weapon = "Wand",
         weaponText = "Shoots toward your cursor twice a second. Magic damage.",
         classText = "You trust the old magic. Upgrades boost magic, not physical.",
     },
     {
-        name = "Cybernetic",
+        name = "Gunslinger",
         color = { 1, 0.45, 0.35 },
         sprite = "sprites/cyber_wizard.png",
         projectile = "sprites/simple_bullet.png",
-        weapon = "Bullet Blaster",
+        weapon = "Gun",
         weaponText = "Shoots toward your cursor twice a second. Physical damage.",
         classText = "You embrace the machines. Upgrades boost physical, not magic.",
     },
@@ -174,7 +174,7 @@ function ClassPick.draw()
 
     love.graphics.setFont(textFont)
     love.graphics.setColor(1, 1, 1, 0.9)
-    love.graphics.printf("Wizard and Cybernetic can learn each other's skills.", 0, TOP + HEIGHT + 14, screenWidth, "center")
+    love.graphics.printf("Wizard and Gunslinger can learn each other's skills.", 0, TOP + HEIGHT + 14, screenWidth, "center")
     love.graphics.setColor(1, 1, 1, 0.6)
     love.graphics.printf("Click a tile, or use A / D then Enter.", 0, TOP + HEIGHT + 38, screenWidth, "center")
     love.graphics.setColor(1, 1, 1, 1)

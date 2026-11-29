@@ -1,5 +1,5 @@
 -- Made with help from AI - Claude
-
+ 
 anim8 = require 'libraries/anim8'
 local Skills = require 'skills'
 local Relics = require 'relics'
@@ -23,11 +23,11 @@ local function loadSheet(path, frameTime)
     local animation = anim8.newAnimation(grid('1-2', 1, '1-2', 2), frameTime)
     return image, animation
 end
-
+ 
 local function loadFireball(path, frameTime)
     local image = love.graphics.newImage(path)
     local iw, ih = image:getDimensions()
-
+ 
     local grid, frames, fw, fh
     if iw > ih then
         fw, fh = iw / 2, ih
@@ -38,10 +38,10 @@ local function loadFireball(path, frameTime)
         grid = anim8.newGrid(fw, fh, iw, ih)
         frames = grid(1, '1-2')
     end
-
+ 
     return image, anim8.newAnimation(frames, frameTime), fw, fh
 end
-
+ 
 -- 2x2 sheet where only the first 3 slots hold frames (top row, then bottom left)
 local function loadThreeFrameSheet(path, frameTime)
     local image = love.graphics.newImage(path)
@@ -50,11 +50,12 @@ local function loadThreeFrameSheet(path, frameTime)
     local grid = anim8.newGrid(fw, fh, iw, ih)
     return image, anim8.newAnimation(grid('1-2', 1, 1, 2), frameTime), fw, fh
 end
-
+ 
 -- Power stat * its own multiplier. With Armored Bullets, armor counts as extra physical power.
 local function getPower(stat)
     if stat == "magic" then
-        return player.magicPower * player.magicMult
+        local bonus = #player.soulTimers * C.SOUL_SIPHON_POWER    -- Soul Siphon
+        return (player.magicPower + bonus) * player.magicMult
     end
     local base = player.attackPower
     if player.armoredBullets then base = base + player.defense end
@@ -69,7 +70,7 @@ end
 local function getDistance(x1, y1, x2, y2)
     return math.sqrt((x2 - x1)^2 + (y2 - y1)^2)
 end
-
+ 
 -- Poisons the closest unpoisoned enemy to a point. Returns false if there is none.
 local function poisonClosest(x, y)
     local best, bestD = nil, math.huge
@@ -82,13 +83,13 @@ local function poisonClosest(x, y)
     if best then best.poisoned = true end
     return best ~= nil
 end
-
+ 
 local function damageEnemy(index, amount, stat)
     local e = enemies[index]
     amount = amount * Levels.damageMult(player.status)     -- weaker while burning
     e.enemy_hp = e.enemy_hp - amount
     e.hitFlash = C.HIT_FLASH_TIME
-
+ 
     table.insert(damageNumbers, {
         x = e.x + math.random(-10, 10),
         y = e.y - e.radius,
@@ -96,7 +97,7 @@ local function damageEnemy(index, amount, stat)
         stat = stat,
         timer = 0,
     })
-
+ 
     if e.enemy_hp <= 0 then
         table.remove(enemies, index)
         score = score + 1
@@ -105,13 +106,18 @@ local function damageEnemy(index, amount, stat)
         if player.killHeal > 0 and player.hp > 0 then
             player.hp = math.min(player.maxHp, player.hp + player.killHeal)
         end
+        -- Soul Siphon: heal, and gain magic power for a while
+        if Skills.on(player, "soul_siphon") then
+            player.hp = math.min(player.maxHp, player.hp + C.SOUL_SIPHON_HEAL)
+            table.insert(player.soulTimers, C.SOUL_SIPHON_DURATION)
+        end
         -- grunts called in by tanks are extras, so they leave nothing
         if not e.summoned then Pickups.roll(e.x, e.y) end
         -- the poison moves to the closest unpoisoned enemy
-        if e.poisoned and player.hasPlague then poisonClosest(e.x, e.y) end
+        if e.poisoned and Skills.on(player, "spreading_plague") then poisonClosest(e.x, e.y) end
     end
 end
-
+ 
 local function updateDamageNumbers(dt)
     for i = #damageNumbers, 1, -1 do
         local n = damageNumbers[i]
@@ -120,7 +126,7 @@ local function updateDamageNumbers(dt)
         if n.timer >= C.DAMAGE_NUMBER_TIME then table.remove(damageNumbers, i) end
     end
 end
-
+ 
 -- Total damage reduction, including any temporary, capped at 95%
 local function getDamageReduction()
     local r = player.damageReduction
@@ -129,7 +135,7 @@ local function getDamageReduction()
     if player.warCryTimer > 0 then r = r + Warrior.WARCRY_REDUCTION end
     return math.min(0.95, r)
 end
-
+ 
 -- A hit on the player from an enemy's touch or shot. Ignored while invulnerable.
 -- The number, red flash and grunt that go with any health lost
 local function showPlayerDamage(damage)
@@ -144,7 +150,7 @@ local function showPlayerDamage(damage)
     player.screenFlashStrength = player.hp <= player.maxHp * C.CRITICAL_HP_PCT and 1 or C.SCREEN_FLASH_NORMAL
     Music.hurt()
 end
-
+ 
 -- Poison and burn: damage over time. Armor doesn't stop it, and it isn't a "hit",
 -- so it grants no invulnerability and leaves the cloak alone.
 local function updateStatus(dt)
@@ -155,11 +161,11 @@ local function updateStatus(dt)
     end
     if Levels.frozen(player.status) then player.dashing = false end
 end
-
+ 
 -- `level` is the attacker's, which decides any effect the hit leaves behind
 local function hurtPlayer(amount, level)
     if player.invulnTimer > 0 then return end
-
+ 
     -- percent reduction first, then flat defense (minimum 1)
     local damage = math.max(1, amount * (1 - getDamageReduction()) - player.defense)
     player.hp = player.hp - damage
@@ -167,25 +173,25 @@ local function hurtPlayer(amount, level)
     player.invulnTimer = C.PLAYER_INVULN_TIME
     showPlayerDamage(damage)
     Levels.apply(player.status, level)
-
+ 
     -- The hit that breaks the cloak is still reduced; the cloak fades 1 second later
     if player.cloakActive and not player.cloakExpiring then
         player.cloakExpiring = true
         player.cloakExpireTimer = C.CLOAK_EXPIRE_DELAY
     end
 end
-
+ 
 local function hasSkill(id)
     return Skills.find(player, id) ~= nil
 end
-
+ 
 -- Angles for `count` shots fanned around a center, `step` apart
 local function fanAngles(center, count, step)
     local angles = {}
     for i = 1, count do angles[i] = center + (i - (count + 1) / 2) * step end
     return angles
 end
-
+ 
 local function addProjectile(kind, x, y, angle, speed, radius, damageMult, extra)
     local proj = C.PROJECTILES[kind]
     local b = {
@@ -203,7 +209,7 @@ local function addProjectile(kind, x, y, angle, speed, radius, damageMult, extra
     for k, v in pairs(extra or {}) do b[k] = v end
     table.insert(bullets, b)
 end
-
+ 
 -- Rapid-fire Boots: bullets at the closest enemy
 local function fireBulletVolley()
     local target, shortest = nil, math.huge
@@ -215,17 +221,17 @@ local function fireBulletVolley()
         end
     end
     if not target then return end
-
+ 
     local mods = Skills.mods(player, "rapid_boots")
     local angle = math.atan2(target.y - player.y, target.x - player.x)
     local dirX, dirY = math.cos(angle), math.sin(angle)
-
+ 
     -- Spawn side by side so they don't overlap
     for _, offset in ipairs(fanAngles(0, 2 + mods.projectiles, 12)) do
         addProjectile("bullet", player.x - dirY * offset, player.y + dirX * offset, angle, 500, 4, mods.damage)
     end
 end
-
+ 
 -- Pulse Cannon: when a bullet hits an enemy, split into fireballs
 local function spawnPulseFireballs(b, hitEnemy)
     local mods = Skills.mods(player, "pulse_cannon")
@@ -236,13 +242,13 @@ local function spawnPulseFireballs(b, hitEnemy)
             { ignoreEnemy = hitEnemy })  -- so they don't instantly hit the enemy they came from
     end
 end
-
+ 
 -- Giant fireballs toward a point; each bursts when it has gone that far
 local function castGiantFireball(aimX, aimY)
     local mods = Skills.mods(player, "giant_fireball")
     local dx, dy = aimX - player.x, aimY - player.y
     local dist = math.sqrt(dx * dx + dy * dy)
-
+ 
     for _, a in ipairs(fanAngles(math.atan2(dy, dx), 1 + mods.projectiles, math.rad(18))) do
         addProjectile("giant_fireball", player.x, player.y, a, 300, C.GIANT_FIREBALL_RADIUS * mods.area, mods.damage, {
             scale = C.GIANT_FIREBALL_SCALE * mods.area,
@@ -251,7 +257,7 @@ local function castGiantFireball(aimX, aimY)
         })
     end
 end
-
+ 
 -- On impact, release 8 regular fireballs in a ring
 local function spawnFireballRing(b, hitEnemy)
     local mods = Skills.mods(player, "giant_fireball")
@@ -259,12 +265,12 @@ local function spawnFireballRing(b, hitEnemy)
         addProjectile("fireball", b.x, b.y, i * (math.pi / 4), 400, 5, mods.damage, { ignoreEnemy = hitEnemy })
     end
 end
-
+ 
 -- Celestial Cloak: aura damage and fading after a hit
 local function updateCloak(dt)
     if not player.cloakActive then return end
     local mods = Skills.mods(player, "celestial_cloak")
-
+ 
     -- Once per second, hit every enemy in range
     player.cloakAuraTimer = player.cloakAuraTimer + dt
     if player.cloakAuraTimer >= 1 then
@@ -277,7 +283,7 @@ local function updateCloak(dt)
             end
         end
     end
-
+ 
     -- After the player is hit, the cloak fades once the delay runs out
     if player.cloakExpiring then
         player.cloakExpireTimer = player.cloakExpireTimer - dt
@@ -287,13 +293,13 @@ local function updateCloak(dt)
         end
     end
 end
-
+ 
 local function castCloak()
     player.cloakActive = true
     player.cloakExpiring = false
     player.cloakAuraTimer = 0
 end
-
+ 
 -- Current position of each orb
 local function getOrbPositions()
     local count = C.ORBIT_COUNT + Skills.mods(player, "arcane_orbit").projectiles
@@ -307,26 +313,26 @@ local function getOrbPositions()
     end
     return list
 end
-
+ 
 -- Arcane Orbit: spin the orbs and damage enemies they touch
 local function updateOrbit(dt)
-    if not player.hasOrbit then return end
+    if not Skills.on(player, "arcane_orbit") then return end
     local mods = Skills.mods(player, "arcane_orbit")
-
+ 
     player.orbitAngle = player.orbitAngle + C.ORBIT_SPEED * player.castSpeed * dt
-
+ 
     local damage = getPower("magic") * C.ORBIT_DAMAGE_PCT * mods.damage
     for i, orb in ipairs(getOrbPositions()) do
         -- weak keys, so dead enemies don't pile up in the table
         local hits = player.orbitHits[i] or setmetatable({}, { __mode = "k" })
         player.orbitHits[i] = hits
-
+ 
         -- tick down this orb's per-enemy hit cooldowns
         for enemy, t in pairs(hits) do
             t = t - dt
             hits[enemy] = (t > 0) and t or nil
         end
-
+ 
         for e_idx = #enemies, 1, -1 do
             local e = enemies[e_idx]
             if not hits[e] and getDistance(orb.x, orb.y, e.x, e.y) < C.ORBIT_ORB_RADIUS * mods.area + e.radius then
@@ -336,19 +342,43 @@ local function updateOrbit(dt)
         end
     end
 end
-
+ 
+local function getImmolateRadius()
+    return math.min(C.IMMOLATE_RADIUS_MAX,
+        (C.IMMOLATE_RADIUS_BASE + C.IMMOLATE_RADIUS_PER_HP * player.maxHp) * Skills.mods(player, "immolate").area)
+end
+ 
+-- Immolate: once per second, burn every enemy in range
+local function updateImmolate(dt)
+    if not Skills.on(player, "immolate") then return end
+ 
+    player.immolateTimer = player.immolateTimer + dt
+    if player.immolateTimer < 1 then return end
+    player.immolateTimer = player.immolateTimer - 1
+ 
+    local damage = (getPower("magic") * C.IMMOLATE_MAGIC_PCT + player.maxHp * C.IMMOLATE_HP_PCT)
+        * Skills.mods(player, "immolate").damage
+    local radius = getImmolateRadius()
+    for i = #enemies, 1, -1 do
+        local e = enemies[i]
+        if getDistance(player.x, player.y, e.x, e.y) < radius then
+            damageEnemy(i, damage, "magic")
+        end
+    end
+end
+ 
 -- Sprays a cone of icicles centered on the aim point
 local function castIcicles(aimX, aimY)
     local mods = Skills.mods(player, "frostbite")
     local center = math.atan2(aimY - player.y, aimX - player.x)
     local count = C.ICICLE_COUNT + mods.projectiles
-
+ 
     for _, a in ipairs(fanAngles(center, count, C.ICICLE_CONE / (count - 1))) do
         addProjectile("icicle", player.x, player.y, a, C.ICICLE_SPEED, C.ICICLE_RADIUS * mods.area, mods.damage,
             { scale = C.ICICLE_SCALE * mods.area })
     end
 end
-
+ 
 -- Orbital Strike: mark random spots; each strike lands after ORBITAL_FALL_TIME.
 -- No strike's center may sit inside another strike's radius (the radii can overlap).
 -- Casts one extra strike for every full 100% of attack speed above the base.
@@ -357,17 +387,17 @@ local function castOrbitalStrike()
     local extra = math.floor(math.max(0, player.attackSpeed - 1) + 1e-6)
     local count = C.ORBITAL_STRIKE_COUNT + extra + mods.projectiles
     local radius = C.ORBITAL_RADIUS * mods.area
-
+ 
     -- keeps the blast circle mostly on screen, however large it gets
     local marginX = math.min(radius, screenWidth / 3)
     local marginY = math.min(radius, screenHeight / 3)
     local centers = {}
-
+ 
     for _ = 1, count do
         for attempt = 1, 50 do   -- retry a limited number of times so it can never loop forever
             local x = marginX + math.random() * (screenWidth - 2 * marginX)
             local y = marginY + math.random() * (screenHeight - 2 * marginY)
-
+ 
             local ok = true
             for _, c in ipairs(centers) do
                 if getDistance(x, y, c.x, c.y) < radius then
@@ -375,7 +405,7 @@ local function castOrbitalStrike()
                     break
                 end
             end
-
+ 
             -- on the last attempt, overlap rather than lose a strike
             if ok or attempt == 50 then
                 table.insert(centers, { x = x, y = y })
@@ -386,7 +416,7 @@ local function castOrbitalStrike()
         end
     end
 end
-
+ 
 local function updateStrikes(dt)
     for i = #strikes, 1, -1 do
         local s = strikes[i]
@@ -410,7 +440,7 @@ local function updateStrikes(dt)
         end
     end
 end
-
+ 
 -- Spreading Plague: poison the closest enemies. Returns false if there was no one to poison.
 local function castPlague()
     local count = C.PLAGUE_COUNT + Skills.mods(player, "spreading_plague").projectiles
@@ -421,21 +451,21 @@ local function castPlague()
     end
     return poisoned
 end
-
+ 
 -- Damages poisoned enemies once per second
 local function updatePlague(dt)
-    if not player.hasPlague then return end
-
+    if not Skills.on(player, "spreading_plague") then return end
+ 
     player.plagueTimer = player.plagueTimer + dt * player.castSpeed
     if player.plagueTimer < 1 then return end
     player.plagueTimer = player.plagueTimer - 1
-
+ 
     local damageMult = Skills.mods(player, "spreading_plague").damage
     local hosts = {}
     for _, e in ipairs(enemies) do
         if e.poisoned then table.insert(hosts, e) end
     end
-
+ 
     local function hit(host, stat)
         for i, e in ipairs(enemies) do
             if e == host then
@@ -444,13 +474,13 @@ local function updatePlague(dt)
             end
         end
     end
-
+ 
     for _, host in ipairs(hosts) do
         hit(host, "magic")     -- blue number
         hit(host, "attack")    -- red number (skipped if the magic hit already killed it)
     end
 end
-
+ 
 -- Portal Jump: blast around the landing spot
 local function portalBlast()
     local mods = Skills.mods(player, "portal_jump")
@@ -466,9 +496,36 @@ local function portalBlast()
     table.insert(blasts, { x = player.x, y = player.y, radius = radius,
                            timer = C.PORTAL_BLAST_TIME, color = { 0.7, 0.4, 1 } })
 end
-
+ 
+-- Piercing Round: fires PIERCING_COUNT rounds at once in a tight cone around the aim point.
+-- Each round passes through enemies, hitting each once, and stops after PIERCING_RANGE pixels.
+local function firePiercingRound(aimX, aimY)
+    local center = math.atan2(aimY - player.y, aimX - player.x)
+    local mods = Skills.mods(player, "piercing_round")
+    local count = C.PIERCING_COUNT + mods.projectiles
+ 
+    for _, a in ipairs(fanAngles(center, count, C.PIERCING_CONE / (count - 1))) do
+        addProjectile("piercing_round", player.x, player.y, a, C.PIERCING_SPEED, C.PIERCING_RADIUS, mods.damage, {
+            travelRemaining = C.PIERCING_RANGE,
+            hitEnemies = {},
+        })
+    end
+end
+ 
+-- Ricochet: closest enemy this bullet hasn't already hit. Returns nil if none.
+local function findRicochetTarget(b)
+    local best, bestD = nil, math.huge
+    for _, e in ipairs(enemies) do
+        if not (b.hitEnemies and b.hitEnemies[e]) then
+            local d = getDistance(b.x, b.y, e.x, e.y)
+            if d < bestD then best, bestD = e, d end
+        end
+    end
+    return best
+end
+ 
 -- Active skills -------------------------------------------------------------
-
+ 
 local function activeSkills()
     local list = {}
     for _, s in ipairs(player.skills) do
@@ -476,53 +533,68 @@ local function activeSkills()
     end
     return list
 end
-
+ 
 -- Seconds to recharge. Read every frame, so bonuses picked up mid-recharge apply right away.
 local function cooldownTime(id)
     local def = Skills.byId[id]
     return def.cooldown * Skills.mods(player, id).cooldown / player[def.speedStat or "castSpeed"]
 end
-
+ 
 local function updateCharges(dt)
-    for _, s in ipairs(activeSkills()) do
-        -- the cloak only starts recharging once it has faded
-        -- (likewise Whirlwind and War Cry only once they have ended)
-        local running = (s.id == "celestial_cloak" and player.cloakActive)
-            or (s.id == "whirlwind" and player.whirlwindTimer > 0)
-            or (s.id == "war_cry" and player.warCryTimer > 0)
-        if not running then
-            s.charge = math.min(1, s.charge + dt / cooldownTime(s.id))
+    for _, s in ipairs(player.skills) do
+        if Skills.byId[s.id].cooldown then
+            -- the cloak only starts recharging once it has faded
+            -- (likewise Whirlwind and War Cry only once they have ended)
+            local running = (s.id == "celestial_cloak" and player.cloakActive)
+                or (s.id == "whirlwind" and player.whirlwindTimer > 0)
+                or (s.id == "war_cry" and player.warCryTimer > 0)
+            if not running then
+                s.charge = math.min(1, s.charge + dt / cooldownTime(s.id))
+            end
+ 
+            -- the cloak is a passive, so it forms again by itself once it has recharged
+            if s.id == "celestial_cloak" and s.charge >= 1 and not player.cloakActive and Skills.on(player, s.id) then
+                castCloak()
+                s.charge = 0
+            end
         end
     end
 end
-
+ 
 -- Each returns false if nothing happened, so the cooldown isn't spent
 local casts = {
     giant_fireball = castGiantFireball,
     frostbite = castIcicles,
-    celestial_cloak = castCloak,
+    piercing_round = firePiercingRound,
     orbital_strike = castOrbitalStrike,
     spreading_plague = castPlague,
     whirlwind = Warrior.castWhirlwind,
     ground_slam = Warrior.castGroundSlam,
     war_cry = Warrior.castWarCry,
 }
-
+ 
 local function castSlot(slot)
     local s = activeSkills()[slot]
     if not s or s.charge < 1 or player.hp <= 0 or Levels.frozen(player.status) then return end
-
+ 
+    -- wrong weapon, or not enough mana
+    local cost = Skills.byId[s.id].manaCost or 0
+    if not Skills.weaponOk(player, s.id) or player.mana < cost then return end
+ 
     local mouseX, mouseY = love.mouse.getPosition()
-    if casts[s.id](mouseX, mouseY) ~= false then s.charge = 0 end
+    if casts[s.id](mouseX, mouseY) ~= false then
+        s.charge = 0
+        player.mana = player.mana - cost
+    end
 end
-
+ 
 local function updateBlasts(dt)
     for i = #blasts, 1, -1 do
         blasts[i].timer = blasts[i].timer - dt
         if blasts[i].timer <= 0 then table.remove(blasts, i) end
     end
 end
-
+ 
 --
 -- Upgrades -------------------------------------------------------------------
 --
@@ -530,21 +602,18 @@ end
 local function rollMultiplier()
     return 0.8 + math.random() * 0.4
 end
-
+ 
 local function roundTo(x, decimals)
     local m = 10 ^ decimals
     return math.floor(x * m + 0.5) / m
 end
-
+ 
 -- Raises both multipliers (for upgrades that boost all damage)
 local function addDamageMult(amount)
     player.attackMult = roundTo(player.attackMult + amount, 3)
     player.magicMult = roundTo(player.magicMult + amount, 3)
 end
-
-local pendingEnding = false  -- true after the 4th skill pick, until the ending screen is shown
-local inEnding = false       -- true while the ending screen is open
-
+ 
 -- Adds to attack or magic power.
 local function addPower(stat, amount)
     if stat == "magic" then
@@ -553,13 +622,13 @@ local function addPower(stat, amount)
         player.attackPower = roundTo(player.attackPower + amount, 1)
     end
 end
-
+ 
 --Formats a number with at most 1 decimal
 local function fmt(n)
     local s = string.format("%.1f", n)
     return (s:gsub("%.0$", ""))  -- remove trailing .0
 end
-
+ 
 -- Add a new entry here and it automatically joins the random pool.
 -- Avoid [ ] { } | characters in label/text, since they become ink source.
 local upgradePool = {
@@ -619,15 +688,12 @@ local upgradePool = {
       text = "Your spells come faster than thought.",
       apply = function(v) player.castSpeed = roundTo(player.castSpeed + v / 100, 2) end },
 }
-
+ 
 -- Effects that run once, when a skill is learned. `order` is how many skills the player now has.
 local skillEffects = {
-    rapid_boots = function()
-        player.dashDelay = player.dashDelay * 0.5
-    end,
     pulse_cannon = function()
         addDamageMult(-0.25)
-        player.weapon = "bullet" -- basic attack becomes bullets
+        player.weapon = "gun" -- basic attack becomes bullets
     end,
     titanium_bio = function(order)
         -- +30% damage reduction, capped at 95%
@@ -644,6 +710,8 @@ local skillEffects = {
     end,
     mana_siphon = function()
         player.castSpeed = player.castSpeed + 1.0                -- + 100% cast speed
+        player.maxMana = player.maxMana + C.MANA_SIPHON_MAX_MANA
+        player.manaRegen = player.manaRegen + C.MANA_SIPHON_REGEN
     end,
     arcane_orbit = function()
         player.hasOrbit = true
@@ -661,6 +729,18 @@ local skillEffects = {
         player.hasPlague = true
         player.plagueTimer = 0
     end,
+    immolate = function()
+        player.immolateTimer = 0
+        player.maxHp = player.maxHp + 25          -- +25 max HP, healing the same amount
+        player.hp = math.min(player.maxHp, player.hp + 25)
+    end,
+    soul_siphon = function()
+        player.regen = 0
+        addDamageMult(C.SOUL_SIPHON_DAMAGE_MULT)
+    end,
+    ricochet = function()
+        player.weapon = "gun" -- basic attack becomes bullets
+    end,
     bloodthirst = function()
         player.killHeal = 2
     end,
@@ -669,7 +749,7 @@ local skillEffects = {
         player.defense = player.defense + 10
     end,
 }
-
+ 
 -- What each repeatable augment of a "stat" skill adds
 local statAugments = {
     mana_siphon = function() player.castSpeed = roundTo(player.castSpeed + 0.25, 2) end,
@@ -686,14 +766,17 @@ local statAugments = {
     bloodthirst = function() player.killHeal = player.killHeal + 1 end,
     juggernaut = function() player.defense = player.defense + 6 end,
 }
-
-local function learnSkill(id)
+ 
+-- `starting` is the skill picked at the very start of the run. It isn't counted in `order`,
+-- so the first skill after a round still decides the look.
+local function learnSkill(id, starting)
     local def = Skills.byId[id]
     table.insert(player.skills, Skills.newEntry(id))
-    local order = #player.skills
-
+    if starting then player.startingSkill = id end
+    local order = #player.skills - (player.startingSkill and 1 or 0)
+ 
     local class = player.class
-    -- The first skill decides the player's look
+    -- The first skill picked after a round decides the player's look
     if order == 1 and not class.keepsSprite then player.spriteKey = def.pool end
     -- Every skill also grants 5% to its pool's multiplier
     if (class.pool or def.pool) == "Cybernetic" then
@@ -702,22 +785,23 @@ local function learnSkill(id)
         player.magicMult = roundTo(player.magicMult + 0.05, 3)
     end
     if skillEffects[id] then skillEffects[id](order) end
-
-    if order == C.ENDING_AT_SKILLS then pendingEnding = true end
 end
-
+ 
 local function augmentSkill(skill, kind)
     skill.augments[kind] = skill.augments[kind] + 1
     if kind == "stat" then statAugments[skill.id]() end
 end
-
--- Skills the player's class can still learn, from one group or all of its groups
+ 
+-- Skills the player's class can still learn, from one group or all of its groups.
+-- Masteries are left out (they come at their own rounds, except in the Warrior's shared group),
+-- and so are skills the equipped weapon can't use.
 local function unlearnedSkills(group)
     local groups = group and { group } or player.class.skillGroups
     local list = {}
     for _, def in ipairs(Skills.list) do
         for _, g in ipairs(groups) do
-            if Skills.inGroup(def, g) and not hasSkill(def.id) then
+            if Skills.inGroup(def, g) and not hasSkill(def.id)
+                and (g == "Shared" or not def.mastery) and Skills.weaponOk(player, def.id) then
                 table.insert(list, def)
                 break
             end
@@ -725,26 +809,38 @@ local function unlearnedSkills(group)
     end
     return list
 end
-
+ 
+-- Choice text for a skill: name, kind, tags, then its description, what it needs and what it costs
+local function skillLabel(def)
+    local kind = def.mastery and "Mastery" or (def.type == "active" and "Active" or "Passive")
+    local notes = {}
+    if def.weapon then table.insert(notes, def.weapon:sub(1, 1):upper() .. def.weapon:sub(2) .. " only.") end
+    if def.manaCost then table.insert(notes, "Costs " .. def.manaCost .. " mana.") end
+    if def.reserve then table.insert(notes, "Reserves " .. fmt(def.reserve * 100) .. "% of your mana.") end
+    return def.name .. " - " .. kind
+        .. (#def.tags > 0 and (" (" .. table.concat(def.tags, ", ") .. ")") or "")
+        .. ": " .. def.desc
+        .. (#notes > 0 and (" " .. table.concat(notes, " ")) or "")
+end
+ 
 -- One random unlearned skill from each of the class's groups
 local function pickNewSkills()
     local choices, offered = {}, {}
-
+ 
     local function offer(available)
         if #available == 0 then return end
         local def = available[math.random(#available)]
         offered[def.id] = true
-        local kind = def.type == "active" and "Active" or "Passive"
         table.insert(choices, {
             id = def.id,
-            label = def.name .. " - " .. kind .. " (" .. table.concat(def.tags, ", ") .. "): " .. def.desc,
+            label = skillLabel(def),
             text = def.text,
             apply = function() learnSkill(def.id) end,
         })
     end
-
+ 
     for _, group in ipairs(player.class.skillGroups) do offer(unlearnedSkills(group)) end
-
+ 
     if player.class.fillSkillChoices and #choices < 2 then
         local rest = {}
         for _, def in ipairs(unlearnedSkills()) do
@@ -754,7 +850,45 @@ local function pickNewSkills()
     end
     return choices
 end
-
+ 
+-- Up to 3 random skills, active or passive, that the class can use with its weapon.
+-- Masteries are left out, since they come later.
+local function pickStartingSkills()
+    local available = unlearnedSkills()
+    local choices = {}
+    while #choices < 3 and #available > 0 do
+        local def = table.remove(available, math.random(#available))
+        table.insert(choices, {
+            id = def.id,
+            label = skillLabel(def),
+            text = def.text,
+            noSiphon = true,
+            apply = function() learnSkill(def.id, true) end,
+        })
+    end
+    return choices
+end
+ 
+-- The masteries of the player's class that they haven't activated yet, at most MASTERY_CHOICES of them
+local function pickMasteries()
+    local options = {}
+    for _, id in ipairs(player.class.masteries or {}) do
+        if not hasSkill(id) then table.insert(options, Skills.byId[id]) end
+    end
+ 
+    local choices = {}
+    while #choices < C.MASTERY_CHOICES and #options > 0 do
+        local def = table.remove(options, math.random(#options))
+        table.insert(choices, {
+            id = def.id,
+            label = skillLabel(def),
+            text = def.text,
+            apply = function() learnSkill(def.id) end,
+        })
+    end
+    return choices
+end
+ 
 local function pickAugments(n)
     local options = Skills.augmentOptions(player)
     local choices = {}
@@ -769,41 +903,41 @@ local function pickAugments(n)
     end
     return choices
 end
-
+ 
 -- The damage types the player uses: the starting set's, plus the current weapon's
 -- (Pulse Cannon gives a wizard bullets). Buffs for other types aren't offered.
 -- "projectile" is included for weapons that shoot.
 local function damageTypes()
-    local byWeapon = { fireball = "magic", bullet = "physical", sword = "physical" }
-    local types = { [byWeapon[player.startWeapon]] = true, [byWeapon[player.weapon]] = true }
+    local types = {
+        [Classes.weapons[player.startWeapon].damageType] = true,
+        [Classes.weapons[player.weapon].damageType] = true,
+    }
     types.projectile = player.weapon ~= "sword"
     return types
 end
-
+ 
+-- A choice of `n` different epic relics (higher or lower rarities fill in once the epics are all owned)
 local function pickRelics(n)
     local choices = {}
-    for i, r in ipairs(Relics.roll(n, damageTypes())) do
+    for _, data in ipairs(Relics.pickChoices(player, "epic", n)) do
         table.insert(choices, {
-            id = "relic" .. i,
-            label = r.size.name .. " relic - " .. r.relic.name .. ": " .. r.relic.effect,
-            text = "You pocket the " .. r.relic.name .. ".",
-            color = r.size.color,
+            id = data.relic.id,
+            label = data.rarity.name .. " relic - " .. data.relic.name .. ": " .. data.relic.effect,
+            text = "The relic hums in your hand.",
+            color = data.rarity.color,
             noSiphon = true,
-            apply = function()
-                r.relic.apply(player)
-                table.insert(player.relics, r.relic.name)
-            end,
+            apply = function() Relics.grant(player, data) end,
         })
     end
     return choices
 end
-
+ 
 local pendingUpgrade = nil  -- set by the ink observer, applied when the dialogue closes
 local ignoreDash = false    -- stops a held space (used to close the dialogue) from dashing
  
 local function pickUpgrades(n)
     local common, chosen = {}, {}
-
+ 
     -- Roll each rare upgrade separately; everything else goes in the normal pool
     local types = damageTypes()
     for _, u in ipairs(upgradePool) do
@@ -811,7 +945,7 @@ local function pickUpgrades(n)
         for _, needed in ipairs(u.needs or {}) do
             if not types[needed] then useful = false end
         end
-
+ 
         if not useful then   -- skip
         elseif u.rare then
             if #chosen < n and math.random() < u.rare then
@@ -821,26 +955,26 @@ local function pickUpgrades(n)
             table.insert(common, u)
         end
     end
-
+ 
     -- Fill the remaining slots from the normal pool
     while #chosen < n and #common > 0 do
         table.insert(chosen, table.remove(common, math.random(#common)))
     end
-
+ 
     -- Shuffle so a rare upgrade isn't always the first option
     for i = #chosen, 2, -1 do
         local j = math.random(i)
         chosen[i], chosen[j] = chosen[j], chosen[i]
     end
-
+ 
     local picked = {}
     for _, u in ipairs(chosen) do
         local value = roundTo(u.base * rollMultiplier(), u.decimals or 1)
-
+ 
         -- 1% chance to double the upgrade
         local doubled = math.random() < C.DOUBLE_UPGRADE_CHANCE
         if doubled then value = roundTo(value * 2, u.decimals or 1) end
-
+ 
         -- golden wins over light blue, even for a rare upgrade
         local color = nil
         if doubled then
@@ -848,14 +982,14 @@ local function pickUpgrades(n)
         elseif u.rare then
             color = { 0.55, 0.8, 1 }
         end
-
+ 
         local label, text = u.label(value), u.text
         local reword = (player.class.upgradeText or {})[u.id]
         if reword then
             label = label:gsub("^.- %- ", reword.name .. " - ")
             text = reword.text
         end
-
+ 
         table.insert(picked, {
             id = u.id,
             label = label,
@@ -889,18 +1023,18 @@ local function buildUpgradeScript(choices, intro)
 end
  
 local quietNextMenu = false   -- set when the next menu isn't a new reward, so it shouldn't chime
-
+ 
 local function startUpgrade(choices, intro)
     pendingUpgrade = nil
     if not quietNextMenu then Music.chime() end
     quietNextMenu = false
-
+ 
     local byId, colors = {}, {}
     for _, u in ipairs(choices) do
         byId[u.id] = u
         if u.color then colors[u.label] = u.color end
     end
-
+ 
     narrator:startScript("upgrade", {
         content = buildUpgradeScript(choices, intro),
         colors = colors,
@@ -912,67 +1046,20 @@ local function startUpgrade(choices, intro)
     })
     love.update = love.upgrade
 end
-
--- Shown after the 4th skill; the text depends on which pools the player chose from
-local function startEndingScript()
-    local function show(text)
-        inEnding = true
-        quietNextMenu = true      -- story text, nothing to choose
-        startUpgrade({
-            { id = "continue", label = "Continue", text = "You press on, changed.", apply = function() end },
-        }, table.concat(text, "\n"))
-    end
-
-    if player.class.id == "warrior" then
-        return show({
-            "TEXT FOR THE WARRIOR",
-            "You set the staff aside and let steel answer for you.",
-            "Power, it turns out, is something you can hold in both hands.",
-        })
-    end
-
-    local wizards, cybers = 0, 0
-    for i = 1, C.ENDING_AT_SKILLS do
-        if Skills.byId[player.skills[i].id].pool == "Wizard" then wizards = wizards + 1 else cybers = cybers + 1 end
-    end
-
-    local text
-    if wizards >= C.ENDING_AT_SKILLS then
-        text = {
-            "TEXT FOR FOUR WIZARDRY UPGRADES",
-            "You walked the old path to its end, and the magic answered every time.",
-            "The machines have never seen anything like you.",
-        }
-    elseif cybers >= C.ENDING_AT_SKILLS then
-        text = {
-            "TEXT FOR FOUR CYBERNETIC UPGRADES",
-            "You gave yourself to the machines piece by piece, and they took everything you offered.",
-            "There is very little left of the wizard.",
-        }
-    else
-        text = {
-            "TEXT FOR A MIX OF WIZARDRY AND CYBERNETICS",
-            "Spell and circuit, ritual and code. You belong to neither world and both.",
-            "Perhaps that is the power you were looking for.",
-        }
-    end
-
-    show(text)
-end
  
 --
 -- Save data ------------------------------------------------------------------
 --
-
+ 
 local function hasSeenIntro()
     return love.filesystem.getInfo(C.INTRO_SEEN_FILE) ~= nil
 end
-
+ 
 local function markIntroSeen()
     -- if the write fails, the story just plays again next time
     love.filesystem.write(C.INTRO_SEEN_FILE, "1")
 end
-
+ 
 -- The intro with the story removed, leaving only the starting set choice.
 -- Built from intro.ink so the choice labels and values stay in one place.
 local function buildStartChoiceScript()
@@ -987,11 +1074,11 @@ local function buildStartChoiceScript()
     end
     return table.concat(lines, "\n")
 end
-
+ 
 --
 -- Rounds ---------------------------------------------------------------------
 --
-
+ 
 -- Sets up the next wave
 local function startRound()
     round = round + 1
@@ -1013,7 +1100,7 @@ local function startRound()
     enemySpawnTimer = math.huge   -- the first enemy appears right away
     shootTimer = 0
     Warrior.reset()
-
+ 
     bullets = {}
     strikes = {}
     blasts = {}
@@ -1023,12 +1110,12 @@ local function startRound()
     player.screenFlashTimer = 0
     Dev.afterStartRound()
 end
-
+ 
 -- Offers a new skill or an augment, asking which first when both are possible
 local function startSkillReward()
     local canLearn = #unlearnedSkills() > 0
     local canAugment = #Skills.augmentOptions(player) > 0
-
+ 
     if canLearn and canAugment then
         local function route(id, label, text)
             return { id = id, label = label, text = text, noSiphon = true,
@@ -1043,18 +1130,30 @@ local function startSkillReward()
         }, "A greater power calls to you. Choose your path.")
         return true
     end
-
+ 
     if canLearn then table.insert(pendingRewards, 1, "learn")
     elseif canAugment then table.insert(pendingRewards, 1, "augment") end
     return false
 end
-
+ 
 -- Opens the next reward earned this round, or starts the next round when none are left
 local function nextReward()
     while #pendingRewards > 0 do
         local reward = table.remove(pendingRewards, 1)
-
-        if reward == "skill" then
+ 
+        if reward == "start_skill" then
+            local choices = pickStartingSkills()
+            if #choices > 0 then
+                startUpgrade(choices, "Choose your starting skill.")
+                return
+            end
+        elseif reward == "mastery" then
+            local choices = pickMasteries()
+            if #choices > 0 then
+                startUpgrade(choices, "Your training bears fruit. Choose a mastery.")
+                return
+            end
+        elseif reward == "skill" then
             if startSkillReward() then return end
         elseif reward == "learn" then
             startUpgrade(pickNewSkills(), "Choose a new skill.")
@@ -1065,27 +1164,43 @@ local function nextReward()
         elseif reward == "minor" then
             startUpgrade(pickUpgrades(3), "Power surges through you. Choose your boon.")
             return
+        elseif reward == "epic_relic" then
+            startUpgrade(pickRelics(3), "A powerful relic lies before you. Choose one.")
+            return
         elseif reward == "relic" then
-            startUpgrade(pickRelics(3), "Something glints in the wreckage. Take one relic.")
+            -- a random relic, not a choice: it is simply handed over
+            local found = Relics.rollRandom(player)
+            Relics.grant(player, found)
+            startUpgrade({
+                { id = "continue", label = found.rarity.name .. " relic - " .. found.relic.name,
+                  text = found.relic.effect, color = found.rarity.color, noSiphon = true, apply = function() end },
+            }, "You found a relic.")
             return
         end
     end
-
+ 
     startRound()
     love.update = love.gameplay
 end
-
+ 
 -- Queues the rewards for the wave that was just cleared
 local function finishRound()
     if Dev.interceptClear() then return end
     Records.addRound()
-    if round % C.SKILL_EVERY_ROUNDS == 0 then table.insert(pendingRewards, "skill") end
     table.insert(pendingRewards, "minor")
-    if math.random() < Relics.CHANCE then table.insert(pendingRewards, "relic") end
+    if round % C.RELIC_EVERY_ROUNDS == 0 then
+        table.insert(pendingRewards, "epic_relic")                    -- every 5th round: a choice of epic relics
+    elseif math.random() < Relics.CHANCE then
+        table.insert(pendingRewards, "relic")                         -- otherwise sometimes a random one
+    end
+    -- every 10th round, up to 4 times
+    if round % C.MASTERY_EVERY_ROUNDS == 0 and round <= C.MASTERY_EVERY_ROUNDS * C.MASTERY_MAX then
+        table.insert(pendingRewards, "mastery")
+    end
     damageNumbers = {}
     nextReward()
 end
-
+ 
 --
 -- Input ----------------------------------------------------------------------
 --
@@ -1111,14 +1226,14 @@ local function runMenuAction(action)
         love.event.quit()
     end
 end
-
+ 
 local function openMenu()
     Menu.reset()
     Menu.setStorySeen(hasSeenIntro())
     Menu.setRunPaused(runPaused)
     love.update = love.menu
 end
-
+ 
 -- Restart and game over repeat the dev test if that is what was being played
 local function restartRun()
     if Dev.running then
@@ -1128,7 +1243,7 @@ local function restartRun()
         startGame()
     end
 end
-
+ 
 -- What the dev menu asked for: "start", "back" or nothing
 local function runDevAction(action)
     if action == "start" then
@@ -1138,7 +1253,7 @@ local function runDevAction(action)
         love.update = love.menu
     end
 end
-
+ 
 -- What each pause screen button does
 local function runPauseAction(action)
     if action == "resume" then
@@ -1153,20 +1268,20 @@ local function runPauseAction(action)
         openMenu()
     end
 end
-
+ 
 -- The intro just closed: on to round 1
 local function finishIntro()
     if not Dev.enabled then markIntroSeen() end
     ignoreDash = true       -- the key that closed the intro shouldn't also dash
-    startRound()
-    love.update = love.gameplay
+    table.insert(pendingRewards, "start_skill")    -- the starting skill comes before round 1
+    nextReward()
 end
-
+ 
 local function openClassTiles()
     pickingClass = true
     ClassPick.open()
 end
-
+ 
 -- The tile numbers match the order of the choices in the intro script
 local function pickClass(i)
     if not i then return end
@@ -1174,16 +1289,16 @@ local function pickClass(i)
     narrator:choose(i)
     if not narrator:isOpen() then finishIntro() end
 end
-
+ 
 -- The story's last page stays up to be read; the next press opens the tiles
 local function storyAwaitsClass()
     return love.update == love.introDialogue and narrator:choiceState() == "ready"
 end
-
+ 
 function love.keypressed(key)
     -- mute and volume work on every screen
     if Music.keypressed(key) then return end
-
+ 
     --Game over: Enter starts a new run, Escape goes to the main menu
     if love.update == love.gameover then
         if key == "return" or key == "kpenter" then
@@ -1193,7 +1308,7 @@ function love.keypressed(key)
         end
         return
     end
-
+ 
     -- Tutorial: close it and return to the main menu
     if love.update == love.tutorial then
         if key == "escape" or key == "return" or key == "kpenter" or key == "t" then
@@ -1201,25 +1316,25 @@ function love.keypressed(key)
         end
         return
     end
-
+ 
     if love.update == love.records then
         if key == "escape" or key == "return" or key == "kpenter" then
             love.update = love.menu
         end
         return
     end
-
+ 
     if love.update == love.devmenu then
         runDevAction(Dev.keypressed(key))
         return
     end
-
+ 
     -- Main menu: W/S select, Enter or Space confirm, T opens the tutorial
     if love.update == love.menu then
         runMenuAction(Menu.keypressed(key))
         return
     end
-
+ 
     --Pause / resume 
     if key == "escape" or key == "e" then
         if love.update == love.gameplay then
@@ -1239,7 +1354,7 @@ function love.keypressed(key)
         end
         return
     end
-
+ 
     if love.update == love.gameplay then
         if Dev.hotkey(key) then return end
         if C.CAST_KEYS[key] then castSlot(C.CAST_KEYS[key]) end
@@ -1260,27 +1375,19 @@ function love.keypressed(key)
             return
         end
     end
-
+ 
     if key == "space" or key == "return" then
         narrator:onAction()
         if not narrator:isOpen() then
             if love.update == love.upgrade then
                 if pendingUpgrade then
                     -- checked first, and skipped on the conversion screen, so neither pays out Mana Siphon
-                    local siphon = hasSkill("mana_siphon") and not inEnding and not pendingUpgrade.noSiphon
+                    local siphon = hasSkill("mana_siphon") and not pendingUpgrade.noSiphon
                     pendingUpgrade.apply()
                     pendingUpgrade = nil
                     if siphon then addPower("magic", 1) end
                 end
                 ignoreDash = true
-
-                -- The 4th skill was just picked: show the ending text before returning to the game
-                if pendingEnding and not inEnding then
-                    pendingEnding = false
-                    startEndingScript()
-                    return
-                end
-                inEnding = false
                 nextReward()
             else
                 finishIntro()
@@ -1299,7 +1406,7 @@ function love.mousemoved(x, y)
     if love.update == love.paused then pauseButtonHover(x, y) end
     if love.update == love.introDialogue and pickingClass then ClassPick.mousemoved(x, y) end
 end
-
+ 
 function love.mousepressed(x, y, button)
     if love.update == love.menu then
         runMenuAction(Menu.mousepressed(x, y, button))
@@ -1323,7 +1430,7 @@ function love.mousepressed(x, y, button)
         love.keypressed("space")   -- confirm exactly as the keyboard does
     end
 end
-
+ 
 --
 -- Setup ----------------------------------------------------------------------
 --
@@ -1334,12 +1441,12 @@ function love.load(args)
     camera = require 'libraries/camera'
  
     math.randomseed(os.time())
-
+ 
     -- Names the save folder, so it doesn't depend on what the game folder is called
     love.filesystem.setIdentity("SiliconSorcery")
     Music.load()
     Records.load()
-
+ 
     cam = camera()
  
     -- Get the screen dimensions so we know where to spawn things
@@ -1357,7 +1464,7 @@ function love.load(args)
         local image, animation = loadSheet(path, 0.2)
         return { image = image, animation = animation }
     end
-
+ 
     -- Keys match the skill pool names ("Wizard" and "Cybernetic")
     playerSprites = {
         starter    = newSprite("sprites/starter_wizard.png"),
@@ -1365,30 +1472,30 @@ function love.load(args)
         Cybernetic = newSprite("sprites/cyber_wizard.png"),
         Warrior    = newSprite("sprites/warrior.png"),
     }    
-
+ 
     cyborgImage, cyborgAnimation = loadSheet("sprites/cyborg.png", 0.2)
-
+ 
     fireballImage, fireballAnimation, fireballW, fireballH = loadFireball("sprites/fireball.png", 0.1)
     bulletImage, bulletAnimation, bulletW, bulletH = loadFireball("sprites/simple_bullet.png", 0.1)
     giantFireballImage, giantFireballAnimation, giantFireballW, giantFireballH = loadFireball("sprites/giant_fireball.png", 0.1)
     bigHurtyImage, bigHurtyAnimation, bigHurtyW, bigHurtyH = loadThreeFrameSheet("sprites/big_hurty.png", 0.1)
     background = love.graphics.newImage("sprites/background.png")
     Pickups.load()
-
+ 
     defaultFont = love.graphics.getFont()
     menuFont = love.graphics.newFont(24)
     hudFont = love.graphics.newFont(24)
     damageFont = love.graphics.newFont(14)
     playerDamageFont = love.graphics.newFont(24)
     tutorialFont = love.graphics.newFont(14)
-
+ 
     narrator:init()
     Warrior.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder })
-
+ 
     resetGame()
-
+ 
     -- started with --dev: play-testing tools, and nothing is recorded
     if Dev.setup(args, { resetGame = resetGame, startRound = startRound, pickUpgrades = pickUpgrades,
                          pickNewSkills = pickNewSkills, pickAugments = pickAugments, pickRelics = pickRelics }) then
@@ -1402,10 +1509,10 @@ function love.load(args)
             if Dev.god then player.hp = math.max(player.hp, before) end
         end
     end
-
+ 
     openMenu()
 end
-
+ 
 --Resets everything that changes during a run
 function resetGame()
     -- Set up the player
@@ -1418,6 +1525,9 @@ function resetGame()
         hp = 150,                   -- current HP
         maxHp = 150,
         regen = 0,                  -- HP per second
+        mana = 100,                 -- current mana
+        maxMana = 100,              -- set by the class
+        manaRegen = 5,              -- mana per second; set by the class
         defense = 0,                -- flat reduction from upgrades
         attackPower = 10,            -- flat attack added from upgrades
         magicPower = 10,             -- flat magic added from upgrades
@@ -1426,7 +1536,7 @@ function resetGame()
         damageReduction = 0,        -- 0 = 0% damage reduction
         attackSpeed = 1.0,          -- 1.0 = 100% attack speed
         castSpeed = 1.0,             -- 1.0 = 100% cast speed; 2.0 casts spells twice as often
-
+ 
         hitFlashTimer = 0,          -- Time left for hit flash effect
         invulnTimer = 0,            -- Time left before player can be hit again (after taking damage)
         screenFlashTimer = 0,       -- time left on the red screen flash from a hit
@@ -1434,6 +1544,8 @@ function resetGame()
         --Upgrade variables
         skills = {},                -- learned skills, in order (see skills.lua)
         relics = {},                -- names of relics taken
+        ownedRelics = {},           -- relic ids already taken, so none is given twice
+        scrapCount = 0,             -- Ancient Scrap, the relic that does nothing
         relicBonus = Relics.newBonus(),
         -- Celestial Cloak
         cloakActive = false,
@@ -1451,13 +1563,18 @@ function resetGame()
         plagueTimer = 0,
         -- Portal Jump
         portalBuffTimer = 0,
+        -- Immolate
+        immolateTimer = 0,
+        -- Soul Siphon: one remaining-time entry per active +magic power stack
+        soulTimers = {},
+        startingSkill = nil,        -- id of the skill picked at the start of the run
         -- Warrior
         warCryTimer = 0,
         whirlwindTimer = 0,
         whirlwindTick = 0,
         swingCount = 0,         -- for Whirling Backswing
         killHeal = 0,           -- Bloodthirst
-
+ 
         -- Dash variables
         dashForce = 1200,    -- dash speed in pixels per second
         dashCooldown = 0,    -- timer until the next dash
@@ -1466,11 +1583,11 @@ function resetGame()
         dashDirX = 0,
         dashDirY = 0,
         dashRemaining = 0,   -- distance left to travel
-
+ 
         spriteKey = "starter",  -- which entry of playerSprites to draw
-        weapon = "fireball",  -- fireball, bullet or sword; set by the intro choice
-        startWeapon = "fireball",  -- the intro choice, shown at the root of the skill tree
-
+        weapon = "wand",      -- wand, gun or sword; set by the class, and a skill may change it
+        startWeapon = "wand", -- the class's weapon, shown at the root of the skill tree
+ 
         status = Levels.newStatus(),  -- poison, burn, freeze and slow
         class = Classes.byId.wizard,  -- replaced by the intro choice
     }
@@ -1489,7 +1606,7 @@ function resetGame()
  
     -- Timers for enemies
     enemySpawnTimer = 0
-
+ 
     -- Round progress; startRound() moves to round 1 when the intro closes
     round = 0
     waveSize = 0
@@ -1501,8 +1618,6 @@ function resetGame()
     score = 0
     Records.newRun()
     pendingUpgrade = nil
-    pendingEnding = false
-    inEnding = false
     ignoreDash = false
     replayIntro = false         -- set by the menu's "Replay story"
     pickingClass = false        -- the class tiles are up
@@ -1516,37 +1631,37 @@ end
 --
 -- Update states --------------------------------------------------------------
 --
-
+ 
 function startGame()
     resetGame()
     love.update = love.introDialogue
 end
-
+ 
 function love.menu(dt)
     -- Menu input is handled in love.keypressed
 end
-
+ 
 function love.devmenu(dt)
     -- Dev menu input is handled in love.keypressed
 end
-
+ 
 function love.records(dt)
     -- Accomplishments input is handled in love.keypressed
 end
-
+ 
 -- Closing the game mid-run still keeps that run's kills
 function love.quit()
     Records.save()
 end
-
+ 
 function love.tutorial(dt)
     -- Tutorial input is handled in love.keypressed
 end
-
+ 
 function love.gameover(dt)
     -- Game over input is handled in love.keypressed
 end
-
+ 
 function love.paused(dt)
     -- Paused input is handled in love.keypressed
 end
@@ -1566,7 +1681,7 @@ function love.introDialogue(dt)
         })
     end
     narrator:update(dt)
-
+ 
     -- with no story to read first, go straight to the tiles
     if skipStory and not pickingClass and narrator:choiceState() then openClassTiles() end
     if pickingClass then ClassPick.update(dt) end
@@ -1591,24 +1706,26 @@ function love.gameplay(dt)
     bulletAnimation:update(dt)
     giantFireballAnimation:update(dt)
     bigHurtyAnimation:update(dt)
-
+ 
     -- Update the hit flash timer
     if player.hitFlashTimer > 0 then
         player.hitFlashTimer = player.hitFlashTimer - dt
     end
-
+ 
     if player.screenFlashTimer > 0 then
         player.screenFlashTimer = player.screenFlashTimer - dt
     end
-
+ 
     -- Update the invulnerability timer
     if player.invulnTimer > 0 then
         player.invulnTimer = player.invulnTimer - dt
     end
-
+ 
     updateStatus(dt)
     updateCharges(dt)
+    Skills.update(player, dt)
     updateCloak(dt)
+    updateImmolate(dt)
     updateOrbit(dt)
     updateStrikes(dt)
     updatePlague(dt)
@@ -1619,7 +1736,7 @@ function love.gameplay(dt)
     updateDamageNumbers(dt)
     
     -- Health regeneration
-    if player.regen > 0 then
+    if player.regen > 0 and not Skills.on(player, "soul_siphon") then
         player.hp = math.min(player.maxHp, player.hp + player.regen * dt)
     end
  
@@ -1652,20 +1769,20 @@ function love.gameplay(dt)
     if not love.keyboard.isDown("space") then
         ignoreDash = false
     end
-
+ 
     if love.keyboard.isDown("space") and not ignoreDash
         and not Levels.frozen(player.status)
         and not player.dashing and player.dashCooldown <= 0 then
         local dx, dy = mouseX - player.x, mouseY - player.y
         local dist = math.sqrt(dx * dx + dy * dy)
-
+ 
         if dist > 1 then  -- ignore the dash if the cursor is right on top of the player
             local travel = math.min(dist, C.MAX_DASH_DISTANCE)
             if hasSkill("portal_jump") then
                 -- teleport straight to the cursor (or the max distance toward it)
                 player.x = math.max(0, math.min(player.x + dx / dist * travel, screenWidth - player.radius))
                 player.y = math.max(0, math.min(player.y + dy / dist * travel, screenHeight - player.radius))
-                player.dashCooldown = player.dashDelay * Skills.dashCooldownMult(player) / player.castSpeed
+                player.dashCooldown = Skills.dashCooldown(player)
                 portalBlast()
                 if hasSkill("rapid_boots") then fireBulletVolley() end
             else
@@ -1673,17 +1790,17 @@ function love.gameplay(dt)
                 player.dashDirX = dx / dist
                 player.dashDirY = dy / dist
                 player.dashRemaining = travel
-                player.dashCooldown = player.dashDelay * Skills.dashCooldownMult(player)
+                player.dashCooldown = Skills.dashCooldown(player)
             end
         end
     end
-
+ 
     if player.dashing then
         local step = math.min(player.dashForce * dt, player.dashRemaining)
         player.x = player.x + player.dashDirX * step
         player.y = player.y + player.dashDirY * step
         player.dashRemaining = player.dashRemaining - step
-
+ 
         if player.dashRemaining <= 0 then
             player.dashing = false
             --with Rapid-fire Boots, fire bullets at the closest enemy after dashing
@@ -1698,7 +1815,7 @@ function love.gameplay(dt)
     player.y = math.max(0, math.min(player.y, screenHeight - player.radius))
  
     Pickups.update(dt)
-
+ 
     -- Spawn the rest of this wave
     enemySpawnTimer = enemySpawnTimer + dt
     if toSpawn > 0 and enemySpawnTimer >= Enemies.getSpawnInterval() then
@@ -1708,7 +1825,7 @@ function love.gameplay(dt)
         -- Randomize which side the enemies come from
         local side = math.random(1, 4)
         local spawnX, spawnY
-
+ 
         local kind = table.remove(spawnQueue) or "grunt"
         local enemyType = C.ENEMY_TYPES[kind]
         local margin = 14 + enemyType.radius   -- far enough out that big enemies don't pop into view
@@ -1738,7 +1855,7 @@ function love.gameplay(dt)
     for i = #enemies, 1, -1 do
         local e = enemies[i]
         e.animation:update(dt)
-
+ 
         -- Update the hit flash timer
         if e.hitFlash > 0 then
             e.hitFlash = math.max(0, e.hitFlash - dt)
@@ -1749,7 +1866,7 @@ function love.gameplay(dt)
             e.slowTimer = e.slowTimer - dt
             speedMult = e.slowMult or C.FROST_SLOW_MULT
         end
-
+ 
         if e.kind == "shooter" then
             Enemies.updateShooter(e, dt, e.speed * speedMult)
         else
@@ -1757,7 +1874,7 @@ function love.gameplay(dt)
             local spread = (getDistance(player.x, player.y, e.x, e.y) - C.ENEMY_COMMIT_DIST)
                 / (C.ENEMY_FLANK_DIST - C.ENEMY_COMMIT_DIST)
             spread = math.max(0, math.min(1, spread))
-
+ 
             local targetX = math.max(0, math.min(screenWidth, player.x + playerVX * e.lead * spread))
             local targetY = math.max(0, math.min(screenHeight, player.y + playerVY * e.lead * spread))
             local angle = math.atan2(targetY - e.y, targetX - e.x) + e.flank * spread
@@ -1765,16 +1882,16 @@ function love.gameplay(dt)
             e.y = e.y + math.sin(angle) * e.speed * speedMult * dt
         end
     end
-
+ 
     Enemies.separate()
-
+ 
     -- Contact damage
     for _, e in ipairs(enemies) do
         if getDistance(player.x, player.y, e.x, e.y) < player.radius + e.radius then
             hurtPlayer(e.damage, e.level)
         end
     end
-
+ 
     Enemies.updateShots(dt)
     Enemies.updateTanks(dt)
     Boss.update(dt)
@@ -1786,14 +1903,14 @@ function love.gameplay(dt)
     local interval = isSword and Warrior.attackInterval() or C.BASE_SHOOT_RATE / player.attackSpeed
     if shootTimer >= interval and not Levels.frozen(player.status) then
         shootTimer = 0
-
+ 
         local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
         if isSword then
             Warrior.swing(aimAngle)
         else
             local mods = Skills.mods(player, "basic")
             local angles = fanAngles(aimAngle, 1 + mods.projectiles, math.rad(10))
-
+ 
             -- Extra Arms: more shots out to either side, 30 degrees and then wider
             local arms = Skills.find(player, "extra_arms")
             if arms then
@@ -1802,24 +1919,24 @@ function love.gameplay(dt)
                     table.insert(angles, aimAngle + side * math.rad(30 + 15 * math.floor((i - 1) / 2)))
                 end
             end
-
+ 
             for _, a in ipairs(angles) do
-                addProjectile(player.weapon, player.x, player.y, a, 400, 5, mods.damage)
+                addProjectile(Classes.weapons[player.weapon].projectile, player.x, player.y, a, 400, 5, mods.damage)
             end
         end
     end
-
+ 
     -- Movement of bullets + enemy collision
     for b_idx = #bullets, 1, -1 do
         local b = bullets[b_idx]
-
+ 
         if b.kind == "giant_fireball" then
             -- Move, but never past the point the mouse was at
             local step = math.min(b.speed * dt, b.travelRemaining)
             b.x = b.x + b.dx * step
             b.y = b.y + b.dy * step
             b.travelRemaining = b.travelRemaining - step
-
+ 
             -- Damage every enemy it passes through, once each
             for e_idx = #enemies, 1, -1 do
                 local e = enemies[e_idx]
@@ -1829,7 +1946,7 @@ function love.gameplay(dt)
                     damageEnemy(e_idx, getProjectileDamage(b), b.stat)
                 end
             end
-
+ 
             -- Burst when it reaches the target point or the edge of the screen
             local atEdge = b.x <= 0 or b.x >= screenWidth or b.y <= 0 or b.y >= screenHeight
             if b.travelRemaining <= 0 or atEdge then
@@ -1838,10 +1955,31 @@ function love.gameplay(dt)
                 spawnFireballRing(b, nil)
                 table.remove(bullets, b_idx)
             end
+ 
+        elseif b.kind == "piercing_round" then
+            local step = math.min(b.speed * dt, b.travelRemaining)
+            b.x = b.x + b.dx * step
+            b.y = b.y + b.dy * step
+            b.travelRemaining = b.travelRemaining - step
+ 
+            -- Damage every enemy it passes through, once each
+            for e_idx = #enemies, 1, -1 do
+                local e = enemies[e_idx]
+                if not b.hitEnemies[e]
+                    and getDistance(b.x, b.y, e.x, e.y) < b.radius + e.radius then
+                    b.hitEnemies[e] = true
+                    damageEnemy(e_idx, getProjectileDamage(b), b.stat)
+                end
+            end
+ 
+            local offScreen = b.x < 0 or b.x > screenWidth or b.y < 0 or b.y > screenHeight
+            if b.travelRemaining <= 0 or offScreen then
+                table.remove(bullets, b_idx)
+            end
         else
             b.x = b.x + b.dx * b.speed * dt
             b.y = b.y + b.dy * b.speed * dt
-
+ 
             -- Remove bullet if it goes off screen
             if b.x < 0 or b.x > screenWidth or b.y < 0 or b.y > screenHeight then
                 table.remove(bullets, b_idx)
@@ -1850,20 +1988,43 @@ function love.gameplay(dt)
                 for e_idx = #enemies, 1, -1 do
                     local e = enemies[e_idx]
                     --if bullet hits enemy, reduce enemy hp and remove bullet
+                    -- skip the enemy a fireball came from and any enemy this bullet already hit
                     if e ~= b.ignoreEnemy
+                        and not (b.hitEnemies and b.hitEnemies[e])
                         and getDistance(b.x, b.y, e.x, e.y) < b.radius + e.radius then
                         -- Pulse Cannon: bullets split into 2 fireballs on impact
-                        if b.kind == "bullet" and hasSkill("pulse_cannon") then
+                        if b.kind == "bullet" and Skills.on(player, "pulse_cannon") then
                             spawnPulseFireballs(b, e)
                         end
-
+ 
                         -- Frostbite: icicles slow the enemy they hit
                         if b.kind == "icicle" then
                             e.slowTimer = C.FROST_SLOW_DURATION
                         end
-
+ 
                         damageEnemy(e_idx, getProjectileDamage(b), b.stat)
                         hit = true
+ 
+                        -- Ricochet: redirect to the next closest unhit enemy instead of vanishing
+                        if b.kind == "bullet" and hasSkill("ricochet") then
+                            b.hitEnemies = b.hitEnemies or {}
+                            b.hitEnemies[e] = true
+                            b.bounces = b.bounces or 0
+                            local mods = Skills.mods(player, "ricochet")
+                            local basicDamage = Skills.mods(player, "basic").damage
+                            b.firstDamagePct = b.firstDamagePct or b.damagePct
+ 
+                            if b.bounces < C.RICOCHET_BOUNCES + mods.projectiles then
+                                local target = findRicochetTarget(b)
+                                if target then
+                                    local a = math.atan2(target.y - b.y, target.x - b.x)
+                                    b.dx, b.dy, b.angle = math.cos(a), math.sin(a), a
+                                    b.bounces = b.bounces + 1
+                                    b.damagePct = b.firstDamagePct * C.RICOCHET_DAMAGE_MULT * mods.damage / basicDamage
+                                    hit = false   -- keep the bullet alive
+                                end
+                            end
+                        end
                         break
                     end
                 end
@@ -1873,7 +2034,7 @@ function love.gameplay(dt)
             end
         end
     end
-
+ 
     -- Wave cleared (a player who died on this frame gets the game over screen instead)
     if player.hp > 0 and toSpawn == 0 and #enemies == 0 then
         finishRound()
@@ -1890,7 +2051,7 @@ local function printShadowed(text, y)
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.printf(text, 0, y, screenWidth, "center")
 end
-
+ 
 local function drawMenu()
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.draw(background, 0, 0, 0,
@@ -1900,7 +2061,7 @@ local function drawMenu()
     love.graphics.setFont(defaultFont)
     printShadowed("W / S to choose, Enter or click to confirm", screenHeight - 30)
 end
-
+ 
 local function drawTutorial()
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.draw(background, 0, 0, 0,
@@ -1908,29 +2069,29 @@ local function drawTutorial()
         screenHeight / background:getHeight())
     love.graphics.setColor(0, 0, 0, 0.82)
     love.graphics.rectangle("fill", 30, 20, screenWidth - 60, screenHeight - 40, 8, 8)
-
+ 
     local x, w = 55, screenWidth - 110
     local y = 25
-
+ 
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.setFont(menuFont)
     love.graphics.printf("TUTORIAL", 0, y, screenWidth, "center")
     y = y + 42
     love.graphics.setFont(tutorialFont)
-
+ 
     local function heading(text)
         love.graphics.setColor(0.6, 0.85, 1, 1)
         love.graphics.print(text, x, y)
         y = y + tutorialFont:getHeight() + 4
     end
-
+ 
     local function entry(name, desc)
         local _, lines = tutorialFont:getWrap(name .. ": " .. desc, w)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.printf({ { 1, 0.85, 0.4 }, name .. ": ", { 1, 1, 1 }, desc }, x, y, w, "left")
         y = y + tutorialFont:getHeight() * #lines + 4
     end
-
+ 
     heading("CONTROLS")
     entry("Move", "WASD.")
     entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. The Warrior swings a sword.")
@@ -1939,14 +2100,14 @@ local function drawTutorial()
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
     entry("Dialogue", "Click a choice, or use W and S then Space or Enter.")
     entry("Music", "M mutes. The - and = keys change the volume.")
-
+ 
     y = y + 8
     heading("UPGRADES")
     entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Enemies sometimes drop potions that heal; they vanish if left too long. Every 5th round is led by a boss.")
     entry("Skills", "After every 5th round, learn a new skill or augment one you have. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
     entry("Monster levels", "Tougher ones join every 5 rounds: yellow, then green (poison), red (burn) and ice (freeze).")
-
+ 
     y = y + 8
     heading("STATS")
     entry("Health", "You lose when it reaches 0. Health regen restores some every second.")
@@ -1954,18 +2115,18 @@ local function drawTutorial()
     entry("Damage reduction", "Percent of incoming damage ignored, up to 95%.")
     entry("Physical and magic power", "The base damage of physical and magic attacks. Multipliers add a percent bonus.")
     entry("Attack and cast speed", "How often you shoot or swing, and how fast your spells recharge.")
-
+ 
     love.graphics.setColor(1, 1, 1, 0.8)
     love.graphics.printf("Press Escape to return", 0, screenHeight - 40, screenWidth, "center")
-
+ 
     love.graphics.setFont(defaultFont)
     love.graphics.setColor(1, 1, 1, 1)
 end
-
+ 
 function switchPauseTab()
     pauseTab = pauseTab == "stats" and "tree" or "stats"
 end
-
+ 
 function clickPauseTab(x, y)
     for _, tab in ipairs(C.PAUSE_TABS) do
         if x >= tab.x and x <= tab.x + tab.w and y >= C.PAUSE_TAB_Y and y <= C.PAUSE_TAB_Y + C.PAUSE_TAB_H then
@@ -1973,7 +2134,7 @@ function clickPauseTab(x, y)
         end
     end
 end
-
+ 
 local function pauseButtonIndex(x, y)
     for i, b in ipairs(C.PAUSE_BUTTONS) do
         if x >= b.x and x <= b.x + b.w and y >= C.PAUSE_TAB_Y and y <= C.PAUSE_TAB_Y + C.PAUSE_TAB_H then
@@ -1981,16 +2142,16 @@ local function pauseButtonIndex(x, y)
         end
     end
 end
-
+ 
 function pauseButtonAt(x, y)
     local i = pauseButtonIndex(x, y)
     return i and C.PAUSE_BUTTONS[i].id
 end
-
+ 
 function pauseButtonHover(x, y)
     pauseSelected = pauseButtonIndex(x, y) or pauseSelected
 end
-
+ 
 -- W / S move the highlight; returns the button's id when it is confirmed
 function pauseButtonKey(key)
     if key == "w" then
@@ -2001,7 +2162,7 @@ function pauseButtonKey(key)
         return C.PAUSE_BUTTONS[pauseSelected].id
     end
 end
-
+ 
 local function drawPauseButtons()
     for i, b in ipairs(C.PAUSE_BUTTONS) do
         local chosen = i == pauseSelected
@@ -2017,14 +2178,14 @@ local function drawPauseButtons()
         love.graphics.printf(b.name, b.x, C.PAUSE_TAB_Y + 5, b.w, "center")
     end
 end
-
+ 
 -- One box per active skill: its key, name, and how far it has recharged
 function drawSkillBar()
     local actives = activeSkills()
     local w, h, gap = 66, 36, 6
     local x = (screenWidth - (#actives * (w + gap) - gap)) / 2
     local y = screenHeight - 28 - h - 6
-
+ 
     love.graphics.setFont(defaultFont)
     for i, s in ipairs(actives) do
         local ready = s.charge >= 1
@@ -2037,16 +2198,31 @@ function drawSkillBar()
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.printf(Skills.byId[s.id].short, x, y + 3, w, "center")
         love.graphics.printf(C.CAST_LABELS[i], x, y + 19, w, "center")
+ 
+        if not Skills.weaponOk(player, s.id) then
+            -- wrong weapon: darkened and crossed out
+            love.graphics.setColor(0, 0, 0, 0.6)
+            love.graphics.rectangle("fill", x, y, w, h, 4, 4)
+            love.graphics.setColor(0.9, 0.2, 0.2, 0.9)
+            love.graphics.line(x + 4, y + 4, x + w - 4, y + h - 4)
+            love.graphics.line(x + w - 4, y + 4, x + 4, y + h - 4)
+        elseif player.mana < (Skills.byId[s.id].manaCost or 0) then
+            -- not enough mana: red outline
+            love.graphics.setColor(0.9, 0.2, 0.2, 0.9)
+            love.graphics.setLineWidth(2)
+            love.graphics.rectangle("line", x, y, w, h, 4, 4)
+            love.graphics.setLineWidth(1)
+        end
         x = x + w + gap
     end
     love.graphics.setColor(1, 1, 1, 1)
 end
-
+ 
 function drawPauseMenu()
     -- Dim the frozen game underneath
     love.graphics.setColor(0, 0, 0, 0.6)
     love.graphics.rectangle("fill", 0, 0, screenWidth, screenHeight)
-
+ 
     local boxW, boxH = 760, 580
     local boxX = (screenWidth - boxW) / 2
     local boxY = (screenHeight - boxH) / 2
@@ -2054,11 +2230,11 @@ function drawPauseMenu()
     love.graphics.rectangle("fill", boxX, boxY, boxW, boxH, 8, 8)
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.rectangle("line", boxX, boxY, boxW, boxH, 8, 8)
-
+ 
     love.graphics.setFont(menuFont)
     love.graphics.printf("PAUSED", boxX, boxY + 10, boxW, "center")
     love.graphics.setFont(defaultFont)
-
+ 
     for _, tab in ipairs(C.PAUSE_TABS) do
         local selected = tab.id == pauseTab
         love.graphics.setColor(0.25, 0.55, 0.9, selected and 0.9 or 0.15)
@@ -2069,19 +2245,23 @@ function drawPauseMenu()
     end
     love.graphics.setColor(1, 1, 1, 1)
     drawPauseButtons()
-
+ 
     local footer = "Tab or A / D switches screens  -  W / S and Enter for buttons  -  Escape or E resumes"
     if pauseTab == "tree" then
         Progression.draw(player, boxX, boxY + 45, boxW)
         love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
         return
     end
-
+ 
     local function pct(x) return fmt(x * 100) .. "%" end
-
+ 
     local stats = {
         "Health: " .. math.floor(math.max(0, player.hp)) .. " / " .. fmt(player.maxHp),
         string.format("Health regen: %.1f HP/s", player.regen),
+        "Mana: " .. math.floor(player.mana) .. " / " .. fmt(Skills.manaCap(player))
+            .. (Skills.reservedFraction(player) > 0 and (" (" .. fmt(player.maxMana) .. " max, "
+                .. fmt(Skills.reservedFraction(player) * 100) .. "% reserved)") or ""),
+        string.format("Mana regen: %.1f per second", player.manaRegen),
         "Speed: " .. pct(player.speed / C.BASE_SPEED),
         "",
         "Defense",
@@ -2090,7 +2270,7 @@ function drawPauseMenu()
         "",
         "Damage",
         "    Physical power: " .. fmt(player.attackPower + (player.armoredBullets and player.defense or 0)),
-        "    Magic power: " .. fmt(player.magicPower),
+        "    Magic power: " .. fmt(player.magicPower + #player.soulTimers * C.SOUL_SIPHON_POWER),
         "    Physical multiplier: " .. pct(player.attackMult),
         "    Magic multiplier: " .. pct(player.magicMult),
         "    Attack speed: " .. pct(player.attackSpeed),
@@ -2108,16 +2288,16 @@ function drawPauseMenu()
     relicLine(bonus.area, "+" .. pct(bonus.area) .. " skill size")
     relicLine(1 - bonus.cooldown, pct(1 - bonus.cooldown) .. " shorter cooldowns")
     relicLine(bonus.projectiles, "+" .. bonus.projectiles .. " projectile")
-
+ 
     for i, line in ipairs(stats) do
         love.graphics.print(line, boxX + 24, boxY + 55 + (i - 1) * 18)
     end
-
+ 
     -- Skills, actives first: name and tags, then any augments on a second line
     local x, y = boxX + 270, boxY + 45
     local width = boxW - 270 - 16
     local augmentNames = { damage = "damage", area = "size", cooldown = "cooldown", projectile = "projectile", stat = "boost" }
-
+ 
     local function section(kind, title)
         love.graphics.setColor(0.6, 0.85, 1, 1)
         love.graphics.print(title, x, y)
@@ -2134,7 +2314,7 @@ function drawPauseMenu()
                 love.graphics.setColor(0.65, 0.65, 0.7, 1)
                 love.graphics.printf(table.concat(def.tags, ", "), x, y, width, "right")
                 y = y + 15
-
+ 
                 local augments = {}
                 for _, key in ipairs({ "projectile", "damage", "area", "cooldown", "stat" }) do
                     if s.augments[key] > 0 then
@@ -2155,16 +2335,16 @@ function drawPauseMenu()
         end
         y = y + 8
     end
-
+ 
     section("active", "Active skills")
     section("passive", "Passive skills")
-
+ 
     love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
 end
-
+ 
 local function drawScreen()
     love.graphics.setFont(defaultFont)
-
+ 
     --draw game over screen if player is dead
     if love.update == love.gameover then
         love.graphics.clear(0, 0, 0)
@@ -2218,7 +2398,7 @@ local function drawScreen()
         gameMap:drawLayer(gameMap.layers["Ground"])
         gameMap:drawLayer(gameMap.layers["Trees"])
     cam:detach()
-
+ 
     -- Boulder landing spots, filling in as the rock comes down
     for _, rock in ipairs(boulders) do
         local p = rock.timer / C.BOULDER_FLIGHT_TIME
@@ -2229,7 +2409,7 @@ local function drawScreen()
         love.graphics.setColor(0.8, 0.1, 0.1, 0.9)
         love.graphics.circle("line", rock.x, rock.y, C.BOULDER_BLAST_RADIUS)
     end
-
+ 
     -- Orbital Strike warning circles
     for _, s in ipairs(strikes) do
         if not s.landed then
@@ -2249,10 +2429,19 @@ local function drawScreen()
         love.graphics.setColor(C.CLOAK_TINT[1], C.CLOAK_TINT[2], C.CLOAK_TINT[3], 0.6)
         love.graphics.circle("line", player.x, player.y, radius)
     end
-
+ 
     Pickups.draw()
+ 
+    -- Immolate radius
+    if Skills.on(player, "immolate") then
+        local r = getImmolateRadius()
+        love.graphics.setColor(C.IMMOLATE_COLOR[1], C.IMMOLATE_COLOR[2], C.IMMOLATE_COLOR[3], 0.12)
+        love.graphics.circle("fill", player.x, player.y, r)
+        love.graphics.setColor(C.IMMOLATE_COLOR[1], C.IMMOLATE_COLOR[2], C.IMMOLATE_COLOR[3], 0.6)
+        love.graphics.circle("line", player.x, player.y, r)
+    end
     love.graphics.setColor(1, 1, 1, 1)
-
+ 
     -- Draw player (light blue while the cloak is active, red flash on top when hit)
     local flash = player.hitFlashTimer / C.HIT_FLASH_TIME
     local tr, tg, tb = 1, 1, 1
@@ -2273,7 +2462,7 @@ local function drawScreen()
     Warrior.draw()
  
     -- Arcane Orbit orbs (giant fireball sprite as a placeholder)
-    if player.hasOrbit then
+    if Skills.on(player, "arcane_orbit") then
         love.graphics.setColor(1, 1, 1, 1)
         local orbScale = C.ORBIT_SPRITE_SCALE * Skills.mods(player, "arcane_orbit").area
         for _, orb in ipairs(getOrbPositions()) do
@@ -2281,7 +2470,7 @@ local function drawScreen()
                 orbScale, orbScale, giantFireballW / 2, giantFireballH / 2)
         end
     end
-
+ 
     -- Draw enemies (light blue while slowed, red flash on top when hit)
     for _, e in ipairs(enemies) do
         local flash = e.hitFlash / C.HIT_FLASH_TIME
@@ -2321,7 +2510,7 @@ local function drawScreen()
         love.graphics.setColor(1, 0.85, 0.85, 1)
         love.graphics.circle("fill", shot.x, shot.y, C.ENEMY_SHOT_RADIUS * 0.4)
     end
-
+ 
     -- Boulders in the air, arcing from the tank to the landing spot
     for _, rock in ipairs(boulders) do
         local p = rock.timer / C.BOULDER_FLIGHT_TIME
@@ -2334,12 +2523,14 @@ local function drawScreen()
         love.graphics.setColor(0, 0, 0, 1)
         love.graphics.circle("line", x, y, 18, 7)
     end
-
+ 
     -- Draw bullets (yellow)
     love.graphics.setColor(1, 1, 1, 1)
     for _, b in ipairs(bullets) do
         if b.kind == "bullet" then
             bulletAnimation:draw(bulletImage, b.x, b.y, b.angle, 1, 1, bulletW / 2, bulletH / 2)
+        elseif b.kind == "piercing_round" then
+            bulletAnimation:draw(bulletImage, b.x, b.y, b.angle, 1.5, 1.5, bulletW / 2, bulletH / 2)
         elseif b.kind == "giant_fireball" then
             giantFireballAnimation:draw(giantFireballImage, b.x, b.y, b.angle, b.scale, b.scale, giantFireballW / 2, giantFireballH / 2)
         elseif b.kind == "icicle" then
@@ -2350,7 +2541,7 @@ local function drawScreen()
             fireballAnimation:draw(fireballImage, b.x, b.y, b.angle, 1, 1, fireballW / 2, fireballH / 2)
         end
     end
-
+ 
     -- Orbital Strike: falling sprite, then the blast flash
     for _, s in ipairs(strikes) do
         if s.landed then
@@ -2366,7 +2557,7 @@ local function drawScreen()
         end
     end
     love.graphics.setColor(1, 1, 1, 1)
-
+ 
     for _, bl in ipairs(blasts) do
         local a = bl.timer / C.PORTAL_BLAST_TIME
         love.graphics.setColor(bl.color[1], bl.color[2], bl.color[3], 0.35 * a)
@@ -2375,7 +2566,7 @@ local function drawScreen()
         love.graphics.circle("line", bl.x, bl.y, bl.radius)
     end
     love.graphics.setColor(1, 1, 1, 1)
-
+ 
     -- Floating damage numbers (blue for magic, red for physical)
     love.graphics.setFont(damageFont)
     for _, n in ipairs(damageNumbers) do
@@ -2396,7 +2587,7 @@ local function drawScreen()
         local strength = player.screenFlashTimer / C.SCREEN_FLASH_TIME * player.screenFlashStrength
         love.graphics.setColor(1, 0, 0, C.SCREEN_FLASH_TINT * strength)
         love.graphics.rectangle("fill", 0, 0, screenWidth, screenHeight)
-
+ 
         -- Edge glow: nested outlines that get fainter toward the middle
         local step = 4
         love.graphics.setLineWidth(step)
@@ -2408,7 +2599,7 @@ local function drawScreen()
         end
         love.graphics.setLineWidth(1)
     end
-
+ 
     -- Damage taken and healing: large, outlined, and drawn over the flash
     love.graphics.setFont(playerDamageFont)
     for _, n in ipairs(damageNumbers) do
@@ -2427,7 +2618,7 @@ local function drawScreen()
             love.graphics.printf(n.text, x, y, 100, "center")
         end
     end
-
+ 
     -- Draw UI/text (black)
     love.graphics.setFont(hudFont)
     love.graphics.setColor(0, 0, 0)
@@ -2448,15 +2639,15 @@ local function drawScreen()
     Boss.draw(hudFont)
     if love.update == love.gameplay then Dev.drawHud(defaultFont) end
     love.graphics.setFont(defaultFont)
-
+ 
     -- Round progress bar along the bottom of the screen (fills as the wave is defeated)
     do
         local barX, barH = 10, 18
         local barW = screenWidth - 20
         local barY = screenHeight - barH - 10
-
+ 
         local frac = (waveSize > 0) and (waveSize - toSpawn - #enemies) / waveSize or 0
-
+ 
         love.graphics.setColor(0, 0, 0, 0.6)                  -- background
         love.graphics.rectangle("fill", barX, barY, barW, barH, 4, 4)
         love.graphics.setColor(0.3, 0.85, 0.35, 1)            -- green fill
@@ -2466,20 +2657,40 @@ local function drawScreen()
     end
     love.graphics.setColor(1, 1, 1, 1)
  
+    -- Mana bar above the skill bar. The dark end is mana held back by passive skills.
+    do
+        local barW, barH = 240, 14
+        local barX, barY = (screenWidth - barW) / 2, screenHeight - 94
+        local cap = Skills.manaCap(player)
+        love.graphics.setColor(0, 0, 0, 0.6)
+        love.graphics.rectangle("fill", barX, barY, barW, barH, 4, 4)
+        love.graphics.setColor(0.25, 0.5, 1, 1)
+        love.graphics.rectangle("fill", barX, barY, barW * math.max(0, player.mana) / player.maxMana, barH, 4, 4)
+        if cap < player.maxMana then
+            local reservedW = barW * (player.maxMana - cap) / player.maxMana
+            love.graphics.setColor(0.15, 0.15, 0.25, 1)
+            love.graphics.rectangle("fill", barX + barW - reservedW, barY, reservedW, barH, 4, 4)
+        end
+        love.graphics.setColor(1, 1, 1, 0.8)
+        love.graphics.rectangle("line", barX, barY, barW, barH, 4, 4)
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.printf("Mana " .. math.floor(player.mana) .. " / " .. fmt(cap), barX, barY, barW, "center")
+    end
+ 
     if love.update == love.gameplay or love.update == love.paused then
         drawSkillBar()
     end
-
+ 
     -- Dialogue UI is drawn last so it sits on top of everything
     love.graphics.setColor(1, 1, 1, 1)
     narrator:draw()
-
+ 
     --Draw pause menu if game is paused
     if love.update == love.paused then
         drawPauseMenu()
     end
 end
-
+ 
 -- love.update is swapped to change screens, so draw is the one place that runs every frame
 function love.draw()
     if love.update == love.gameplay then
@@ -2490,8 +2701,9 @@ function love.draw()
     else
         Music.set("hold")     -- pause and upgrade screens: silent, keeping the position
     end
-
+ 
     drawScreen()
     love.graphics.setFont(defaultFont)
     Music.drawNotice()
 end
+ 
