@@ -20,7 +20,7 @@ Skills.list = {
       cooldown = 5, tags = { "projectile", "magic", "area", "cooldown" },
       text = "Cold creeps along your staff.",
       desc = "Cast a cone of icicles that damage and slow enemies." },
-    { id = "celestial_cloak", name = "Celestial Cloak", short = "Cloak", pool = "Wizard", type = "active",
+    { id = "celestial_cloak", shared = true, name = "Celestial Cloak", short = "Cloak", pool = "Wizard", type = "active",
       cooldown = 10, tags = { "magic", "area", "cooldown" },
       text = "Starlight settles over your shoulders.",
       desc = "Conjure a cloak that reduces damage and burns nearby enemies until shortly after you are hit." },
@@ -32,7 +32,7 @@ Skills.list = {
       tags = { "projectile", "magic", "area" },
       text = "Orbs of power circle you.",
       desc = "Three orbs circle you, damaging enemies they touch." },
-    { id = "portal_jump", name = "Portal Jump", pool = "Wizard", type = "passive",
+    { id = "portal_jump", shared = true, name = "Portal Jump", pool = "Wizard", type = "passive",
       tags = { "magic", "area", "cooldown" },
       text = "Space folds open wherever you point.",
       desc = "Your dash becomes a teleport that blasts enemies where you land." },
@@ -58,11 +58,11 @@ Skills.list = {
       tags = { "projectile" },
       text = "You wave your new appendages around.",
       desc = "25% less damage. Your basic attack fires 2 extra shots." },
-    { id = "titanium_bio", name = "Titanium Bioskeleton", pool = "Cybernetic", type = "passive",
+    { id = "titanium_bio", shared = true, name = "Titanium Bioskeleton", pool = "Cybernetic", type = "passive",
       tags = { "stat" }, statAugment = "+5% damage reduction and +20 max HP",
       text = "Metal laces through your bones.",
       desc = "Take less damage and gain health and physical power." },
-    { id = "overclocked_servos", name = "Overclocked Servos", pool = "Cybernetic", type = "passive",
+    { id = "overclocked_servos", shared = true, name = "Overclocked Servos", pool = "Cybernetic", type = "passive",
       tags = { "stat" }, statAugment = "+20% attack and move speed",
       text = "Your joints whine as the limiters come off.",
       desc = "Dramatically increase your attack and movement speed." },
@@ -70,12 +70,43 @@ Skills.list = {
       tags = { "stat" }, statAugment = "+8 armor",
       text = "You load in your new ammunition.",
       desc = "Your physical power is increased by your armor. Gain 15 armor." },
+
+    -- Warrior (no "projectile" tags: the Warrior never shoots)
+    { id = "whirlwind", name = "Whirlwind", short = "Whirl", pool = "Warrior", type = "active",
+      cooldown = 8, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown" },
+      text = "Your blade begins to sing.",
+      desc = "Spin for 2 seconds, striking everything around you while you move." },
+    { id = "ground_slam", name = "Ground Slam", short = "Slam", pool = "Warrior", type = "active",
+      cooldown = 10, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown" },
+      text = "The ground cracks under your heel.",
+      desc = "Strike the ground, damaging and heavily slowing enemies around you." },
+    { id = "war_cry", name = "War Cry", short = "War Cry", pool = "Warrior", type = "active",
+      cooldown = 15, speedStat = "attackSpeed", tags = { "cooldown" },
+      text = "A roar builds in your chest.",
+      desc = "For 5 seconds, take 30% less damage and swing 30% faster." },
+    { id = "deflect", name = "Deflect", pool = "Warrior", type = "passive",
+      tags = { "area" },
+      text = "You learn to watch the shot, not the shooter.",
+      desc = "Your swings destroy enemy shots." },
+    { id = "whirling_backswing", name = "Whirling Backswing", pool = "Warrior", type = "passive",
+      tags = { "physical", "area" },
+      text = "One swing flows into the next.",
+      desc = "Every third swing strikes in a full circle." },
+    { id = "bloodthirst", name = "Bloodthirst", pool = "Warrior", type = "passive",
+      tags = { "stat" }, statAugment = "+1 HP per kill",
+      text = "Victory tastes sweet.",
+      desc = "Heal 2 HP for every enemy you defeat." },
+    { id = "juggernaut", name = "Juggernaut", pool = "Warrior", type = "passive",
+      tags = { "stat" }, statAugment = "+6 armor",
+      text = "Your armor becomes a weapon.",
+      desc = "Your physical power is increased by your armor. Gain 10 armor." },
 }
 
 -- The basic attack takes part in tag bonuses too; which entry applies depends on the weapon
 Skills.basic = {
     fireball = { tags = { "projectile", "magic" } },
     bullet   = { tags = { "projectile", "physical" } },
+    sword    = { tags = { "physical", "area" } },
 }
 
 local function tagSet(tags)
@@ -90,6 +121,12 @@ for _, def in ipairs(Skills.list) do
     Skills.byId[def.id] = def
 end
 for _, def in pairs(Skills.basic) do def.has = tagSet(def.tags) end
+
+-- Whether a skill is offered under this group: its pool, or "Shared" for the Warrior
+function Skills.inGroup(def, group)
+    if group == "Shared" then return def.shared == true end
+    return def.pool == group
+end
 
 -- The player's copy of a skill, or nil if not learned
 function Skills.find(player, id)

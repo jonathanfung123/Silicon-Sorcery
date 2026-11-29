@@ -8,6 +8,8 @@ local Music = require 'music'
 local Menu = require 'menu'
 local Records = require 'records'
 local ClassPick = require 'classpick'
+local Classes = require 'classes'
+local Warrior = require 'warrior'
  
 local function loadSheet(path, frameTime)
     local image = love.graphics.newImage(path)
@@ -351,6 +353,10 @@ local function damageEnemy(index, amount, stat)
         table.remove(enemies, index)
         score = score + 1
         Records.addKill()
+        -- Bloodthirst
+        if player.killHeal > 0 and player.hp > 0 then
+            player.hp = math.min(player.maxHp, player.hp + player.killHeal)
+        end
         -- grunts called in by tanks are extras, so they leave nothing
         if not e.summoned then rollHealthDrop(e.x, e.y) end
         -- the poison moves to the closest unpoisoned enemy
@@ -372,6 +378,7 @@ local function getDamageReduction()
     local r = player.damageReduction
     if player.cloakActive then r = r + CLOAK_REDUCTION end
     if player.portalBuffTimer > 0 then r = r + PORTAL_REDUCTION end
+    if player.warCryTimer > 0 then r = r + Warrior.WARCRY_REDUCTION end
     return math.min(0.95, r)
 end
 
@@ -776,7 +783,11 @@ end
 local function updateCharges(dt)
     for _, s in ipairs(activeSkills()) do
         -- the cloak only starts recharging once it has faded
-        if not (s.id == "celestial_cloak" and player.cloakActive) then
+        -- (likewise Whirlwind and War Cry only once they have ended)
+        local running = (s.id == "celestial_cloak" and player.cloakActive)
+            or (s.id == "whirlwind" and player.whirlwindTimer > 0)
+            or (s.id == "war_cry" and player.warCryTimer > 0)
+        if not running then
             s.charge = math.min(1, s.charge + dt / cooldownTime(s.id))
         end
     end
@@ -789,6 +800,9 @@ local casts = {
     celestial_cloak = castCloak,
     orbital_strike = castOrbitalStrike,
     spreading_plague = castPlague,
+    whirlwind = Warrior.castWhirlwind,
+    ground_slam = Warrior.castGroundSlam,
+    war_cry = Warrior.castWarCry,
 }
 
 local function castSlot(slot)
@@ -894,6 +908,10 @@ local upgradePool = {
       text = "Blows seem to glance off you.",
       apply = function(v) player.damageReduction = math.min(0.95, roundTo(player.damageReduction + v / 100, 3)) end },
     { id = "cast_speed", base = 15, decimals = 0, rare = 0.03,   -- percent
+      when = function()
+          return player.class.id ~= "warrior"
+              or Skills.find(player, "celestial_cloak") ~= nil or Skills.find(player, "portal_jump") ~= nil
+      end,
       label = function(v) return "Arcane Tempo - +" .. fmt(v) .. "% cast speed" end,
       text = "Your spells come faster than thought.",
       apply = function(v) player.castSpeed = roundTo(player.castSpeed + v / 100, 2) end },
@@ -940,6 +958,13 @@ local skillEffects = {
         player.hasPlague = true
         player.plagueTimer = 0
     end,
+    bloodthirst = function()
+        player.killHeal = 2
+    end,
+    juggernaut = function()
+        player.armoredBullets = true    -- armor counts as physical power
+        player.defense = player.defense + 10
+    end,
 }
 
 -- What each repeatable augment of a "stat" skill adds
@@ -955,6 +980,8 @@ local statAugments = {
         player.speed = player.speed + BASE_SPEED * 0.20
     end,
     reinforced_bullets = function() player.defense = player.defense + 8 end,
+    bloodthirst = function() player.killHeal = player.killHeal + 1 end,
+    juggernaut = function() player.defense = player.defense + 6 end,
 }
 
 local function learnSkill(id)
@@ -962,10 +989,11 @@ local function learnSkill(id)
     table.insert(player.skills, Skills.newEntry(id))
     local order = #player.skills
 
+    local class = player.class
     -- The first skill decides the player's look
-    if order == 1 then player.spriteKey = def.pool end
+    if order == 1 and not class.keepsSprite then player.spriteKey = def.pool end
     -- Every skill also grants 5% to its pool's multiplier
-    if def.pool == "Cybernetic" then
+    if (class.pool or def.pool) == "Cybernetic" then
         player.attackMult = roundTo(player.attackMult + 0.05, 3)
     else
         player.magicMult = roundTo(player.magicMult + 0.05, 3)
@@ -980,29 +1008,46 @@ local function augmentSkill(skill, kind)
     if kind == "stat" then statAugments[skill.id]() end
 end
 
-local function unlearnedSkills(pool)
+-- Skills the player's class can still learn, from one group or all of its groups
+local function unlearnedSkills(group)
+    local groups = group and { group } or player.class.skillGroups
     local list = {}
     for _, def in ipairs(Skills.list) do
-        if (not pool or def.pool == pool) and not hasSkill(def.id) then table.insert(list, def) end
+        for _, g in ipairs(groups) do
+            if Skills.inGroup(def, g) and not hasSkill(def.id) then
+                table.insert(list, def)
+                break
+            end
+        end
     end
     return list
 end
 
--- One random unlearned skill from each pool
+-- One random unlearned skill from each of the class's groups
 local function pickNewSkills()
-    local choices = {}
-    for _, pool in ipairs({ "Wizard", "Cybernetic" }) do
-        local available = unlearnedSkills(pool)
-        if #available > 0 then
-            local def = available[math.random(#available)]
-            local kind = def.type == "active" and "Active" or "Passive"
-            table.insert(choices, {
-                id = def.id,
-                label = def.name .. " - " .. kind .. " (" .. table.concat(def.tags, ", ") .. "): " .. def.desc,
-                text = def.text,
-                apply = function() learnSkill(def.id) end,
-            })
+    local choices, offered = {}, {}
+
+    local function offer(available)
+        if #available == 0 then return end
+        local def = available[math.random(#available)]
+        offered[def.id] = true
+        local kind = def.type == "active" and "Active" or "Passive"
+        table.insert(choices, {
+            id = def.id,
+            label = def.name .. " - " .. kind .. " (" .. table.concat(def.tags, ", ") .. "): " .. def.desc,
+            text = def.text,
+            apply = function() learnSkill(def.id) end,
+        })
+    end
+
+    for _, group in ipairs(player.class.skillGroups) do offer(unlearnedSkills(group)) end
+
+    if player.class.fillSkillChoices and #choices < 2 then
+        local rest = {}
+        for _, def in ipairs(unlearnedSkills()) do
+            if not offered[def.id] then table.insert(rest, def) end
         end
+        offer(rest)
     end
     return choices
 end
@@ -1024,9 +1069,12 @@ end
 
 -- The damage types the player uses: the starting set's, plus the current weapon's
 -- (Pulse Cannon gives a wizard bullets). Buffs for other types aren't offered.
+-- "projectile" is included for weapons that shoot.
 local function damageTypes()
-    local byWeapon = { fireball = "magic", bullet = "physical" }
-    return { [byWeapon[player.startWeapon]] = true, [byWeapon[player.weapon]] = true }
+    local byWeapon = { fireball = "magic", bullet = "physical", sword = "physical" }
+    local types = { [byWeapon[player.startWeapon]] = true, [byWeapon[player.weapon]] = true }
+    types.projectile = player.weapon ~= "sword"
+    return types
 end
 
 local function pickRelics(n)
@@ -1056,7 +1104,7 @@ local function pickUpgrades(n)
     -- Roll each rare upgrade separately; everything else goes in the normal pool
     local types = damageTypes()
     for _, u in ipairs(upgradePool) do
-        local useful = true
+        local useful = not u.when or u.when()
         for _, needed in ipairs(u.needs or {}) do
             if not types[needed] then useful = false end
         end
@@ -1098,10 +1146,17 @@ local function pickUpgrades(n)
             color = { 0.55, 0.8, 1 }
         end
 
+        local label, text = u.label(value), u.text
+        local reword = (player.class.upgradeText or {})[u.id]
+        if reword then
+            label = label:gsub("^.- %- ", reword.name .. " - ")
+            text = reword.text
+        end
+
         table.insert(picked, {
             id = u.id,
-            label = u.label(value),
-            text = u.text,
+            label = label,
+            text = text,
             color = color,
             apply = function() u.apply(value) end,
         })
@@ -1157,6 +1212,22 @@ end
 
 -- Shown after the 4th skill; the text depends on which pools the player chose from
 local function startEndingScript()
+    local function show(text)
+        inEnding = true
+        quietNextMenu = true      -- story text, nothing to choose
+        startUpgrade({
+            { id = "continue", label = "Continue", text = "You press on, changed.", apply = function() end },
+        }, table.concat(text, "\n"))
+    end
+
+    if player.class.id == "warrior" then
+        return show({
+            "TEXT FOR THE WARRIOR",
+            "You set the staff aside and let steel answer for you.",
+            "Power, it turns out, is something you can hold in both hands.",
+        })
+    end
+
     local wizards, cybers = 0, 0
     for i = 1, ENDING_AT_SKILLS do
         if Skills.byId[player.skills[i].id].pool == "Wizard" then wizards = wizards + 1 else cybers = cybers + 1 end
@@ -1183,11 +1254,7 @@ local function startEndingScript()
         }
     end
 
-    inEnding = true
-    quietNextMenu = true      -- story text, nothing to choose
-    startUpgrade({
-        { id = "continue", label = "Continue", text = "You press on, changed.", apply = function() end },
-    }, table.concat(text, "\n"))
+    show(text)
 end
  
 --
@@ -1252,6 +1319,7 @@ local function startRound()
     spawnQueue = buildSpawnQueue(waveSize)
     enemySpawnTimer = math.huge   -- the first enemy appears right away
     shootTimer = 0
+    Warrior.reset()
 
     bullets = {}
     strikes = {}
@@ -1568,6 +1636,7 @@ function love.load()
         starter    = newSprite("sprites/starter_wizard.png"),
         Wizard     = newSprite("sprites/wizard.png"),
         Cybernetic = newSprite("sprites/cyber_wizard.png"),
+        Warrior    = newSprite("sprites/warrior.png"),
     }    
 
     cyborgImage, cyborgAnimation = loadSheet("sprites/cyborg.png", 0.2)
@@ -1587,6 +1656,7 @@ function love.load()
     tutorialFont = love.graphics.newFont(14)
 
     narrator:init()
+    Warrior.setup({ damageEnemy = damageEnemy, getPower = getPower })
 
     resetGame()
     openMenu()
@@ -1637,6 +1707,12 @@ function resetGame()
         plagueTimer = 0,
         -- Portal Jump
         portalBuffTimer = 0,
+        -- Warrior
+        warCryTimer = 0,
+        whirlwindTimer = 0,
+        whirlwindTick = 0,
+        swingCount = 0,         -- for Whirling Backswing
+        killHeal = 0,           -- Bloodthirst
 
         -- Dash variables
         dashForce = 1200,    -- dash speed in pixels per second
@@ -1648,8 +1724,9 @@ function resetGame()
         dashRemaining = 0,   -- distance left to travel
 
         spriteKey = "starter",  -- which entry of playerSprites to draw
-        weapon = "fireball",  -- fireball or bullet; set by the intro choice
+        weapon = "fireball",  -- fireball, bullet or sword; set by the intro choice
         startWeapon = "fireball",  -- the intro choice, shown at the root of the skill tree
+        class = Classes.byId.wizard,  -- replaced by the intro choice
     }
  
     -- Lists to keep track of all active objects on screen
@@ -1829,15 +1906,7 @@ function love.introDialogue(dt)
             content = skipStory and buildStartChoiceScript() or nil,
             observe = {
                 origin = function(value)
-                    if value == "wizard" then
-                        player.spriteKey = "starter"
-                        player.weapon = "fireball"
-                        player.startWeapon = "fireball"
-                    elseif value == "cyber" then
-                        player.spriteKey = "Cybernetic"
-                        player.weapon = "bullet"
-                        player.startWeapon = "bullet"
-                    end
+                    Classes.apply(player, value)
                 end,
             },
         })
@@ -1886,6 +1955,7 @@ function love.gameplay(dt)
     updateOrbit(dt)
     updateStrikes(dt)
     updatePlague(dt)
+    Warrior.update(dt)
     updateBlasts(dt)
     if player.portalBuffTimer > 0 then player.portalBuffTimer = player.portalBuffTimer - dt end
     
@@ -2014,7 +2084,7 @@ function love.gameplay(dt)
         local speedMult = 1
         if e.slowTimer > 0 then
             e.slowTimer = e.slowTimer - dt
-            speedMult = FROST_SLOW_MULT
+            speedMult = e.slowMult or FROST_SLOW_MULT
         end
 
         if e.kind == "shooter" then
@@ -2046,29 +2116,35 @@ function love.gameplay(dt)
     updateTanks(dt)
     updateBoulders(dt)
  
-    -- Automatic shooting toward the mouse
+    -- Automatic attack toward the mouse: a sword swing, or a shot
     shootTimer = shootTimer + dt
-    if shootTimer >= BASE_SHOOT_RATE / player.attackSpeed then
+    local isSword = player.weapon == "sword"
+    local interval = isSword and Warrior.attackInterval() or BASE_SHOOT_RATE / player.attackSpeed
+    if shootTimer >= interval then
         shootTimer = 0
- 
-        local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
-        local mods = Skills.mods(player, "basic")
-        local angles = fanAngles(aimAngle, 1 + mods.projectiles, math.rad(10))
 
-        -- Extra Arms: more shots out to either side, 30 degrees and then wider
-        local arms = Skills.find(player, "extra_arms")
-        if arms then
-            for i = 1, 2 + arms.augments.projectile do
-                local side = (i % 2 == 1) and -1 or 1
-                table.insert(angles, aimAngle + side * math.rad(30 + 15 * math.floor((i - 1) / 2)))
+        local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
+        if isSword then
+            Warrior.swing(aimAngle)
+        else
+            local mods = Skills.mods(player, "basic")
+            local angles = fanAngles(aimAngle, 1 + mods.projectiles, math.rad(10))
+
+            -- Extra Arms: more shots out to either side, 30 degrees and then wider
+            local arms = Skills.find(player, "extra_arms")
+            if arms then
+                for i = 1, 2 + arms.augments.projectile do
+                    local side = (i % 2 == 1) and -1 or 1
+                    table.insert(angles, aimAngle + side * math.rad(30 + 15 * math.floor((i - 1) / 2)))
+                end
+            end
+
+            for _, a in ipairs(angles) do
+                addProjectile(player.weapon, player.x, player.y, a, 400, 5, mods.damage)
             end
         end
-
-        for _, a in ipairs(angles) do
-            addProjectile(player.weapon, player.x, player.y, a, 400, 5, mods.damage)
-        end
     end
- 
+
     -- Movement of bullets + enemy collision
     for b_idx = #bullets, 1, -1 do
         local b = bullets[b_idx]
@@ -2193,7 +2269,7 @@ local function drawTutorial()
 
     heading("CONTROLS")
     entry("Move", "WASD.")
-    entry("Aim and attack", "Aim with the mouse. You attack automatically toward your cursor.")
+    entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. The Warrior swings a sword.")
     entry("Dash", "Space dashes toward your cursor, stopping there if it is close. It has a short cooldown.")
     entry("Cast skills", "Left click, right click, Q, R and F (or 1 to 5) cast your active skills at the cursor.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
@@ -2212,7 +2288,7 @@ local function drawTutorial()
     entry("Armor", "Flat damage removed from every hit, after damage reduction. Hits always deal at least 1.")
     entry("Damage reduction", "Percent of incoming damage ignored, up to 95%.")
     entry("Physical and magic power", "The base damage of physical and magic attacks. Multipliers add a percent bonus.")
-    entry("Attack and cast speed", "How fast you fire your basic attack, and how fast your spells recharge.")
+    entry("Attack and cast speed", "How often you shoot or swing, and how fast your spells recharge.")
 
     love.graphics.setColor(1, 1, 1, 0.8)
     love.graphics.printf("Press Escape to return", 0, screenHeight - 40, screenWidth, "center")
@@ -2526,6 +2602,7 @@ local function drawScreen()
     local sprite = playerSprites[player.spriteKey]
     sprite.animation:draw(sprite.image, player.x, player.y, 0, 1.5, 1.5, 16, 16)
     love.graphics.setColor(1, 1, 1, 1)
+    Warrior.draw()
  
     -- Arcane Orbit orbs (giant fireball sprite as a placeholder)
     if player.hasOrbit then

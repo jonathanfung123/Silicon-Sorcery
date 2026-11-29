@@ -13,8 +13,8 @@ local CLASSES = {
         sprite = "sprites/starter_wizard.png",
         projectile = "sprites/fireball.png",
         weapon = "Fireball Wand",
-        weaponText = "Fires a fireball toward your cursor, about twice a second. Deals magic damage.",
-        classText = "You trust the old magic. Damage upgrades and relics match your wand: magic, not physical.",
+        weaponText = "Shoots toward your cursor twice a second. Magic damage.",
+        classText = "You trust the old magic. Upgrades boost magic, not physical.",
     },
     {
         name = "Cybernetic",
@@ -22,12 +22,22 @@ local CLASSES = {
         sprite = "sprites/cyber_wizard.png",
         projectile = "sprites/simple_bullet.png",
         weapon = "Bullet Blaster",
-        weaponText = "Fires a bullet toward your cursor, about twice a second. Deals physical damage.",
-        classText = "You embrace the machines. Damage upgrades and relics match your blaster: physical, not magic.",
+        weaponText = "Shoots toward your cursor twice a second. Physical damage.",
+        classText = "You embrace the machines. Upgrades boost physical, not magic.",
+    },
+    {
+        name = "Warrior",
+        color = { 0.95, 0.75, 0.35 },
+        sprite = "sprites/warrior.png",
+        projectile = "sprites/sword.png",
+        still = true,           -- a single picture, not a two frame shot
+        weapon = "Sword",
+        weaponText = "Swings in a wide arc toward your cursor. Heavy physical damage.",
+        classText = "Tough, with 220 HP and armor. Never shoots. Learns its own skills.",
     },
 }
 
-local WIDTH, HEIGHT, GAP = 340, 440, 40
+local WIDTH, HEIGHT, GAP = 240, 440, 20
 local TOP = 90
 local INPUT_DELAY = 0.4         -- so skipping through the story can't pick a class by accident
 
@@ -52,7 +62,7 @@ local function load()
         c.shotImage = love.graphics.newImage(c.projectile)
         c.shotImage:setFilter("nearest", "nearest")
         local shotGrid = anim8.newGrid(32, 32, c.shotImage:getDimensions())
-        c.shotAnimation = anim8.newAnimation(shotGrid(1, '1-2'), 0.1)
+        c.shotAnimation = anim8.newAnimation(shotGrid(1, c.still and 1 or '1-2'), 0.1)
     end
 end
 
@@ -133,8 +143,8 @@ local function drawTile(i, c)
     love.graphics.setColor(0.72, 0.75, 0.82, 1)
     love.graphics.rectangle("fill", x + 22, y + 16, w - 44, 132, 8, 8)
     love.graphics.setColor(1, 1, 1, 1)
-    c.spriteAnimation:draw(c.spriteImage, x + w / 2 - 100, y + 16, 0, 4, 4)
-    c.shotAnimation:draw(c.shotImage, x + w / 2 + 40, y + 48, 0, 2.5, 2.5)
+    c.spriteAnimation:draw(c.spriteImage, x + w / 2 - 88, y + 34, 0, 3, 3)
+    c.shotAnimation:draw(c.shotImage, x + w / 2 + 20, y + 50, 0, 2, 2)
 
     love.graphics.setFont(nameFont)
     love.graphics.setColor(c.color)
@@ -150,7 +160,7 @@ local function drawTile(i, c)
         love.graphics.printf(text, tx, top + 28, tw, "left")
     end
     section(y + 208, c.weapon, c.weaponText)
-    section(y + 322, "Class", c.classText)
+    section(y + 318, "Class", c.classText)
 end
 
 function ClassPick.draw()
@@ -164,7 +174,7 @@ function ClassPick.draw()
 
     love.graphics.setFont(textFont)
     love.graphics.setColor(1, 1, 1, 0.9)
-    love.graphics.printf("Both classes can learn Wizard and Cybernetic skills.", 0, TOP + HEIGHT + 14, screenWidth, "center")
+    love.graphics.printf("Wizard and Cybernetic can learn each other's skills.", 0, TOP + HEIGHT + 14, screenWidth, "center")
     love.graphics.setColor(1, 1, 1, 0.6)
     love.graphics.printf("Click a tile, or use A / D then Enter.", 0, TOP + HEIGHT + 38, screenWidth, "center")
     love.graphics.setColor(1, 1, 1, 1)

@@ -1,6 +1,6 @@
 # Silicon Sorcery
 
-A top-down survival game built with [LÖVE](https://love2d.org/) (Love2D). Fight off waves of enemies, collect upgrades, and ascend along the Wizard or Cybernetic path.
+A top-down survival game built with [LÖVE](https://love2d.org/) (Love2D). Fight off waves of enemies, collect upgrades, and ascend along the Wizard, Cybernetic or Warrior path.
 
 ## Requirements
 
@@ -72,14 +72,20 @@ The game is played in rounds. Defeat every enemy in a wave to clear it, choose a
 
 **Skills**
 
-Every 5th round you either learn a new Wizard or Cybernetic skill, or augment one you already have. There is no limit.
+Every 5th round you either learn a new skill, or augment one you already have. There is no limit. Wizard and Cybernetic characters learn from both of those pools.
 
 - **Active** (you cast them): Giant Fireball, Frostbite Staff, Orbital Strike, Celestial Cloak, Spreading Plague.
 - **Passive** (always on): Arcane Orbit, Portal Jump, Rapid-fire Boots, Pulse Cannon, Extra Arms, Mana Siphon, Titanium Bioskeleton, Overclocked Servos, Reinforced Bullets.
 
+The **Warrior** never shoots, and learns from its own list instead:
+
+- **Active:** Whirlwind, Ground Slam, War Cry.
+- **Passive:** Deflect (swings destroy enemy shots), Whirling Backswing, Bloodthirst, Juggernaut.
+- **Shared with the other classes:** Celestial Cloak, Portal Jump, Titanium Bioskeleton, Overclocked Servos.
+
 Skills have tags (projectile, magic, physical, area, cooldown, stat) that decide which augments they can get: +1 projectile, bigger size, shorter cooldown, more damage, or a stronger stat bonus.
 
-Upgrades and relics that boost the other damage type are not offered: a Fireball Wand run sees no physical buffs, and a Bullet Blaster run sees no magic buffs.
+Upgrades and relics that boost the other damage type are not offered: a Fireball Wand run sees no physical buffs, and a Bullet Blaster or Sword run sees no magic buffs. A Sword run sees no projectile relics.
 
 **Relics**
 
@@ -90,7 +96,7 @@ A cleared round has a 35% chance to offer 1 of 3 relics: small (white), medium (
 - **Shooters** (purple, from round 3) keep their distance and fire slow shots you can dodge.
 - **Tanks** (large and red, from round 6) are slow, very tough and hit twice as hard. They call in grunts and throw boulders: move out of the red circle before it lands.
 
-Each run starts on the class screen: a tile each for **Wizard** (Fireball Wand, magic damage) and **Cybernetic** (Bullet Blaster, physical damage). Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
+Each run starts on the class screen: a tile each for **Wizard** (Fireball Wand, magic damage), **Cybernetic** (Bullet Blaster, physical damage) and **Warrior** (Sword, physical damage). The Warrior has more health and armor, and swings in an arc that knocks smaller enemies back. Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
 
 ## Music
 
