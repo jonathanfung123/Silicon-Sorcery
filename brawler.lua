@@ -17,7 +17,7 @@ local PUNCH_ARC = math.rad(80)
 local COMBO_EVERY = 3               -- every third punch is the heavy one
 local COMBO_DAMAGE_MULT = 2
 local KNOCKBACK = 30                -- pixels; tanks and bosses don't budge
-local PUNCH_SHOW_TIME = 0.12
+local PUNCH_SHOW_TIME = 0.18
 
 local DASH_DAMAGE_PCT = 2.0
 local DASH_MARGIN = 14              -- how close the dash has to pass an enemy
@@ -356,19 +356,30 @@ function Brawler.draw()
     end
 
     if punch then
-        local t = 1 - punch.timer / PUNCH_SHOW_TIME     -- 0 to 1 as it extends
-        local d = punch.reach * (0.45 + 0.55 * math.min(1, t * 1.6))
-        -- left and right fists take turns
-        local ox, oy = -math.sin(punch.angle) * 8 * punch.side, math.cos(punch.angle) * 8 * punch.side
+        local t = 1 - punch.timer / PUNCH_SHOW_TIME     -- 0 to 1 over the punch
+        -- out fast, held a moment, then pulled back
+        local ext = t < 0.35 and t / 0.35 or t < 0.65 and 1 or 1 - (t - 0.65) / 0.35
+        local d = 10 + (punch.reach - 10) * ext
+        local size = punch.combo and 13 or 9
+        -- left and right take turns
+        local ox, oy = -math.sin(punch.angle) * 9 * punch.side, math.cos(punch.angle) * 9 * punch.side
         local x, y = player.x + math.cos(punch.angle) * d + ox, player.y + math.sin(punch.angle) * d + oy
-        love.graphics.setColor(1, 1, 1, 0.5 * (1 - t))
-        love.graphics.setLineWidth(punch.combo and 8 or 4)
-        love.graphics.line(player.x + ox, player.y + oy, x, y)
-        love.graphics.setLineWidth(1)
-        drawFist(x, y, punch.angle, punch.combo and 11 or 7)
-        if punch.combo then
-            love.graphics.setColor(1, 0.85, 0.3, 1 - t)
-            love.graphics.circle("line", x, y, 12 + 16 * t)
+        if t < 0.5 then     -- speed lines behind the fist
+            love.graphics.setColor(1, 1, 1, 0.7 * (1 - t * 2))
+            for line = -1, 1 do
+                local sx, sy = -math.sin(punch.angle) * 7 * line, math.cos(punch.angle) * 7 * line
+                love.graphics.line(player.x + ox + sx, player.y + oy + sy, x + sx, y + sy)
+            end
+        end
+        -- just the glove: a drawn arm looked like a third one beside the sprite's own
+        drawFist(x, y, punch.angle, size)
+        if t > 0.3 then     -- impact
+            local burst = (t - 0.3) / 0.7
+            love.graphics.setColor(1, punch.combo and 0.85 or 1, punch.combo and 0.3 or 1, 1 - burst)
+            love.graphics.setLineWidth(punch.combo and 4 or 2)
+            love.graphics.arc("line", "open", x, y, size + (punch.combo and 18 or 10) * burst,
+                punch.angle - 1.2, punch.angle + 1.2)
+            love.graphics.setLineWidth(1)
         end
     end
     love.graphics.setColor(1, 1, 1, 1)

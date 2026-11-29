@@ -20,6 +20,8 @@ local Levels = require 'levels'
 local Arenas = require 'arenas'
 local Portal = require 'portal'
 local Vampire = require 'vampire'
+local Anim = require 'anim'
+local Melee = require 'melee'
 local Sfx = require 'sfx'
 local Effects = require 'effects'
 local Skins = require 'skins'
@@ -31,6 +33,8 @@ local function loadSheet(path, frameTime)
     local image = love.graphics.newImage(path)
     local grid = anim8.newGrid(32, 32, image:getWidth(), image:getHeight())
     local animation = anim8.newAnimation(grid('1-2', 1, '1-2', 2), frameTime)
+    -- the monsters' cannon arm swings when they punch
+    Anim.register(image, path, { frame = 2, x = 21, y = 10, w = 11, h = 11, px = 21, py = 15, length = 7 })
     return image, animation
 end
  
@@ -829,7 +833,9 @@ local function castSlot(slot)
     if not Skills.weaponOk(player, s.id) or player.mana < cost then return end
  
     local mouseX, mouseY = love.mouse.getPosition()
+    local castAngle = math.atan2(mouseY - player.y, mouseX - player.x)
     if casts[s.id](mouseX, mouseY) ~= false then
+        Anim.attack(player, castAngle)
         if not Skills.noCooldown(player, s.id) then s.charge = 0 end    -- the Wizard pays mana instead
         player.mana = player.mana - cost
     end
@@ -2304,6 +2310,8 @@ function love.gameplay(dt)
         local stunned = (e.stunTimer or 0) > 0
         if stunned then
             e.stunTimer = e.stunTimer - dt      -- EMP Blast: neither moves nor attacks
+        elseif Melee.holds(e) then
+            -- planted while it winds up a punch
         elseif e.kind == "shooter" or e.kind == "vampire" then
             Enemies.updateShooter(e, dt, e.speed * speedMult)
         elseif e.kind == "bat" then
@@ -2324,13 +2332,11 @@ function love.gameplay(dt)
  
     Enemies.separate()
  
-    -- Contact damage
-    for _, e in ipairs(enemies) do
-        if getDistance(player.x, player.y, e.x, e.y) < player.radius + e.radius then
-            hurtPlayer(e.damage, e.level, e)
-        end
-    end
- 
+    -- Punches, and bats touching
+    Melee.update(dt, hurtPlayer)
+    for _, e in ipairs(enemies) do Anim.update(e, dt, player.x) end
+    Anim.update(player, dt, mouseX)
+
     Enemies.updateShots(dt)
     Enemies.updateTanks(dt)
     Boss.update(dt)
@@ -2347,6 +2353,9 @@ function love.gameplay(dt)
         shootTimer = 0
  
         local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
+        -- the body goes into the blow, or rocks back from a gun or bow
+        local heavy = isFists and (player.punchCount + 1) % 3 == 0
+        Anim.attack(player, aimAngle, heavy and 1.5 or (player.weapon == "gun" or player.weapon == "bow") and -0.5 or 1)
         if isSword then
             Warrior.swing(aimAngle)
         elseif isFists then
@@ -2978,8 +2987,9 @@ local function drawScreen()
     elseif status.slow > 0 then tr, tg, tb = 0.7, 0.85, 1 end
     love.graphics.setColor(tr, tg * (1 - 0.8 * flash), tb * (1 - 0.8 * flash), 1)
     local sprite = playerSprites[player.spriteKey]
-    sprite.animation:draw(sprite.image, player.x, player.y, 0, 1.5, 1.5, 16, 16)
+    Anim.draw(player, sprite.image, sprite.animation, 1.5)
     love.graphics.setColor(1, 1, 1, 1)
+    Anim.drawWeapon(shootTimer * player.attackSpeed / C.BASE_SHOOT_RATE)
     Warrior.draw()
     Brawler.draw()
     Cyber.draw()
@@ -3019,15 +3029,19 @@ local function drawScreen()
                 love.graphics.circle("line", e.x, e.y, e.radius * C.HALO_SCALE)
             end
             love.graphics.setColor(r * tint[1], g * tint[2], b * tint[3], 1)
-            e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
+            Anim.draw(e, cyborgImage, e.animation, scale)
             if sheen then       -- and a shine over the body, which shows on any base color
                 love.graphics.setBlendMode("add")
                 love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.25 + 0.3 * pulse)
-                e.animation:draw(cyborgImage, e.x, e.y, 0, scale, scale, 16, 16)
+                Anim.draw(e, cyborgImage, e.animation, scale)
                 love.graphics.setBlendMode("alpha")
             end
-            Effects.drawHitPulse(e, flash, cyborgImage, scale)
+            Effects.drawHitPulse(flash, function() Anim.draw(e, cyborgImage, e.animation, scale) end)
         end
+    end
+    -- warnings go over every body, so none are hidden in a crowd
+    for _, e in ipairs(enemies) do
+        Anim.drawWarnings(e, cyborgImage)
     end
     Vampire.drawOverlay(defaultFont)
     Effects.draw()

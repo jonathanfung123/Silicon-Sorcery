@@ -239,6 +239,8 @@ Armor scales every hit down: a hit deals 100 / (100 + armor) of its damage, so 5
 - **Tanks** (large and red, from round 6) are slow, very tough and hit twice as hard. They call in grunts and throw boulders: move out of the red circle before it lands.
 - **Vampires** (caped, from round 11) keep their distance and summon swarms of very fast bats. The bats circle you, dive together, then circle again. A hit from a bat or vampire leeches you for 6 seconds, restarting on each new bite: all health you lose, from anything, goes to the vampire, even above its starting health. Killing the vampire ends the leech and its bats.
 
+Monsters don't hurt you just by touching you (bats do). One in reach stops, raises its arm and brings it down a quarter of a second later, which is when you are hit: step or dash away before then and it misses. A stun cancels the wind-up. Shooters glow before firing, tanks and bosses raise a rock before throwing, bosses show a closing ring before a volley, and bats flash red before they dive.
+
 **Monster levels**
 
 Every 5 rounds a tougher level joins the waves. All enemy types can have a level, shown by a pulsing glow. The newest level starts at a fifth of its first wave and grows to most of it.

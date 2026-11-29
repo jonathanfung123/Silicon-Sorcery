@@ -139,6 +139,19 @@ C.ENEMY_GAP = 4                      -- space kept between two enemies, beyond t
 C.ENEMY_PLAYER_OVERLAP = 6           -- how far into the player an enemy may press, so it can hit
 C.SEPARATION_PASSES = 2
  
+-- Monster punches (see melee.lua): reach is measured beyond the two bodies' radii
+C.ENEMY_WINDUP = 0.25                -- seconds from raising the arm to the hit
+C.ENEMY_SWING = 0.09                 -- the end of the wind-up, when the raised arm comes down
+C.ENEMY_RECOVER = 0.35               -- seconds after a swing before another can start
+C.ENEMY_STRIKE_SHOW = 0.14           -- how long the arm stays down after landing
+C.ENEMY_PUNCH_START = 4              -- pixels: this close, a monster starts winding up
+C.ENEMY_PUNCH_REACH = 10             -- pixels: the swing lands if the player is this close
+-- Warnings: seconds before the attack that they show
+C.SHOT_WARNING = 0.35
+C.VOLLEY_WARNING = 0.5
+C.THROW_WARNING = 0.4
+C.BAT_WARNING = 0.35
+
 C.HALO_SCALE = 1.15                  -- size of a monster level's glow, as a share of its radius
 
 -- Enemy types. hp and damage multiply the round's grunt values.

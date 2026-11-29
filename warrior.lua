@@ -4,6 +4,7 @@
 local Skills = require 'skills'
 local Levels = require 'levels'
 local Sfx = require 'sfx'
+local Anim = require 'anim'
 
 local Warrior = {}
 
@@ -12,7 +13,7 @@ local SWING_DAMAGE_PCT = 2.5        -- 2.5x physical power
 local SWING_REACH = 80              -- from the player to an enemy's edge (pixels)
 local SWING_ARC = math.rad(120)
 local KNOCKBACK = 25                -- pixels; tanks and bosses don't budge
-local SWING_SHOW_TIME = 0.18        -- how long a swing is drawn, and can deflect shots
+local SWING_SHOW_TIME = 0.22        -- how long a swing is drawn, and can deflect shots
 local BACKSWING_EVERY = 3           -- Whirling Backswing: every third swing is a full circle
 
 local WHIRLWIND_TIME = 2
@@ -353,7 +354,7 @@ end
 local function drawSword(angle, reach)
     local d = reach * 0.48
     love.graphics.draw(swordImage, player.x + math.cos(angle) * d, player.y + math.sin(angle) * d,
-        angle + math.rad(45), reach / 112, reach / 112, 16, 16)
+        angle + math.rad(45), reach / 68, reach / 68, 16, 16)
 end
 
 function Warrior.draw()
@@ -399,7 +400,22 @@ function Warrior.draw()
                 swing.angle - swing.arc / 2, swing.angle + swing.arc / 2)
         end
         love.graphics.setColor(1, 1, 1, 1)
-        drawSword(swing.angle - swing.arc / 2 + swing.arc * (1 - fade), swing.reach)
+        local at = swing.angle - swing.arc / 2 + swing.arc * (1 - fade)
+        -- the bright edge trailing the blade
+        love.graphics.setColor(1, 1, 1, 0.85 * fade)
+        love.graphics.setLineWidth(4)
+        love.graphics.arc("line", "open", player.x, player.y, swing.reach * 0.85,
+            math.max(swing.angle - swing.arc / 2, at - 1.3), at)
+        love.graphics.setLineWidth(1)
+        love.graphics.setColor(1, 1, 1, 1)
+        drawSword(at, swing.reach)
+    elseif player.weapon == "sword" then
+        -- at rest in front, tipped up and toward the cursor
+        local side = math.cos(player.rotation) < 0 and -1 or 1
+        local ox, oy = Anim.offset(player)
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.draw(swordImage, player.x + ox + side * 24, player.y + oy - 6,
+            side > 0 and math.rad(-15) or math.rad(-75), 1, 1, 16, 16)
     end
     love.graphics.setColor(1, 1, 1, 1)
 end

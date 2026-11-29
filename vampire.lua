@@ -5,6 +5,7 @@
 
 local C = require 'constants'
 local Levels = require 'levels'
+local Anim = require 'anim'
 
 local Vampire = {}
 
@@ -186,10 +187,14 @@ end
 --
 
 local function drawBat(e, r, g, b)
+    -- red just before the swarm dives
+    local owner = e.owner
+    local diving = e.diveDelay or (owner and not e.diveLeft and owner.diveTimer < C.BAT_WARNING)
     -- wings beat out of step with each other
     local flap = math.sin(love.timer.getTime() * 22 + e.wingPhase) * e.radius * 0.8
     local x, y, s = e.x, e.y, e.radius
     love.graphics.setColor(0.3 * r, 0.12 * g, 0.35 * b, 1)
+    if diving and love.timer.getTime() * 14 % 2 < 1 then love.graphics.setColor(1, 0.15, 0.1, 1) end
     for side = -1, 1, 2 do
         love.graphics.polygon("fill", x, y - s * 0.3, x + side * s * 2.1, y - flap, x + side * s * 0.9, y + s * 0.5)
     end
@@ -213,6 +218,17 @@ local function drawVampire(e, r, g, b)
     color(0.65, 0.05, 0.12)
     love.graphics.polygon("fill", x, y + s * 0.2, x - s * 0.9, y - s * 0.9, x - s * 0.2, y - s * 0.3)
     love.graphics.polygon("fill", x, y + s * 0.2, x + s * 0.9, y - s * 0.9, x + s * 0.2, y - s * 0.3)
+    -- the arm on the side it faces: hangs by the cape, and swings down to strike
+    local _, _, _, _, face = Anim.offset(e)
+    local swing = Anim.armAngle(e) or 1.25
+    local sx, sy = x + face * s * 0.45, y + s * 0.15
+    local hx, hy = sx + face * math.cos(swing) * s, sy + math.sin(swing) * s
+    color(0.3, 0.08, 0.22)
+    love.graphics.setLineWidth(s * 0.3)
+    love.graphics.line(sx, sy, hx, hy)
+    love.graphics.setLineWidth(1)
+    color(0.88, 0.86, 0.9)
+    love.graphics.circle("fill", hx, hy, s * 0.22)
     -- face and hair
     color(0.88, 0.86, 0.9)
     love.graphics.circle("fill", x, y - s * 0.35, s * 0.5)
@@ -238,7 +254,17 @@ function Vampire.drawEnemy(e, r, g, b, flash)
         love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.9)
         love.graphics.circle("line", e.x, e.y, e.radius * C.HALO_SCALE)
     end
-    if e.kind == "bat" then drawBat(e, r, g, b) else drawVampire(e, r, g, b) end
+    if e.kind == "bat" then
+        drawBat(e, r, g, b)
+    else        -- sways as it walks, and lunges with its punch
+        local ox, oy, lean = Anim.offset(e)
+        love.graphics.push()
+        love.graphics.translate(e.x + ox, e.y + oy)
+        love.graphics.rotate(lean)
+        love.graphics.translate(-e.x, -e.y)
+        drawVampire(e, r, g, b)
+        love.graphics.pop()
+    end
 end
 
 -- Health bars over the vampires, and the blood running to the one feeding on the player.

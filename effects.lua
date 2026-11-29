@@ -53,8 +53,8 @@ local PULSE_ALPHA = 0.45        -- how red the body gets at the peak
 local silhouette
 
 -- Washes the whole body of an enemy that was just hit in red, fading in and out once
--- as `strength` runs from 1 down to 0. Call after drawing the enemy.
-function Effects.drawHitPulse(e, strength, image, scale)
+-- as `strength` runs from 1 down to 0. `drawBody` draws the enemy again; call after the first time.
+function Effects.drawHitPulse(strength, drawBody)
     if strength <= 0 then return end
     silhouette = silhouette or love.graphics.newShader(SILHOUETTE)
     -- starts part way up, so the hit shows at once
@@ -62,7 +62,7 @@ function Effects.drawHitPulse(e, strength, image, scale)
 
     love.graphics.setShader(silhouette)
     love.graphics.setColor(1, 0.08, 0.08, alpha)
-    e.animation:draw(image, e.x, e.y, 0, scale, scale, 16, 16)
+    drawBody()
     love.graphics.setShader()
 end
 

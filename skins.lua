@@ -66,10 +66,13 @@ local tab = 1                   -- which class is shown
 local selected = 1              -- a tile's number, or one past the tiles for the Back button
 local titleFont, textFont
 
+local Anim = require 'anim'
+
 local function sprite(path, nearest)
     local image = love.graphics.newImage(path)
     if nearest then image:setFilter("nearest", "nearest") end
     local grid = anim8.newGrid(32, 32, image:getDimensions())
+    Anim.register(image, path)
     return { image = image, animation = anim8.newAnimation(grid('1-2', 1, '1-2', 2), 0.2) }
 end
 
