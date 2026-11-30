@@ -16,7 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from charsheet import (Character, OUTLINE, blank, direction, body_point, line, opaque,  # noqa: E402
-                       outline, project, stamp, CELL, FLAT, SCALE, swipe, lance, ring_wave, merge)
+                       outline, project, stamp, CELL, FLAT, DEPTH, SCALE, swipe, lance, ring_wave, merge)
 
 SHOULDER_HEIGHT = 15
 SHOULDER_OUT = 6
@@ -27,6 +27,8 @@ BLADE = 32                  # a long cleaver: its tip reaches most of the way to
 SPINE = 1.5                 # from the middle line of the blade to its straight back
 EDGE = (1.5, 6.5)           # ...and to its cutting edge, near the guard and widest near the tip
 NECK = 4                    # how long the blade stays narrow above the guard
+CARRY = "carry"             # a pose resting the cleaver on the right shoulder
+CARRY_AT = 4                # how far up the blade the shoulder takes its weight
 
 
 # The colors of each part, as the body grids name them, for the Original skin
@@ -301,10 +303,14 @@ BODIES = {
 
 def grip(facing, pose):
     """Where the hands hold the cleaver for a pose (the top of the grip, where the
-    blade starts), and the way the blade points."""
-    turn, elevation = pose
-    sx, sy, sz = body_point(facing, HANDS, 0, SHOULDER_HEIGHT)
+    blade starts), and the way the blade points. A CARRY pose rests the blade on the
+    right shoulder, the grip in front of it."""
+    turn, elevation = pose[0], pose[1]
     dx, dy, dz = direction(facing, turn, elevation)
+    if len(pose) > 2 and pose[2] == CARRY:
+        sx, sy, sz = body_point(facing, SHOULDER_OUT, 0, SHOULDER_HEIGHT + 1)
+        return sx - dx * CARRY_AT, sy - dy * CARRY_AT, sz - dz * CARRY_AT, dx, dy, dz
+    sx, sy, sz = body_point(facing, HANDS, 0, SHOULDER_HEIGHT)
     return sx + dx * ARM, sy + dy * ARM, max(sz - 6, sz + dz * ARM), dx, dy, dz
 
 
@@ -314,7 +320,10 @@ class Warrior(Character):
     skins = SKINS
     # (turn, elevation) in degrees: where the blade points from where the Warrior faces
     # (positive toward its right hand) and how far above level. Both hands always hold it.
-    rest = (40, -35)        # held low and forward, the tip toward the ground
+    # At rest it lies on the right shoulder, the blade back and up behind. Swings are drawn
+    # flat (as long facing north as east, as they reach in the game); resting, it takes
+    # the view's depth like the body, so it leans back rather than standing up.
+    rest = (140, 45, CARRY)  # back, out past the shoulder and up, so it shows from behind too
     # The forehand and backhand sweep the 120 degrees warrior.lua hits (SWING_ARC); the
     # heavy slash comes straight down the middle of its narrower wedge
     attacks = [
@@ -416,11 +425,15 @@ class Warrior(Character):
         arm = dict(pauldron=colors["E"], pauldron_dark=colors["G"], glove=colors["L"], glove_dark=colors["M"])
         arm.update(skin.get("arm", {}))
         hx, hy, hz, dx, dy, dz = grip(facing, pose)
+        carry = len(pose) > 2 and pose[2] == CARRY
+        depth = DEPTH if carry else FLAT
 
         def at(t):      # t along the cleaver from the top of the grip
-            return project(hx + dx * t, hy + dy * t, max(0, hz + dz * t), FLAT)
+            return project(hx + dx * t, hy + dy * t, max(0, hz + dz * t), depth)
 
         layer = blank()
+        # carried, the blade may go behind the body while the hands stay in front
+        blade = blank() if carry else layer
         tip = at(BLADE)
         bx, by = tip[0] - at(0)[0], tip[1] - at(0)[1]
         length = math.hypot(bx, by)
@@ -445,15 +458,15 @@ class Warrior(Character):
                     colour = CLEAVER["edge"]
                 else:
                     colour = CLEAVER["flat"] if w < middle else CLEAVER["blade"]
-                stamp(layer, cx + px * w, cy + py * w, opaque(colour))
+                stamp(blade, cx + px * w, cy + py * w, opaque(colour))
                 w += 0.5
         hole = at(BLADE - 5)     # the hole near the tip
         hw = (EDGE[1] - SPINE) / 2 * side_on - 1
-        stamp(layer, hole[0] + px * hw - 0.5, hole[1] + py * hw - 0.5, opaque(CLEAVER["spine"]), 2)
+        stamp(blade, hole[0] + px * hw - 0.5, hole[1] + py * hw - 0.5, opaque(CLEAVER["spine"]), 2)
         # guard, across the blade
         g = at(0.5)
-        line(layer, (g[0] - px * 3.5, g[1] - py * 3.5), (g[0] + px * 3.5, g[1] + py * 3.5), opaque(CLEAVER["guard"]))
-        stamp(layer, *g, opaque(CLEAVER["guard_light"]))
+        line(blade, (g[0] - px * 3.5, g[1] - py * 3.5), (g[0] + px * 3.5, g[1] + py * 3.5), opaque(CLEAVER["guard"]))
+        stamp(blade, *g, opaque(CLEAVER["guard_light"]))
         # the long grip, wrapped, and its pommel
         for i in range(int(GRIP * 2) + 1):
             t = -GRIP * i / (GRIP * 2)
@@ -461,7 +474,7 @@ class Warrior(Character):
         stamp(layer, *at(-GRIP - 0.5), opaque(CLEAVER["guard"]), 2)
         # the arms, each from its shoulder to its hand on the grip
         for side, t in ((SHOULDER_OUT, -1.5), (-SHOULDER_OUT, -GRIP + 2)):
-            s = project(*body_point(facing, side, 0, SHOULDER_HEIGHT), FLAT)
+            s = project(*body_point(facing, side, 0, SHOULDER_HEIGHT), depth)
             h = at(t)
             line(layer, s, h, opaque(colors["G"]), 3)
             line(layer, s, h, opaque(colors["E"]))
@@ -470,10 +483,11 @@ class Warrior(Character):
             stamp(layer, s[0] - 1, s[1] + 1, opaque(colors["F"]))
             stamp(layer, h[0] - 1, h[1] - 1, opaque(arm["glove"]), 2)
             stamp(layer, h[0], h[1], opaque(arm["glove_dark"]))
-        layer = outline(layer)
         # in front of the body unless the blade reaches away from the viewer
-        mid_depth = hy + dy * BLADE / 2
-        return layer, mid_depth > -3
+        blade_front = hy + dy * BLADE / 2 > -3
+        if carry:       # the hands, in front of the chest unless facing away
+            return [(outline(blade), blade_front), (outline(layer), hy > -2)]
+        return outline(layer), blade_front
 
     def swept(self, facing, before, after):
         """A solid crescent over the path the blade swept between two poses, brightest

@@ -308,7 +308,9 @@ class Character:
                swipe sheets written as sprites/<skin>_<name>.png; see `swipe`
     shows      {attack frame: (effect, row, frame, flip)}: which effect frame goes with
                an attack frame, only for previews (the class's module decides in game)
-    held(facing, pose, skin)   -> (layer, in front of the body?) for what is in hand, or None
+    held(facing, pose, skin)   -> (layer, in front of the body?) for what is in hand, a
+               list of them for parts that go either side (a blade behind, hands in
+               front), or None
     swept(facing, before, after) -> layer streaking behind a frame with `smear`, or None
     retag(direction, x, y, letter) -> the letter to color it as, to split one color
                into parts a skin can color apart
@@ -406,7 +408,8 @@ class Character:
     def frame(self, direction, facing, legs, pose, previous, skin, around):
         cell = blank()
         top, bottom = self.body_layers(direction, legs, skin)
-        weapon, in_front = self.held(facing, pose, skin) or (None, True)
+        held = self.held(facing, pose, skin) or []
+        held = [held] if isinstance(held, tuple) else held
         if previous:
             streak = self.swept(facing, previous, pose)
             if streak:
@@ -414,15 +417,17 @@ class Character:
         for layer, depth in around:
             if depth <= 1:
                 over(cell, layer)
-        if weapon and not in_front:
-            over(cell, weapon)
+        for layer, in_front in held:
+            if not in_front:
+                over(cell, layer)
         over(cell, bottom)      # legs first, so a lifted one tucks behind the body
         over(cell, top)
         for layer, depth in around:
             if depth > 1:
                 over(cell, layer)
-        if weapon and in_front:
-            over(cell, weapon)
+        for layer, in_front in held:
+            if in_front:
+                over(cell, layer)
         return cell
 
     def build(self, skin):
