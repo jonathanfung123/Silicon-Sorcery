@@ -22,13 +22,12 @@ local function arms(left, right)
              right = { x = right[1], y = right[2], w = right[3], h = right[4], px = right[5], py = right[6] } }
 end
 local WARRIOR_ARMS = arms({ 5, 14, 5, 8, 9, 15 }, { 22, 14, 5, 8, 23, 15 })     -- turn at the shoulder
+local BRAWLER_ARMS = arms({ 1, 18, 9, 7, 6, 21 }, { 22, 18, 9, 7, 26, 21 })
 local PLAYER_ARMS = {       -- by image file; a Brawler's "arms" are the gloves
     warrior = WARRIOR_ARMS, warrior_black_knight = WARRIOR_ARMS,
     warrior_paladin = WARRIOR_ARMS, warrior_viking = WARRIOR_ARMS,
-    brawler = arms({ 1, 20, 5, 6, 3.5, 23 }, { 20, 19, 8, 8, 24, 23 }),
-    brawler_boxer = arms({ 2, 14, 8, 9, 6, 18.5 }, { 21, 17, 10, 9, 26, 21 }),
-    brawler_endoskeleton = arms({ 2, 18, 8, 9, 6, 22 }, { 21, 18, 8, 9, 25, 22 }),
-    brawler_luchador = arms({ 2, 19, 8, 8, 6, 22.5 }, { 21, 19, 8, 8, 25, 22.5 }),
+    brawler = BRAWLER_ARMS, brawler_boxer = BRAWLER_ARMS,
+    brawler_endoskeleton = BRAWLER_ARMS, brawler_luchador = BRAWLER_ARMS,
 }
 
 -- Splits the first frame into each arm and the body without it
