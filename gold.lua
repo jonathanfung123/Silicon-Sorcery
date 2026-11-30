@@ -1,13 +1,14 @@
--- Gold: dropped by slain monsters and collected at once, with coins flying to the
--- player for show. Stronger monsters drop it more often and in larger amounts; a boss
--- always drops C.GOLD_BOSS. Summoned extras (bats, called-in grunts) drop none.
+-- Scrap, the game's money (called "gold" in the code): dropped by slain monsters and
+-- collected at once, with bits of metal flying to the player for show. Stronger
+-- monsters drop it more often and in larger amounts; a boss always drops C.GOLD_BOSS.
+-- Summoned extras (bats, called-in grunts) drop none.
 -- Uses the global `player` from main.lua.
 
 local C = require 'constants'
 
 local Gold = {}
 
-local coins = {}        -- flying to the player; only the look, the gold is already counted
+local coins = {}        -- bits flying to the player; only the look, the scrap is already counted
 
 -- How much a monster is worth compared with a plain grunt
 local WEIGHTS = { grunt = 1, shooter = 1.2, mummy = 1.5, worm = 2, vampire = 3, tank = 4 }
@@ -28,7 +29,7 @@ function Gold.roll(e, waveSize)
     return math.max(1, math.floor(worth / chance * (0.8 + 0.4 * math.random()) + 0.5))
 end
 
--- Adds the gold and sends a few coins from (x, y) to the player
+-- Adds the scrap and sends a few bits of it from (x, y) to the player
 function Gold.drop(x, y, amount)
     if amount <= 0 then return end
     player.gold = player.gold + amount
@@ -37,6 +38,7 @@ function Gold.drop(x, y, amount)
         table.insert(coins, {
             x = x, y = y, vx = math.cos(a) * 120, vy = math.sin(a) * 120 - 60,
             t = -i * 0.04,          -- a short stagger
+            piece = math.random(3), spin = math.random() * 12 - 6,
         })
     end
 end
@@ -58,19 +60,29 @@ function Gold.update(dt)
     end
 end
 
--- A small gold coin; also used by the HUD and the shop
-function Gold.drawCoin(x, y, r)
-    love.graphics.setColor(0.55, 0.38, 0.05, 1)
-    love.graphics.circle("fill", x, y + 1, r)
-    love.graphics.setColor(1, 0.82, 0.2, 1)
-    love.graphics.circle("fill", x, y, r)
-    love.graphics.setColor(1, 0.95, 0.6, 1)
-    love.graphics.circle("fill", x - r * 0.3, y - r * 0.3, r * 0.35)
+local PIECES = { "scrap_nut", "scrap_gear", "scrap_bolt" }
+local pictures
+
+-- A small piece of scrap about r in radius: a nut, unless `piece` picks another.
+-- Also used by the HUD and the shop.
+function Gold.drawScrap(x, y, r, piece, angle)
+    if not pictures then
+        pictures = {}
+        for i, name in ipairs(PIECES) do
+            pictures[i] = love.graphics.newImage("sprites/" .. name .. ".png")
+            pictures[i]:setFilter("nearest", "nearest")
+        end
+    end
+    local image = pictures[piece or 1]
+    local w, h = image:getDimensions()
+    local s = 2.4 * r / w
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.draw(image, x, y, angle or 0, s, s, w / 2, h / 2)
 end
 
 function Gold.draw()
     for _, c in ipairs(coins) do
-        if c.t > 0 then Gold.drawCoin(c.x, c.y, 4) end
+        if c.t > 0 then Gold.drawScrap(c.x, c.y, 5, c.piece, c.t * c.spin) end
     end
     love.graphics.setColor(1, 1, 1, 1)
 end

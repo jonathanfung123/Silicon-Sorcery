@@ -46,7 +46,6 @@ C.SMASH_BLAST_DIST = 175            -- where along the cone the punch's explosio
 C.SMASH_HITSTOP = 0.14              -- everything holds still as it lands
 C.SMASH_SHOW_TIME = 1.4             -- how long the explosion is drawn
 
-C.BOSS_HEAL_PCT = 0.5             -- share of max HP restored for clearing a boss round
 C.HEALTH_GLOBE_X = 54             -- the health globe, tucked into the bottom left corner
 C.HEALTH_GLOBE_BOTTOM = 54        -- its centre, up from the bottom of the screen
 C.HEALTH_GLOBE_RADIUS = 42
@@ -54,15 +53,21 @@ C.ACTIVE_COOLDOWN_MULT = 2      -- every active skill's cooldown, now that a run
 C.NON_WIZARD_COOLDOWN_MULT = 0.5  -- every class but the Wizard recharges in this share of the time
 C.DOUBLE_UPGRADE_CHANCE = 0.05   -- chance per offered minor upgrade to be doubled
  
--- Gold (see gold.lua) and the shop after each boss round (see shop.lua)
-C.GOLD_PER_ROUND = 36              -- a round's regular monsters are worth about this much together
+-- Scrap, "gold" in the code (see gold.lua), and the shop after each boss round (see shop.lua)
+C.GOLD_PER_ROUND = 36              -- a round's regular monsters are worth about this much scrap together
 C.GOLD_BOSS = 100                  -- a boss always drops this
-C.GOLD_BASE_CHANCE = 0.35          -- a grunt's chance to drop gold; stronger monsters drop more often
+C.GOLD_BASE_CHANCE = 0.35          -- a grunt's chance to drop scrap; stronger monsters drop more often
 C.GOLD_AVERAGE_WEIGHT = 1.15       -- how much a typical monster is worth compared with a grunt
 C.GOLD_LEVEL_STEP = 0.3            -- each monster level above the first is worth this much more
 C.SHOP_RELIC_PRICES = { common = 50, rare = 100, epic = 150, legendary = 200 }
 C.SHOP_PRICE_VARIANCE = 0.15
 C.SHOP_BOON_PRICE = 50
+C.SHOP_HEAL_PRICE = 50
+C.SHOP_LIFE_CHANCE = 0.15          -- a shop visit's chance to stock an Extra Life, in the third relic's place
+C.SHOP_LIFE_PRICE = 300
+C.EXTRA_LIFE_HP_PCT = 0.5          -- share of max HP you get back up with
+C.EXTRA_LIFE_INVULN_TIME = 2       -- seconds nothing can hit you afterwards
+C.SHOP_HEAL_PCT = 0.5              -- share of max HP the shop's healing restores
 C.SHOP_SKILL_PRICE = 100
 C.SHOP_REALLOCATE_PRICE = 100
 C.MASTERY_EVERY_ROUNDS = 5         -- a mastery can be activated after every 5th (boss) round

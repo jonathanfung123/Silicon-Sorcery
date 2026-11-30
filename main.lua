@@ -1717,7 +1717,7 @@ local function nextReward()
                 table.insert(choices, {
                     id = "cancel_realloc", label = "Cancel: keep your masteries",
                     text = "You keep your masteries as they are.",
-                    card = { title = "Cancel", detail = "Keep your masteries and get your gold back.",
+                    card = { title = "Cancel", detail = "Keep your masteries and get your scrap back.",
                              icon = "shield", tag = "Refund" },
                     apply = function()
                         player.gold = player.gold + C.SHOP_REALLOCATE_PRICE
@@ -1829,6 +1829,7 @@ end
 -- while the shop portal is open.
 local function makeShopOffer()
     local offer = { relics = {} }
+    offer.life = not player.extraLife and math.random() < C.SHOP_LIFE_CHANCE     -- only one at a time
     for _, found in ipairs(Relics.shopOffer(player, 3)) do
         local base = C.SHOP_RELIC_PRICES[found.rarity.id] or 100
         local price = math.floor(base * (1 + (math.random() * 2 - 1) * C.SHOP_PRICE_VARIANCE) + 0.5)
@@ -1852,6 +1853,11 @@ local function shopWares()
                          unavailable = "Sold out" }
         end
     end
+    if shopOffer.life then      -- a rare find, where the third relic would be
+        wares[3] = { title = "Extra Life", detail = "Die and you get back up with half your health. Carry one.",
+                     tag = "Rare find", icon = "heart", art = "extra_life", border = { 1, 0.45, 0.55 },
+                     price = C.SHOP_LIFE_PRICE, sold = shopOffer.lifeSold }
+    end
     wares[4] = { title = "Boon", detail = "Choose one of three boons, like the one after each round.",
                  tag = "Minor upgrade", icon = "up", iconColor = { 0.55, 0.9, 0.55 }, price = C.SHOP_BOON_PRICE,
                  sold = shopOffer.boonSold }
@@ -1865,6 +1871,12 @@ local function shopWares()
                  tag = "Mastery", icon = "rings", iconColor = { 1, 0.82, 0.25 }, border = { 1, 0.82, 0.25 },
                  price = C.SHOP_REALLOCATE_PRICE, sold = shopOffer.reallocSold,
                  unavailable = not canRealloc and not shopOffer.reallocSold and "No mastery to change" or nil }
+    local missing = player.maxHp - player.hp
+    wares[7] = { title = "Repairs",         -- the bar beside Leave: the only healing between rounds
+                 detail = string.format("+%d HP  (%d / %d)", math.floor(math.min(missing, player.maxHp * C.SHOP_HEAL_PCT)),
+                     math.ceil(player.hp), math.floor(player.maxHp)),
+                 price = C.SHOP_HEAL_PRICE, sold = shopOffer.healSold,
+                 unavailable = missing < 1 and not shopOffer.healSold and "Full health" or nil }
     return wares
 end
 
@@ -1891,15 +1903,20 @@ local function buyWare(i)
     local ware = shopWares()[i]
     if ware.sold or ware.unavailable then return end
     if player.gold < ware.price then
-        Shop.flash("Not enough gold.")
+        Shop.flash("Not enough scrap, friend.")
         return
     end
     player.gold = player.gold - ware.price
-    if i <= 3 then
+    if i == 3 and shopOffer.life then
+        player.extraLife = true
+        shopOffer.lifeSold = true
+        Shop.flash("Don't waste it. I only had the one.")
+        Sfx.play("level")
+    elseif i <= 3 then
         local item = shopOffer.relics[i]
         Relics.grant(player, { rarity = item.rarity, relic = item.relic })
         item.sold = true
-        Shop.flash("You bought the " .. item.relic.name .. ".")
+        Shop.flash("The " .. item.relic.name .. " is yours. Pleasure!")
         Sfx.play("level")
     elseif i == 4 then
         shopOffer.boonSold = true
@@ -1919,6 +1936,11 @@ local function buyWare(i)
         table.insert(pendingRewards, 1, "realloc")
         nextReward()
         return
+    elseif i == 7 then
+        player.hp = math.min(player.maxHp, player.hp + player.maxHp * C.SHOP_HEAL_PCT)
+        shopOffer.healSold = true
+        Shop.flash("Patched you right up.")
+        Sfx.play("level")
     end
     Shop.refresh(shopWares())
 end
@@ -1941,14 +1963,6 @@ local function finishRound()
         table.insert(pendingRewards, "mastery")
     end
     damageNumbers = {}
-    if Boss.isBossRound(round) then
-        local healed = math.min(player.maxHp - player.hp, player.maxHp * C.BOSS_HEAL_PCT)
-        if healed > 0 then      -- the number shows once the rewards are chosen
-            player.hp = player.hp + healed
-            table.insert(damageNumbers, { x = player.x, y = player.y - 50,
-                text = "+" .. math.floor(healed), stat = "heal", timer = 0 })
-        end
-    end
     nextReward()
 end
  
@@ -2370,6 +2384,7 @@ function resetGame()
         relics = {},                -- names of relics taken
         ownedRelics = {},           -- relic ids already taken, so none is given twice
         scrapCount = 0,             -- Ancient Scrap, the relic that does nothing
+        extraLife = false,          -- bought in the shop, used up when you would die
         relicBonus = Relics.newBonus(),
         -- Celestial Cloak
         cloakActive = false,
@@ -2408,7 +2423,7 @@ function resetGame()
         killHeal = 0,           -- Bloodthirst
         lifesteal = 0,          -- share of damage dealt leeched back as health
         critChance = 0,         -- chance a hit is a critical strike; past 1 does nothing
-        gold = 0,               -- from slain monsters, spent in the shop
+        gold = 0,               -- scrap from slain monsters, spent in the shop
         leech = {},             -- health each running leech still has to give back
         rageCharge = 0,         -- Warrior's Rage (see warrior.lua)
         rageTime = 0,
@@ -2576,7 +2591,22 @@ local function dismissEscorts()
     Desert.reset()
 end
 
+-- The Extra Life bought in the shop: get back up where you fell, once
+local function useExtraLife()
+    player.extraLife = false
+    player.hp = player.maxHp * C.EXTRA_LIFE_HP_PCT
+    player.status = Levels.newStatus()      -- poison and burn would only finish you off again
+    player.invulnTimer = C.EXTRA_LIFE_INVULN_TIME
+    enemyShots, boulders = {}, {}
+    Desert.reset()
+    table.insert(blasts, { x = player.x, y = player.y, radius = 90,
+                           timer = C.PORTAL_BLAST_TIME, color = { 1, 0.85, 0.4 } })
+    table.insert(damageNumbers, { x = player.x, y = player.y - 50, text = "Revived!", stat = "heal", timer = 0 })
+    Sfx.play("level")
+end
+
 function love.gameplay(dt)
+    if player.hp <= 0 and player.extraLife then useExtraLife() end
     if player.hp <= 0 then
         Records.save()
         love.update = love.gameover
@@ -3090,7 +3120,7 @@ local function drawTutorial()
  
     y = y + 8
     heading("STATS")
-    entry("Health", "You lose when it reaches 0. Beating a boss restores half.")
+    entry("Health", "You lose when it reaches 0. The shop sells healing.")
     entry("Armor", "Flat damage removed from every hit, after damage reduction. Hits always deal at least 1.")
     entry("Damage reduction", "Percent of incoming damage ignored, up to 95%.")
     entry("Physical and magic power", "The base damage of physical and magic attacks. Multipliers add a percent bonus.")
@@ -3420,7 +3450,7 @@ function drawPauseMenu()
             .. " (+" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " damage)",
         "    Cast speed: " .. pct(player.castSpeed),
         "",
-        "Gold: " .. player.gold,
+        "Scrap: " .. player.gold,
         "",
         "Relic bonuses",
     }
@@ -3879,6 +3909,13 @@ local function drawScreen()
         love.graphics.printf(text, 10, y, screenWidth - 20, align)
     end
     drawHealthGlobe(C.HEALTH_GLOBE_X, screenHeight - C.HEALTH_GLOBE_BOTTOM, C.HEALTH_GLOBE_RADIUS)
+    if player.extraLife then        -- sitting on top of the globe while you carry one
+        local art = RewardPick.picture("extra_life")
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.draw(art, C.HEALTH_GLOBE_X,
+            screenHeight - C.HEALTH_GLOBE_BOTTOM - C.HEALTH_GLOBE_RADIUS - 18, 0, 1.5, 1.5,
+            art:getWidth() / 2, art:getHeight() / 2)
+    end
     love.graphics.setFont(hudFont)
     hudText("Kills: " .. score, 10, "left")
     local golemRows = Golems.drawHud(defaultFont, 10, 44)    -- each golem's health, under the kills
@@ -3895,14 +3932,14 @@ local function drawScreen()
         hudText("Round " .. round, 10, "right")
         hudText("Enemies left: " .. (toSpawn + #enemies + Desert.pending()), 42, "right")
     end
-    do      -- gold, under the round counters
+    do      -- scrap, under the round counters
         local text = tostring(player.gold)
         local tw = hudFont:getWidth(text)
         local tx = screenWidth - 10 - tw
-        Gold.drawCoin(tx - 14, 74 + hudFont:getHeight() / 2, 8)
+        Gold.drawScrap(tx - 16, 74 + hudFont:getHeight() / 2, 9)
         love.graphics.setColor(0, 0, 0, 1)
         love.graphics.print(text, tx + 1, 75)
-        love.graphics.setColor(1, 0.85, 0.3, 1)
+        love.graphics.setColor(0.85, 0.9, 1, 1)
         love.graphics.print(text, tx, 74)
         love.graphics.setColor(1, 1, 1, 1)
     end
