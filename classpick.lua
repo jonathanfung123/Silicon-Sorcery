@@ -75,7 +75,10 @@ local WEAPON_TOP = 190          -- where the text starts, below the tile's top
 local HEADING_STEP = 26         -- a heading, down to its text
 local SECTION_GAP = 14
 
+local BACK = { x = 10, y = 30, w = 84, h = 32 }    -- the button back to the main menu
+
 local selected = 1
+local overBack = false
 local openedAt = 0
 local titleFont, nameFont, headingFont, textFont, footerFont
 local classTop                  -- where the Class section starts, the same on every tile
@@ -138,6 +141,10 @@ local function tileAt(x, y)
     end
 end
 
+local function onBack(x, y)
+    return x >= BACK.x and x <= BACK.x + BACK.w and y >= BACK.y and y <= BACK.y + BACK.h
+end
+
 local function ready()
     return love.timer.getTime() - openedAt >= INPUT_DELAY
 end
@@ -157,6 +164,7 @@ function ClassPick.open()
     load()
     fit()
     selected = 1
+    overBack = false
     openedAt = love.timer.getTime()
 end
 
@@ -179,12 +187,14 @@ function ClassPick.keypressed(key)
 end
 
 function ClassPick.mousemoved(x, y)
+    overBack = onBack(x, y)
     selected = tileAt(x, y) or selected
 end
 
--- Returns the clicked tile's number, or nil
+-- Returns the clicked tile's number, "back" for the Back button, or nil
 function ClassPick.mousepressed(x, y, button)
     if button ~= 1 or not ready() then return end
+    if onBack(x, y) then return "back" end
     local i = tileAt(x, y)
     if i then selected = i end
     return i
@@ -245,11 +255,21 @@ function ClassPick.draw()
 
     for i, c in ipairs(CLASSES) do drawTile(i, c) end
 
+    love.graphics.setColor(0.08, 0.08, 0.12, 0.94)
+    love.graphics.rectangle("fill", BACK.x, BACK.y, BACK.w, BACK.h, 8, 8)
+    if overBack then love.graphics.setColor(1, 0.82, 0.25, 1) else love.graphics.setColor(0.45, 0.45, 0.55, 1) end
+    love.graphics.setLineWidth(2)
+    love.graphics.rectangle("line", BACK.x, BACK.y, BACK.w, BACK.h, 8, 8)
+    love.graphics.setLineWidth(1)
+    love.graphics.setFont(footerFont)
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.printf("Back", BACK.x, BACK.y + (BACK.h - footerFont:getHeight()) / 2, BACK.w, "center")
+
     love.graphics.setFont(footerFont)
     love.graphics.setColor(1, 1, 1, 0.9)
     love.graphics.printf("Each class learns its own skills.", 0, TOP + HEIGHT + 14, screenWidth, "center")
     love.graphics.setColor(1, 1, 1, 0.6)
-    love.graphics.printf("Click a tile, or use A / D then Enter.", 0, TOP + HEIGHT + 38, screenWidth, "center")
+    love.graphics.printf("Click a tile, or use A / D then Enter. Escape goes back.", 0, TOP + HEIGHT + 38, screenWidth, "center")
     love.graphics.setColor(1, 1, 1, 1)
 end
 

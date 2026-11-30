@@ -315,7 +315,7 @@ Portals appear only when the map changes. Once you have chosen your rewards afte
 
 Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building and stacking like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
 
-Each run starts on the class screen, with a tile each for **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage) and **Golemancer** (focus, magic damage, summons golems). Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
+Each run starts on the class screen, with a tile each for **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage) and **Golemancer** (focus, magic damage, summons golems). Click a tile, or use **A** / **D** then **Enter**; **Back** or **Escape** returns to the main menu. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
 
 **Rage** (Warrior)
 

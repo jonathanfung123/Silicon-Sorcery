@@ -1765,6 +1765,10 @@ end
 local function pickClass(i)
     if not i then return end
     pickingClass = false
+    if i == "back" then
+        openMenu()
+        return
+    end
     narrator:choose(i)
     if not narrator:isOpen() then finishIntro() end
 end
@@ -1832,6 +1836,12 @@ function love.keypressed(key)
         return
     end
  
+    -- Back out of the class tiles. Checked before pausing, which takes Escape too.
+    if love.update == love.introDialogue and pickingClass and (key == "escape" or key == "backspace") then
+        pickClass("back")
+        return
+    end
+
     --Pause / resume 
     if key == "escape" or key == "e" then
         if love.update == love.gameplay then
