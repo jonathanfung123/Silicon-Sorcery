@@ -97,15 +97,13 @@ end
 local plagueVials = {}      -- Spreading Plague vials still in the air
 local icePatches = {}       -- Ice Arrow: patches of ice that slow enemies on them
 
--- Spreading Plague puts the same Poison on enemies that green monsters put on the player
--- (see levels.lua): each dose adds time, and once it is maxed, stacks.
+-- Spreading Plague: a poisoned enemy stays poisoned until it dies (see updatePlague)
 local function isPoisoned(e)
-    return e.status ~= nil and e.status.poison > 0
+    return e.poisoned == true
 end
 
 local function poisonEnemy(e)
-    e.status = e.status or Levels.newStatus()
-    Levels.poison(e.status)
+    e.poisoned = true
 end
 
 -- Poisons the closest unpoisoned enemy within C.PLAGUE_SPREAD_RANGE of a point.
@@ -158,7 +156,6 @@ local function damageEnemy(index, amount, stat, raw)
     if not raw then
         amount = amount * Levels.damageMult(player.status)     -- weaker while burning or shocked
         amount = amount * Warrior.damageMult(e)                 -- Executioner and Rage
-        if e.status then amount = amount * Levels.takenMult(e.status) end   -- poisoned: takes more
         amount = amount * (1 + Golems.damageBonus())            -- Fire Golem
     end
     -- critical strike: a chance for extra damage (chance past 100% does nothing)
@@ -619,20 +616,33 @@ local function drawPlagueVials()
     love.graphics.setColor(1, 1, 1, 1)
 end
  
--- Runs each enemy's poison. Like the player's, every tick takes a share of max health
--- (more with stacks), here split into a magic half and a physical half.
+-- Damages poisoned enemies once per second (sooner with cast speed): a share of magic
+-- power and a share of physical power each tick
 local function updatePlague(dt)
+    if not Skills.on(player, "spreading_plague") then return end
+
+    player.plagueTimer = player.plagueTimer + dt * player.castSpeed
+    if player.plagueTimer < 1 then return end
+    player.plagueTimer = player.plagueTimer - 1
+
     local damageMult = Skills.mods(player, "spreading_plague").damage
-    for i = #enemies, 1, -1 do
-        local e = enemies[i]
-        if e.status then
-            for _, share in ipairs(Levels.update(e.status, dt)) do
-                local half = e.maxHp * share * damageMult / 2
-                damageEnemy(i, half, "magic", true)                         -- blue number
-                if enemies[i] == e then damageEnemy(i, half, "physical", true) end   -- red number
-                if enemies[i] ~= e then break end                           -- it died
+    local hosts = {}
+    for _, e in ipairs(enemies) do
+        if e.poisoned then table.insert(hosts, e) end
+    end
+
+    local function hit(host, stat)
+        for i, e in ipairs(enemies) do
+            if e == host then
+                damageEnemy(i, getPower(stat) * C.PLAGUE_PCT * damageMult, stat == "magic" and "magic" or "physical")
+                return
             end
         end
+    end
+
+    for _, host in ipairs(hosts) do
+        hit(host, "magic")     -- blue number
+        hit(host, "attack")    -- red number (skipped if the magic hit already killed it)
     end
 end
 
@@ -1096,6 +1106,7 @@ local skillEffects = {
     end,
     spreading_plague = function()
         player.hasPlague = true
+        player.plagueTimer = 0
     end,
     immolate = function()
         player.immolateTimer = 0
@@ -2091,6 +2102,7 @@ function resetGame()
         armorPowerPct = 0,
         -- Spreading Plague
         hasPlague = false,
+        plagueTimer = 0,
         -- Portal Jump
         portalBuffTimer = 0,
         -- Immolate
@@ -2914,7 +2926,7 @@ function drawPauseMenu()
  
     local footer = "Tab or A / D switches screens  -  W / S and Enter for buttons  -  Escape or E resumes"
     if pauseTab == "tree" then
-        Progression.draw(player, boxX, boxY + 45, boxW)
+        Progression.draw(player, boxX, boxY + 52, boxW, boxH - 52 - 30)
         love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
         return
     end

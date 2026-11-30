@@ -51,6 +51,8 @@ The window opens at 1200x900 where there is room. Drag its edges to resize it, o
 
 The main menu has **Start**, **Tutorial**, **Accomplishments**, **Skins**, **Replay story** (once you have seen the story) and **Quit**. Choose with **W** / **S** or the mouse, and confirm with **Enter**, **Space** or a click. **T** also opens the tutorial.
 
+The pause screen's skill tree tab lists your class's active skills on the left and shows its mastery tree on the right, gold where taken. Hover over a skill or a mastery to read what it does, its cooldown and tags, and for a locked mastery what it needs first.
+
 Going to the main menu from the pause screen keeps your run: the menu then offers **Resume** and **New game**. The run is held only while the game is open; quitting, or starting a new run, discards it.
 
 **Skins** changes how each class looks, with a tab per class:
@@ -121,7 +123,7 @@ Tanks and bosses are never knocked back.
 | --- | --- | --- | --- |
 | Giant Fireball | Active | 5 | A large fireball (2x M) that pierces enemies and travels to the aimed point, where it bursts into 8 fireballs |
 | Frostbite Staff | Active | 2.5 | A 60° cone of 7 icicles (1.5x M each) that slow by 30% for 2 s |
-| Spreading Plague | Active | 6 | Lobs 3 poison vials in a fan toward the cursor. They fly over enemies as far as the cursor was when cast, then shatter, giving every enemy within 70 pixels the same kind of Poison that green monsters give you, though stronger: 4 s per vial, up to 10 s, then each further vial adds a stack. A poisoned enemy loses 4% of its max HP every second (half magic, half physical, scaled by damage relics) and takes 50% more damage, each stack adding 1% to both. When its host dies, one dose of poison jumps to the closest unpoisoned enemy within 150 pixels, or is lost if there is none |
+| Spreading Plague | Active | 6 | Lobs 3 poison vials in a fan toward the cursor. They fly over enemies as far as the cursor was when cast, then shatter, poisoning every enemy within 70 pixels. Each takes 0.3x M plus 0.3x P every second (sooner with cast speed) until it dies. When its host dies, the poison jumps to the closest unpoisoned enemy within 150 pixels, or is lost if there is none |
 | Arcane Orbit | Passive | - | 3 orbs circle you (radius 120), 2x M on touch, at most every 0.5 s per enemy. Spin speed follows cast speed |
 | Immolate | Passive | - | +25 max HP. Burns nearby enemies every second for 0.5x M plus 10% of your max HP. Radius grows with max HP, from 80 up to 260 |
 | Celestial Cloak | Mastery | 10 | Forms by itself: 50% damage reduction and 1.5x M per second within 90. Fades 1 s after you are hit, then recharges |

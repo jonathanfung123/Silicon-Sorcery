@@ -44,7 +44,7 @@ Skills.list = {
     { id = "spreading_plague", weapon = "wand", name = "Spreading Plague", short = "Plague", pool = "Wizard", type = "active",
       cooldown = 6, tags = { "projectile", "magic", "physical", "area", "cooldown", "ranged" },
       text = "A sickly green mist clings to your hands.",
-      desc = "Lob 3 vials of poison toward the cursor. Each flies as far as the cursor is, then shatters, poisoning every enemy around it. Poison hurts them every second, makes them take more damage, and stacks. It spreads when a poisoned enemy dies." },
+      desc = "Lob 3 vials of poison toward the cursor. Each flies as far as the cursor is, then shatters, poisoning every enemy around it. The poison hurts them every second, and spreads when a poisoned enemy dies." },
     { id = "arcane_orbit", weapon = "wand", name = "Arcane Orbit", pool = "Wizard", type = "passive",
       tags = { "projectile", "magic", "area" },
       text = "Orbs of power circle you.",

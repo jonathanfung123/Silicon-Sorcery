@@ -96,6 +96,7 @@ C.PLAGUE_VIAL_SPREAD = 15     -- degrees between the vials
 C.PLAGUE_VIAL_SPEED = 420     -- pixels per second
 C.PLAGUE_VIAL_MIN_DISTANCE = 40  -- how far a vial flies when the cursor is right on the player
 C.PLAGUE_VIAL_ARC = 55        -- how high the lob rises (pixels)
+C.PLAGUE_PCT = 0.3            -- per second, as a fraction of magic power and of physical power
 C.PLAGUE_SPLASH_RADIUS = 70   -- enemies this close to a shattering vial are poisoned
 C.PLAGUE_SPREAD_RANGE = 150   -- how far the poison can jump when its host dies (center to center)
 C.PORTAL_RADIUS = 100         -- blast radius at the landing spot
