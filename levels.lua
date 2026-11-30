@@ -4,9 +4,7 @@
 local Levels = {}
 
 local ROUNDS_PER_LEVEL = 5      -- a new level joins every this many rounds
-local NEWEST_SHARE = 0.20       -- share of a wave the newest level starts with
-local NEWEST_STEP = 0.10        -- growing by this each round
-local NEWEST_MAX = 0.60
+local MIX_ROUND = 26            -- the steel arena, where every element fights together
 
 -- hp, damage and speed multiply the round's values; color is the sheen
 Levels.list = {
@@ -38,29 +36,22 @@ function Levels.newest(round)
     return math.min(#Levels.list, 1 + math.floor((math.max(1, round) - 1) / ROUNDS_PER_LEVEL))
 end
 
--- How many of each level a wave of `size` holds: { [level] = count }.
--- The newest takes a growing share; older ones split the rest, higher ones getting more.
+-- How many of each level a wave of `size` holds: { [level] = count }. Each map has only
+-- its own level; the steel arena splits the wave between the four with an effect.
 function Levels.counts(round, size)
     local newest = Levels.newest(round)
     local counts = {}
-    if newest == 1 then
-        counts[1] = size
+    if round < MIX_ROUND then
+        counts[newest] = size
         return counts
     end
 
-    local since = round - ((newest - 1) * ROUNDS_PER_LEVEL + 1)
-    local share = math.min(NEWEST_MAX, NEWEST_SHARE + NEWEST_STEP * since)
-    counts[newest] = math.floor(size * share + 0.5)
-
-    local rest = size - counts[newest]
-    local weights = newest * (newest - 1) / 2      -- 1 + 2 + ... + (newest - 1)
-    local left = rest
-    for level = 1, newest - 1 do
-        counts[level] = math.floor(rest * level / weights)
-        left = left - counts[level]
+    local mixed = newest - 1                    -- levels 2 and up
+    for level = 2, newest do
+        counts[level] = math.floor(size / mixed)
+        -- rounding leftovers go to the highest levels
+        if newest - level < size % mixed then counts[level] = counts[level] + 1 end
     end
-    -- rounding leftovers go to the highest of the older levels
-    counts[newest - 1] = counts[newest - 1] + left
     return counts
 end
 

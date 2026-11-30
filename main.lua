@@ -3198,7 +3198,7 @@ local function drawTutorial()
     entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Potions sometimes drop and soon vanish. Every 5th round is a boss: kill it to win, then choose a mastery.")
     entry("Skills", "Choose a first skill as you start. Bosses reward a mastery or an active. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
-    entry("Monster levels", "Tougher ones join every 5 rounds: yellow (shock), green (poison), red (burn) and ice (freeze). Vampires leech: damage heals them. Dark Mages heal; Sludges spill pools.")
+    entry("Monster levels", "Each new map is tougher: yellow (shock), green (poison), red (burn) and ice (freeze). Vampires leech: damage heals them. Dark Mages heal; Sludges spill pools.")
     entry("Maps", "After a boss, walk into the portal. New maps have hazards: dash to cross them.")
  
     y = y + 8

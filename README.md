@@ -345,28 +345,28 @@ Armor scales every hit down: a hit deals 100 / (100 + armor) of its damage, so 5
 
 - **Shooters** (purple, from round 3) keep their distance and fire slow shots you can dodge. Every 5 rounds they add a bullet to each volley, fanned out: 2 from round 6, 3 from 11, 4 from 16 and 5 from 21.
 - **Tanks** (large and red, from round 6) are slow, very tough and hit twice as hard. They call in grunts and throw boulders: move out of the red circle before it lands.
-- **Vampires** (caped, from round 11) keep their distance and summon swarms of very fast bats. The bats circle you, dive together, then circle again. A hit from a bat or vampire leeches you for 6 seconds, restarting on each new bite: all health you lose, from anything, goes to the vampire, even above its starting health. Killing the vampire ends the leech and its bats.
+- **Vampires** (caped, from round 12) keep their distance and summon swarms of very fast bats. The bats circle you, dive together, then circle again. A hit from a bat or vampire leeches you for 6 seconds, restarting on each new bite: all health you lose, from anything, goes to the vampire, even above its starting health. Killing the vampire ends the leech and its bats.
 
 Monsters don't hurt you just by touching you (bats do). One in reach stops, raises its arm and brings it down a quarter of a second later, which is when you are hit: step or dash away before then and it misses. A stun cancels the wind-up. Shooters glow before firing, tanks and bosses raise a rock before throwing, bosses show a closing ring before a volley, and bats flash red before they dive.
 
 **Monster levels**
 
-Every 5 rounds a tougher level joins the waves. All enemy types except bats can have a level, shown by a pulsing glow. A vampire's level isn't passed on to its bats, so their hits never poison, burn, shock or freeze. The newest level starts at a fifth of its first wave and grows to most of it.
+Each map has only its own level of monster, and every 5 rounds the next map brings a tougher one. All enemy types except bats can have a level, shown by a pulsing glow. A vampire's level isn't passed on to its bats, so their hits never poison, burn, shock or freeze. From round 26 the steel arena mixes the shock, poison, burn and freeze levels in equal shares.
 
-**Dark Mages** and **Sludges** join from round 11.
+**Sludges** join from round 11, the first poison round, and **Dark Mages** from round 14. The first four poison rounds are set: round 11 has at least 1 Sludge and no vampires, round 12 at least 1 Sludge and at most 1 vampire, round 13 at least 2 vampires, and round 14 at least 1 Dark Mage.
 
 - A Dark Mage comes in one version, with no level. It holds its range and every 2.5 s heals the most hurt monster on screen by 20% of its max health (3% for a boss), never another Dark Mage. Once only Dark Mages are left, it shoots every 2 s.
-- A Sludge is acid (poison), fire (from round 16) or ice (from round 21). It crawls after you, hurts to touch, leaves puddles behind it, spits a blob at you every 3.5 s when within 350 pixels (the landing spot is marked) and bursts into a wide pool when it dies. Puddles and pools last 5 s, apply their effect while you stand in them, and can be dashed across.
+- A Sludge is acid (poison), fire or ice, matching the map: acid in rounds 11-15, fire in 16-20, ice in 21-25, and any of the three from round 26. It crawls after you, hurts to touch, leaves puddles behind it, spits a blob at you every 3.5 s when within 350 pixels (the landing spot is marked) and bursts into a wide pool when it dies. Puddles and pools last 5 s, apply their effect while you stand in them, and can be dashed across.
 
 Grunts, shooters, tanks and bosses look different at each level: Sentry Drone and Siege Mech (level 1), Chrome Trooper and The Overlord (shock), Scrap Ghoul and Iron Demon (poison), Furnace Imp and Magma Colossus (burn), Cryo Sentinel and Frost Warden (freeze). Shooters and tanks wear the grunt's design in purple and red.
 
-| Level | From round | Glow | Effect when it hits you |
+| Level | Rounds | Glow | Effect when it hits you |
 | --- | --- | --- | --- |
-| 1 | 1 | none | none |
-| 2 | 6 | yellow | Shock: deal half damage for 4 seconds. These enemies are also noticeably faster |
-| 3 | 11 | green | Poison: lose 3% of max HP a second for 4 seconds, and hits on you deal 1.25x damage |
-| 4 | 16 | red | Burn: lose 4% of max HP a second for 3 seconds, hits on you deal 1.25x damage, and you deal 25% less |
-| 5 | 21 | ice blue | Freeze: you can't move, dash, attack or cast for 1 second, then crawl at move speed 5 for 5 seconds |
+| 1 | 1-5 | none | none |
+| 2 | 6-10, 26 on | yellow | Shock: deal half damage for 4 seconds. These enemies are also noticeably faster |
+| 3 | 11-15, 26 on | green | Poison: lose 3% of max HP a second for 4 seconds, and hits on you deal 1.25x damage |
+| 4 | 16-20, 26 on | red | Burn: lose 4% of max HP a second for 3 seconds, hits on you deal 1.25x damage, and you deal 25% less |
+| 5 | 21 on | ice blue | Freeze: you can't move, dash, attack or cast for 1 second, then crawl at move speed 5 for 5 seconds |
 
 Each poison, burn or shock hit adds its time again, up to 10 seconds, but the effects never get stronger. The extra damage you take doesn't add up either: being poisoned, burning or both makes hits deal 1.25x.
 
@@ -374,7 +374,7 @@ Poison and burn damage ignores armor (percent damage reduction still applies). A
 
 **Maps**
 
-The arena changes as each new monster level arrives, and from round 26 the fight moves to a steel arena.
+The arena changes with the monster level, and from round 26 the fight moves to a steel arena.
 
 | Rounds | Map | Hazard |
 | --- | --- | --- |

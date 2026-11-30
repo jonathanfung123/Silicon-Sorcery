@@ -205,11 +205,15 @@ end
 -- The types in a wave, in random spawn order
 function Enemies.buildSpawnQueue(size)
     local queue = {}
+    local rules = C.WAVE_RULES[round] or {}
     for _, name in ipairs({ "shooter", "tank", "vampire", "darkmage", "sludge" }) do
         local t = C.ENEMY_TYPES[name]
         if round >= t.firstRound then
             local share = math.min(t.maxShare, t.share + t.shareStep * (round - t.firstRound))
-            for _ = 1, math.max(1, math.floor(size * share + 0.5)) do table.insert(queue, name) end
+            local rule = rules[name] or {}
+            local count = math.max(rule.min or 1, math.floor(size * share + 0.5))
+            if rule.max then count = math.min(count, rule.max) end
+            for _ = 1, count do table.insert(queue, name) end
         end
     end
     if Arenas.themes[Arenas.forRound(round)].name == "Desert" then
