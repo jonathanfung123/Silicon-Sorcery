@@ -176,7 +176,9 @@ function Progression.draw(player, x, y, width, height)
         statusColor = have and GOLD or TEXT
     elseif hoveredNode then
         def = hoveredNode.def
-        if hoveredNode.taken then
+        if hoveredNode.anchor then
+            status, statusColor = "Your active skill", GOLD
+        elseif hoveredNode.taken then
             status, statusColor = "Mastery - taken", GOLD
         elseif Skills.parentsMet(player, hoveredNode.id) then
             status, statusColor = "Mastery - available at a mastery round", { 0.5, 0.85, 1 }

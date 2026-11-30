@@ -139,6 +139,11 @@ Tanks and bosses are never knocked back.
 | Mana Siphon | Mastery | - | +50 max mana, +5 mana regen |
 | Soul Siphon | Mastery | - | No health regeneration, +25% damage. Each kill heals 3, restores 5 mana and adds 1.5 magic power for 10 s |
 | Tranquility | Mastery | - | No prerequisite. Half of all damage you take (hits and damage over time) comes out of your mana first; only the rest, plus whatever your mana can't cover, comes off your health |
+| Mana Barrier | Mastery | - | After Tranquility; closes Backlash. 80% of damage comes from mana, and after 3 s unharmed mana regenerates twice as fast |
+| Backlash | Mastery | - | After Tranquility; closes Mana Barrier. Every 100 mana lost to damage bursts out: radius 170, 4x M, and destroys enemy shots there |
+| Meteor / Cluster Bomb | Mastery | - | Needs Giant Fireball; take one. Meteor falls on the cursor (radius 100, 5x a fireball hit, about what a whole cast does to one target) and leaves ground burning for 4 s. Cluster Bomb adds 3 bombs to each burst |
+| Deep Freeze / Shatter | Mastery | - | Needs Frostbite Staff; take one. Deep Freeze: 3 quick icicle hits freeze a monster for 1.5 s. Shatter: chilled monsters burst into 6 shards when they die |
+| Epidemic / Corrosion | Mastery | - | Needs Spreading Plague; take one. Epidemic spreads to 3 monsters on death. Corrosion: poisoned monsters take 30% more damage |
 
 ### Gunslinger (150 HP)
 

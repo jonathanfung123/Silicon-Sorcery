@@ -30,6 +30,7 @@ local Gun = require 'gun'
 local Controls = require 'controls'
 local Replay = require 'replay'
 local sim = { accumulator = 0, wait = 0 }   -- the fixed steps, and replay's pacing
+local Sorcery = require 'sorcery'
 local Golems = require 'golems'
 local Gold = require 'gold'
 local Shop = require 'shop'
@@ -165,6 +166,7 @@ local function damageEnemy(index, amount, stat, raw)
         amount = amount * Levels.damageMult(player.status)     -- weaker while burning or shocked
         amount = amount * Warrior.damageMult(e)                 -- Executioner and Rage
         amount = amount * (1 + Golems.damageBonus())            -- Fire Golem
+        if isPoisoned(e) and Skills.find(player, "corrosion") then amount = amount * C.CORROSION_MULT end
     end
     -- critical strike: a chance for extra damage (chance past 100% does nothing)
     local crit = not raw and math.random() < player.critChance + Golems.critBonus()   -- Gold Golem
@@ -210,7 +212,10 @@ local function damageEnemy(index, amount, stat, raw)
         if not e.summoned then Pickups.roll(e.x, e.y) end
         Gold.drop(e.x, e.y, Gold.roll(e, waveSize))     -- summoned extras drop none
         -- the poison moves to the closest unpoisoned enemy nearby, if there is one
-        if isPoisoned(e) and Skills.on(player, "spreading_plague") then poisonClosest(e.x, e.y) end
+        if isPoisoned(e) and Skills.on(player, "spreading_plague") then
+            for _ = 1, Skills.find(player, "epidemic") and C.EPIDEMIC_SPREAD or 1 do poisonClosest(e.x, e.y) end
+        end
+        Sorcery.died(e)
     else
         Sfx.play("hit")
     end
@@ -245,8 +250,11 @@ end
 -- Takes damage off the player, Tranquility drawing part of it from mana first.
 -- Returns the health actually lost.
 local function loseHealth(damage)
+    player.calm = 0                     -- Mana Barrier waits for this to grow again
     if Skills.find(player, "tranquility") then
-        local fromMana = math.min(math.max(0, player.mana), damage * C.TRANQUILITY_SHARE)
+        local share = Skills.find(player, "mana_barrier") and C.MANA_BARRIER_SHARE or C.TRANQUILITY_SHARE
+        local fromMana = math.min(math.max(0, player.mana), damage * share)
+        if Skills.find(player, "backlash") then player.backlash = (player.backlash or 0) + fromMana end
         player.mana = player.mana - fromMana
         damage = damage - fromMana
     end
@@ -268,6 +276,29 @@ local function showPlayerDamage(damage)
     Music.hurt()
 end
  
+-- Backlash: once enough has been stored, it bursts out. Done on its own step, so
+-- enemies aren't removed while their hits are still being checked.
+local function updateBacklash()
+    if (player.backlash or 0) < C.BACKLASH_CHARGE then return end
+    player.backlash = player.backlash - C.BACKLASH_CHARGE
+    local radius = C.BACKLASH_RADIUS
+    local damage = getPower("magic") * C.BACKLASH_DAMAGE_PCT
+    -- backwards, since a kill removes the enemy
+    for i = #enemies, 1, -1 do
+        local e = enemies[i]
+        if (e.x - player.x)^2 + (e.y - player.y)^2 < (radius + e.radius)^2 then damageEnemy(i, damage, "magic") end
+    end
+    for i = #enemyShots, 1, -1 do
+        local shot = enemyShots[i]
+        if (shot.x - player.x)^2 + (shot.y - player.y)^2 < radius^2 then table.remove(enemyShots, i) end
+    end
+    for ring = 1, 3 do
+        table.insert(blasts, { x = player.x, y = player.y, radius = radius * ring / 3,
+                               timer = C.PORTAL_BLAST_TIME, color = { 0.7, 0.45, 1 } })
+    end
+    Sfx.play("emp", 0.8)
+end
+
 -- Poison and burn: damage over time. Armor doesn't stop it, and it isn't a "hit",
 -- so it grants no invulnerability and leaves the cloak alone.
 local function updateStatus(dt)
@@ -384,6 +415,7 @@ local function castGiantFireball(aimX, aimY)
     local mods = Skills.mods(player, "giant_fireball")
     local dx, dy = aimX - player.x, aimY - player.y
     local dist = math.sqrt(dx * dx + dy * dy)
+    if hasSkill("meteor") then return Sorcery.castMeteor(aimX, aimY) end
     Sfx.play("swoosh", 0.65)    -- deeper than the basic fireball
 
     for _, a in ipairs(fanAngles(math.atan2(dy, dx), 1 + mods.projectiles, math.rad(18))) do
@@ -1664,6 +1696,7 @@ local function startRound()
     Brawler.reset()
     Bow.reset()
     Gun.reset()
+    Sorcery.reset()
     Cyber.startRound()
     -- every round starts with all abilities ready
     for _, s in ipairs(player.skills) do s.charge = 1 end
@@ -2127,7 +2160,7 @@ local function pickReward(i)
 end
 
 -- Replay: a moment on each screen so it can be followed, then the recorded choice
-local function paced(dt)
+function sim.paced(dt)
     sim.wait = sim.wait + dt
     if sim.wait < 0.4 then return false end
     sim.wait = 0
@@ -2135,7 +2168,7 @@ local function paced(dt)
 end
 
 function sim.playChoice(dt)
-    if not paced(dt) then return end
+    if not sim.paced(dt) then return end
     local want = Replay.peekMenu("reward")
     if not want then
         if not Replay.finished() then Replay.mismatch("the recording has no choice here") end
@@ -2420,6 +2453,7 @@ function love.load(args)
     Brawler.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Bow.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Cyber.setup({ damageEnemy = damageEnemy, getPower = getPower, mark = Gun.mark, lob = Gun.lobTurret })
+    Sorcery.setup({ damageEnemy = damageEnemy, getPower = getPower, addProjectile = addProjectile })
     Gun.setup({ damageEnemy = damageEnemy, getPower = getPower, shoot = gunShot })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
     Golems.setup({ damageEnemy = damageEnemy, getDistance = getDistance, getPower = getPower })
@@ -2568,6 +2602,7 @@ function resetGame()
     Gold.reset()
     Cyber.reset()
     Gun.reset()
+    Sorcery.reset()
     Desert.reset()
     spawnQueue = {}
     levelQueue = {}             -- the level of each enemy still to spawn
@@ -2716,10 +2751,8 @@ local function useExtraLife()
     Sfx.play("level")
 end
 
-local checksum, applyEvent
-
 -- The game's state in a few characters, to tell whether two games have parted
-function checksum()
+function sim.checksum()
     local parts = {}
     local function add(...)
         for i = 1, select("#", ...) do
@@ -2734,7 +2767,7 @@ function checksum()
     return love.data.encode("string", "hex", love.data.hash("md5", table.concat(parts, " ")))
 end
 
-function applyEvent(name, number)
+function sim.applyEvent(name, number)
     if name == "cancel" then            -- pausing lets go of a drawn string or held trigger
         Bow.cancel()
         Gun.cancel()
@@ -2802,9 +2835,32 @@ local function watchEntrance(dt)
     end
 end
 
+-- Everything skills leave running, in this order. Apart from stepGame because one
+-- function may only reach 60 outside names.
+function sim.updateSkillEffects(dt)
+    updateStatus(dt)
+    updateCharges(dt)
+    updateBacklash()
+    Skills.update(player, dt)
+    updateCloak(dt)
+    updateImmolate(dt)
+    updateOrbit(dt)
+    updateStrikes(dt)
+    updatePlague(dt)
+    updateBurns(dt)
+    updatePlagueVials(dt)
+    Sorcery.update(dt)
+    updateArrowPatches(dt)
+    Bow.updateRain(dt)
+    updateLeech(dt)
+    Warrior.update(dt)
+    Brawler.update(dt)
+    Cyber.update(dt)
+end
+
 -- One step of a fight
-local function stepGame(dt)
-    for _, event in ipairs(Controls.events()) do applyEvent(event[1], event[2]) end
+function sim.stepGame(dt)
+    for _, event in ipairs(Controls.events()) do sim.applyEvent(event[1], event[2]) end
     if player.hp <= 0 and player.extraLife then useExtraLife() end
     if player.hp <= 0 then
         local by = player.lastHurtBy
@@ -2850,22 +2906,7 @@ local function stepGame(dt)
     end
  
     Arenas.update(dt, player)
-    updateStatus(dt)
-    updateCharges(dt)
-    Skills.update(player, dt)
-    updateCloak(dt)
-    updateImmolate(dt)
-    updateOrbit(dt)
-    updateStrikes(dt)
-    updatePlague(dt)
-    updateBurns(dt)
-    updatePlagueVials(dt)
-    updateArrowPatches(dt)
-    Bow.updateRain(dt)
-    updateLeech(dt)
-    Warrior.update(dt)
-    Brawler.update(dt)
-    Cyber.update(dt)
+    sim.updateSkillEffects(dt)
     updateBlasts(dt)
     Effects.update(dt)
     if player.portalBuffTimer > 0 then player.portalBuffTimer = player.portalBuffTimer - dt end
@@ -3115,6 +3156,7 @@ local function stepGame(dt)
                 b.x = math.max(0, math.min(screenWidth, b.x))   -- keep the ring on screen
                 b.y = math.max(0, math.min(screenHeight, b.y))
                 spawnFireballRing(b, nil)
+                if Skills.find(player, "cluster_bomb") then Sorcery.cluster(b.x, b.y) end
                 table.remove(bullets, b_idx)
             end
  
@@ -3172,6 +3214,7 @@ local function stepGame(dt)
                         -- Frostbite: icicles slow the enemy they hit
                         if b.kind == "icicle" then
                             e.slowTimer = C.FROST_SLOW_DURATION
+                            if not b.shard then Sorcery.iceHit(e) end
                         end
  
                         damageEnemy(e_idx, getProjectileDamage(b), b.stat)
@@ -3280,8 +3323,8 @@ function love.gameplay(dt)
             frame = Controls.sample()
         end
         Controls.use(frame)
-        stepGame(C.SIM_STEP)
-        Replay.step(frame, checksum)
+        sim.stepGame(C.SIM_STEP)
+        Replay.step(frame, sim.checksum)
         if love.update ~= love.gameplay then    -- the round ended, or you did
             sim.accumulator = 0
             break
@@ -3852,6 +3895,7 @@ local function drawScreen()
     Portal.draw(menuFont)
     Brawler.drawGround()
     BossEntrance.drawGround()
+    Sorcery.drawGround()
  
     -- Boulder landing spots, filling in as the rock comes down
     for _, rock in ipairs(boulders) do
@@ -3995,6 +4039,7 @@ local function drawScreen()
     end
     Vampire.drawOverlay(defaultFont)
     Gun.drawMarks()
+    Sorcery.draw()
     Effects.draw()
     Gold.draw()
     love.graphics.setColor(1, 1, 1, 1)
@@ -4224,6 +4269,14 @@ local function drawScreen()
         love.graphics.rectangle("line", barX, barY, barW, barH, 4, 4)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.printf("Mana " .. math.floor(player.mana) .. " / " .. fmt(player.maxMana), barX, barY, barW, "center")
+        if hasSkill("backlash") then        -- what Backlash has stored, just above
+            local full = math.min(1, (player.backlash or 0) / C.BACKLASH_CHARGE)
+            love.graphics.setColor(0, 0, 0, 0.6)
+            love.graphics.rectangle("fill", barX, barY - 9, barW, 6, 3, 3)
+            love.graphics.setColor(0.7, 0.45, 1, 1)
+            love.graphics.rectangle("fill", barX, barY - 9, barW * full, 6, 3, 3)
+            love.graphics.setColor(1, 1, 1, 1)
+        end
     end
  
     Warrior.drawMeter(screenHeight - 94)       -- Warriors have no mana either

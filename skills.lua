@@ -65,6 +65,38 @@ Skills.list = {
       tags = {},
       text = "Your calm becomes a shield.",
       desc = "Half of all damage you take is drawn from your mana first, and only the rest from your health." },
+    { id = "meteor", name = "Meteor", pool = "Wizard", type = "passive", icon = "burst",
+      tags = {},
+      text = "You stop throwing fire and start pulling it down.",
+      desc = "Giant Fireball becomes a meteor that falls on the cursor, with a huge blast that leaves the ground burning." },
+    { id = "cluster_bomb", name = "Cluster Bomb", pool = "Wizard", type = "passive", icon = "rings",
+      tags = {},
+      text = "One fire, many children.",
+      desc = "When a Giant Fireball bursts it also throws out 3 bombs that explode again." },
+    { id = "deep_freeze", name = "Deep Freeze", pool = "Wizard", type = "passive", icon = "aegis",
+      tags = {},
+      text = "The cold stops asking and takes hold.",
+      desc = "A monster hit by 3 icicles in quick succession freezes solid. Bosses thaw twice as fast." },
+    { id = "shatter", name = "Shatter", pool = "Wizard", type = "passive", icon = "arrows",
+      tags = {},
+      text = "What you chill becomes brittle.",
+      desc = "Monsters that die while chilled by your icicles burst into a ring of ice shards." },
+    { id = "epidemic", name = "Epidemic", pool = "Wizard", type = "passive", icon = "both",
+      tags = {},
+      text = "It was never going to stop at one.",
+      desc = "When a poisoned monster dies, the poison jumps to 3 others instead of 1." },
+    { id = "corrosion", name = "Corrosion", pool = "Wizard", type = "passive", icon = "sword",
+      tags = {},
+      text = "The sickness eats through plate.",
+      desc = "Poisoned monsters take 30% more damage from everything." },
+    { id = "mana_barrier", name = "Mana Barrier", pool = "Wizard", type = "passive", icon = "aegis",
+      tags = {},
+      text = "The calm hardens into a wall.",
+      desc = "Tranquility draws 80% of damage from mana instead of half, and after 3 seconds unharmed your mana regenerates twice as fast." },
+    { id = "backlash", name = "Backlash", pool = "Wizard", type = "passive", icon = "burst",
+      tags = {},
+      text = "Every blow is stored, and none forgotten.",
+      desc = "Mana lost to damage is stored. At 100 it bursts out as a shockwave that damages enemies around you and wipes out their shots." },
     { id = "soul_siphon", weapon = "wand", name = "Soul Siphon", pool = "Wizard", type = "passive",
       tags = {},
       text = "The fading breath of your enemies feeds you.",
@@ -427,7 +459,11 @@ end
 
 -- Mana regeneration, and the timers on Soul Siphon's magic power bonuses
 function Skills.update(player, dt)
-    player.mana = math.min(player.maxMana, player.mana + player.manaRegen * dt)
+    -- Mana Barrier: left alone for a while, mana floods back
+    player.calm = (player.calm or 0) + dt
+    local regen = player.manaRegen
+    if player.calm >= C.MANA_BARRIER_CALM and Skills.find(player, "mana_barrier") then regen = regen * C.MANA_BARRIER_REGEN end
+    player.mana = math.min(player.maxMana, player.mana + regen * dt)
     for i = #player.soulTimers, 1, -1 do
         player.soulTimers[i] = player.soulTimers[i] - dt
         if player.soulTimers[i] <= 0 then table.remove(player.soulTimers, i) end
