@@ -73,7 +73,8 @@ local Anim = require 'anim'
 
 local function sprite(path, nearest)
     local image = love.graphics.newImage(path)
-    if nearest then image:setFilter("nearest", "nearest") end
+    -- in game they are sampled smoothly and sharpened by the shader in anim.lua
+    image:setFilter(nearest and "nearest" or "linear", nearest and "nearest" or "linear")
     local grid = anim8.newGrid(32, 32, image:getDimensions())
     Anim.register(image, path)
     return { image = image, animation = anim8.newAnimation(grid('1-2', 1, '1-2', 2), 0.2) }
