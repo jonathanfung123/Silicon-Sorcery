@@ -25,6 +25,7 @@ Levels.SHOCK_TIME = 4
 Levels.MAX_TIME = 10
 Levels.STACK_STEP = 0.01
 Levels.DOT_PCT = 0.04           -- share of max HP lost per second to poison or burn
+Levels.PLAYER_POISON_PCT = 0.03 -- ...but poison is weaker on the player than on monsters
 Levels.DOT_TAKEN_BONUS = 0.5    -- poison and burn each make hits on the player this much stronger
 Levels.BURN_DAMAGE_MULT = 0.75  -- the player deals this much damage while burning
 Levels.SHOCK_DAMAGE_MULT = 0.5  -- and this much while shocked
@@ -125,7 +126,7 @@ end
 
 -- Runs the timers; returns a list with one entry per poison or burn damage tick that
 -- came due: the share of max HP it takes
-function Levels.update(status, dt)
+function Levels.update(status, dt, onPlayer)
     local ticks = {}
     for _, name in ipairs({ "poison", "burn" }) do
         if status[name] > 0 then
@@ -136,7 +137,8 @@ function Levels.update(status, dt)
             status[clock] = status[clock] + step
             if status[clock] >= 1 - 1e-6 then
                 status[clock] = status[clock] - 1
-                table.insert(ticks, Levels.DOT_PCT + Levels.STACK_STEP * status[name .. "Stacks"])
+                local base = name == "poison" and onPlayer and Levels.PLAYER_POISON_PCT or Levels.DOT_PCT
+                table.insert(ticks, base + Levels.STACK_STEP * status[name .. "Stacks"])
             end
             if status[name] <= 1e-6 then
                 expire(status, name)

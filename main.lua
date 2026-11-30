@@ -264,7 +264,7 @@ end
 -- Poison and burn: damage over time. Armor doesn't stop it, and it isn't a "hit",
 -- so it grants no invulnerability and leaves the cloak alone.
 local function updateStatus(dt)
-    for _, share in ipairs(Levels.update(player.status, dt)) do
+    for _, share in ipairs(Levels.update(player.status, dt, true)) do
         local damage = math.max(1, player.maxHp * share * (1 - getDamageReduction()))
         Brawler.chargeFromHurt(math.min(damage, player.hp))
         damage = loseHealth(damage)
@@ -508,41 +508,23 @@ end
 -- Orbital Strike: mark random spots; each strike lands after ORBITAL_FALL_TIME.
 -- No strike's center may sit inside another strike's radius (the radii can overlap).
 -- Casts one extra strike for every full 100% of attack speed above the base.
-local function castOrbitalStrike()
+-- Strikes spaced evenly round the cursor, so the middle of them all is where you aimed
+local function castOrbitalStrike(aimX, aimY)
     local mods = Skills.mods(player, "orbital_strike")
     local extra = math.floor(math.max(0, player.attackSpeed - 1) + 1e-6)
     local count = C.ORBITAL_STRIKE_COUNT + extra + mods.projectiles
     local radius = C.ORBITAL_RADIUS * mods.area
- 
-    -- keeps the blast circle mostly on screen, however large it gets
-    local marginX = math.min(radius, screenWidth / 3)
-    local marginY = math.min(radius, screenHeight / 3)
-    local centers = {}
- 
-    for _ = 1, count do
-        for attempt = 1, 50 do   -- retry a limited number of times so it can never loop forever
-            local x = marginX + math.random() * (screenWidth - 2 * marginX)
-            local y = marginY + math.random() * (screenHeight - 2 * marginY)
- 
-            local ok = true
-            for _, c in ipairs(centers) do
-                if getDistance(x, y, c.x, c.y) < radius then
-                    ok = false
-                    break
-                end
-            end
- 
-            -- on the last attempt, overlap rather than lose a strike
-            if ok or attempt == 50 then
-                table.insert(centers, { x = x, y = y })
-                table.insert(strikes, { x = x, y = y, radius = radius, damageMult = mods.damage,
-                                        timer = 0, landed = false, blastTimer = 0 })
-                break
-            end
-        end
+    -- with many strikes the ring widens, so they don't all pile onto one spot
+    local spread = radius * C.ORBITAL_SPREAD * math.max(1, count / 4)
+
+    for i = 1, count do
+        local a = -math.pi / 2 + (i - 1) * 2 * math.pi / count      -- the first one above
+        table.insert(strikes, { x = aimX + math.cos(a) * spread, y = aimY + math.sin(a) * spread,
+                                radius = radius, damageMult = mods.damage,
+                                timer = 0, landed = false, blastTimer = 0 })
     end
 end
- 
+
 local function updateStrikes(dt)
     for i = #strikes, 1, -1 do
         local s = strikes[i]
@@ -1782,6 +1764,10 @@ end
 local function pickClass(i)
     if not i then return end
     pickingClass = false
+    if i == "back" then
+        openMenu()
+        return
+    end
     narrator:choose(i)
     if not narrator:isOpen() then finishIntro() end
 end
@@ -1849,6 +1835,12 @@ function love.keypressed(key)
         return
     end
  
+    -- Back out of the class tiles. Checked before pausing, which takes Escape too.
+    if love.update == love.introDialogue and pickingClass and (key == "escape" or key == "backspace") then
+        pickClass("back")
+        return
+    end
+
     --Pause / resume 
     if key == "escape" or key == "e" then
         if love.update == love.gameplay then
@@ -2014,6 +2006,7 @@ function love.load(args)
     defaultFont = love.graphics.getFont()
     menuFont = love.graphics.newFont(24)
     hudFont = love.graphics.newFont(24)
+    statusFont = love.graphics.newFont(16)  -- small enough to stay left of the boss's health bar
     damageFont = love.graphics.newFont(14)
     playerDamageFont = love.graphics.newFont(24)
     tutorialFont = love.graphics.newFont(14)
@@ -3431,14 +3424,15 @@ local function drawScreen()
     end
     hudText("Kills: " .. score, 42, "left")
     local golemRows = Golems.drawHud(defaultFont, 10, 76)    -- each golem's health, under the kills
-    love.graphics.setFont(hudFont)
+    love.graphics.setFont(statusFont)
     for i, entry in ipairs(Levels.describe(player.status)) do
-        local y = 74 + golemRows + (golemRows > 0 and 6 or 0) + (i - 1) * 28
+        local y = 74 + golemRows + (golemRows > 0 and 6 or 0) + (i - 1) * 22
         love.graphics.setColor(0, 0, 0, 0.75)
-        love.graphics.rectangle("fill", 6, y, hudFont:getWidth(entry.text) + 10, hudFont:getHeight(), 4, 4)
+        love.graphics.rectangle("fill", 6, y, statusFont:getWidth(entry.text) + 10, statusFont:getHeight(), 4, 4)
         love.graphics.setColor(entry.color)
         love.graphics.print(entry.text, 11, y)
     end
+    love.graphics.setFont(hudFont)
     if round > 0 then
         hudText("Round " .. round, 10, "right")
         hudText("Enemies left: " .. (toSpawn + #enemies + Desert.pending()), 42, "right")

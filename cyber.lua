@@ -26,8 +26,8 @@ local EMP_RADIUS = 140
 local EMP_DAMAGE_PCT = 1.5
 local EMP_STUN = 1.5                    -- seconds; bosses recover in half
 
-local LASER_WIDTH = 14
-local LASER_DAMAGE_PCT = 4.0
+local LASER_WIDTH = 28
+local LASER_DAMAGE_PCT = 8.0
 local LASER_SHOW_TIME = 0.2
 
 local BLAST_TIME = 0.25                 -- matches the blast fade in main.lua

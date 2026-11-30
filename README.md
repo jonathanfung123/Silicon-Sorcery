@@ -121,7 +121,7 @@ Tanks and bosses are never knocked back.
 | --- | --- | --- | --- |
 | Giant Fireball | Active | 5 | A large fireball (2x M) that pierces enemies and travels to the aimed point, where it bursts into 8 fireballs |
 | Frostbite Staff | Active | 2.5 | A 60° cone of 7 icicles (1.5x M each) that slow by 30% for 2 s |
-| Spreading Plague | Active | 6 | Lobs 3 poison vials in a fan toward the cursor. They fly over enemies as far as the cursor was when cast, then shatter, giving every enemy within 70 pixels the same Poison that green monsters give you: 4 s per vial, up to 10 s, then each further vial adds a stack. A poisoned enemy loses 4% of its max HP every second (half magic, half physical, scaled by damage relics) and takes 50% more damage, each stack adding 1% to both. When its host dies, one dose of poison jumps to the closest unpoisoned enemy within 150 pixels, or is lost if there is none |
+| Spreading Plague | Active | 6 | Lobs 3 poison vials in a fan toward the cursor. They fly over enemies as far as the cursor was when cast, then shatter, giving every enemy within 70 pixels the same kind of Poison that green monsters give you, though stronger: 4 s per vial, up to 10 s, then each further vial adds a stack. A poisoned enemy loses 4% of its max HP every second (half magic, half physical, scaled by damage relics) and takes 50% more damage, each stack adding 1% to both. When its host dies, one dose of poison jumps to the closest unpoisoned enemy within 150 pixels, or is lost if there is none |
 | Arcane Orbit | Passive | - | 3 orbs circle you (radius 120), 2x M on touch, at most every 0.5 s per enemy. Spin speed follows cast speed |
 | Immolate | Passive | - | +25 max HP. Burns nearby enemies every second for 0.5x M plus 10% of your max HP. Radius grows with max HP, from 80 up to 260 |
 | Celestial Cloak | Mastery | 10 | Forms by itself: 50% damage reduction and 1.5x M per second within 90. Fades 1 s after you are hit, then recharges |
@@ -134,12 +134,12 @@ Tanks and bosses are never knocked back.
 
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
-| Orbital Strike | Active | 12 (AS) | 3 strikes on random spots after 1 s, radius 75, 3x P. One extra strike per 100% attack speed above normal |
-| Piercing Round | Active | 2.5 (AS) | 3 short-range rounds (150) in a 20° spread, 0.5x P each, piercing |
-| Rocket Barrage | Active | 6.5 (AS) | 3 rockets toward the cursor that explode (radius 55) for 2x P |
+| Orbital Strike | Active | 8.4 (AS) | 3 strikes after 1 s, evenly round the cursor so it is at their middle, radius 75, 3x P each. One extra strike per 100% attack speed above normal |
+| Piercing Round | Active | 1.8 (AS) | 3 short-range rounds (150) in a 20° spread, 0.5x P each, piercing |
+| Rocket Barrage | Active | 4.5 (AS) | 3 rockets toward the cursor that explode (radius 55) for 2x P |
 | Auto Turret | Active | 11 (AS) | A turret where you stand that shoots the nearest enemy every 0.4 s, 0.8x P. It stays, across rounds too, until destroyed. Grunts, shooters, tanks and bosses within 260 of it, and nearer to it than to you, go after it. It has 60% of your max HP, and monsters' punches, shots, boulders and bats damage it without it ever healing. Casting again replaces it |
 | EMP Blast | Active | 9.5 (AS) | Radius 140: 1.5x P, stuns for 1.5 s (bosses half) and destroys enemy shots |
-| Rail Laser | Active | 7 (AS) | A beam to the screen edge, 4x P to everything in line |
+| Rail Laser | Active | 4.9 (AS) | A wide beam to the screen edge, 8x P to everything in line |
 | Pulse Cannon | Passive | - | 25% less damage. Bullets split into 2 fireballs on hit |
 | Rapid-fire Boots | Mastery | dash | Dash cooldown is divided by attack speed; each dash fires 2 bullets at the closest enemy |
 | Ricochet | Mastery | - | Bullets bounce to up to 2 more enemies at half damage |
@@ -191,11 +191,11 @@ Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium 
 
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
-| Explosive Arrow | Active | 5 (AS) | An arrow toward the cursor (1x P) that explodes on the enemy it hits: 2x P to everything within 70 |
-| Ice Arrow | Active | 8 (AS) | An arrow toward the cursor that hits the first enemy for 2.5x P and leaves ice (radius 80) for 10 s. Enemies on it are 30% slower |
+| Explosive Arrow | Active | 3.5 (AS) | An arrow toward the cursor (1x P) that explodes on the enemy it hits: 2x P to everything within 70 |
+| Ice Arrow | Active | 5.6 (AS) | An arrow toward the cursor that hits the first enemy for 2.5x P and leaves ice (radius 80) for 10 s. Enemies on it are 30% slower |
 | Multi-shot | Mastery | - | +2 projectiles to the bow and every projectile skill |
-| Rain of Arrows | Active | 9 (AS) | A volley into the air that rains on radius 90 around the cursor for 3 s: six hits of 0.8x P. Each extra projectile adds a hit |
-| Fire Arrow | Active | 7 (AS) | An arrow toward the cursor that hits the first enemy for 3x P. It and everything within 60 burns for 4 s, taking 0.6x P every second. Burning doesn't stack |
+| Rain of Arrows | Active | 6.3 (AS) | A volley into the air that rains on radius 90 around the cursor for 3 s: six hits of 0.8x P. Each extra projectile adds a hit |
+| Fire Arrow | Active | 4.9 (AS) | An arrow toward the cursor that hits the first enemy for 3x P. It and everything within 60 burns for 4 s, taking 0.6x P every second. Burning doesn't stack |
 | Chain Arrow | Mastery | - | Every arrow, from the bow or a skill, bounces once to the nearest other enemy after it hits, at full damage. Skill arrows explode or leave ice again where they bounce to |
 | Precision | Mastery | - | +50% critical strike chance, and critical strikes deal 75% extra damage instead of 50% |
 | Lucky Volley | Mastery | - | Needs any one of Precision, Multi-shot or Chain Arrow. Every arrow volley (bow or arrow skill) has a chance equal to your crit chance to fire 1 extra arrow. With Chain Arrow, each arrow also has that chance to bounce a second time |
@@ -290,7 +290,7 @@ Every 5 rounds a tougher level joins the waves. All enemy types except bats can 
 | --- | --- | --- | --- |
 | 1 | 1 | none | none |
 | 2 | 6 | yellow | Shock: deal half damage for 4 seconds. These enemies are also noticeably faster |
-| 3 | 11 | green | Poison: lose 4% of max HP a second for 4 seconds, and hits on you deal 1.5x damage |
+| 3 | 11 | green | Poison: lose 3% of max HP a second for 4 seconds, and hits on you deal 1.5x damage |
 | 4 | 16 | red | Burn: lose 4% of max HP a second for 3 seconds, hits on you deal 1.5x damage, and you deal 25% less |
 | 5 | 21 | ice blue | Freeze: you can't move, dash, attack or cast for 1 second, then crawl at move speed 5 for 5 seconds |
 
@@ -320,7 +320,7 @@ Portals appear only when the map changes. Once you have chosen your rewards afte
 
 Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building and stacking like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
 
-Each run starts on the class screen, with a tile each for **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage) and **Golemancer** (focus, magic damage, summons golems). Click a tile, or use **A** / **D** then **Enter**. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
+Each run starts on the class screen, with a tile each for **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage) and **Golemancer** (focus, magic damage, summons golems). Click a tile, or use **A** / **D** then **Enter**; **Back** or **Escape** returns to the main menu. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
 
 **Rage** (Warrior)
 

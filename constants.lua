@@ -87,6 +87,7 @@ C.FROST_SLOW_DURATION = 2      -- seconds
 C.ORBITAL_STRIKE_COUNT = 3     -- strikes per cast
 C.ORBITAL_FALL_TIME = 1.0      -- seconds from cast to impact
 C.ORBITAL_RADIUS = 75          -- blast radius (pixels)
+C.ORBITAL_SPREAD = 0.9           -- how far each strike is from the cursor, as a share of its radius
 C.ORBITAL_DAMAGE_PCT = 3.0     -- 3x attack power
 C.ORBITAL_SPRITE_SCALE = 2     -- sprite scale
 C.ORBITAL_BLAST_TIME = 0.2     -- how long the blast flash stays on screen
