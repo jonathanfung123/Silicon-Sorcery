@@ -10,6 +10,7 @@ local Warrior = require 'warrior'
 local Classes = require 'classes'
 local Enemies = require 'enemies'
 local Desert = require 'desert'
+local Foes = require 'foes'
 local Levels = require 'levels'
 local Relics = require 'relics'
 
@@ -30,6 +31,8 @@ local SPAWNS = {
     { name = "Vampires", kind = "vampire", count = 2 },
     { name = "Sand worms", kind = "worm", count = 3 },
     { name = "Mummies",  kind = "mummy",   count = 4 },
+    { name = "Dark mages", kind = "darkmage", count = 2 },
+    { name = "Sludges",  kind = "sludge",  count = 4 },
 }
 local MAX_ROUND, MAX_COUNT = 50, 30
 
@@ -183,6 +186,7 @@ end
 local function clearAll()
     enemies, enemyShots, boulders = {}, {}, {}
     Desert.reset()
+    Foes.reset()
     spawnQueue, levelQueue = {}, {}
     toSpawn, waveSize = 0, 0
     hold = true

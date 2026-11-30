@@ -1,4 +1,4 @@
--- How grunts, shooters, tanks, vampires and bosses look: one design for each monster
+-- How grunts, shooters, tanks, vampires, bosses, Dark Mages and Sludges look: one design for each monster
 -- level, drawn as a body and a separate arm that swings (see anim.lua). Shooters and
 -- tanks wear the grunt's design under their own tint.
 
@@ -51,14 +51,30 @@ local function load(design)
     design.image = body
 end
 
+-- Dark Mages come in one design. Sludges have one for each element (monster levels 3
+-- to 5), with no legs or arm, so foes.lua draws those itself.
+local DARKMAGE = { name = "darkmage", arm = level(22, 19, 8) }
+local SLUDGES = { [3] = "sludge_acid", [4] = "sludge_fire", [5] = "sludge_ice" }
+local sludges = {}
+
+function Monsters.sludge(monsterLevel)
+    return sludges[monsterLevel] or sludges[3]
+end
+
 function Monsters.load()
     for _, design in ipairs(MINIONS) do load(design) end
     for _, design in ipairs(VAMPIRES) do load(design) end
     for _, design in ipairs(BOSSES) do load(design) end
+    load(DARKMAGE)
+    for monsterLevel, name in pairs(SLUDGES) do
+        sludges[monsterLevel] = love.graphics.newImage("sprites/monsters/" .. name .. ".png")
+        sludges[monsterLevel]:setFilter("linear", "linear")
+    end
 end
 
 -- The body image of this enemy, which Anim.draw takes
 function Monsters.image(e)
+    if e.kind == "darkmage" then return DARKMAGE.image end
     local list = e.kind == "boss" and BOSSES or e.kind == "vampire" and VAMPIRES or MINIONS
     return list[e.level or 1].image
 end

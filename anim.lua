@@ -238,6 +238,8 @@ local function drawLegs(sheet, image, quads, step)
     love.graphics.draw(image, quads.right, sheet.split, sheet.hip - math.max(0, -step) * lift)
 end
 
+Anim.crisp = sharply       -- for art drawn without legs or an arm
+
 -- Draws a character centred on it, in the current color. `scale` is for 32 pixel art.
 -- `pose` moves one of the player's own arms: { side = "left" or "right", turn, dx, dy, grow },
 -- with dx and dy in sprite pixels.
