@@ -19,6 +19,7 @@ local NODE_RADIUS, ROOT_RADIUS = 27, 19
 local CROWDED_LEAVES = 6        -- with this many branch ends, the rings go further out
 local CROWDED_RINGS = { 104, 196 }
 local CROWDED_SIZE = 0.74       -- ...and the nodes are drawn smaller
+local CROWDED_LONE = 156        -- one with nothing beyond it sits between the rings, clear of its neighbours
 local PANEL_W, PANEL_GAP = 264, 20
 local TOP = 82                  -- top of the board
 local BUTTON_H = 50
@@ -73,6 +74,7 @@ local function placeAll(rootChildren, converging)
     local function place(n, depth, first)
         local angle = -math.pi / 2 + span * (first + n.leaves / 2 - total / 2) / total
         local out = crowded and CROWDED_RINGS[depth] or RING_STEP * depth
+        if crowded and depth == 1 and #n.children == 0 then out = CROWDED_LONE end
         n.ox, n.oy = math.cos(angle) * out, math.sin(angle) * out
         local at = first
         for _, c in ipairs(n.children) do
@@ -103,9 +105,23 @@ function MasteryTree.prepare(newClass, isTaken)
     class = newClass
     nodes, byId = {}, {}
     local parents = class.masteryParents or {}
+    local anchored = {}
     for _, id in ipairs(class.masteries or {}) do
         local def = Skills.byId[id]
         local p = parents[id]
+        -- a skill's upgrades hang from a node for the skill, and wait for it to be learned
+        local skill = class.skillBranches and (class.masteryRequires or {})[id]
+        if skill then
+            p = skill
+            if isTaken(skill) and not anchored[skill] then
+                anchored[skill] = true
+                local anchor = { id = skill, def = Skills.byId[skill], card = RewardPick.skill(Skills.byId[skill]),
+                                 parentIds = {}, children = {}, taken = true, anchor = true }
+                table.insert(nodes, anchor)
+                byId[skill] = anchor
+            end
+        end
+        if not skill or isTaken(skill) then
         local n = { id = id, def = def, card = RewardPick.skill(def),
                     parentIds = type(p) == "table" and p or (p and { p } or {}),
                     children = {}, taken = isTaken(id) }
@@ -115,6 +131,7 @@ function MasteryTree.prepare(newClass, isTaken)
         if needed and not n.taken and not isTaken(needed) then n.needsSkill = Skills.byId[needed].name end
         table.insert(nodes, n)
         byId[id] = n
+        end
     end
 
     -- the first parent is the branch a node is drawn on; any others just get an edge too
@@ -473,7 +490,7 @@ local function drawPanel()
 
     local def, s = entry.def, state(entry)
     text(titleFont, s == "taken" and GOLD or s == "open" and OPEN or WHITE, def.name)
-    local status = s == "taken" and "Mastery - taken" or s == "open" and "Mastery - available" or "Mastery - locked"
+    local status = entry.anchor and "Your active skill" or s == "taken" and "Mastery - taken" or s == "open" and "Mastery - available" or "Mastery - locked"
     text(smallFont, s == "locked" and LOCKED_TEXT or WHITE, status, 0.85)
     if entry.closedBy then
         text(smallFont, LOCKED_TEXT, "Closed: you took " .. entry.closedBy .. ".")
@@ -585,7 +602,8 @@ function MasteryTree.drawPreview(previewClass, x, y, w, h, mouseX, mouseY)
     end
     if not found then
         text(textFont, WHITE, "Hover over a mastery to see what it does.", 0.6)
-        text(smallFont, WHITE, "Glowing masteries can be taken first; the rest open once the one before them on the branch is taken. One is taken after each of the first four boss rounds.", 0.45)
+        text(smallFont, WHITE, "Glowing masteries can be taken first; the rest open once the one before them on the branch is taken. One is taken after each of the first four boss rounds."
+            .. (previewClass.skillBranches and " Each active skill you learn adds a branch of its own." or ""), 0.45)
         love.graphics.setColor(1, 1, 1, 1)
         return
     end
