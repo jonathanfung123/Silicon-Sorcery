@@ -4,7 +4,8 @@
 -- skin without one is drawn the old way, by Anim.draw.
 --
 -- Every sheet starts each row with the same frames (idle, walk1, walk2). A class adds its
--- attacks by registering a pose for its weapon with CharSheet.pose. Only for looks:
+-- attacks by registering a pose for its weapon with CharSheet.pose; each attack frame
+-- also comes mid-step ("<attack>_walk1", "_walk2"), shown while the character moves. Only for looks:
 -- nothing here changes what happens in a fight. Uses the global `player` from main.lua.
 
 local Anim = require 'anim'
@@ -81,8 +82,13 @@ function CharSheet.drawHero(sprite)
         frame, angle = pose()
         if frame == false then return false end
     end
-    frame = frame or CharSheet.moveFrame(player)
+    local move = CharSheet.moveFrame(player)
     local row, mirror = CharSheet.facing(angle or player.rotation or 0)
+    if not frame then
+        frame = move
+    elseif move ~= "idle" and sheet.quads[row][frame .. "_" .. move] then
+        frame = frame .. "_" .. move        -- attacking on the move: the legs keep stepping
+    end
     Anim.crisp(sheet.image, function()
         love.graphics.draw(sheet.image, sheet.quads[row][frame], player.x, player.y, 0,
             SCALE * mirror, SCALE, sheet.originX, sheet.originY)

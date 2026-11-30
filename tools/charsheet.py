@@ -7,7 +7,8 @@ which charsheet.lua in the game reads:
   - one row per direction drawn, in DIRECTIONS order (S, SE, E, NE, N); the game
     mirrors the east-facing rows for the west
   - one CELL x CELL cell per frame: first the frames every character has (MOVES),
-    then the character's own (its `attacks`)
+    then the character's own (its `attacks`), then each attack again mid-step
+    (WALKING), named "<attack>_walk1" and "_walk2"
   - the character's position is ORIGIN in each cell
 
 Bodies are drawn by hand as 32x32 grids of palette letters, without anything held in
@@ -41,6 +42,9 @@ DIRECTIONS = [("S", 90), ("SE", 45), ("E", 0), ("NE", -45), ("N", -90)]
 # The frames every character has, first on every row: (name, legs) where legs is 0
 # standing or 1/2 for a step
 MOVES = [("idle", 0), ("walk1", 1), ("walk2", 2)]
+# Every attack frame also comes walking, after all the others: "<attack>_walk1" and
+# "<attack>_walk2", so a character can attack on the move
+WALKING = [("walk1", 1), ("walk2", 2)]
 
 CLEAR = (0, 0, 0, 0)
 OUTLINE = "1e1a28"
@@ -216,9 +220,17 @@ class Character:
         return dict(self.colors, **skin.get("colors", {}))
 
     def frames(self):
-        """Every frame: (name, legs, pose, smear)"""
-        return [(name, legs, self.rest, False) for name, legs in MOVES] + \
-               [(name, 0, pose, streak) for name, pose, streak in self.attacks]
+        """Every frame: (name, legs, pose, smear_from) where smear_from is the pose a
+        streak runs from (the attack frame before), or None"""
+        out = [(name, legs, self.rest, None) for name, legs in MOVES]
+        attacks, before = [], self.rest
+        for name, pose, streak in self.attacks:
+            attacks.append((name, pose, before if streak else None))
+            before = pose
+        out += [(name, 0, pose, start) for name, pose, start in attacks]
+        out += [(name + "_" + step, legs, pose, start) for step, legs in WALKING
+                for name, pose, start in attacks]
+        return out
 
     # The body
 
@@ -301,12 +313,10 @@ class Character:
         sheet = blank(width, height)
         for row, (direction, facing) in enumerate(DIRECTIONS):
             around = self.extras(facing, skin)
-            previous = None
-            for col, (name, legs, pose, streak) in enumerate(frames):
-                cell = self.frame(direction, facing, legs, pose, previous if streak else None, skin, around)
+            for col, (name, legs, pose, start) in enumerate(frames):
+                cell = self.frame(direction, facing, legs, pose, start, skin, around)
                 for y in range(CELL):
                     sheet[row * CELL + y][col * CELL:(col + 1) * CELL] = cell[y]
-                previous = pose
         return width, height, sheet
 
     def layout(self):

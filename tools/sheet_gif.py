@@ -3,8 +3,8 @@
     python3 tools/sheet_gif.py OUT_DIR                     # every sprites/*_sheet.png
     python3 tools/sheet_gif.py OUT_DIR sprites/warrior_sheet.png ...
 
-Each GIF shows the eight directions laid out like a compass (north at the top), walking
-a few steps and then playing the character's attack frames in sheet order.
+Each GIF shows the eight directions laid out like a compass (north at the top): walking
+a few steps, the character's attacks standing, then the attacks on the move.
 """
 
 import glob
@@ -36,13 +36,21 @@ def layout(sheet_path):
 
 
 def sequence(frames):
-    """(frame, delay) for one loop: the walk, then each attack, its last frame held."""
-    attacks = [f for f in frames if f not in ("idle", "walk1", "walk2")]
+    """(frame, delay) for one loop: the walk, each attack standing (its last frame held),
+    then the attacks again on the move, the legs stepping between frames."""
+    attacks = [f for f in frames if f not in ("idle", "walk1", "walk2") and "_walk" not in f]
     out = list(WALK)
     for i, name in enumerate(attacks):
         group = name.rstrip("abcdefgh")
         last = i + 1 == len(attacks) or attacks[i + 1].rstrip("abcdefgh") != group
         out.append((name, HOLD if last else ATTACK_DELAY))
+    out.append(("idle", 30))
+    if attacks and attacks[0] + "_walk1" in frames:
+        out += [("walk1", 12), ("walk2", 12)]
+        for i, name in enumerate(attacks):
+            # a step every other frame, held ones too, so the feet keep going
+            out.append((name + ("_walk1" if i // 2 % 2 == 0 else "_walk2"), 12))
+        out += [("walk1", 12), ("walk2", 12)]
     out.append(("idle", 40))
     return out
 
