@@ -335,11 +335,11 @@ Grunts, shooters, tanks and bosses look different at each level: Sentry Drone an
 | --- | --- | --- | --- |
 | 1 | 1 | none | none |
 | 2 | 6 | yellow | Shock: deal half damage for 4 seconds. These enemies are also noticeably faster |
-| 3 | 11 | green | Poison: lose 3% of max HP a second for 4 seconds, and hits on you deal 1.5x damage |
-| 4 | 16 | red | Burn: lose 4% of max HP a second for 3 seconds, hits on you deal 1.5x damage, and you deal 25% less |
+| 3 | 11 | green | Poison: lose 3% of max HP a second for 4 seconds, and hits on you deal 1.25x damage |
+| 4 | 16 | red | Burn: lose 4% of max HP a second for 3 seconds, hits on you deal 1.25x damage, and you deal 25% less |
 | 5 | 21 | ice blue | Freeze: you can't move, dash, attack or cast for 1 second, then crawl at move speed 5 for 5 seconds |
 
-Poison, burn and shock stack. Each hit adds its time again, up to 10 seconds. Once there, every further hit refreshes the 10 seconds and makes the effect 1% stronger: poison and burn take 1% more of max HP a second and add 1% to the damage you take, and shock takes 1% off the damage you deal (never below 10% of normal). The stacks are lost when the effect wears off. Poison and burn together make hits deal 2x.
+Each poison, burn or shock hit adds its time again, up to 10 seconds, but the effects never get stronger. The extra damage you take doesn't add up either: being poisoned, burning or both makes hits deal 1.25x.
 
 Poison and burn damage ignores armor (percent damage reduction still applies). After a freeze you can't be frozen again for a short while. Effects clear when a new round starts. A boss has the highest level of its round.
 
@@ -363,7 +363,7 @@ Portals appear only when the map changes. Once you have chosen your rewards afte
 - **Sand worms** travel underground as a mound of sand, where nothing can hit them. The ground cracks and a red circle shows where one is about to come up. It strikes as it bursts out, stays put for 2.5 seconds, when you can kill it, then digs down again. It leaves a hole that halves your speed, like quicksand, for 10 seconds.
 - **Mummies** run at you. One that gets close lights a 1.5 second fuse and keeps coming, pulsing red faster and faster, then explodes for five times a grunt's damage. Kill it while it is pulsing and it drops and explodes where it fell 1.2 seconds later. Killed before that, it just dies.
 
-Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building and stacking like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
+Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building up their time like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
 
 Each run starts in the castle's great hall, where all six characters stand: **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage) and **Golemancer** (focus, magic damage). Walk with **WASD** or the arrows, stand by one and press **Enter** to read about it, change its skin and confirm. **Masteries** (or **Tab**) in that popup shows the character's whole mastery tree; hover over a mastery to read what it does and what it needs first. A short scene then summons it onto the battlefield; **Enter** or a click skips it. **Back** or **Escape** returns to the main menu. Walk out of the doorway on the left to the **Hall of Glory**, where clicking the golden statue (or pressing **Enter** in front of it) shows your Accomplishments; walk back through the doorway or press **Escape** to return. From the Hall of Glory, walk down the stairs at the foot of the carpet to the **Hall of the Fallen**: its altar opens a record of every monster, greyed out until you have met it. Pick one to see how many you have seen and killed, how often it has ended a run, and its bronze, silver and gold medals (10, 100 and 500 kills; 1, 5 and 25 for bosses). Dev-tool runs aren't recorded. The opening story plays before the hall only the first time. To see the story again, choose **Replay story** on the main menu.
 
