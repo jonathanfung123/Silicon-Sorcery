@@ -11,7 +11,6 @@ local Progression = {}
 local LIST_W = 236                  -- the active skill column
 local ROW_H, ROW_GAP = 40, 6
 local PANEL_H = 104                 -- the description along the bottom
-local TREE_SCALE_MAX = 0.82
 
 local GOLD = { 1, 0.82, 0.25 }
 local DIM = { 0.4, 0.4, 0.48 }
@@ -163,11 +162,10 @@ function Progression.draw(player, x, y, width, height)
         love.graphics.setFont(titleFont)
         color(TEXT)
         love.graphics.printf("Mastery tree", treeLeft, y, treeW, "center")
-        local radius = math.min(treeW, contentH - 30) / 2
-        local scale = math.min(TREE_SCALE_MAX, radius / 240)
+        local treeH = contentH - 28
         MasteryTree.prepare(player.class, function(id) return learned[id] ~= nil end)
         hoveredNode = MasteryTree.drawMini(function(id) return Skills.parentsMet(player, id) end,
-            treeLeft + treeW / 2, y + 30 + radius, scale, mx, my)
+            treeLeft + treeW / 2, y + 28 + treeH / 2, treeW, treeH, mx, my)
     end
 
     -- what is under the mouse

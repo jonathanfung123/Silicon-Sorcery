@@ -53,11 +53,13 @@ The main menu has **Start**, **Tutorial**, **Accomplishments**, **Skins**, **Rep
 
 The pause screen's skill tree tab lists your class's active skills on the left and shows its mastery tree on the right, gold where taken. Hover over a skill or a mastery to read what it does, its cooldown and tags, and for a locked mastery what it needs first.
 
+The first pause screen lists the relics you have found under your skills, each with its icon; hover over one to read its effect.
+
 Going to the main menu from the pause screen keeps your run: the menu then offers **Resume** and **New game**. The run is held only while the game is open; quitting, or starting a new run, discards it.
 
 **Skins** changes how each class looks, with a tab per class:
 
-- **Wizard:** Original, Druid, Desert Mystic, Battle Mage
+- **Wizard:** Wizardo, Druid, Desert Mystic, Battle Mage
 - **Cybernetic:** Enforcer, Visor, Endoskeleton, Neon Hood
 - **Warrior:** Original, Black Knight, Viking, Paladin
 - **Brawler:** Original, Endoskeleton, Boxer, Luchador
@@ -74,7 +76,8 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Cast skills (Ranger) | Right click or 1, then Q or 2, R or 3, F or 4, and 5 |
 | Dash | Space (toward the cursor) |
 | Fullscreen | Cmd or Alt with Enter, or F11 (Fn + F11 on a Mac) |
-| Final Smash (Brawler) or Rage (Warrior), when charged | Shift |
+| Final Smash (Brawler), when charged | Hold left click |
+| Rage (Warrior), when charged | Shift |
 | Cast active skills 1 and 2 | Left and right click, or 1 and 2 |
 | Cast active skills 3, 4 and 5 | Q, R and F, or 3, 4 and 5 |
 | Pause and view stats and skill tree | Escape or E |
@@ -353,7 +356,7 @@ Flame erupts around the Warrior, whose eyes glow red, and fire surrounds them un
 
 **Final Smash** (Brawler)
 
-Every Brawler has it from the start. Dealing and taking damage fills a meter, which carries over between rounds; press **Shift** when it is full. A shockwave bursts toward your cursor in a narrow cone (35 degrees wide, 250 long). It kills every monster in it except bosses, which lose 35% of their max health, and wipes out enemy shots there. You can't be hurt for half a second.
+Every Brawler has it from the start. Dealing and taking damage fills a meter, which carries over between rounds; when it is full, **hold left click** for 0.7 seconds. A quick click still casts the skill on the left button. While you hold, the Brawler winds up: rooted and unhurtable, with the aim following your cursor. Let go early to call it off and keep the meter (you can try again a second later). Otherwise the punch lands with a huge explosion, hitting a narrow cone (35 degrees wide, 250 long). It kills every monster in it except bosses, which lose 35% of their max health, and wipes out enemy shots there. You can't be hurt for half a second afterwards.
 
 ## Dev tools
 

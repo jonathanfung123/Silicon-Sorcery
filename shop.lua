@@ -2,7 +2,8 @@
 -- and a Leave button. Like RewardPick it only draws the wares and says which was
 -- picked; main.lua builds them and decides what buying one does.
 --
--- A ware is { title, detail, tag, icon, iconColor, border, price, sold, unavailable }.
+-- A ware is { title, detail, tag, icon, art, iconColor, border, price, sold, unavailable },
+-- `art` naming a pixel picture in sprites/icons to draw instead of the icon.
 -- `unavailable` is the reason it can't be bought (shown instead of the price).
 
 local RewardPick = require 'rewardpick'
@@ -112,9 +113,17 @@ local function drawCard(i, ware, gold)
     love.graphics.rectangle("line", x, y, w, h, 10, 10)
     love.graphics.setLineWidth(1)
 
-    local iconColor = ware.iconColor or { 1, 1, 1 }
-    if dim then iconColor = { iconColor[1] * 0.45, iconColor[2] * 0.45, iconColor[3] * 0.5 } end
-    RewardPick.drawIcon(ware.icon, iconColor, x + w / 2, y + 42, 0.55)
+    local art = ware.art and RewardPick.picture(ware.art)
+    if art then                             -- a relic's own pixel picture
+        local iw, ih = art:getDimensions()
+        local s = math.floor(56 / math.max(iw, ih))
+        love.graphics.setColor(1, 1, 1, dim and 0.4 or 1)
+        love.graphics.draw(art, x + w / 2, y + 42, 0, s, s, iw / 2, ih / 2)
+    else
+        local iconColor = ware.iconColor or { 1, 1, 1 }
+        if dim then iconColor = { iconColor[1] * 0.45, iconColor[2] * 0.45, iconColor[3] * 0.5 } end
+        RewardPick.drawIcon(ware.icon, iconColor, x + w / 2, y + 42, 0.55)
+    end
 
     love.graphics.setFont(fonts.name)
     love.graphics.setColor(1, 1, 1, dim and 0.5 or 1)
