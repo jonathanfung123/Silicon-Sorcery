@@ -23,10 +23,8 @@ local THROW_SPREAD_MAX = 160
 local SUMMON_INTERVAL = 6
 local SUMMON_COUNT = 4
 local SUMMON_MAX_ALIVE = 8          -- so a long fight can't flood the screen
-local BANNER_TIME = 2.5
 
 local spawnEnemy, throwBoulder, room    -- from main.lua
-local bannerTimer = 0
 
 function Boss.setup(deps)
     spawnEnemy, throwBoulder, room = deps.spawnEnemy, deps.throwBoulder, deps.room
@@ -34,11 +32,6 @@ end
 
 function Boss.isBossRound(round)
     return round % Boss.EVERY_ROUNDS == 0
-end
-
--- Called as each round starts
-function Boss.startRound(round)
-    bannerTimer = Boss.isBossRound(round) and BANNER_TIME or 0
 end
 
 -- Fields a newly spawned boss needs on top of the usual enemy ones
@@ -115,8 +108,6 @@ local function summon(e)
 end
 
 function Boss.update(dt)
-    if bannerTimer > 0 then bannerTimer = bannerTimer - dt end
-
     local bosses = {}   -- collected first, since summoning grows `enemies`
     for _, e in ipairs(enemies) do
         if e.kind == "boss" then table.insert(bosses, e) end
@@ -141,7 +132,7 @@ function Boss.update(dt)
     end
 end
 
--- Health bar under the top HUD, and a warning as the round starts
+-- Health bar under the top HUD (its arrival is in bossentrance.lua)
 function Boss.draw(font)
     local previous = love.graphics.getFont()
     love.graphics.setFont(font)
@@ -157,14 +148,6 @@ function Boss.draw(font)
             love.graphics.setColor(1, 1, 1, 0.8)
             love.graphics.rectangle("line", x, y, w, h, 4, 4)
         end
-    end
-
-    if bannerTimer > 0 then
-        local alpha = math.min(1, bannerTimer)
-        love.graphics.setColor(0, 0, 0, alpha)
-        love.graphics.printf("BOSS ROUND", 2, 112, screenWidth, "center")
-        love.graphics.setColor(1, 0.25, 0.25, alpha)
-        love.graphics.printf("BOSS ROUND", 0, 110, screenWidth, "center")
     end
 
     love.graphics.setFont(previous)

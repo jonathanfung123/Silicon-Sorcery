@@ -16,6 +16,7 @@ local C = require 'constants'
 local Enemies = require 'enemies'
 local Pickups = require 'pickups'
 local Boss = require 'boss'
+local BossEntrance = require 'bossentrance'
 local Levels = require 'levels'
 local Arenas = require 'arenas'
 local Portal = require 'portal'
@@ -1647,7 +1648,7 @@ local function startRound()
     player.lastHurtBy = nil
     bossSlain = false
     toSpawn = waveSize
-    Boss.startRound(round)
+    BossEntrance.reset()
     Arenas.reset(round)           -- this round's map and its hazards
     Portal.reset()
     Desert.reset()
@@ -2189,6 +2190,10 @@ function love.keypressed(key)
     end
  
     if love.update == love.gameplay then
+        if BossEntrance.active() then       -- skip it; nothing else works until the fight starts
+            if key == "space" or key == "return" or key == "kpenter" then BossEntrance.skip() end
+            return
+        end
         if Dev.hotkey(key) then return end
         local castKeys = leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS
         if castKeys[key] then castSlot(castKeys[key]) end
@@ -2276,6 +2281,8 @@ function love.mousepressed(x, y, button)
             clickPauseTab(x, y)
             runPauseAction(pauseButtonAt(x, y))
         end
+    elseif love.update == love.gameplay and BossEntrance.active() then
+        BossEntrance.skip()
     elseif love.update == love.gameplay then
         if leftShoots() then        -- left shoots, right casts the first skill
             if button == 1 then
@@ -2637,6 +2644,43 @@ local function useExtraLife()
     Sfx.play("level")
 end
 
+-- While a boss is arriving the fight waits: the player can walk, and nothing else
+-- moves, attacks or counts down
+local function watchEntrance(dt)
+    playerSprites[player.spriteKey].animation:update(dt)
+    player.invulnTimer = math.max(player.invulnTimer, 0.5)
+    player.screenFlashTimer, player.hitFlashTimer = 0, 0
+    player.dashing = false
+    ignoreDash = true           -- the key that skips it shouldn't also dash
+
+    local moveX, moveY = 0, 0
+    if love.keyboard.isDown("w", "up") then moveY = moveY - 1 end
+    if love.keyboard.isDown("s", "down") then moveY = moveY + 1 end
+    if love.keyboard.isDown("a", "left") then moveX = moveX - 1 end
+    if love.keyboard.isDown("d", "right") then moveX = moveX + 1 end
+    local length = math.sqrt(moveX^2 + moveY^2)
+    if length > 0 then moveX, moveY = moveX / length, moveY / length end
+    local speed = Levels.moveSpeed(player.status, player.speed) * (1 + Golems.moveSpeedBonus())
+    local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, speed, dt)
+    player.x = math.max(0, math.min(player.x + velocityX * dt, screenWidth - player.radius))
+    player.y = math.max(0, math.min(player.y + velocityY * dt, screenHeight - player.radius))
+
+    local mouseX, mouseY = love.mouse.getPosition()
+    player.rotation = math.atan2(mouseY - player.y, mouseX - player.x)
+    Anim.update(player, dt, mouseX)
+    updateBlasts(dt)
+    updateDamageNumbers(dt)
+
+    if BossEntrance.update(dt) then     -- it has landed: the real boss takes its place
+        local x, y, level = BossEntrance.landing()
+        table.remove(spawnQueue)
+        table.remove(levelQueue)
+        toSpawn = toSpawn - 1
+        Enemies.spawn("boss", x, y, level)
+        enemySpawnTimer = 0             -- its escorts follow as usual
+    end
+end
+
 function love.gameplay(dt)
     if player.hp <= 0 and player.extraLife then useExtraLife() end
     if player.hp <= 0 then
@@ -2647,6 +2691,16 @@ function love.gameplay(dt)
         return
     end
     if Brawler.holdFrame(dt) then return end    -- Final Smash: everything stops as it lands
+    -- a boss next in line makes an entrance first
+    if toSpawn > 0 and spawnQueue[#spawnQueue] == "boss" and not BossEntrance.active() then
+        BossEntrance.start(levelQueue[#levelQueue])
+        Bow.cancel()
+    end
+    if BossEntrance.active() then
+        watchEntrance(dt)
+        return
+    end
+    BossEntrance.update(dt)                      -- the crater it left fades away
  
     if not Levels.frozen(player.status) then
         playerSprites[player.spriteKey].animation:update(dt)
@@ -2803,10 +2857,7 @@ function love.gameplay(dt)
         local enemyType = C.ENEMY_TYPES[kind]
         local margin = 14 + enemyType.radius   -- far enough out that big enemies don't pop into view
  
-        if kind == "boss" then  -- always from the top, in the middle
-            spawnX = screenWidth / 2
-            spawnY = -margin
-        elseif side == 1 then   -- Top
+        if side == 1 then       -- Top (a boss never comes this way: see bossentrance.lua)
             spawnX = math.random(0, screenWidth)
             spawnY = -margin
         elseif side == 2 then   -- Bottom
@@ -3639,13 +3690,15 @@ local function drawScreen()
         Portal.drawTravel(menuFont, meadow)
         return
     end
-    if Brawler.smashing() then Arenas.draw(round, meadow) end   -- no blank edges while shaking
+    if Brawler.smashing() or BossEntrance.active() then Arenas.draw(round, meadow) end   -- no blank edges while shaking
     love.graphics.push()
     love.graphics.translate(Brawler.shake())     -- Final Smash jolts the world, not the HUD
+    love.graphics.translate(BossEntrance.shake())
     Arenas.draw(round, meadow)
     Arenas.drawHoles()
     Portal.draw(menuFont)
     Brawler.drawGround()
+    BossEntrance.drawGround()
  
     -- Boulder landing spots, filling in as the rock comes down
     for _, rock in ipairs(boulders) do
@@ -3817,6 +3870,7 @@ local function drawScreen()
         love.graphics.circle("line", x, y, 18, 7)
     end
     Brawler.drawSmash()
+    BossEntrance.drawBoss()
     love.graphics.pop()
     Brawler.drawShout(menuFont)
  
@@ -3984,6 +4038,7 @@ local function drawScreen()
         love.graphics.setColor(1, 1, 1, 1)
     end
     Boss.draw(hudFont)
+    BossEntrance.drawTitle()
     if love.update == love.gameplay then Dev.drawHud(defaultFont) end
     love.graphics.setFont(defaultFont)
  

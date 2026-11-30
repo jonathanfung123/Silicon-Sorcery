@@ -97,6 +97,19 @@ local SOUNDS = {
         local puff = (noise:random() * 2 - 1) * 0.5 * math.max(0, 1 - t / 0.05)
         return (glide(p, state, 190, 60) + puff) * math.min(1, t / 0.004) * (1 - p) ^ 1.7
     end },
+    -- a boss on its way down: the ground grumbling, louder and louder
+    rumble = { length = 1.4, volume = 0.8, gap = 0.5, make = function(t, p, state, noise)
+        state.low = state.low * 0.96 + (noise:random() * 2 - 1) * 0.2
+        return (3 * state.low + 0.7 * glide(p, state, 38, 66)) * p ^ 1.2 * math.min(1, (1 - p) / 0.08)
+    end },
+    -- ...and its roar: a rough, falling growl
+    roar = { length = 1.3, volume = 1, gap = 0.5, make = function(t, p, state, noise)
+        local tone = glide(p, state, 150, 70)
+        local growl = (tone > 0 and 0.8 or -0.8) + 0.5 * tone
+        state.low = state.low * 0.7 + (noise:random() * 2 - 1) * 0.5
+        local rattle = 0.65 + 0.35 * math.sin(2 * math.pi * 27 * t)
+        return (growl + 1.6 * state.low) * rattle * math.min(1, t / 0.08) * (1 - p) ^ 0.9
+    end },
 }
 
 local loaded = {}
