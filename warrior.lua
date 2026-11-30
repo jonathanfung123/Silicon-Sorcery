@@ -691,14 +691,15 @@ end
 
 -- The frame and facing for the sheet: the swing being shown (turning with it for
 -- Whirling Backswing), the wind-up just before the next, or standing and walking.
--- False while Whirlwind spins, which draws the sword itself.
+-- A swing is two frames: wound up before it, then already through the moment it hits,
+-- so the blade snaps across. False while Whirlwind spins, which draws the sword itself.
 function Warrior.sheetPose()
     if player.whirlwindTimer > 0 then return false end
     if swing and swing.step then
         local through = 1 - swing.timer / swing.show
         if swing.spin then return "swing1c", swing.angle + 2 * math.pi * through end
-        if swing.step == COMBO then return through < 0.35 and "swing3c" or "swing3d", swing.angle end
-        return (through < 0.45 and "swing%db" or "swing%dc"):format(swing.step), swing.angle
+        if swing.step == COMBO then return "swing3d", swing.angle end
+        return ("swing%dc"):format(swing.step), swing.angle
     end
     local interval = Warrior.attackInterval()
     local left = interval - player.swingIdle
@@ -706,7 +707,7 @@ function Warrior.sheetPose()
     local heavy = nextStep == COMBO and not Skills.find(player, "whirling_backswing")
     local lead = math.min(heavy and HEAVY_WINDUP_SHOW or WINDUP_SHOW, interval * 0.4)
     if left < lead and left > -0.05 and not Levels.frozen(player.status) then
-        if heavy then return left < lead / 2 and "swing3b" or "swing3a" end
+        if heavy then return "swing3b" end
         return nextStep == COMBO and "swing1a" or "swing" .. nextStep .. "a"
     end
     return nil      -- standing or walking, toward the cursor

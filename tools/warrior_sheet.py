@@ -349,33 +349,26 @@ class Warrior(Character):
     # flat (as long facing north as east, as they reach in the game); resting, it takes
     # the view's depth like the body, so it leans back rather than standing up.
     rest = (140, 45, CARRY)  # back, out past the shoulder and up, so it shows from behind too
-    # The forehand and backhand sweep the 120 degrees warrior.lua hits (SWING_ARC); the
-    # heavy slash comes straight down the middle of its narrower wedge
+    # Each swing is two frames: wound up, then already through, with a streak over the
+    # whole sweep between; no frames in between, so the blade snaps across. The forehand
+    # and backhand sweep the 120 degrees warrior.lua hits (SWING_ARC); the heavy slash
+    # comes straight down the middle of its narrower wedge.
     attacks = [
-        # first swing: forehand, from the sword side across
-        ("swing1a", (60, 15), False),
-        ("swing1b", (0, 0), True),
-        ("swing1c", (-60, -5), True),
-        # second swing: backhand, back across
-        ("swing2a", (-60, 10), False),
-        ("swing2b", (0, 0), True),
-        ("swing2c", (60, -5), True),
-        # third swing: raised overhead, then brought straight down
-        ("swing3a", (0, 80), False),
-        ("swing3b", (0, 135), False),
-        ("swing3c", (0, 20), True),
-        ("swing3d", (0, -20), True),
+        ("swing1a", (60, 15), False),       # forehand: from the right hand's side...
+        ("swing1c", (-60, -5), True),       # ...across
+        ("swing2a", (-60, 10), False),      # backhand: from the other side...
+        ("swing2c", (60, -5), True),        # ...back across
+        ("swing3b", (0, 135), False),       # heavy slash: raised overhead...
+        ("swing3d", (0, -20), True),        # ...brought straight down
     ]
     eyes = {"S": [(13.5, 11.5), (18.5, 11.5)], "SE": [(15.5, 11.5), (20.5, 11.5)], "E": [(19.5, 11.5)]}
     # warrior.lua's SWING_ARC and SWING_REACH, and the heavy slash's HEAVY_ARC and
     # SWING_REACH * HEAVY_REACH_MULT, for the --hits previews
-    hits = {"swing1b": (120, 80), "swing1c": (120, 80), "swing2b": (120, 80), "swing2c": (120, 80),
-            "swing3c": (70, 96), "swing3d": (70, 96)}
+    hits = {"swing1c": (120, 80), "swing2c": (120, 80), "swing3d": (70, 96)}
     # The swipe over each strike, for previews (warrior.lua plays it through the swing):
     # the forehand sweeps against the drawn direction, so it is flipped
-    shows = {"swing1b": ("slash", "sweep", 2, -1), "swing1c": ("slash", "sweep", 3, -1),
-             "swing2b": ("slash", "sweep", 2, 1), "swing2c": ("slash", "sweep", 3, 1),
-             "swing3c": ("slash", "chop", 2, 1), "swing3d": ("slash", "chop", 3, 1)}
+    shows = {"swing1c": ("slash", "sweep", 3, -1), "swing2c": ("slash", "sweep", 3, 1),
+             "swing3d": ("slash", "chop", 3, 1)}
 
     def effects(self, skin):
         """sprites/<skin>_slash.png: the swipes that show how far a swing really reaches.
