@@ -2,13 +2,15 @@
 -- this, never the keyboard or mouse, so a run can be recorded and played back (and
 -- later sent to another computer).
 --
--- A frame is { up, down, left, right, dash, fire, aimX, aimY, events }: the keys and
--- left button held, where the cursor is, and what was pressed since the last step.
+-- A frame is { up, down, left, right, dash, fire, slot1 .. slot5, aimX, aimY, events }:
+-- the keys and left button held, which skill slots are held down, where the cursor is,
+-- and what was pressed since the last step.
 -- An event is { name, number }, the number being a skill slot or mouse button.
 
 local Controls = {}
 
-local HELD = { "up", "down", "left", "right", "dash", "fire" }
+-- new names go at the end, so older recordings still read
+local HELD = { "up", "down", "left", "right", "dash", "fire", "slot1", "slot2", "slot3", "slot4", "slot5" }
 
 local function idle()
     return { aimX = 400, aimY = 300, events = {} }
@@ -22,8 +24,9 @@ function Controls.press(name, number)
     table.insert(queue, { name, number })
 end
 
--- The next step's frame, from the keyboard and mouse
-function Controls.sample()
+-- The next step's frame, from the keyboard and mouse. `slotHeld(n)` says whether
+-- whatever casts skill slot n is down.
+function Controls.sample(slotHeld)
     local down = love.keyboard.isDown
     local x, y = love.mouse.getPosition()
     local sampled = {
@@ -33,6 +36,7 @@ function Controls.sample()
         aimX = math.floor(x + 0.5), aimY = math.floor(y + 0.5),
         events = queue,
     }
+    for slot = 1, 5 do sampled["slot" .. slot] = slotHeld and slotHeld(slot) or false end
     queue = {}
     return sampled
 end

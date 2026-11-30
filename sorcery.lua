@@ -1,24 +1,29 @@
--- The Wizard's skill masteries: Meteor and Cluster Bomb (Giant Fireball), Deep
--- Freeze and Shatter (Frostbite Staff). Epidemic and Corrosion, for Spreading
--- Plague, are single rules in main.lua.
--- Uses the globals `player`, `enemies`, `blasts`, `screenWidth` and `screenHeight`.
+-- The Wizard's spells: Mana Detonation, Serenity Siphon and Stillwater Counter,
+-- and Giant Fireball's masteries, Meteor and Cluster Bomb.
+-- Uses the globals `player`, `enemies`, `blasts`, `damageNumbers`, `screenWidth` and `screenHeight`.
 
 local C = require 'constants'
 local Skills = require 'skills'
 local Sfx = require 'sfx'
+local Controls = require 'controls'
 
 local Sorcery = {}
 
-local damageEnemy, getPower, addProjectile      -- from main.lua
-local meteors, bombs, fires, shatters = {}, {}, {}, {}
+local damageEnemy, getPower                     -- from main.lua
+local meteors, bombs, fires = {}, {}, {}
+local purge = 0             -- Mana Detonation: seconds of safety left
+local siphon                -- Serenity Siphon's channel, or nil
+local stance                -- Stillwater Counter's stance, or nil
+local wave                  -- the counter's wave, waiting for the next update
 
 function Sorcery.setup(deps)
-    damageEnemy, getPower, addProjectile = deps.damageEnemy, deps.getPower, deps.addProjectile
+    damageEnemy, getPower = deps.damageEnemy, deps.getPower
 end
 
 -- Clears everything in flight: a new round or run
 function Sorcery.reset()
-    meteors, bombs, fires, shatters = {}, {}, {}, {}
+    meteors, bombs, fires = {}, {}, {}
+    purge, siphon, stance, wave = 0, nil, nil, nil
 end
 
 local function has(id)
@@ -73,39 +78,202 @@ function Sorcery.cluster(x, y)
 end
 
 --
--- Frostbite Staff
+-- Mana Detonation
 --
 
--- An icicle from the staff (not a shard) hit this monster
-function Sorcery.iceHit(e)
-    e.frosted = true
-    if not has("deep_freeze") then return end
-    e.iceHits = (e.iceHitTime and e.iceHitTime > 0) and e.iceHits + 1 or 1
-    e.iceHitTime = C.DEEP_FREEZE_WINDOW
-    if e.iceHits >= C.DEEP_FREEZE_HITS then
-        local time = C.DEEP_FREEZE_TIME * (e.kind == "boss" and 0.5 or 1)
-        e.stunTimer, e.iceBlock, e.iceHits = time, time, 0
-        Sfx.play("hit", 2.8)
+-- Poison, burn, shock, freeze, slow and a vampire's leech
+local function cleanse()
+    local s = player.status
+    s.poison, s.burn, s.shock, s.freeze, s.slow = 0, 0, 0, 0, 0
+    s.poisonTick, s.burnTick = 0, 0
+    s.bloodLeech = nil
+end
+
+-- The mana itself is taken by castSlot, which charges all of it
+function Sorcery.castDetonation()
+    if player.mana < 1 then return false end
+    local mods = Skills.mods(player, "mana_detonation")
+    local radius = C.DETONATION_RADIUS * mods.area
+    local damage = getPower("magic") * player.mana * C.DETONATION_PCT_PER_MANA * mods.damage
+    cleanse()
+    purge = C.DETONATION_SAFE_TIME
+    player.invulnTimer = math.max(player.invulnTimer, purge)
+    stance = nil
+    hitCircle(player.x, player.y, radius, damage)
+    for ring = 1, 3 do flash(player.x, player.y, radius * ring / 3, { 0.55, 0.75, 1 }) end
+    Sfx.play("emp", 0.6)
+end
+
+--
+-- Serenity Siphon
+--
+
+local function indexOf(enemy)
+    for i, e in ipairs(enemies) do
+        if e == enemy then return i end
     end
 end
 
--- Shatter: called as a monster dies. Its shards fly on the next update, so none of
--- main.lua's loops over the monsters is disturbed.
-function Sorcery.died(e)
-    if has("shatter") and e.frosted and e.slowTimer > 0 then
-        table.insert(shatters, { x = e.x, y = e.y })
+local function distance(a, b)
+    return math.sqrt((a.x - b.x)^2 + (a.y - b.y)^2)
+end
+
+local function release(e)
+    e.attackRate = nil
+end
+
+-- The enemy nearest the cursor that is in reach, and those closest around it
+local function targetsAt(aimX, aimY)
+    local aim = { x = aimX, y = aimY }
+    local first
+    for _, e in ipairs(enemies) do
+        if distance(player, e) <= C.SIPHON_RANGE
+            and (not first or distance(aim, e) < distance(aim, first)) then first = e end
+    end
+    if not first or distance(aim, first) > C.SIPHON_AIM + first.radius then return {} end
+
+    local reach = C.SIPHON_CLUSTER_RADIUS * Skills.mods(player, "serenity_siphon").area
+    local near = {}
+    for _, e in ipairs(enemies) do
+        if e ~= first and distance(first, e) <= reach and distance(player, e) <= C.SIPHON_RANGE then
+            table.insert(near, e)
+        end
+    end
+    table.sort(near, function(a, b) return distance(first, a) < distance(first, b) end)
+
+    local targets = { first }
+    for i = 1, math.min(#near, C.SIPHON_TARGETS - 1) do table.insert(targets, near[i]) end
+    for _, e in ipairs(targets) do e.attackRate = C.SIPHON_ATTACK_RATE end
+    return targets
+end
+
+function Sorcery.stopSiphon()
+    if not siphon then return end
+    for _, e in ipairs(siphon.targets) do release(e) end
+    siphon = nil
+end
+
+-- Starts the channel; main.lua stops it when the button is let go
+function Sorcery.castSiphon(aimX, aimY)
+    if siphon then return false end
+    local targets = targetsAt(aimX, aimY)
+    if #targets == 0 then return false end
+    siphon = { targets = targets, tick = 0, drain = 0 }
+    Sfx.play("swoosh", 0.7)
+end
+
+function Sorcery.siphoning()
+    return siphon ~= nil
+end
+
+-- One round of damage to everyone tethered. It heals you, unless Tranquil Draw,
+-- which also halves it
+local function siphonHit()
+    local damage = getPower("magic") * C.SIPHON_PCT * Skills.mods(player, "serenity_siphon").damage
+    local draw = has("tranquil_draw")
+    if draw then damage = damage * C.TRANQUIL_DRAW_DAMAGE end
+    local dealt = 0
+    for _, e in ipairs(siphon.targets) do
+        local i = indexOf(e)
+        if i then
+            local before = e.enemy_hp
+            damageEnemy(i, damage, "magic")
+            dealt = dealt + math.max(0, before - math.max(0, e.enemy_hp))
+        end
+    end
+    local heal = math.min(dealt * C.SIPHON_HEAL_PCT, player.maxHp - player.hp)
+    if not draw and heal > 0 and player.hp > 0 then
+        player.hp = player.hp + heal
+        if heal >= 1 then
+            table.insert(damageNumbers, { x = player.x, y = player.y - 50, text = "+" .. math.floor(heal),
+                                          stat = "heal", timer = 0 })
+        end
     end
 end
 
-local function release(s)
-    local mods = Skills.mods(player, "frostbite")
-    for i = 0, C.SHATTER_SHARDS - 1 do
-        -- shards slow, but what they kill doesn't shatter in turn
-        addProjectile("icicle", s.x, s.y, i * 2 * math.pi / C.SHATTER_SHARDS, C.ICICLE_SPEED,
-            C.ICICLE_RADIUS, mods.damage, { scale = C.ICICLE_SCALE * 0.8, shard = true,
-                                           travelRemaining = C.SHATTER_RANGE })
+local function updateSiphon(dt)
+    if not siphon then return end
+    local targets = siphon.targets
+    -- a tether breaks when its enemy dies or gets too far away
+    for i = #targets, 1, -1 do
+        local e = targets[i]
+        if not indexOf(e) or distance(player, e) > C.SIPHON_BREAK_RANGE then
+            release(e)
+            table.remove(targets, i)
+        end
     end
-    flash(s.x, s.y, 45, { 0.6, 0.85, 1 })
+    -- all gone: while the button is held, take hold of whatever is at the cursor
+    if #targets == 0 then
+        targets = targetsAt(Controls.aim())
+        siphon.targets = targets
+        if #targets == 0 then return end        -- nothing tethered, nothing spent
+    end
+
+    if has("tranquil_draw") then
+        local rate = C.SIPHON_MANA + C.SIPHON_MANA_EXTRA * (#targets - 1)
+        player.mana = math.min(player.maxMana, player.mana + rate * dt)
+    else
+        siphon.drain = siphon.drain + dt
+        while siphon.drain >= C.SIPHON_DRAIN_INTERVAL - 1e-6 do
+            if player.mana < 1 then return Sorcery.stopSiphon() end
+            player.mana = player.mana - 1
+            siphon.drain = siphon.drain - C.SIPHON_DRAIN_INTERVAL
+        end
+    end
+
+    siphon.tick = siphon.tick + dt
+    if siphon.tick >= C.SIPHON_TICK - 1e-6 then
+        siphon.tick = siphon.tick - C.SIPHON_TICK
+        siphonHit()
+    end
+end
+
+--
+-- Stillwater Counter
+--
+
+function Sorcery.castStillwater()
+    if stance then return false end
+    stance = { left = C.STILLWATER_TIME }
+    player.dashing = false
+    Sorcery.stopSiphon()
+    Sfx.play("swoosh", 1.8)
+end
+
+-- True while the player may not move, dash, attack or cast
+function Sorcery.rooted()
+    return stance ~= nil
+end
+
+-- A hit of `amount` (before armor) is landing. True if the stance takes it.
+function Sorcery.counter(amount)
+    if not stance then return false end
+    stance = nil
+    player.invulnTimer = C.STILLWATER_SAFE_TIME
+    -- the wave goes out on the next update, so no loop over the monsters is disturbed
+    wave = amount
+    return true
+end
+
+local function updateStance(dt)
+    if wave then
+        local mods = Skills.mods(player, "stillwater_counter")
+        local radius = C.STILLWATER_RADIUS * mods.area
+        local damage = wave * C.STILLWATER_DAMAGE_MULT * mods.damage * getPower("magic") / C.STILLWATER_BASE_POWER
+        wave = nil
+        hitCircle(player.x, player.y, radius, damage)
+        for ring = 1, 2 do flash(player.x, player.y, radius * ring / 2, { 0.4, 0.95, 0.9 }) end
+        Sfx.play("emp", 1.3)
+    end
+    if stance then
+        stance.left = stance.left - dt
+        if stance.left <= 0 then stance = nil end
+    end
+end
+
+-- A skill still in use doesn't recharge yet
+function Sorcery.running(id)
+    return (id == "serenity_siphon" and siphon ~= nil) or (id == "stillwater_counter" and stance ~= nil)
 end
 
 --
@@ -148,15 +316,11 @@ function Sorcery.update(dt)
             Sfx.play("explosion", 1.4)
         end
     end
-    local due = shatters
-    shatters = {}
-    for _, s in ipairs(due) do release(s) end
-    for _, e in ipairs(enemies) do
-        if e.iceHitTime then e.iceHitTime = e.iceHitTime - dt end
-        if e.iceBlock then
-            e.iceBlock = e.iceBlock - dt
-            if e.iceBlock <= 0 then e.iceBlock = nil end
-        end
+    updateSiphon(dt)
+    updateStance(dt)
+    if purge > 0 then
+        purge = purge - dt
+        cleanse()           -- the ground can't leave anything on you either
     end
 end
 
@@ -189,7 +353,7 @@ function Sorcery.drawGround()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
--- Over everyone: meteors, bombs and ice blocks
+-- Over everyone: meteors, bombs, tethers, the stance and the safety bubble
 function Sorcery.draw()
     for _, m in ipairs(meteors) do
         local left = 1 - m.age / C.METEOR_FALL
@@ -213,17 +377,34 @@ function Sorcery.draw()
         love.graphics.setColor(1, 0.85, 0.3, 1)
         love.graphics.circle("fill", x, y, 6)
     end
-    for _, e in ipairs(enemies) do
-        if e.iceBlock then
-            local r = e.radius * 1.25
-            love.graphics.setColor(0.65, 0.88, 1, 0.5)
-            love.graphics.rectangle("fill", e.x - r, e.y - r, r * 2, r * 2, 5, 5)
-            love.graphics.setColor(0.92, 0.98, 1, 0.95)
-            love.graphics.setLineWidth(2)
-            love.graphics.rectangle("line", e.x - r, e.y - r, r * 2, r * 2, 5, 5)
-            love.graphics.line(e.x - r + 5, e.y - r + 12, e.x - r + 12, e.y - r + 5)
+    local time = love.timer.getTime()
+    if siphon then
+        for _, e in ipairs(siphon.targets) do
+            love.graphics.setColor(0.4, 0.95, 0.9, 0.85)
+            love.graphics.setLineWidth(3)
+            love.graphics.line(player.x, player.y, e.x, e.y)
             love.graphics.setLineWidth(1)
+            love.graphics.circle("line", e.x, e.y, e.radius + 5)
+            for i = 0, 2 do         -- motes flowing back to you
+                local t = (time * 1.5 + i / 3) % 1
+                love.graphics.circle("fill", e.x + (player.x - e.x) * t, e.y + (player.y - e.y) * t, 4)
+            end
         end
+    end
+    if stance then
+        love.graphics.setColor(0.4, 0.95, 0.9, 0.2)
+        love.graphics.circle("fill", player.x, player.y, 34)
+        love.graphics.setColor(0.7, 1, 0.97, 0.95)
+        love.graphics.circle("line", player.x, player.y, 34)
+        love.graphics.circle("line", player.x, player.y, 34 * (stance.left / C.STILLWATER_TIME))
+    end
+    if purge > 0 then
+        love.graphics.setColor(0.55, 0.75, 1, 0.3)
+        love.graphics.circle("fill", player.x, player.y, 38)
+        love.graphics.setColor(1, 1, 1, 0.95)
+        love.graphics.setLineWidth(3)
+        love.graphics.circle("line", player.x, player.y, 38)
+        love.graphics.setLineWidth(1)
     end
     love.graphics.setColor(1, 1, 1, 1)
 end

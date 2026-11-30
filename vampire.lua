@@ -117,7 +117,7 @@ local function updateSwarm(vampire, dt)
         return
     end
 
-    vampire.diveTimer = vampire.diveTimer - dt
+    vampire.diveTimer = vampire.diveTimer - dt * (vampire.attackRate or 1)
     if vampire.diveTimer > 0 then return end
     vampire.diveTimer = C.BAT_CIRCLE_TIME
     vampire.circleDir = -vampire.circleDir
@@ -145,7 +145,7 @@ function Vampire.update(dt)
     for _, v in ipairs(vampires) do
         v.onScreen = v.onScreen or (v.x >= 0 and v.x <= screenWidth and v.y >= 0 and v.y <= screenHeight)
         if v.onScreen and (v.stunTimer or 0) <= 0 then
-            v.summonTimer = v.summonTimer - dt
+            v.summonTimer = v.summonTimer - dt * (v.attackRate or 1)
             if v.summonTimer <= 0 and v.summonsLeft > 0 then
                 v.summonTimer = C.VAMPIRE_SUMMON_INTERVAL
                 summon(v)

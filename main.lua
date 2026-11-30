@@ -103,32 +103,8 @@ local function getDistance(x1, y1, x2, y2)
     return math.sqrt((x2 - x1)^2 + (y2 - y1)^2)
 end
  
-local plagueVials = {}      -- Spreading Plague vials still in the air
 local arrowPatches = {}     -- ice and rings of fire left by the Ranger's arrows
 
--- Spreading Plague: a poisoned enemy stays poisoned until it dies (see updatePlague)
-local function isPoisoned(e)
-    return e.poisoned == true
-end
-
-local function poisonEnemy(e)
-    e.poisoned = true
-end
-
--- Poisons the closest unpoisoned enemy within C.PLAGUE_SPREAD_RANGE of a point.
--- Returns false if there is none that close.
-local function poisonClosest(x, y)
-    local best, bestD = nil, C.PLAGUE_SPREAD_RANGE
-    for _, e in ipairs(enemies) do
-        if not isPoisoned(e) then
-            local d = getDistance(x, y, e.x, e.y)
-            if d < bestD then best, bestD = e, d end
-        end
-    end
-    if best then poisonEnemy(best) end
-    return best ~= nil
-end
- 
 -- Lifesteal: every hit starts its own leech, which heals over time (see updateLeech).
 -- `dealt` is the damage the hit actually did.
 local function startLeech(dealt)
@@ -166,7 +142,6 @@ local function damageEnemy(index, amount, stat, raw)
         amount = amount * Levels.damageMult(player.status)     -- weaker while burning or shocked
         amount = amount * Warrior.damageMult(e)                 -- Executioner and Rage
         amount = amount * (1 + Golems.damageBonus())            -- Fire Golem
-        if isPoisoned(e) and Skills.find(player, "corrosion") then amount = amount * C.CORROSION_MULT end
     end
     -- critical strike: a chance for extra damage (chance past 100% does nothing)
     local crit = not raw and math.random() < player.critChance + Golems.critBonus()   -- Gold Golem
@@ -211,11 +186,6 @@ local function damageEnemy(index, amount, stat, raw)
         -- grunts called in by tanks are extras, so they leave nothing
         if not e.summoned then Pickups.roll(e.x, e.y) end
         Gold.drop(e.x, e.y, Gold.roll(e, waveSize))     -- summoned extras drop none
-        -- the poison moves to the closest unpoisoned enemy nearby, if there is one
-        if isPoisoned(e) and Skills.on(player, "spreading_plague") then
-            for _ = 1, Skills.find(player, "epidemic") and C.EPIDEMIC_SPREAD or 1 do poisonClosest(e.x, e.y) end
-        end
-        Sorcery.died(e)
     else
         Sfx.play("hit")
     end
@@ -318,6 +288,7 @@ end
 -- level of whatever sent a shot, rock or blast, for the record of what killed you.
 local function hurtPlayer(amount, level, attacker, source)
     if player.invulnTimer > 0 then return end
+    if Sorcery.counter(amount) then return end      -- Stillwater Counter
     if Warrior.blocks() then        -- Iron Skin: no damage and no monster effect
         player.invulnTimer = C.PLAYER_INVULN_TIME
         return
@@ -536,18 +507,6 @@ local function updateImmolate(dt)
     end
 end
  
--- Sprays a cone of icicles centered on the aim point
-local function castIcicles(aimX, aimY)
-    local mods = Skills.mods(player, "frostbite")
-    local center = math.atan2(aimY - player.y, aimX - player.x)
-    local count = C.ICICLE_COUNT + mods.projectiles
- 
-    for _, a in ipairs(fanAngles(center, count, C.ICICLE_CONE / (count - 1))) do
-        addProjectile("icicle", player.x, player.y, a, C.ICICLE_SPEED, C.ICICLE_RADIUS * mods.area, mods.damage,
-            { scale = C.ICICLE_SCALE * mods.area })
-    end
-end
- 
 -- Orbital Strike: mark random spots; each strike lands after ORBITAL_FALL_TIME.
 -- No strike's center may sit inside another strike's radius (the radii can overlap).
 -- Casts one extra strike for every full 100% of attack speed above the base.
@@ -592,106 +551,6 @@ local function updateStrikes(dt)
     end
 end
  
--- Spreading Plague: lob a fan of vials toward the aim point. Each one flies as far as the
--- cursor was when cast, passing over enemies, then shatters and poisons everyone around it.
-local function castPlague(aimX, aimY)
-    local mods = Skills.mods(player, "spreading_plague")
-    local center = math.atan2(aimY - player.y, aimX - player.x)
-    local distance = math.max(C.PLAGUE_VIAL_MIN_DISTANCE, getDistance(player.x, player.y, aimX, aimY))
-    for _, a in ipairs(fanAngles(center, C.PLAGUE_VIAL_COUNT + mods.projectiles, math.rad(C.PLAGUE_VIAL_SPREAD))) do
-        table.insert(plagueVials, {
-            fromX = player.x, fromY = player.y,
-            toX = player.x + math.cos(a) * distance, toY = player.y + math.sin(a) * distance,
-            timer = 0,
-            time = distance / C.PLAGUE_VIAL_SPEED,
-            splashRadius = C.PLAGUE_SPLASH_RADIUS * mods.area,
-        })
-    end
-    Sfx.play("swoosh", 1.4)     -- lighter than a fireball
-end
-
--- A vial breaks: every enemy in the splash is poisoned
-local function shatterVial(v)
-    for _, e in ipairs(enemies) do
-        if getDistance(v.x, v.y, e.x, e.y) < v.splashRadius + e.radius then poisonEnemy(e) end
-    end
-    table.insert(blasts, { x = v.x, y = v.y, radius = v.splashRadius,
-                           timer = C.PORTAL_BLAST_TIME, color = { 0.45, 1, 0.35 } })
-    Sfx.play("hit", 0.6)
-end
-
--- Where a vial is now: along the line to where it lands, lifted by the arc
-local function vialPosition(v)
-    local p = math.min(1, v.timer / v.time)
-    local x = v.fromX + (v.toX - v.fromX) * p
-    local groundY = v.fromY + (v.toY - v.fromY) * p
-    return x, groundY - math.sin(p * math.pi) * C.PLAGUE_VIAL_ARC, groundY
-end
-
--- Vials in flight; each shatters where it lands
-local function updatePlagueVials(dt)
-    for i = #plagueVials, 1, -1 do
-        local v = plagueVials[i]
-        v.timer = v.timer + dt
-        if v.timer >= v.time then
-            table.remove(plagueVials, i)
-            v.x, v.y = v.toX, v.toY
-            shatterVial(v)
-        end
-    end
-end
-
-local function drawPlagueVials()
-    for _, v in ipairs(plagueVials) do
-        local x, y, groundY = vialPosition(v)
-        love.graphics.setColor(0, 0, 0, 0.3)                    -- shadow on the ground
-        love.graphics.ellipse("fill", x, groundY + 6, 7, 3)
-        love.graphics.push()
-        love.graphics.translate(x, y)
-        love.graphics.rotate(v.timer * 12)                      -- tumbling through the air
-        love.graphics.setColor(0.85, 0.9, 0.85, 1)              -- glass neck and cork
-        love.graphics.rectangle("fill", -2.5, -11, 5, 6)
-        love.graphics.setColor(0.55, 0.35, 0.2, 1)
-        love.graphics.rectangle("fill", -3, -13, 6, 3)
-        love.graphics.setColor(0.35, 0.95, 0.3, 1)              -- the poison
-        love.graphics.circle("fill", 0, 0, 7)
-        love.graphics.setColor(1, 1, 1, 0.7)
-        love.graphics.circle("fill", -2.5, -2.5, 2)
-        love.graphics.pop()
-    end
-    love.graphics.setColor(1, 1, 1, 1)
-end
- 
--- Damages poisoned enemies once per second (sooner with cast speed): a share of magic
--- power and a share of physical power each tick
-local function updatePlague(dt)
-    if not Skills.on(player, "spreading_plague") then return end
-
-    player.plagueTimer = player.plagueTimer + dt * player.castSpeed
-    if player.plagueTimer < 1 then return end
-    player.plagueTimer = player.plagueTimer - 1
-
-    local damageMult = Skills.mods(player, "spreading_plague").damage
-    local hosts = {}
-    for _, e in ipairs(enemies) do
-        if e.poisoned then table.insert(hosts, e) end
-    end
-
-    local function hit(host, stat)
-        for i, e in ipairs(enemies) do
-            if e == host then
-                damageEnemy(i, getPower(stat) * C.PLAGUE_PCT * damageMult, stat == "magic" and "magic" or "physical")
-                return
-            end
-        end
-    end
-
-    for _, host in ipairs(hosts) do
-        hit(host, "magic")     -- blue number
-        hit(host, "attack")    -- red number (skipped if the magic hit already killed it)
-    end
-end
-
 -- Portal Jump: blast around the landing spot
 local function portalBlast()
     local mods = Skills.mods(player, "portal_jump")
@@ -971,7 +830,7 @@ local function cooldownTime(id)
     local def = Skills.byId[id]
     -- the Wizard pays mana for actives, so only a short cooldown stops spamming them
     local activeMult = def.type == "active" and C.ACTIVE_COOLDOWN_MULT or 1
-    if Skills.paysMana(player, id) then return C.WIZARD_SPELL_COOLDOWN * activeMult / player.castSpeed end
+    if Skills.paysMana(player, id) and not def.ownCooldown then return C.WIZARD_SPELL_COOLDOWN * activeMult / player.castSpeed end
     local speed = player[def.speedStat or "castSpeed"]
     if def.speedStat == "attackSpeed" then speed = speed + Warrior.carnageAttackSpeed() end
     return def.cooldown * Skills.mods(player, id).cooldown * Skills.classCooldownMult(player) * activeMult / speed
@@ -986,6 +845,7 @@ local function updateCharges(dt)
                 or (s.id == "whirlwind" and player.whirlwindTimer > 0)
                 or (s.id == "war_cry" and player.warCryTimer > 0)
                 or (s.id == "overdrive" and player.overdriveTimer > 0)
+                or Sorcery.running(s.id)
             if not running then
                 s.charge = math.min(1, s.charge + dt / cooldownTime(s.id))
             end
@@ -1002,10 +862,11 @@ end
 -- Each returns false if nothing happened, so the cooldown isn't spent
 local casts = {
     giant_fireball = castGiantFireball,
-    frostbite = castIcicles,
+    mana_detonation = Sorcery.castDetonation,
+    serenity_siphon = Sorcery.castSiphon,
+    stillwater_counter = Sorcery.castStillwater,
     piercing_round = firePiercingRound,
     orbital_strike = castOrbitalStrike,
-    spreading_plague = castPlague,
     whirlwind = Warrior.castWhirlwind,
     ground_slam = Warrior.castGroundSlam,
     war_cry = Warrior.castWarCry,
@@ -1027,9 +888,30 @@ local casts = {
     gold_golem = function() return Golems.summon("gold_golem") end,
 }
  
+-- Whether a key or mouse button that casts this slot is down right now. Only for
+-- sampling the controls: the fight reads Controls.down("slot1") and so on.
+function sim.slotHeld(slot)
+    for key, n in pairs(leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS) do
+        if n == slot and love.keyboard.isDown(key) then return true end
+    end
+    if leftShoots() then return slot == 1 and love.mouse.isDown(2) end
+    return slot <= 2 and love.mouse.isDown(slot)
+end
+
+-- Serenity Siphon lasts only while its button is held, and a freeze breaks it
+local function checkSiphon()
+    if not Sorcery.siphoning() then return end
+    for slot, s in ipairs(activeSkills()) do
+        if s.id == "serenity_siphon" and Controls.down("slot" .. slot) and not Levels.frozen(player.status) then return end
+    end
+    Sorcery.stopSiphon()
+end
+
 local function castSlot(slot)
     local s = activeSkills()[slot]
-    if not s or s.charge < 1 or player.hp <= 0 or Levels.frozen(player.status) or Brawler.charging() then return end
+    if not s or s.charge < 1 or player.hp <= 0 or Brawler.charging() then return end
+    -- frozen or holding still, only a skill that says so gets through
+    if (Levels.frozen(player.status) or Sorcery.rooted()) and not Skills.byId[s.id].whileFrozen then return end
  
     -- wrong weapon, or not enough mana
     local cost = Skills.manaCost(player, s.id)
@@ -1201,10 +1083,6 @@ local skillEffects = {
     reinforced_bullets = function()
         player.armorPowerPct = math.max(player.armorPowerPct, C.ARMOR_POWER_PCT)
         player.defense = player.defense + 60
-    end,
-    spreading_plague = function()
-        player.hasPlague = true
-        player.plagueTimer = 0
     end,
     immolate = function()
         player.immolateTimer = 0
@@ -1705,7 +1583,6 @@ local function startRound()
     bullets = {}
     strikes = {}
     blasts = {}
-    plagueVials = {}
     arrowPatches = {}
     Effects.reset()
     Golems.startRound()
@@ -2453,7 +2330,7 @@ function love.load(args)
     Brawler.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Bow.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Cyber.setup({ damageEnemy = damageEnemy, getPower = getPower, mark = Gun.mark, lob = Gun.lobTurret })
-    Sorcery.setup({ damageEnemy = damageEnemy, getPower = getPower, addProjectile = addProjectile })
+    Sorcery.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Gun.setup({ damageEnemy = damageEnemy, getPower = getPower, shoot = gunShot })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
     Golems.setup({ damageEnemy = damageEnemy, getDistance = getDistance, getPower = getPower })
@@ -2536,9 +2413,6 @@ function resetGame()
         orbitHits = {},   -- one table per orb, filled as the orbs appear
         -- Reinforced Bullets and Juggernaut: share of armor added to physical power
         armorPowerPct = 0,
-        -- Spreading Plague
-        hasPlague = false,
-        plagueTimer = 0,
         -- Portal Jump
         portalBuffTimer = 0,
         -- Immolate
@@ -2593,7 +2467,6 @@ function resetGame()
     strikes = {}
     damageNumbers = {}
     blasts = {}
-    plagueVials = {}
     arrowPatches = {}
     enemyShots = {}
     boulders = {}
@@ -2841,14 +2714,13 @@ function sim.updateSkillEffects(dt)
     updateStatus(dt)
     updateCharges(dt)
     updateBacklash()
-    Skills.update(player, dt)
+    Skills.update(player, dt, Sorcery.siphoning() and not Skills.find(player, "tranquil_draw"))
     updateCloak(dt)
     updateImmolate(dt)
     updateOrbit(dt)
     updateStrikes(dt)
-    updatePlague(dt)
     updateBurns(dt)
-    updatePlagueVials(dt)
+    checkSiphon()
     Sorcery.update(dt)
     updateArrowPatches(dt)
     Bow.updateRain(dt)
@@ -2943,7 +2815,8 @@ function sim.stepGame(dt)
     local moveSpeed = Levels.moveSpeed(player.status, player.speed) * Warrior.speedMult() * Bow.speedMult()
         * (1 + Golems.moveSpeedBonus())        -- Wind Golem
     local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed, dt)
-    if Brawler.charging() then velocityX, velocityY = 0, 0 end     -- rooted while Final Smash builds
+    -- rooted while Final Smash builds, or holding Stillwater Counter
+    if Brawler.charging() or Sorcery.rooted() then velocityX, velocityY = 0, 0 end
     player.x = player.x + velocityX * dt
     player.y = player.y + velocityY * dt
  
@@ -2956,7 +2829,7 @@ function sim.stepGame(dt)
     end
  
     if Controls.down("dash") and not ignoreDash
-        and not Levels.frozen(player.status) and not Brawler.charging()
+        and not Levels.frozen(player.status) and not Brawler.charging() and not Sorcery.rooted()
         and not player.dashing and player.dashCooldown <= 0 then
         local dx, dy = mouseX - player.x, mouseY - player.y
         local dist = math.sqrt(dx * dx + dy * dy)
@@ -3053,7 +2926,7 @@ function sim.stepGame(dt)
         local speedMult = 1
         if e.slowTimer > 0 then
             e.slowTimer = e.slowTimer - dt
-            speedMult = e.slowMult or C.FROST_SLOW_MULT
+            speedMult = e.slowMult
         end
 
         e.lure = Cyber.lure(e)         -- the Gunslinger's turret draws monsters near it
@@ -3115,7 +2988,7 @@ function sim.stepGame(dt)
     Bow.update(dt, looseArrows)            -- the bow does its own shooting
     Gun.update(dt, mouseX, mouseY)         -- ...and so do the Gunslinger's weapons
     if not leftShoots() and shootTimer >= interval and not Levels.frozen(player.status)
-        and not Brawler.charging() then
+        and not Brawler.charging() and not Sorcery.rooted() then
         shootTimer = 0
  
         local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
@@ -3209,12 +3082,6 @@ function sim.stepGame(dt)
                         if b.kind == "bullet" then Gun.mark(e) end     -- for a grenade to detonate
                         if b.kind == "bullet" and Skills.on(player, "pulse_cannon") then
                             spawnPulseFireballs(b, e)
-                        end
- 
-                        -- Frostbite: icicles slow the enemy they hit
-                        if b.kind == "icicle" then
-                            e.slowTimer = C.FROST_SLOW_DURATION
-                            if not b.shard then Sorcery.iceHit(e) end
                         end
  
                         damageEnemy(e_idx, getProjectileDamage(b), b.stat)
@@ -3320,7 +3187,7 @@ function love.gameplay(dt)
                 return
             end
         else
-            frame = Controls.sample()
+            frame = Controls.sample(sim.slotHeld)
         end
         Controls.use(frame)
         sim.stepGame(C.SIM_STEP)
@@ -3992,9 +3859,7 @@ local function drawScreen()
     for _, e in ipairs(enemies) do
         local flash = e.hitFlash / C.ENEMY_HIT_FLASH_TIME
         local r, g, b = 1, 1, 1
-        if isPoisoned(e) and e.slowTimer > 0 then r, g, b = 0.3, 0.9, 0.9     -- poisoned and slowed: teal
-        elseif isPoisoned(e) then r, g, b = 0.5, 1, 0.5                       -- poisoned: green
-        elseif e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                -- slowed: blue
+        if e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                    -- slowed: blue
         if e.burnTime then r, g, b = 1, 0.55, 0.25 end                        -- on fire: orange
         if (e.stunTimer or 0) > 0 then r, g, b = 0.45, 0.9, 1 end             -- stunned: electric blue
         if e.kind == "vampire" or e.kind == "bat" then
@@ -4098,10 +3963,6 @@ local function drawScreen()
             love.graphics.setColor(1, 1, 1, 1)
         elseif b.kind == "orb" then
             orbAnimation:draw(orbImage, b.x, b.y, 0, 1, 1, orbW / 2, orbH / 2)
-        elseif b.kind == "icicle" then
-            love.graphics.setColor(0.35, 0.6, 1, 1)  -- light blue, so they read as ice
-            giantFireballAnimation:draw(giantFireballImage, b.x, b.y, b.angle, b.scale, b.scale, giantFireballW / 2, giantFireballH / 2)
-            love.graphics.setColor(1, 1, 1, 1)
         else
             fireballAnimation:draw(fireballImage, b.x, b.y, b.angle, 1, 1, fireballW / 2, fireballH / 2)
         end
@@ -4123,7 +3984,6 @@ local function drawScreen()
     end
     love.graphics.setColor(1, 1, 1, 1)
  
-    drawPlagueVials()
 
     for _, bl in ipairs(blasts) do
         local a = bl.timer / C.PORTAL_BLAST_TIME

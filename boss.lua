@@ -118,7 +118,7 @@ function Boss.update(dt)
         e.onScreen = e.onScreen or (e.x >= 0 and e.x <= screenWidth and e.y >= 0 and e.y <= screenHeight)
         if e.onScreen and (e.stunTimer or 0) <= 0 then
             local function ready(timer, interval)
-                e[timer] = e[timer] - dt
+                e[timer] = e[timer] - dt * (e.attackRate or 1)
                 if e[timer] > 0 then return false end
                 e[timer] = interval
                 return true

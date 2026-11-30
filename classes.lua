@@ -33,19 +33,16 @@ Classes.byId = {
         fillSkillChoices = true,    -- offer 2 skills from the one group
         stats = { maxMana = 100, manaRegen = 5 },
         masteries = { "celestial_cloak", "portal_jump", "mana_siphon", "soul_siphon", "tranquility",
-                      "mana_barrier", "backlash", "meteor", "cluster_bomb", "deep_freeze", "shatter",
-                      "epidemic", "corrosion" },
+                      "mana_barrier", "backlash", "meteor", "cluster_bomb",
+                      "tranquil_draw" },
         masteryParents = { soul_siphon = "mana_siphon", mana_barrier = "tranquility", backlash = "tranquility" },
         -- each pair is a fork: taking one closes the other
         masteryExclusive = { mana_barrier = "backlash", backlash = "mana_barrier",
-                             meteor = "cluster_bomb", cluster_bomb = "meteor",
-                             deep_freeze = "shatter", shatter = "deep_freeze",
-                             epidemic = "corrosion", corrosion = "epidemic" },
+                             meteor = "cluster_bomb", cluster_bomb = "meteor" },
         -- these upgrade an active skill, and only show on the tree (under that skill)
         -- once it is learned
         masteryRequires = { meteor = "giant_fireball", cluster_bomb = "giant_fireball",
-                            deep_freeze = "frostbite", shatter = "frostbite",
-                            epidemic = "spreading_plague", corrosion = "spreading_plague" },
+                            tranquil_draw = "serenity_siphon" },
         skillBranches = true,
     },
     cyber = {
