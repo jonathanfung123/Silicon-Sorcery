@@ -2015,6 +2015,7 @@ function love.load(args)
     defaultFont = love.graphics.getFont()
     menuFont = love.graphics.newFont(24)
     hudFont = love.graphics.newFont(24)
+    statusFont = love.graphics.newFont(16)  -- small enough to stay left of the boss's health bar
     damageFont = love.graphics.newFont(14)
     playerDamageFont = love.graphics.newFont(24)
     tutorialFont = love.graphics.newFont(14)
@@ -3432,14 +3433,15 @@ local function drawScreen()
     end
     hudText("Kills: " .. score, 42, "left")
     local golemRows = Golems.drawHud(defaultFont, 10, 76)    -- each golem's health, under the kills
-    love.graphics.setFont(hudFont)
+    love.graphics.setFont(statusFont)
     for i, entry in ipairs(Levels.describe(player.status)) do
-        local y = 74 + golemRows + (golemRows > 0 and 6 or 0) + (i - 1) * 28
+        local y = 74 + golemRows + (golemRows > 0 and 6 or 0) + (i - 1) * 22
         love.graphics.setColor(0, 0, 0, 0.75)
-        love.graphics.rectangle("fill", 6, y, hudFont:getWidth(entry.text) + 10, hudFont:getHeight(), 4, 4)
+        love.graphics.rectangle("fill", 6, y, statusFont:getWidth(entry.text) + 10, statusFont:getHeight(), 4, 4)
         love.graphics.setColor(entry.color)
         love.graphics.print(entry.text, 11, y)
     end
+    love.graphics.setFont(hudFont)
     if round > 0 then
         hudText("Round " .. round, 10, "right")
         hudText("Enemies left: " .. (toSpawn + #enemies + Desert.pending()), 42, "right")
