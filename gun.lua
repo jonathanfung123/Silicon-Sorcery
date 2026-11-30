@@ -11,6 +11,7 @@
 -- player.weapon stays "gun" whichever is in hand, so gun skills work with both.
 
 local C = require 'constants'
+local Controls = require 'controls'
 local Anim = require 'anim'
 local Levels = require 'levels'
 local Skills = require 'skills'
@@ -114,13 +115,13 @@ function Gun.swap()
     Sfx.play("hit", 2.4)
 end
 
--- The scroll wheel, either way. A swipe on a trackpad swaps only once: another
--- needs a short pause first.
-function Gun.scroll()
+-- The scroll wheel moved, either way: true if that should swap. A swipe on a trackpad
+-- swaps only once: another needs a short pause first.
+function Gun.scrolled()
     local now = love.timer.getTime()
     local quiet = now - lastScroll >= SCROLL_QUIET
     lastScroll = now
-    if quiet then Gun.swap() end
+    return quiet
 end
 
 --
@@ -232,7 +233,7 @@ local function fire(aimX, aimY)
     if slot == "launcher" then
         lob(aimX, aimY, spec)
     else
-        local spread = spec.spread and (love.math.random() - 0.5) * 2 * spec.spread or 0
+        local spread = spec.spread and (math.random() - 0.5) * 2 * spec.spread or 0
         local x, y = Gun.muzzle()
         shoot(aimFrom(x, y, aimX, aimY) + spread, spec.damage, x, y)
         Sfx.play("shot", spec == C.GUNS.machine and 1.25 or 1)
@@ -274,7 +275,7 @@ function Gun.update(dt, aimX, aimY)
         return
     end
     if player.gunHold then
-        if love.mouse.isDown(1) then player.gunHold = player.gunHold + dt
+        if Controls.down("fire") then player.gunHold = player.gunHold + dt
         else player.gunHold = nil end
     end
 

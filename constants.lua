@@ -383,6 +383,11 @@ C.ICE_ARROW_BURST_PCT = 1.5        -- physical power to everything in the burst
 C.ICE_PATCH_TIME = 10              -- seconds the ice stays
 C.ICE_PATCH_SLOW_MULT = 0.7        -- 30% slower while on it
  
+-- A fight advances in steps of this length, whatever the frame rate, so that the same
+-- controls always give the same game (see replay.lua)
+C.SIM_STEP = 1 / 60
+C.SIM_MAX_STEPS = 5                -- per frame, so a stall doesn't turn into a long catch-up
+
 -- Written to LÖVE's save folder once the opening story has been finished
 C.INTRO_SEEN_FILE = "intro_seen"
  

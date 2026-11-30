@@ -27,6 +27,9 @@ local Monsters = require 'monsters'
 local Screen = require 'screen'
 local Bow = require 'bow'
 local Gun = require 'gun'
+local Controls = require 'controls'
+local Replay = require 'replay'
+local sim = { accumulator = 0, wait = 0 }   -- the fixed steps, and replay's pacing
 local Golems = require 'golems'
 local Gold = require 'gold'
 local Shop = require 'shop'
@@ -903,7 +906,7 @@ local function fireVolley(aimAngle, power, fromX, fromY)   -- from the player, u
 end
 
 local function looseArrows(power)
-    local mouseX, mouseY = love.mouse.getPosition()
+    local mouseX, mouseY = Controls.aim()
     Anim.attack(player)
     fireVolley(math.atan2(mouseY - player.y, mouseX - player.x), power)
 end
@@ -1000,7 +1003,7 @@ local function castSlot(slot)
     local cost = Skills.manaCost(player, s.id)
     if not Skills.weaponOk(player, s.id) or player.mana < cost then return end
  
-    local mouseX, mouseY = love.mouse.getPosition()
+    local mouseX, mouseY = Controls.aim()
     if casts[s.id](mouseX, mouseY) ~= false then
         Anim.attack(player)
         s.charge = 0
@@ -1572,7 +1575,9 @@ local function startUpgrade(choices, intro, picker)
     quietNextMenu = false
 
     local byId, colors, cards = {}, {}, {}
+    sim.choiceIds = {}
     for i, u in ipairs(choices) do
+        sim.choiceIds[i] = u.id
         cards[i] = u.card
         byId[u.id] = u
         if u.color then colors[u.label] = u.color end
@@ -1966,10 +1971,23 @@ local function buyWare(i)
 end
 
 local function shopAction(action)
+    if action then Replay.menu("shop", action) end
     if action == "leave" then leaveShop()
     elseif action then buyWare(action) end
 end
  
+function sim.playShop(dt)
+    sim.wait = sim.wait + dt
+    if sim.wait < 0.4 then return end
+    sim.wait = 0
+    local want = Replay.peekMenu("shop")
+    if want then
+        shopAction(tonumber(want) or want)
+    elseif not Replay.finished() then
+        Replay.mismatch("the recording has nothing to buy here")
+    end
+end
+
 -- Queues the rewards for the wave that was just cleared
 local function finishRound()
     if Dev.interceptClear() then return end
@@ -2055,13 +2073,14 @@ end
 local function runPauseAction(action)
     if action == "resume" then
         love.update = love.gameplay
-        ignoreDash = true
+        Controls.press("resume")
     elseif action == "restart" then
         Records.save()
         restartRun()
     elseif action == "mainmenu" then
         Records.save()
         runPaused = true        -- kept as it is until a new run replaces it
+        Replay.save()
         openMenu()
     end
 end
@@ -2070,6 +2089,12 @@ end
 local function finishIntro()
     if not Dev.enabled then markIntroSeen() end
     ignoreDash = true       -- the key that closed the intro shouldn't also dash
+    -- from here on the same controls and choices give the same run
+    local seed = os.time() % 1000000 * 1000 + math.floor(love.timer.getTime() * 1000) % 1000
+    math.randomseed(seed)
+    Controls.clear()
+    sim.accumulator = 0
+    Replay.begin(seed, player.class.id)
     table.insert(pendingRewards, "start_skill")    -- the starting skill comes before round 1
     nextReward()
 end
@@ -2101,6 +2126,33 @@ local function pickReward(i)
     narrator:choose(i)      -- the choice's closing line then shows as usual
 end
 
+-- Replay: a moment on each screen so it can be followed, then the recorded choice
+local function paced(dt)
+    sim.wait = sim.wait + dt
+    if sim.wait < 0.4 then return false end
+    sim.wait = 0
+    return true
+end
+
+function sim.playChoice(dt)
+    if not paced(dt) then return end
+    local want = Replay.peekMenu("reward")
+    if not want then
+        if not Replay.finished() then Replay.mismatch("the recording has no choice here") end
+        return
+    end
+    sim.driving = true
+    if pickingReward then
+        for i, id in ipairs(sim.choiceIds) do
+            if id == want then pickReward(i) break end
+        end
+        if pickingReward then Replay.mismatch("the recorded choice " .. want .. " is not offered") end
+    else
+        love.keypressed("space")
+    end
+    sim.driving = false
+end
+
 -- The story's last page stays up to be read; the next press opens the tiles
 local function storyAwaitsClass()
     return love.update == love.introDialogue and narrator:choiceState() == "ready"
@@ -2109,6 +2161,10 @@ end
 function love.keypressed(key)
     -- mute and volume work on every screen
     if Music.keypressed(key) then return end
+    if Replay.playing and not sim.driving then
+        if key == "escape" then love.event.quit() end
+        return
+    end
 
     if love.update == love.transition then
         if key == "return" or key == "kpenter" or key == "space" then Portal.skip() end
@@ -2170,8 +2226,7 @@ function love.keypressed(key)
     --Pause / resume 
     if key == "escape" or key == "e" then
         if love.update == love.gameplay then
-            Bow.cancel()
-            Gun.cancel()
+            Controls.press("cancel")
             love.update = love.paused
             pauseTab = "stats"
             pauseSelected = 1
@@ -2191,19 +2246,16 @@ function love.keypressed(key)
  
     if love.update == love.gameplay then
         if BossEntrance.active() then       -- skip it; nothing else works until the fight starts
-            if key == "space" or key == "return" or key == "kpenter" then BossEntrance.skip() end
+            if key == "space" or key == "return" or key == "kpenter" then Controls.press("skip") end
             return
         end
         if Dev.hotkey(key) then return end
         local castKeys = leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS
-        if castKeys[key] then castSlot(castKeys[key]) end
-        if key == "lshift" or key == "rshift" then     -- each does nothing for other classes
-            Warrior.activateRage()
-            Gun.swap()
-        end
+        if castKeys[key] then Controls.press("cast", castKeys[key]) end
+        if key == "lshift" or key == "rshift" then Controls.press("shift") end
         return
     end
- 
+
     -- Dialogue controls (intro and upgrade screens)
     local inDialogue = (love.update == love.introDialogue or love.update == love.upgrade)
         and narrator:isOpen()
@@ -2225,6 +2277,7 @@ function love.keypressed(key)
         narrator:onAction()
         if not narrator:isOpen() then
             if love.update == love.upgrade then
+                Replay.menu("reward", pendingUpgrade and pendingUpgrade.id or "-")
                 if pendingUpgrade then
                     pendingUpgrade.apply()
                     pendingUpgrade = nil
@@ -2244,10 +2297,11 @@ end
  
 -- Scrolling swaps the Gunslinger's weapon, like Shift
 function love.wheelmoved(x, y)
-    if love.update == love.gameplay and (x ~= 0 or y ~= 0) then Gun.scroll() end
+    if love.update == love.gameplay and (x ~= 0 or y ~= 0) and Gun.scrolled() then Controls.press("swap") end
 end
  
 function love.mousemoved(x, y)
+    if Replay.playing then return end
     if love.update == love.menu then Menu.mousemoved(x, y) end
     if love.update == love.devmenu then Dev.mousemoved(x, y) end
     if love.update == love.skins then Skins.mousemoved(x, y) end
@@ -2258,6 +2312,7 @@ function love.mousemoved(x, y)
 end
  
 function love.mousepressed(x, y, button)
+    if Replay.playing then return end
     if love.update == love.shop then
         shopAction(Shop.mousepressed(x, y, button))
     elseif love.update == love.transition then
@@ -2281,19 +2336,8 @@ function love.mousepressed(x, y, button)
             clickPauseTab(x, y)
             runPauseAction(pauseButtonAt(x, y))
         end
-    elseif love.update == love.gameplay and BossEntrance.active() then
-        BossEntrance.skip()
     elseif love.update == love.gameplay then
-        if leftShoots() then        -- left shoots, right casts the first skill
-            if button == 1 then
-                if Bow.equipped() then Bow.press() else Gun.press() end
-            elseif button == 2 then
-                castSlot(1)
-            end
-        elseif button == 1 or button == 2 then
-            -- with Final Smash ready, holding left click charges it and a quick one still casts
-            if button == 2 or not Brawler.press(function() castSlot(1) end) then castSlot(button) end
-        end
+        Controls.press("click", button)
     elseif button == 1 and (love.update == love.introDialogue or love.update == love.upgrade)
         and narrator:isOpen() and narrator:onClick(x, y) then
         love.keypressed("space")   -- confirm exactly as the keyboard does
@@ -2304,6 +2348,23 @@ end
 -- Setup ----------------------------------------------------------------------
 --
  
+function sim.startReplay()
+    local seed, classId = Replay.load()
+    if not seed then
+        Replay.playing = false
+        print("There is no recorded run. Start with --record and play one first.")
+        return
+    end
+    Records.disabled = true
+    resetGame()
+    Classes.apply(player, classId)
+    playerSprites = Skins.sprites()
+    math.randomseed(seed)
+    ignoreDash = true
+    table.insert(pendingRewards, "start_skill")
+    nextReward()
+end
+
 function love.load(args)
     Screen.setup()     -- first, so everything after sees an 800x600 screen
     sti = require 'libraries/sti'
@@ -2386,10 +2447,17 @@ function love.load(args)
     end
  
     openMenu()
+
+    -- started with --record or --replay (see replay.lua)
+    Replay.setup(args)
+    if Replay.playing then sim.startReplay() end
 end
  
 --Resets everything that changes during a run
 function resetGame()
+    Replay.finish()
+    Controls.clear()
+    sim.accumulator = 0
     -- Set up the player
     player = {
         x = screenWidth / 2,
@@ -2558,6 +2626,7 @@ end
  
 -- Closing the game mid-run still keeps that run's kills
 function love.quit()
+    Replay.save()
     Records.save()
 end
  
@@ -2596,6 +2665,7 @@ end
  
 -- The screen between rounds
 function love.transition(dt)
+    if Replay.playing then Portal.skip() end     -- the key press that did isn't recorded
     if Portal.update(dt) then
         ignoreDash = true       -- the Space that skipped it shouldn't also dash
         startRound()
@@ -2605,11 +2675,13 @@ end
 
 -- The shop: input is handled in love.keypressed and love.mousepressed
 function love.shop(dt)
+    if Replay.playing then sim.playShop(dt) end
 end
 
 function love.upgrade(dt)
     -- Input is handled in love.keypressed
     narrator:update(dt)
+    if Replay.playing then sim.playChoice(dt) end
 end
  
 -- Once no boss is left, standing or still to come, everything else goes with it.
@@ -2644,6 +2716,55 @@ local function useExtraLife()
     Sfx.play("level")
 end
 
+local checksum, applyEvent
+
+-- The game's state in a few characters, to tell whether two games have parted
+function checksum()
+    local parts = {}
+    local function add(...)
+        for i = 1, select("#", ...) do
+            local v = select(i, ...)
+            table.insert(parts, type(v) == "number" and string.format("%.17g", v) or tostring(v))
+        end
+    end
+    add(player.x, player.y, player.hp, player.mana, player.gold, round, score, toSpawn,
+        #bullets, #enemyShots, #boulders, #healthDrops, shootTimer)
+    for _, e in ipairs(enemies) do add(e.kind, e.x, e.y, e.enemy_hp) end
+    for _, golem in ipairs(Golems.list()) do add(golem.x, golem.y, golem.hp) end
+    return love.data.encode("string", "hex", love.data.hash("md5", table.concat(parts, " ")))
+end
+
+function applyEvent(name, number)
+    if name == "cancel" then            -- pausing lets go of a drawn string or held trigger
+        Bow.cancel()
+        Gun.cancel()
+    elseif name == "resume" then
+        ignoreDash = true
+    elseif name == "skip" then
+        BossEntrance.skip()
+    elseif BossEntrance.active() then
+        if name == "click" then BossEntrance.skip() end
+    elseif name == "cast" then
+        castSlot(number)
+    elseif name == "shift" then         -- each does nothing for other classes
+        Warrior.activateRage()
+        Gun.swap()
+    elseif name == "swap" then
+        Gun.swap()
+    elseif name == "click" then
+        if leftShoots() then            -- left shoots, right casts the first skill
+            if number == 1 then
+                if Bow.equipped() then Bow.press() else Gun.press() end
+            elseif number == 2 then
+                castSlot(1)
+            end
+        elseif number == 1 or number == 2 then
+            -- with Final Smash ready, holding left click charges it and a quick one still casts
+            if number == 2 or not Brawler.press(function() castSlot(1) end) then castSlot(number) end
+        end
+    end
+end
+
 -- While a boss is arriving the fight waits: the player can walk, and nothing else
 -- moves, attacks or counts down
 local function watchEntrance(dt)
@@ -2654,10 +2775,10 @@ local function watchEntrance(dt)
     ignoreDash = true           -- the key that skips it shouldn't also dash
 
     local moveX, moveY = 0, 0
-    if love.keyboard.isDown("w", "up") then moveY = moveY - 1 end
-    if love.keyboard.isDown("s", "down") then moveY = moveY + 1 end
-    if love.keyboard.isDown("a", "left") then moveX = moveX - 1 end
-    if love.keyboard.isDown("d", "right") then moveX = moveX + 1 end
+    if Controls.down("up") then moveY = moveY - 1 end
+    if Controls.down("down") then moveY = moveY + 1 end
+    if Controls.down("left") then moveX = moveX - 1 end
+    if Controls.down("right") then moveX = moveX + 1 end
     local length = math.sqrt(moveX^2 + moveY^2)
     if length > 0 then moveX, moveY = moveX / length, moveY / length end
     local speed = Levels.moveSpeed(player.status, player.speed) * (1 + Golems.moveSpeedBonus())
@@ -2665,7 +2786,7 @@ local function watchEntrance(dt)
     player.x = math.max(0, math.min(player.x + velocityX * dt, screenWidth - player.radius))
     player.y = math.max(0, math.min(player.y + velocityY * dt, screenHeight - player.radius))
 
-    local mouseX, mouseY = love.mouse.getPosition()
+    local mouseX, mouseY = Controls.aim()
     player.rotation = math.atan2(mouseY - player.y, mouseX - player.x)
     Anim.update(player, dt, mouseX)
     updateBlasts(dt)
@@ -2681,12 +2802,15 @@ local function watchEntrance(dt)
     end
 end
 
-function love.gameplay(dt)
+-- One step of a fight
+local function stepGame(dt)
+    for _, event in ipairs(Controls.events()) do applyEvent(event[1], event[2]) end
     if player.hp <= 0 and player.extraLife then useExtraLife() end
     if player.hp <= 0 then
         local by = player.lastHurtBy
         if by then Records.monster(by.kind, by.level, "deaths") end
         Records.save()
+        Replay.save()
         love.update = love.gameover
         return
     end
@@ -2757,15 +2881,15 @@ function love.gameplay(dt)
     end
  
     -- Keep track of player rotation based on mouse position
-    local mouseX, mouseY = love.mouse.getPosition()
+    local mouseX, mouseY = Controls.aim()
     player.rotation = math.atan2(mouseY - player.y, mouseX - player.x)
  
     -- Player movement
     local moveX, moveY = 0, 0
-    if love.keyboard.isDown("w", "up") then moveY = moveY - 1 end
-    if love.keyboard.isDown("s", "down") then moveY = moveY + 1 end
-    if love.keyboard.isDown("a", "left") then moveX = moveX - 1 end
-    if love.keyboard.isDown("d", "right") then moveX = moveX + 1 end
+    if Controls.down("up") then moveY = moveY - 1 end
+    if Controls.down("down") then moveY = moveY + 1 end
+    if Controls.down("left") then moveX = moveX - 1 end
+    if Controls.down("right") then moveX = moveX + 1 end
  
     local moveLength = math.sqrt(moveX^2 + moveY^2)
     if moveLength > 0 then
@@ -2786,11 +2910,11 @@ function love.gameplay(dt)
     if player.dashCooldown > 0 then
         player.dashCooldown = player.dashCooldown - dt
     end
-    if not love.keyboard.isDown("space") then
+    if not Controls.down("dash") then
         ignoreDash = false
     end
  
-    if love.keyboard.isDown("space") and not ignoreDash
+    if Controls.down("dash") and not ignoreDash
         and not Levels.frozen(player.status) and not Brawler.charging()
         and not player.dashing and player.dashCooldown <= 0 then
         local dx, dy = mouseX - player.x, mouseY - player.y
@@ -3135,7 +3259,36 @@ function love.gameplay(dt)
         end
     end
 end
- 
+
+-- What was pressed since the last step. Kept apart from love.keypressed so that a
+-- replay can do the same.
+
+-- The fight: whole steps of the same length, whatever the frame rate
+function love.gameplay(dt)
+    if math.abs(dt - C.SIM_STEP) < 0.002 then dt = C.SIM_STEP end     -- smooth out jitter at 60 Hz
+    sim.accumulator = math.min(sim.accumulator + dt, C.SIM_STEP * C.SIM_MAX_STEPS)
+    while sim.accumulator >= C.SIM_STEP - 1e-9 do
+        sim.accumulator = sim.accumulator - C.SIM_STEP
+        local frame
+        if Replay.playing then
+            frame = Replay.nextFrame()
+            if not frame then
+                if not Replay.finished() then Replay.mismatch("the recording is not in a fight here") end
+                return
+            end
+        else
+            frame = Controls.sample()
+        end
+        Controls.use(frame)
+        stepGame(C.SIM_STEP)
+        Replay.step(frame, checksum)
+        if love.update ~= love.gameplay then    -- the round ended, or you did
+            sim.accumulator = 0
+            break
+        end
+    end
+end
+
 --
 -- Drawing --------------------------------------------------------------------
 --
@@ -4116,5 +4269,13 @@ function love.draw()
     drawScreen()
     love.graphics.setFont(defaultFont)
     Music.drawNotice()
+    if Replay.playing then
+        local line, wrong = Replay.status()
+        love.graphics.setColor(0, 0, 0, 0.8)
+        love.graphics.rectangle("fill", 150, 42, 500, 20, 4, 4)
+        love.graphics.setColor(wrong and 1 or 0.5, wrong and 0.4 or 1, 0.5, 1)
+        love.graphics.printf(line, 150, 44, 500, "center")
+        love.graphics.setColor(1, 1, 1, 1)
+    end
 end
  

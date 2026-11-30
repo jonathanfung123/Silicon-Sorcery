@@ -3,6 +3,7 @@
 -- from main.lua.
 
 local C = require 'constants'
+local Controls = require 'controls'
 local Skills = require 'skills'
 local Skins = require 'skins'
 local Anim = require 'anim'
@@ -269,7 +270,7 @@ end
 local function updateHold(dt)
     if retry > 0 then retry = retry - dt end
     if not holding then return end
-    if not love.mouse.isDown(1) then
+    if not Controls.down("fire") then
         local tap = holding.tap
         holding = nil
         tap()
@@ -598,7 +599,7 @@ function Brawler.update(dt)
         if smash.phase == "charge" then
             -- only a frame or two ahead, so letting go ends the protection at once
             player.invulnTimer = math.max(player.invulnTimer, 0.1)
-            if not love.mouse.isDown(1) then
+            if not Controls.down("fire") then
                 smash = nil
                 retry = C.SMASH_RETRY_TIME
             elseif smash.age >= C.SMASH_CHARGE_TIME then

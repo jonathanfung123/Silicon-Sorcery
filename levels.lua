@@ -67,8 +67,9 @@ end
 -- One level per enemy of the wave, in random order
 function Levels.queue(round, size)
     local queue = {}
-    for level, count in pairs(Levels.counts(round, size)) do
-        for _ = 1, count do table.insert(queue, level) end
+    local counts = Levels.counts(round, size)
+    for level = 1, #Levels.list do      -- in a fixed order, so a replay shuffles the same list
+        for _ = 1, counts[level] or 0 do table.insert(queue, level) end
     end
     for i = #queue, 2, -1 do
         local j = math.random(i)

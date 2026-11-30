@@ -7,6 +7,7 @@
 -- `screenHeight`.
 
 local C = require 'constants'
+local Controls = require 'controls'
 local Levels = require 'levels'
 local Skills = require 'skills'
 local Sfx = require 'sfx'
@@ -60,7 +61,7 @@ function Bow.update(dt, fire)
         player.bowHold = player.bowHold + dt
         local now = tier(player.bowHold)
         if now > before then Sfx.play("hit", now == 3 and 2.6 or 2) end    -- a click at each step
-        if not love.mouse.isDown(1) then
+        if not Controls.down("fire") then
             -- let go too soon and there is no charged shot: the automatic ones just resume
             player.bowQueued = now > 1 and C.BOW_MULT[now] or nil
             player.bowHold = nil

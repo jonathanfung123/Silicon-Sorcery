@@ -230,7 +230,8 @@ function Talkies.update(dt)
     if currentDialog.typedNotTalked then
       playSound(currentDialog.talkSound)
     elseif not currentDialog.talkSound:isPlaying() then
-      local pitch = currentDialog.pitchValues[math.random(#currentDialog.pitchValues)]
+      -- love.math, so the typing sound doesn't disturb the game's own random numbers
+      local pitch = currentDialog.pitchValues[love.math.random(#currentDialog.pitchValues)]
       playSound(currentDialog.talkSound, pitch)
     end
   end
