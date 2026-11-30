@@ -20,7 +20,7 @@ local CLASSES = {
         name = "Gunslinger",
         skin = "Cybernetic",    -- the name skins.lua and the skill pool use
         color = { 1, 0.45, 0.35 },
-        sprite = "sprites/cyber_wizard.png",
+        sprite = "sprites/cyber_enforcer.png",
         projectile = "sprites/simple_bullet.png",
         weapon = "Gun",
         weaponText = "Shoots toward your cursor twice a second. Physical damage.",
@@ -71,16 +71,20 @@ local EDGE = 8                  -- space kept at the sides of the screen
 local TOP = 90
 local INPUT_DELAY = 0.4         -- so skipping through the story can't pick a class by accident
 
+local WEAPON_TOP = 190          -- where the text starts, below the tile's top
+local HEADING_STEP = 26         -- a heading, down to its text
+local SECTION_GAP = 14
+
 local selected = 1
 local openedAt = 0
-local titleFont, nameFont, headingFont, textFont
+local titleFont, nameFont, headingFont, textFont, footerFont
+local classTop                  -- where the Class section starts, the same on every tile
 
 local function load()
     if titleFont then return end
     titleFont = love.graphics.newFont(34)
-    nameFont = love.graphics.newFont(20)
-    headingFont = love.graphics.newFont(18)
-    textFont = love.graphics.newFont(14)
+    headingFont = love.graphics.newFont(17)
+    footerFont = love.graphics.newFont(14)
 
     for _, c in ipairs(CLASSES) do
         -- separate copies, so the sharp scaling here doesn't change how they look in game
@@ -101,6 +105,30 @@ local function rect(i)
     local width = math.min(MAX_WIDTH, (screen - 2 * EDGE - (#CLASSES - 1) * GAP) / #CLASSES)
     local total = #CLASSES * width + (#CLASSES - 1) * GAP
     return (screen - total) / 2 + (i - 1) * (width + GAP), TOP, width, HEIGHT
+end
+
+-- Picks the largest fonts that fit the tiles, however many classes there are, and
+-- places the Class section below the longest weapon description
+local function fit()
+    local _, _, width = rect(1)
+    for size = 20, 10, -1 do        -- the longest name must fit inside its tile
+        nameFont = love.graphics.newFont(size)
+        local widest = 0
+        for _, c in ipairs(CLASSES) do widest = math.max(widest, nameFont:getWidth(c.name)) end
+        if widest <= width - 10 then break end
+    end
+    for size = 14, 9, -1 do
+        textFont = love.graphics.newFont(size)
+        local weaponLines, classLines = 0, 0
+        for _, c in ipairs(CLASSES) do
+            local _, weapon = textFont:getWrap(c.weaponText, width - 18)
+            local _, class = textFont:getWrap(c.classText, width - 18)
+            weaponLines, classLines = math.max(weaponLines, #weapon), math.max(classLines, #class)
+        end
+        local line = textFont:getHeight()
+        classTop = WEAPON_TOP + HEADING_STEP + weaponLines * line + SECTION_GAP
+        if classTop + HEADING_STEP + classLines * line <= HEIGHT - 8 then break end
+    end
 end
 
 local function tileAt(x, y)
@@ -127,6 +155,7 @@ end
 
 function ClassPick.open()
     load()
+    fit()
     selected = 1
     openedAt = love.timer.getTime()
 end
@@ -192,7 +221,7 @@ local function drawTile(i, c)
 
     love.graphics.setFont(nameFont)
     love.graphics.setColor(c.color)
-    love.graphics.printf(c.name, x, y + 155, w, "center")
+    love.graphics.printf(c.name, x, y + 158, w, "center")
 
     local tx, tw = x + 10, w - 18
     local function section(top, heading, text)
@@ -201,10 +230,10 @@ local function drawTile(i, c)
         love.graphics.printf(heading, tx, top, tw, "left")
         love.graphics.setFont(textFont)
         love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.printf(text, tx, top + 28, tw, "left")
+        love.graphics.printf(text, tx, top + HEADING_STEP, tw, "left")
     end
-    section(y + 208, c.weapon, c.weaponText)
-    section(y + 318, "Class", c.classText)
+    section(y + WEAPON_TOP, c.weapon, c.weaponText)
+    section(y + classTop, "Class", c.classText)
 end
 
 function ClassPick.draw()
@@ -216,7 +245,7 @@ function ClassPick.draw()
 
     for i, c in ipairs(CLASSES) do drawTile(i, c) end
 
-    love.graphics.setFont(textFont)
+    love.graphics.setFont(footerFont)
     love.graphics.setColor(1, 1, 1, 0.9)
     love.graphics.printf("Each class learns its own skills.", 0, TOP + HEIGHT + 14, screenWidth, "center")
     love.graphics.setColor(1, 1, 1, 0.6)

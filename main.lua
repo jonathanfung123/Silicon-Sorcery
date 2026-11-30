@@ -22,6 +22,7 @@ local Portal = require 'portal'
 local Vampire = require 'vampire'
 local Desert = require 'desert'
 local Anim = require 'anim'
+local Screen = require 'screen'
 local Bow = require 'bow'
 local Golems = require 'golems'
 local Melee = require 'melee'
@@ -884,7 +885,7 @@ local function cooldownTime(id)
     if Skills.paysMana(player, id) then return C.WIZARD_SPELL_COOLDOWN / player.castSpeed end
     local speed = player[def.speedStat or "castSpeed"]
     if def.speedStat == "attackSpeed" then speed = speed + Warrior.carnageAttackSpeed() end
-    return def.cooldown * Skills.mods(player, id).cooldown / speed
+    return def.cooldown * Skills.mods(player, id).cooldown * Skills.classCooldownMult(player) / speed
 end
  
 local function updateCharges(dt)
@@ -896,7 +897,6 @@ local function updateCharges(dt)
                 or (s.id == "whirlwind" and player.whirlwindTimer > 0)
                 or (s.id == "war_cry" and player.warCryTimer > 0)
                 or (s.id == "overdrive" and player.overdriveTimer > 0)
-                or (s.id == "auto_turret" and Cyber.turretActive())
             if not running then
                 s.charge = math.min(1, s.charge + dt / cooldownTime(s.id))
             end
@@ -1515,7 +1515,7 @@ end
 local function startRound()
     round = round + 1
     if round == 1 then Records.startRun(player.class.id) end
-    waveSize = C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)
+    waveSize = math.floor((C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)) * C.WAVE_SCALE + 0.5)
     if Boss.isBossRound(round) then
         local escorts = math.floor(waveSize * Boss.ESCORT_SHARE)
         spawnQueue = Enemies.buildSpawnQueue(escorts)
@@ -1535,11 +1535,12 @@ local function startRound()
     Portal.reset()
     Desert.reset()
     enemySpawnTimer = math.huge   -- the first enemy appears right away
+    Enemies.resetCrowd()
     shootTimer = 0
     Warrior.reset()
     Brawler.reset()
     Bow.reset()
-    Cyber.reset()
+    Cyber.startRound()
     -- every round starts with all abilities ready
     for _, s in ipairs(player.skills) do s.charge = 1 end
     player.dashCooldown = 0
@@ -1970,6 +1971,7 @@ end
 --
  
 function love.load(args)
+    Screen.setup()     -- first, so everything after sees an 800x600 screen
     sti = require 'libraries/sti'
     narrator = require 'libraries/narrator'
     camera = require 'libraries/camera'
@@ -2024,7 +2026,7 @@ function love.load(args)
     Cyber.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
     Golems.setup({ damageEnemy = damageEnemy, getDistance = getDistance, getPower = getPower })
-    Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder })
+    Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder, room = Enemies.room })
     Desert.setup({ hurtPlayer = hurtPlayer })
     Vampire.setup({ spawnEnemy = Enemies.spawn, showHeal = function(x, y, amount)
         table.insert(damageNumbers, { x = x, y = y, text = "+" .. math.floor(amount), stat = "heal", timer = 0 })
@@ -2431,7 +2433,7 @@ function love.gameplay(dt)
  
     -- Spawn the rest of this wave
     enemySpawnTimer = enemySpawnTimer + dt
-    if toSpawn > 0 and enemySpawnTimer >= Enemies.getSpawnInterval() then
+    if toSpawn > 0 and Enemies.waveReady(spawnQueue[#spawnQueue] or "grunt", enemySpawnTimer) then
         enemySpawnTimer = 0
         toSpawn = toSpawn - 1
  
@@ -2480,6 +2482,7 @@ function love.gameplay(dt)
             speedMult = e.slowMult or C.FROST_SLOW_MULT
         end
 
+        e.lure = Cyber.lure(e)         -- the Gunslinger's turret draws monsters near it
         local stunned = (e.stunTimer or 0) > 0
         if stunned then
             e.stunTimer = e.stunTimer - dt      -- EMP Blast: neither moves nor attacks
@@ -2491,6 +2494,14 @@ function love.gameplay(dt)
             Enemies.updateShooter(e, dt, e.speed * speedMult)
         elseif e.kind == "bat" then
             Vampire.moveBat(e, dt, e.speed * speedMult)
+        elseif e.lure then
+            -- straight at the turret, stopping against it
+            local dx, dy = e.lure.x - e.x, e.lure.y - e.y
+            local d = math.sqrt(dx * dx + dy * dy)
+            if d > e.radius + e.lure.radius then
+                e.x = e.x + dx / d * e.speed * speedMult * dt
+                e.y = e.y + dy / d * e.speed * speedMult * dt
+            end
         else
             -- 0 when close (charge straight in), 1 when far (flank and cut the player off)
             local spread = (getDistance(player.x, player.y, e.x, e.y) - C.ENEMY_COMMIT_DIST)
@@ -2509,7 +2520,7 @@ function love.gameplay(dt)
  
     -- Punches, and bats touching
     Melee.update(dt, hurtPlayer)
-    for _, e in ipairs(enemies) do Anim.update(e, dt, player.x) end
+    for _, e in ipairs(enemies) do Anim.update(e, dt, e.lure and e.lure.x or player.x) end
     Anim.update(player, dt, mouseX)
 
     Enemies.updateShots(dt)

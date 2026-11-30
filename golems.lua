@@ -6,6 +6,7 @@
 local C = require 'constants'
 local Skills = require 'skills'
 local Sfx = require 'sfx'
+local Cyber = require 'cyber'     -- its turret is a target like a golem
 
 local Golems = {}
 
@@ -146,6 +147,7 @@ end
 
 -- An enemy's hit on a golem: armor (melee golems' own, plus a Stone Golem's) scales it down
 function Golems.hurt(g, amount)
+    if g.isTurret then return Cyber.hurtTurret(g, amount) end
     if g.invuln > 0 or g.hp <= 0 then return end
     local armor = (g.type.melee and C.MELEE_GOLEM_ARMOR or 0) + Golems.armorBonus()
     g.hp = g.hp - amount * C.ARMOR_SCALE / (C.ARMOR_SCALE + armor)
@@ -154,11 +156,12 @@ function Golems.hurt(g, amount)
     if g.hp <= 0 then remove(g) end
 end
 
--- The first golem a circle touches, or nil
+-- The first golem a circle touches, or the Gunslinger's turret, or nil
 function Golems.touching(x, y, radius)
     for _, g in ipairs(list) do
         if (g.x - x) ^ 2 + (g.y - y) ^ 2 < (g.radius + radius) ^ 2 then return g end
     end
+    return Cyber.touching(x, y, radius)
 end
 
 -- A new round: they come along to wherever she starts, healed

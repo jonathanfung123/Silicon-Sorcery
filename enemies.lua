@@ -1,6 +1,6 @@
 -- Enemy spawning and behaviour: shooters, tanks and their shots and boulders.
 -- Uses the globals `player`, `enemies`, `enemyShots`, `boulders`, `blasts`, `round`,
--- `waveSize`, `screenWidth`, `screenHeight` and `cyborgAnimation` from main.lua.
+-- `waveSize`, `toSpawn`, `screenWidth`, `screenHeight` and `cyborgAnimation` from main.lua.
 
 local C = require 'constants'
 local Boss = require 'boss'
@@ -9,6 +9,7 @@ local Vampire = require 'vampire'
 local Desert = require 'desert'
 local Arenas = require 'arenas'
 local Golems = require 'golems'
+local Cyber = require 'cyber'
 
 local Enemies = {}
 
@@ -84,6 +85,47 @@ function Enemies.getSpawnInterval()
     return 1 / rate
 end
 
+--
+-- The cap on how many are on the board
+--
+
+local closed = false    -- full: the wave waits until a batch's worth of room opens up
+local batching = false  -- that room has opened, and the wave is rushing back in
+
+local function slots(kind)
+    return C.ENEMY_TYPES[kind].slots or 1
+end
+
+function Enemies.slotsUsed()
+    local used = Desert.burrowed()      -- only worms burrow, 1 slot each
+    for _, e in ipairs(enemies) do used = used + slots(e.kind) end
+    return used
+end
+
+-- Slots that summons may fill. None while the wave is waiting for its batch.
+function Enemies.room()
+    if closed and toSpawn > 0 then return 0 end
+    return math.max(0, C.MAX_ON_BOARD - Enemies.slotsUsed())
+end
+
+function Enemies.resetCrowd()
+    closed, batching = false, false
+end
+
+-- Whether the next of the wave comes in now, `waited` seconds after the last one
+function Enemies.waveReady(kind, waited)
+    local free = C.MAX_ON_BOARD - Enemies.slotsUsed()
+    if closed then
+        if free < C.BATCH_SIZE then return false end
+        closed, batching = false, true
+    end
+    if slots(kind) > free then
+        closed, batching = true, false
+        return false
+    end
+    return waited >= (batching and C.BATCH_INTERVAL or Enemies.getSpawnInterval())
+end
+
 -- Bullets in a shooter's volley: 1 in rounds 1-5, 2 in rounds 6-10, and so on
 function Enemies.shotCount(atRound)
     return math.min(C.SHOOTER_MAX_SHOTS, 1 + math.floor((atRound - 1) / C.SHOOTER_ROUNDS_PER_SHOT))
@@ -97,8 +139,9 @@ function Enemies.updateShooter(e, dt, speed)
             and e.y >= e.radius and e.y <= screenHeight - e.radius
     end
 
-    local toPlayer = math.atan2(player.y - e.y, player.x - e.x)
-    local dist = getDistance(player.x, player.y, e.x, e.y)
+    local target = e.lure or player    -- a shooter may go for the turret instead
+    local toPlayer = math.atan2(target.y - e.y, target.x - e.x)
+    local dist = getDistance(target.x, target.y, e.x, e.y)
     local angle
 
     if not e.entered then
@@ -120,7 +163,7 @@ function Enemies.updateShooter(e, dt, speed)
     e.fireTimer = e.fireTimer - dt
     if e.fireTimer <= 0 then
         e.fireTimer = C.SHOOTER_FIRE_INTERVAL
-        local aim = math.atan2(player.y - e.y, player.x - e.x)
+        local aim = math.atan2(target.y - e.y, target.x - e.x)
         for i = 1, Enemies.shotCount(round) do
             -- the first goes straight at the player, the rest alternate to either side
             local a = aim + (i % 2 == 0 and 1 or -1) * math.floor(i / 2) * C.SHOOTER_SHOT_SPREAD
@@ -249,6 +292,10 @@ function Enemies.updateBoulders(dt)
             for _, g in ipairs(Golems.list()) do
                 if getDistance(g.x, g.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then Golems.hurt(g, rock.damage) end
             end
+            local turret = Cyber.turret()
+            if turret and getDistance(turret.x, turret.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then
+                Cyber.hurtTurret(turret, rock.damage)
+            end
             table.insert(blasts, { x = rock.x, y = rock.y, radius = C.BOULDER_BLAST_RADIUS,
                                    timer = C.PORTAL_BLAST_TIME, color = { 0.75, 0.55, 0.35 } })
             table.remove(boulders, i)
@@ -273,7 +320,6 @@ function Enemies.updateTanks(dt)
                 e.summonTimer = e.summonTimer - dt
                 if e.summonTimer <= 0 and e.summonsLeft > 0 then
                     e.summonTimer = C.TANK_SUMMON_INTERVAL
-                    e.summonsLeft = e.summonsLeft - 1
                     table.insert(summoners, e)
                 end
             end
@@ -283,15 +329,19 @@ function Enemies.updateTanks(dt)
     -- added after the loop, since summoning grows the list being walked
     for _, tank in ipairs(summoners) do
         local start = math.random() * 2 * math.pi
-        for i = 1, C.TANK_SUMMON_COUNT do
-            local a = start + i * (2 * math.pi / C.TANK_SUMMON_COUNT)
+        local count = math.min(C.TANK_SUMMON_COUNT, Enemies.room())
+        if count > 0 then tank.summonsLeft = tank.summonsLeft - 1 end     -- a full board doesn't use one up
+        for i = 1, count do
+            local a = start + i * (2 * math.pi / count)
             local reach = tank.radius + 24
             Enemies.spawn("grunt", tank.x + math.cos(a) * reach, tank.y + math.sin(a) * reach, tank.level)
             enemies[#enemies].summoned = true
             waveSize = waveSize + 1       -- keeps the round progress bar honest
         end
-        table.insert(blasts, { x = tank.x, y = tank.y, radius = tank.radius + 30,
-                               timer = C.PORTAL_BLAST_TIME, color = { 1, 0.3, 0.3 } })
+        if count > 0 then
+            table.insert(blasts, { x = tank.x, y = tank.y, radius = tank.radius + 30,
+                                   timer = C.PORTAL_BLAST_TIME, color = { 1, 0.3, 0.3 } })
+        end
     end
 end
 

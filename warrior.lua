@@ -377,6 +377,7 @@ end
 function Warrior.blocks()
     if not Skills.on(player, "iron_skin") or player.ironSkinTimer > 0 then return false end
     player.ironSkinTimer = IRON_SKIN_COOLDOWN * Skills.mods(player, "iron_skin").cooldown
+        * Skills.classCooldownMult(player)
     table.insert(blasts, { x = player.x, y = player.y, radius = 32,
                            timer = BLAST_TIME, color = { 0.75, 0.8, 0.9 } })
     return true

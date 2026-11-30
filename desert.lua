@@ -23,6 +23,11 @@ function Desert.reset()
     under, bombs = {}, {}
 end
 
+-- Worms below ground, which still take up room on the board
+function Desert.burrowed()
+    return #under
+end
+
 -- Monsters and blasts still to come that `enemies` doesn't hold
 function Desert.pending()
     return #under + #bombs

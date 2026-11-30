@@ -45,6 +45,8 @@ You can also drag the project folder onto `love.exe`.
 love .
 ```
 
+The window opens at 1200x900 where there is room. Drag its edges to resize it, or go fullscreen; the game scales to fit, with black bars if the shape differs.
+
 ## How to play
 
 The main menu has **Start**, **Tutorial**, **Accomplishments**, **Skins**, **Replay story** (once you have seen the story) and **Quit**. Choose with **W** / **S** or the mouse, and confirm with **Enter**, **Space** or a click. **T** also opens the tutorial.
@@ -54,7 +56,7 @@ Going to the main menu from the pause screen keeps your run: the menu then offer
 **Skins** changes how each class looks, with a tab per class:
 
 - **Wizard:** Original, Ember Mage, Frost Sage, Necromancer
-- **Cybernetic:** Original, Visor, Half Machine, Neon Hood
+- **Cybernetic:** Enforcer, Visor, Endoskeleton, Neon Hood
 - **Warrior:** Original, Black Knight, Viking, Paladin
 - **Brawler:** Original, Endoskeleton, Boxer, Luchador
 
@@ -69,6 +71,7 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Charge a bow shot (Ranger) | Hold left click, then let go |
 | Cast skills (Ranger) | Right click or 1, then Q or 2, R or 3, F or 4, and 5 |
 | Dash | Space (toward the cursor) |
+| Fullscreen | Cmd or Alt with Enter, or F11 (Fn + F11 on a Mac) |
 | Final Smash (Brawler) or Rage (Warrior), when charged | Shift |
 | Cast active skills 1 and 2 | Left and right click, or 1 and 2 |
 | Cast active skills 3, 4 and 5 | Q, R and F, or 3, 4 and 5 |
@@ -81,7 +84,7 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Pick a class or reward tile | Click it, or A / D then Enter or Space |
 | Move the selection in menus | W (up) / S (down) |
 
-The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. Clearing a boss round restores half of your max health. Otherwise there is no automatic healing between rounds, and health regen stops while a portal is waiting for you: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. Killing the boss ends the round, even with other enemies still standing, and after the first four boss rounds you also take a node on your class's mastery tree, or a new active skill instead. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
+The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. Clearing a boss round restores half of your max health. Otherwise there is no automatic healing between rounds, and health regen stops while a portal is waiting for you: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. The board holds at most 20 monsters (tanks and vampires count as 2, bats don't count). When it is full, the rest of the wave waits until there is room for 5, then rushes in together; grunts summoned by tanks and bosses follow the same limit. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. Killing the boss ends the round, even with other enemies still standing, and after the first four boss rounds you also take a node on your class's mastery tree, or a new active skill instead. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
 
 Boons, relics, skills and augments are offered as tiles. A light blue shimmer marks a rare boon or rare relic, purple an epic relic, and a gold one with sparkles a doubled boon or legendary relic.
 
@@ -94,7 +97,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard ign
 ### How to read the skill reference
 
 - **P** and **M** are your physical and magic power (both start at 10). "2x M" means twice your magic power, before relics.
-- **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by cooldown relics. The Wizard ignores active skill cooldowns and pays mana instead (see above).
+- **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by cooldown relics. **Every class except the Wizard recharges in half the time shown**, including the dash, Iron Skin and Reactive Plating. The Wizard ignores active skill cooldowns and pays mana instead (see above).
 - **Type:** *Active* is cast by the player, *Passive* is always on. A **mastery** is only offered after boss rounds.
 - Distances are in pixels.
 - **Where the code is:** names, tags and cooldowns are in `skills.lua` (the source of truth if this page falls behind), class lists and starting stats in `classes.lua`. Effects are in `main.lua` (Wizard, Ranger and most Gunslinger skills), `cyber.lua`, `warrior.lua`, `brawler.lua` and `golems.lua` (the Golemancer's golems).
@@ -134,7 +137,7 @@ Tanks and bosses are never knocked back.
 | Orbital Strike | Active | 12 (AS) | 3 strikes on random spots after 1 s, radius 75, 3x P. One extra strike per 100% attack speed above normal |
 | Piercing Round | Active | 2.5 (AS) | 3 short-range rounds (150) in a 20° spread, 0.5x P each, piercing |
 | Rocket Barrage | Active | 6.5 (AS) | 3 rockets toward the cursor that explode (radius 55) for 2x P |
-| Auto Turret | Active | 11 (AS) | A turret where you stand that shoots the nearest enemy every 0.4 s for 6 s, 0.8x P |
+| Auto Turret | Active | 11 (AS) | A turret where you stand that shoots the nearest enemy every 0.4 s, 0.8x P. It stays, across rounds too, until destroyed. Grunts, shooters, tanks and bosses within 260 of it, and nearer to it than to you, go after it. It has 60% of your max HP, and monsters' punches, shots, boulders and bats damage it without it ever healing. Casting again replaces it |
 | EMP Blast | Active | 9.5 (AS) | Radius 140: 1.5x P, stuns for 1.5 s (bosses half) and destroys enemy shots |
 | Rail Laser | Active | 7 (AS) | A beam to the screen edge, 4x P to everything in line |
 | Pulse Cannon | Passive | - | 25% less damage. Bullets split into 2 fireballs on hit |
@@ -276,7 +279,7 @@ Monsters don't hurt you just by touching you (bats do). One in reach stops, rais
 
 **Monster levels**
 
-Every 5 rounds a tougher level joins the waves. All enemy types can have a level, shown by a pulsing glow. The newest level starts at a fifth of its first wave and grows to most of it.
+Every 5 rounds a tougher level joins the waves. All enemy types except bats can have a level, shown by a pulsing glow. A vampire's level isn't passed on to its bats, so their hits never poison, burn, shock or freeze. The newest level starts at a fifth of its first wave and grows to most of it.
 
 | Level | From round | Glow | Effect when it hits you |
 | --- | --- | --- | --- |

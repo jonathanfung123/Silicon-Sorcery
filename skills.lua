@@ -24,6 +24,7 @@ local MULTI_SHOT_PROJECTILES = 2    -- Multi-shot: added to every projectile ski
 local MANA_PER_COOLDOWN = 4         -- the Wizard's mana cost per second of an active's cooldown
 
 local Classes = require 'classes'
+local C = require 'constants'
 
 Skills.list = {
     -- Wizard
@@ -101,7 +102,7 @@ Skills.list = {
     { id = "auto_turret", weapon = "gun", name = "Auto Turret", short = "Turret", pool = "Cybernetic", type = "active",
       cooldown = 11, speedStat = "attackSpeed", tags = { "projectile", "physical", "cooldown", "ranged" },
       text = "A little machine unfolds at your feet.",
-      desc = "Drop a turret that shoots the nearest enemy for 6 seconds." },
+      desc = "Drop a turret that shoots the nearest enemy until monsters destroy it. Casting again replaces it." },
     { id = "emp_blast", brawler = true, name = "EMP Blast", short = "EMP", pool = "Cybernetic", type = "active",
       cooldown = 9.5, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown", "melee" },
       text = "Static crackles across your plating.",
@@ -456,6 +457,11 @@ function Skills.dashCooldownMult(player)
     return owned and cooldownMult(count, player.relicBonus.cooldown) or 1
 end
 
+-- What this class's cooldowns are multiplied by: halved for everyone but the Wizard
+function Skills.classCooldownMult(player)
+    return player.class.id == "wizard" and 1 or C.NON_WIZARD_COOLDOWN_MULT
+end
+
 -- Seconds until the next dash (none for a Wizard's Portal Jump, which costs mana). Portal Jump is sped up by cast speed, Rapid-fire Boots by attack speed.
 function Skills.dashCooldown(player)
     local cooldown = player.dashDelay * Skills.dashCooldownMult(player)
@@ -464,7 +470,7 @@ function Skills.dashCooldown(player)
         cooldown = cooldown / player.castSpeed
     end
     if Skills.find(player, "rapid_boots") then cooldown = cooldown / player.attackSpeed end
-    return cooldown
+    return cooldown * Skills.classCooldownMult(player)
 end
 
 -- Every augment that would currently do something, as { skill, kind, label }

@@ -11,13 +11,14 @@ C.DEATH_EFFECT_TIME = 0.4       -- seconds the burst of a dying enemy lasts
 C.PLAYER_INVULN_TIME = 0.5      -- seconds of invulnerability after being hit
 C.PLAYER_NUMBER_COLOR = { 0.9, 0, 0 }   -- damage taken by the player
 -- Health potions: a killed enemy leaves at most one. heal is a share of max HP,
--- chance is per kill in a wave of HEALTH_DROP_WAVE enemies (bigger waves lower it), scale is the sprite size, glow is the halo color. Listed rarest first.
+-- chance is per kill in a wave of HEALTH_DROP_WAVE enemies (bigger waves lower it), scale is the size, image the sprite, glow is the halo color. Listed rarest first.
 C.HEALTH_DROPS = {
-    { heal = 1.00, chance = 0.002, scale = 2.0, glow = { 1, 0.8, 0.1 }, rays = true },
-    { heal = 0.50, chance = 0.006, scale = 1.5, glow = { 0.2, 0.5, 1 } },
-    { heal = 0.25, chance = 0.02,  scale = 1.0 },
+    { heal = 1.00, chance = 0.002, scale = 1.4, image = "potion_gold", glow = { 1, 0.8, 0.1 }, rays = true },
+    { heal = 0.50, chance = 0.006, scale = 1.2, image = "potion_blue", glow = { 0, 0.4, 1 } },
+    { heal = 0.25, chance = 0.02,  scale = 1.0, image = "potion" },
 }
 C.HEALTH_DROP_WAVE = 20         -- wave size the chances above are written for
+C.HEALTH_DROP_ART_SCALE = 1.25   -- the pixel art is drawn this much larger, on top of each kind's scale
 C.HEALTH_DROP_RADIUS = 14       -- pickup size at scale 1
 C.HEALTH_DROP_LIFETIME = 15     -- seconds of combat before a potion disappears
 C.HEALTH_DROP_WARNING = 4       -- it blinks for this long before going
@@ -41,6 +42,7 @@ C.SMASH_INVULN_TIME = 0.5
 C.SMASH_SHOW_TIME = 0.6             -- how long the shockwave is drawn
 
 C.BOSS_HEAL_PCT = 0.5             -- share of max HP restored for clearing a boss round
+C.NON_WIZARD_COOLDOWN_MULT = 0.5  -- every class but the Wizard recharges in this share of the time
 C.DOUBLE_UPGRADE_CHANCE = 0.05   -- chance per offered minor upgrade to be doubled
  
 C.MASTERY_EVERY_ROUNDS = 5         -- a mastery can be activated after every 5th (boss) round
@@ -130,6 +132,10 @@ C.RICOCHET_DAMAGE_MULT = 0.5       -- bounce hits deal 0.5x the bullet's damage
 -- Rounds
 C.WAVE_BASE_SIZE = 10                -- enemies in round 1
 C.WAVE_SIZE_STEP = 3                 -- extra enemies each round
+C.WAVE_SCALE = 0.85                  -- applied to the size the two above give
+C.MAX_ON_BOARD = 20                  -- slots; most enemies take 1 (see `slots` in ENEMY_TYPES)
+C.BATCH_SIZE = 5                     -- once full, slots to free before more of the wave comes
+C.BATCH_INTERVAL = 0.15              -- seconds between the enemies of such a batch
 C.BASE_SPAWNS_PER_SECOND = 2         -- spawn rate in round 1
 C.SPAWN_RATE_PER_ROUND = 0.08        -- extra spawns per second each round
 C.MAX_SPAWNS_PER_SECOND = 8          -- cap so it can't flood the screen
@@ -186,12 +192,12 @@ C.ENEMY_TYPES = {
     grunt   = { hp = 1,   damage = 1, speed = 150, radius = 16, tint = { 1, 1, 1 } },
     shooter = { hp = 0.8, damage = 1, speed = 120, radius = 16, tint = { 0.85, 0.45, 1 },
                 firstRound = 3, share = 0.10, shareStep = 0.02, maxShare = 0.25 },
-    tank    = { hp = 12,  damage = 2, speed = 60,  radius = 36, tint = { 0.8, 0.35, 0.35 },
+    tank    = { slots = 2, hp = 12,  damage = 2, speed = 60,  radius = 36, tint = { 0.8, 0.35, 0.35 },
                 firstRound = 6, share = 0.05, shareStep = 0.01, maxShare = 0.15 },
     boss    = Boss.TYPE,    -- leads every 5th round
-    vampire = { hp = 4,    damage = 1,   speed = 90,  radius = 22, tint = { 0.6, 0.05, 0.2 },
+    vampire = { hp = 4,    damage = 1,   speed = 90,  radius = 22, tint = { 0.6, 0.05, 0.2 }, slots = 2,
                 firstRound = 11, share = 0.04, shareStep = 0.005, maxShare = 0.10 },
-    bat     = { hp = 0.25, damage = 0.4, speed = 320, radius = 9,  tint = { 0.4, 0.15, 0.45 } },  -- summoned only
+    bat     = { hp = 0.25, damage = 0.4, speed = 320, radius = 9,  tint = { 0.4, 0.15, 0.45 }, slots = 0 },  -- summoned only; their vampire's slots cover them
 }
 -- Vampires keep their distance and call in bats, which circle the player and dive as a swarm
 C.VAMPIRE_FIRST_SUMMON = 1           -- seconds after walking on screen
@@ -269,6 +275,8 @@ C.GOLEM_RANGED_RANGE = 280
 C.GOLEM_BOLT_SPEED = 450
 C.GOLEM_BOLT_RADIUS = 5
 C.GOLEM_SWING_TIME = 0.2
+C.TURRET_LURE_RANGE = 260          -- monsters this close to the turret, and closer to it than to you, go for it
+C.TURRET_HP_PCT = 0.6              -- the Auto Turret's health, as a share of the player's max
 C.GOLEM_INVULN_TIME = 0.3          -- after an enemy's hit
 C.EMPOWERED_CORES_DAMAGE = 0.50    -- Empowered Cores: more golem damage
 C.STONES_COUNT = 3                 -- Seeking Stones: rocks per cast
