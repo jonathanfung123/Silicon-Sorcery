@@ -121,7 +121,7 @@ Tanks and bosses are never knocked back.
 | --- | --- | --- | --- |
 | Giant Fireball | Active | 5 | A large fireball (2x M) that pierces enemies and travels to the aimed point, where it bursts into 8 fireballs |
 | Frostbite Staff | Active | 2.5 | A 60° cone of 7 icicles (1.5x M each) that slow by 30% for 2 s |
-| Spreading Plague | Active | 6 | Lobs 3 poison vials in a fan toward the cursor. They fly over enemies as far as the cursor was when cast, then shatter, giving every enemy within 70 pixels the same Poison that green monsters give you: 4 s per vial, up to 10 s, then each further vial adds a stack. A poisoned enemy loses 4% of its max HP every second (half magic, half physical, scaled by damage relics) and takes 50% more damage, each stack adding 1% to both. When its host dies, one dose of poison jumps to the closest unpoisoned enemy within 150 pixels, or is lost if there is none |
+| Spreading Plague | Active | 6 | Lobs 3 poison vials in a fan toward the cursor. They fly over enemies as far as the cursor was when cast, then shatter, giving every enemy within 70 pixels the same kind of Poison that green monsters give you, though stronger: 4 s per vial, up to 10 s, then each further vial adds a stack. A poisoned enemy loses 4% of its max HP every second (half magic, half physical, scaled by damage relics) and takes 50% more damage, each stack adding 1% to both. When its host dies, one dose of poison jumps to the closest unpoisoned enemy within 150 pixels, or is lost if there is none |
 | Arcane Orbit | Passive | - | 3 orbs circle you (radius 120), 2x M on touch, at most every 0.5 s per enemy. Spin speed follows cast speed |
 | Immolate | Passive | - | +25 max HP. Burns nearby enemies every second for 0.5x M plus 10% of your max HP. Radius grows with max HP, from 80 up to 260 |
 | Celestial Cloak | Mastery | 10 | Forms by itself: 50% damage reduction and 1.5x M per second within 90. Fades 1 s after you are hit, then recharges |
@@ -285,7 +285,7 @@ Every 5 rounds a tougher level joins the waves. All enemy types except bats can 
 | --- | --- | --- | --- |
 | 1 | 1 | none | none |
 | 2 | 6 | yellow | Shock: deal half damage for 4 seconds. These enemies are also noticeably faster |
-| 3 | 11 | green | Poison: lose 4% of max HP a second for 4 seconds, and hits on you deal 1.5x damage |
+| 3 | 11 | green | Poison: lose 3% of max HP a second for 4 seconds, and hits on you deal 1.5x damage |
 | 4 | 16 | red | Burn: lose 4% of max HP a second for 3 seconds, hits on you deal 1.5x damage, and you deal 25% less |
 | 5 | 21 | ice blue | Freeze: you can't move, dash, attack or cast for 1 second, then crawl at move speed 5 for 5 seconds |
 

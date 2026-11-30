@@ -265,7 +265,7 @@ end
 -- Poison and burn: damage over time. Armor doesn't stop it, and it isn't a "hit",
 -- so it grants no invulnerability and leaves the cloak alone.
 local function updateStatus(dt)
-    for _, share in ipairs(Levels.update(player.status, dt)) do
+    for _, share in ipairs(Levels.update(player.status, dt, true)) do
         local damage = math.max(1, player.maxHp * share * (1 - getDamageReduction()))
         Brawler.chargeFromHurt(math.min(damage, player.hp))
         damage = loseHealth(damage)
