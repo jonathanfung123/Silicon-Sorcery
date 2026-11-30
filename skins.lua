@@ -30,9 +30,9 @@ end
 local CLASSES = {
     { name = "Wizard", skins = {
         wizardSkin("original", "Original", ""),
-        wizardSkin("ember_mage", "Ember Mage", "_ember_mage"),
-        wizardSkin("frost_sage", "Frost Sage", "_frost_sage"),
-        wizardSkin("necromancer", "Necromancer", "_necromancer"),
+        wizardSkin("druid", "Druid", "_druid"),
+        wizardSkin("desert_mystic", "Desert Mystic", "_desert_mystic"),
+        wizardSkin("battle_mage", "Battle Mage", "_battle_mage"),
     } },
     { name = "Cybernetic", label = "Gunslinger", skins = {
         oneSkin("Cybernetic", "enforcer", "Enforcer", "cyber_enforcer"),
