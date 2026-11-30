@@ -127,7 +127,10 @@ local function frame()
     return cx, cy, panelX
 end
 
+local view          -- while set, { cx, cy, scale }: the tree drawn small elsewhere (see drawMini)
+
 local function nodePosition(n)
+    if view then return view.cx + n.ox * view.scale, view.cy + n.oy * view.scale end
     local cx, cy = frame()
     return cx + n.ox, cy + n.oy
 end
@@ -461,6 +464,40 @@ local function drawButton()
     love.graphics.setFont(textFont)
     setColor(WHITE)
     love.graphics.printf(altLabel, bx, by + (bh - textFont:getHeight()) / 2, bw, "center")
+end
+
+-- The tree drawn small at (cx, cy), for the pause screen: call prepare first.
+-- `isOpen(id)` says whether a node could be taken next. Returns the node under
+-- (mouseX, mouseY), if any, as { id, def, taken, parents }.
+function MasteryTree.drawMini(isOpen, cx, cy, scale, mouseX, mouseY)
+    fonts()
+    view = { cx = cx, cy = cy, scale = scale }
+    selectable, hover = {}, nil
+    for _, n in ipairs(nodes) do
+        n.choice = (not n.taken and isOpen(n.id)) and 0 or nil
+        local x, y = nodePosition(n)
+        if (mouseX - x) ^ 2 + (mouseY - y) ^ 2 <= (NODE_RADIUS + 6) ^ 2 then hover = n end
+    end
+
+    local time = love.timer.getTime()
+    love.graphics.setColor(0.07, 0.07, 0.1, 0.9)
+    love.graphics.circle("fill", cx, cy, DISC_RADIUS * scale)
+    setColor(GOLD, 0.45)
+    love.graphics.setLineWidth(3)
+    love.graphics.circle("line", cx, cy, DISC_RADIUS * scale)
+    love.graphics.setLineWidth(1)
+    for _, n in ipairs(nodes) do
+        if #n.parents == 0 then drawEdge(n, root, time) end
+        for _, p in ipairs(n.parents) do drawEdge(n, p, time) end
+    end
+    drawRoot(time)
+    for _, n in ipairs(nodes) do drawNode(n, time) end
+
+    local found = hover
+    view, hover = nil, nil
+    for _, n in ipairs(nodes) do n.choice = nil end
+    love.graphics.setColor(1, 1, 1, 1)
+    return found
 end
 
 function MasteryTree.draw()
