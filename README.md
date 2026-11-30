@@ -53,6 +53,8 @@ The main menu has **Start**, **Tutorial**, **Accomplishments**, **Skins**, **Rep
 
 The pause screen's skill tree tab lists your class's active skills on the left and shows its mastery tree on the right, gold where taken. Hover over a skill or a mastery to read what it does, its cooldown and tags, and for a locked mastery what it needs first.
 
+The pause screen's Controls tab sets which button casts each active skill: click a skill, then click the button you want (or press its key). A skill already there swaps places with it, and empty buttons can be used too. The choice lasts for the run.
+
 The first pause screen lists the relics you have found under your skills, each with its icon; hover over one to read its effect.
 
 Going to the main menu from the pause screen keeps your run: the menu then offers **Resume** and **New game**. The run is held only while the game is open; quitting, or starting a new run, discards it.
@@ -82,7 +84,8 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Rage (Warrior), when charged | Shift |
 | Cast active skills 1 and 2 | Left and right click, or 1 and 2 |
 | Cast active skills 3, 4 and 5 | Q, R and F, or 3, 4 and 5 |
-| Pause and view stats and skill tree | Escape or E |
+| Pause and view stats, skill tree and controls | Escape or E |
+| Move a skill to another button while paused | Controls tab: click the skill, then the button |
 | Switch pause screens | Tab, Left / Right, A / D, or click the tabs |
 | Resume, restart or go to the main menu while paused | Click the button, or W / S then Enter |
 | Mute music | M |

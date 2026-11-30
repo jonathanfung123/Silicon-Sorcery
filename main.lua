@@ -39,6 +39,7 @@ local Dev = require 'devtools'
 local RelicPanel = require 'relicpanel'
 local RewardPick = require 'rewardpick'
 local MasteryTree = require 'masterytree'
+local Loadout = require 'loadout'
  
 local function loadSheet(path, frameTime)
     local image = love.graphics.newImage(path)
@@ -814,11 +815,24 @@ local function castLabels()
     return leftShoots() and C.BOW_CAST_LABELS or C.CAST_LABELS
 end
 
+-- The active skills in button order. `slot` is a skill's button, which the pause screen
+-- can change; a newly learned one takes the first free button.
 local function activeSkills()
-    local list = {}
+    local list, taken = {}, {}
     for _, s in ipairs(player.skills) do
-        if Skills.byId[s.id].type == "active" then table.insert(list, s) end
+        if Skills.byId[s.id].type == "active" then
+            table.insert(list, s)
+            if s.slot then taken[s.slot] = true end
+        end
     end
+    for _, s in ipairs(list) do
+        if not s.slot then
+            local slot = 1
+            while taken[slot] do slot = slot + 1 end
+            s.slot, taken[slot] = slot, true
+        end
+    end
+    table.sort(list, function(a, b) return a.slot < b.slot end)
     return list
 end
  
@@ -897,14 +911,17 @@ end
 -- Serenity Siphon lasts only while its button is held, and a freeze breaks it
 local function checkSiphon()
     if not Sorcery.siphoning() then return end
-    for slot, s in ipairs(activeSkills()) do
-        if s.id == "serenity_siphon" and slotHeld(slot) and not Levels.frozen(player.status) then return end
+    for _, s in ipairs(activeSkills()) do
+        if s.id == "serenity_siphon" and slotHeld(s.slot) and not Levels.frozen(player.status) then return end
     end
     Sorcery.stopSiphon()
 end
 
 local function castSlot(slot)
-    local s = activeSkills()[slot]
+    local s
+    for _, entry in ipairs(activeSkills()) do
+        if entry.slot == slot then s = entry end
+    end
     if not s or s.charge < 1 or player.hp <= 0 or Brawler.charging() then return end
     -- frozen or holding still, only a skill that says so gets through
     if (Levels.frozen(player.status) or Sorcery.rooted()) and not Skills.byId[s.id].whileFrozen then return end
@@ -2084,14 +2101,20 @@ function love.keypressed(key)
             love.update = love.paused
             pauseTab = "stats"
             pauseSelected = 1
+            Loadout.reset()
         elseif love.update == love.paused then
             love.update = love.gameplay
         end
         return
     end
     if love.update == love.paused then
-        if key == "tab" or key == "left" or key == "right" or key == "a" or key == "d" then
-            switchPauseTab()
+        local castKeys = leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS
+        if key == "tab" or key == "right" or key == "d" then
+            switchPauseTab(1)
+        elseif key == "left" or key == "a" then
+            switchPauseTab(-1)
+        elseif pauseTab == "controls" and castKeys[key] then
+            Loadout.key(activeSkills(), castKeys[key])
         else
             runPauseAction(pauseButtonKey(key))
         end
@@ -2188,6 +2211,7 @@ function love.mousepressed(x, y, button)
     elseif love.update == love.paused then
         if button == 1 then
             clickPauseTab(x, y)
+            if pauseTab == "controls" then Loadout.click(activeSkills(), x, y) end
             runPauseAction(pauseButtonAt(x, y))
         end
     elseif love.update == love.gameplay and BossEntrance.active() then
@@ -3124,8 +3148,14 @@ local function drawTutorial()
     love.graphics.setColor(1, 1, 1, 1)
 end
  
-function switchPauseTab()
-    pauseTab = pauseTab == "stats" and "tree" or "stats"
+-- The next pause screen along, or the one before with -1
+function switchPauseTab(step)
+    for i, tab in ipairs(C.PAUSE_TABS) do
+        if tab.id == pauseTab then
+            pauseTab = C.PAUSE_TABS[(i - 1 + step) % #C.PAUSE_TABS + 1].id
+            return
+        end
+    end
 end
  
 function clickPauseTab(x, y)
@@ -3198,7 +3228,7 @@ function drawSkillBar()
         love.graphics.rectangle("line", x, y, w, h, 4, 4)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.printf(Skills.byId[s.id].short, x, y + 3, w, "center")
-        love.graphics.printf(castLabels()[i], x, y + 19, w, "center")
+        love.graphics.printf(castLabels()[s.slot], x, y + 19, w, "center")
  
         if not Skills.weaponOk(player, s.id) then
             -- wrong weapon: darkened and crossed out
@@ -3416,6 +3446,12 @@ function drawPauseMenu()
         return
     end
  
+    if pauseTab == "controls" then
+        Loadout.draw(activeSkills(), castLabels(), boxX, boxY + 60, boxW)
+        love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
+        return
+    end
+
     local function pct(x) return fmt(x * 100) .. "%" end
  
     local stats = {
@@ -3489,13 +3525,13 @@ function drawPauseMenu()
         love.graphics.print(title, x, y)
         y = y + 16
         love.graphics.setColor(1, 1, 1, 1)
-        local slot, count = 0, 0
-        for _, s in ipairs(player.skills) do
+        local count = 0
+        for _, s in ipairs(kind == "active" and activeSkills() or player.skills) do
             local def = Skills.byId[s.id]
             if def.type == kind then
-                slot, count = slot + 1, count + 1
+                count = count + 1
                 local line = def.name
-                if kind == "active" then line = castLabels()[slot] .. "  " .. line end
+                if kind == "active" then line = castLabels()[s.slot] .. "  " .. line end
                 love.graphics.print(line, x, y)
                 love.graphics.setColor(0.65, 0.65, 0.7, 1)
                 love.graphics.printf(table.concat(def.tags, ", "), x, y, width, "right")

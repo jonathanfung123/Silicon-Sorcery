@@ -416,14 +416,15 @@ C.ICE_PATCH_SLOW_MULT = 0.7        -- 30% slower while on it
 -- Written to LÖVE's save folder once the opening story has been finished
 C.INTRO_SEEN_FILE = "intro_seen"
  
--- The two pause screens and where their tab buttons sit
+-- The pause screens and where their tab buttons sit
 C.PAUSE_TABS = {
     { id = "stats", name = "Stats", x = 36, w = 80 },
     { id = "tree", name = "Skill tree", x = 122, w = 100 },
+    { id = "controls", name = "Controls", x = 228, w = 90 },
 }
 C.PAUSE_TAB_Y, C.PAUSE_TAB_H = 20, 24
  
--- The buttons at the top right of both pause screens
+-- The buttons at the top right of every pause screen
 C.PAUSE_BUTTONS = {
     { id = "resume",   name = "Resume",    x = 492, w = 80 },
     { id = "restart",  name = "Restart",   x = 578, w = 80 },
