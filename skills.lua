@@ -102,7 +102,7 @@ Skills.list = {
     { id = "auto_turret", weapon = "gun", name = "Auto Turret", short = "Turret", pool = "Cybernetic", type = "active",
       cooldown = 11, speedStat = "attackSpeed", tags = { "projectile", "physical", "cooldown", "ranged" },
       text = "A little machine unfolds at your feet.",
-      desc = "Drop a turret that shoots the nearest enemy for 6 seconds." },
+      desc = "Drop a turret that shoots the nearest enemy until monsters destroy it. Casting again replaces it." },
     { id = "emp_blast", brawler = true, name = "EMP Blast", short = "EMP", pool = "Cybernetic", type = "active",
       cooldown = 9.5, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown", "melee" },
       text = "Static crackles across your plating.",

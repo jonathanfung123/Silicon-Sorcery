@@ -9,6 +9,7 @@ local Vampire = require 'vampire'
 local Desert = require 'desert'
 local Arenas = require 'arenas'
 local Golems = require 'golems'
+local Cyber = require 'cyber'
 
 local Enemies = {}
 
@@ -289,6 +290,10 @@ function Enemies.updateBoulders(dt)
             end
             for _, g in ipairs(Golems.list()) do
                 if getDistance(g.x, g.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then Golems.hurt(g, rock.damage) end
+            end
+            local turret = Cyber.turret()
+            if turret and getDistance(turret.x, turret.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then
+                Cyber.hurtTurret(turret, rock.damage)
             end
             table.insert(blasts, { x = rock.x, y = rock.y, radius = C.BOULDER_BLAST_RADIUS,
                                    timer = C.PORTAL_BLAST_TIME, color = { 0.75, 0.55, 0.35 } })

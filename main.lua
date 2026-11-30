@@ -896,7 +896,6 @@ local function updateCharges(dt)
                 or (s.id == "whirlwind" and player.whirlwindTimer > 0)
                 or (s.id == "war_cry" and player.warCryTimer > 0)
                 or (s.id == "overdrive" and player.overdriveTimer > 0)
-                or (s.id == "auto_turret" and Cyber.turretActive())
             if not running then
                 s.charge = math.min(1, s.charge + dt / cooldownTime(s.id))
             end
@@ -1538,7 +1537,7 @@ local function startRound()
     Warrior.reset()
     Brawler.reset()
     Bow.reset()
-    Cyber.reset()
+    Cyber.startRound()
     -- every round starts with all abilities ready
     for _, s in ipairs(player.skills) do s.charge = 1 end
     player.dashCooldown = 0

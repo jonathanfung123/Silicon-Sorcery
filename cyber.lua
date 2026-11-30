@@ -3,6 +3,7 @@
 -- doesn't split them. Uses the globals `player`, `enemies`, `enemyShots`, `blasts`,
 -- `screenWidth` and `screenHeight` from main.lua.
 
+local C = require 'constants'
 local Skills = require 'skills'
 local Sfx = require 'sfx'
 
@@ -15,7 +16,7 @@ local ROCKET_RADIUS = 6
 local ROCKET_BLAST = 55
 local ROCKET_DAMAGE_PCT = 2.0           -- x physical power
 
-local TURRET_TIME = 6
+local TURRET_RADIUS = 14
 local TURRET_INTERVAL = 0.4
 local TURRET_DAMAGE_PCT = 0.8
 local TURRET_SHOT_SPEED = 520
@@ -39,14 +40,43 @@ function Cyber.setup(deps)
     damageEnemy, getPower = deps.damageEnemy, deps.getPower
 end
 
--- Clears anything still going when a round or run starts
+-- Clears everything, for a new run
 function Cyber.reset()
     rockets, turretShots = {}, {}
     turret, beam = nil, nil
 end
 
-function Cyber.turretActive()
-    return turret ~= nil
+-- A new round clears what is in flight; the turret stays where it is, damage and all
+function Cyber.startRound()
+    rockets, turretShots, beam = {}, {}, nil
+    if turret then turret.timer, turret.invuln = 0, 0 end
+end
+
+--
+-- The turret as a target. Monsters hurt it through golems.lua, as they do a golem.
+--
+
+-- The turret, if a circle touches it
+function Cyber.touching(x, y, radius)
+    if turret and (turret.x - x)^2 + (turret.y - y)^2 < (turret.radius + radius)^2 then return turret end
+end
+
+-- The turret, if there is one
+function Cyber.turret()
+    return turret
+end
+
+function Cyber.hurtTurret(target, amount)
+    -- a punch may have been aimed at one that has since gone
+    if target ~= turret or turret.invuln > 0 then return end
+    turret.hp = turret.hp - amount
+    turret.invuln = C.GOLEM_INVULN_TIME
+    turret.flash = C.HIT_FLASH_TIME
+    if turret.hp <= 0 then
+        table.insert(blasts, { x = turret.x, y = turret.y, radius = 45, timer = BLAST_TIME, color = { 0.65, 0.7, 0.8 } })
+        Sfx.play("death", 0.9)
+        turret = nil
+    end
 end
 
 local function distance(x1, y1, x2, y2)
@@ -96,7 +126,10 @@ function Cyber.castRocketBarrage(aimX, aimY)
 end
 
 function Cyber.castAutoTurret()
-    turret = { x = player.x, y = player.y, left = TURRET_TIME, timer = 0, angle = 0 }
+    -- one at a time: casting again replaces it with a fresh one here
+    local hp = player.maxHp * C.TURRET_HP_PCT
+    turret = { x = player.x, y = player.y, radius = TURRET_RADIUS, timer = 0, angle = 0,
+               hp = hp, maxHp = hp, invuln = 0, flash = 0, isTurret = true }
 end
 
 function Cyber.castEmpBlast()
@@ -189,8 +222,8 @@ local function updateTurret(dt)
         turret.timer = turret.timer - dt
         -- with nothing to shoot it stays ready
         if turret.timer <= 0 and fireTurret() then turret.timer = TURRET_INTERVAL end
-        turret.left = turret.left - dt
-        if turret.left <= 0 then turret = nil end
+        turret.invuln = turret.invuln - dt
+        turret.flash = turret.flash - dt
     end
 
     for i = #turretShots, 1, -1 do
@@ -219,6 +252,7 @@ end
 function Cyber.draw()
     if turret then
         love.graphics.setColor(0.2, 0.22, 0.28, 1)
+        if turret.flash > 0 then love.graphics.setColor(0.7, 0.15, 0.12, 1) end
         love.graphics.circle("fill", turret.x, turret.y, 14)
         love.graphics.setColor(0.65, 0.7, 0.8, 1)
         love.graphics.setLineWidth(7)
@@ -228,10 +262,13 @@ function Cyber.draw()
         love.graphics.circle("line", turret.x, turret.y, 14)
         love.graphics.setColor(0.3, 0.9, 1, 1)
         love.graphics.circle("fill", turret.x, turret.y, 5)
-        -- a ring that empties as its time runs out
-        love.graphics.arc("line", "open", turret.x, turret.y, 19,
-            -math.pi / 2, -math.pi / 2 + 2 * math.pi * turret.left / TURRET_TIME)
         love.graphics.setLineWidth(1)
+        -- health bar
+        local w, x, y = 34, turret.x - 17, turret.y - 26
+        love.graphics.setColor(0, 0, 0, 0.7)
+        love.graphics.rectangle("fill", x - 1, y - 1, w + 2, 7)
+        love.graphics.setColor(0.3, 0.9, 1, 1)
+        love.graphics.rectangle("fill", x, y, w * math.max(0, turret.hp / turret.maxHp), 5)
     end
 
     love.graphics.setColor(1, 0.9, 0.35, 1)

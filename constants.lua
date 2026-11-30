@@ -273,6 +273,7 @@ C.GOLEM_RANGED_RANGE = 280
 C.GOLEM_BOLT_SPEED = 450
 C.GOLEM_BOLT_RADIUS = 5
 C.GOLEM_SWING_TIME = 0.2
+C.TURRET_HP_PCT = 0.6              -- the Auto Turret's health, as a share of the player's max
 C.GOLEM_INVULN_TIME = 0.3          -- after an enemy's hit
 C.MELEE_GOLEM_ARMOR = 50           -- Stone and Fire Golems' own armor
 C.VOLATILE_CHANCE = 0.25           -- Volatile Golems: chance a golem's kill bursts

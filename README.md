@@ -137,7 +137,7 @@ Tanks and bosses are never knocked back.
 | Orbital Strike | Active | 12 (AS) | 3 strikes on random spots after 1 s, radius 75, 3x P. One extra strike per 100% attack speed above normal |
 | Piercing Round | Active | 2.5 (AS) | 3 short-range rounds (150) in a 20° spread, 0.5x P each, piercing |
 | Rocket Barrage | Active | 6.5 (AS) | 3 rockets toward the cursor that explode (radius 55) for 2x P |
-| Auto Turret | Active | 11 (AS) | A turret where you stand that shoots the nearest enemy every 0.4 s for 6 s, 0.8x P |
+| Auto Turret | Active | 11 (AS) | A turret where you stand that shoots the nearest enemy every 0.4 s, 0.8x P. It stays, across rounds too, until destroyed: it has 60% of your max HP, and monsters' punches, shots, boulders and bats damage it without it ever healing. Casting again replaces it |
 | EMP Blast | Active | 9.5 (AS) | Radius 140: 1.5x P, stuns for 1.5 s (bosses half) and destroys enemy shots |
 | Rail Laser | Active | 7 (AS) | A beam to the screen edge, 4x P to everything in line |
 | Pulse Cannon | Passive | - | 25% less damage. Bullets split into 2 fireballs on hit |
