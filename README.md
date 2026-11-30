@@ -223,12 +223,12 @@ While a golem lives, its buff goes to her and every golem:
 | Water Golem | Active | 8 | Ranged, magic | Regenerate 2% of max HP per second |
 | Wind Golem | Active | 8 | Ranged, physical | +20% attack speed and +15% move speed |
 | Gold Golem | Active | 8 | Melee, physical | +20% area of effect and +10% crit chance |
-| Elementalist | Mastery | - | - | Golem buffs are 10% stronger for each golem out. Then choose a new golem |
-| Rock Solid | Mastery | - | - | Golems take 25% less damage. Then choose a new golem |
-| Empowered Cores | Mastery | - | - | Golems deal 25% more damage. Then choose a new golem |
-| Volatile Golems | Mastery | - | - | An enemy a golem kills has a 25% chance to explode, dealing 1.5x M (magic) to every enemy within 80. Explosion kills don't explode again. Then choose a new golem |
+| Elementalist | Mastery | - | - | Golem buffs are 10% stronger for each golem out. |
+| Rock Solid | Mastery | - | - | Golems take 25% less damage. |
+| Empowered Cores | Mastery | - | - | Golems deal 25% more damage. |
+| Volatile Golems | Mastery | - | - | An enemy a golem kills has a 25% chance to explode, dealing 1.5x M (magic) to every enemy within 80. Explosion kills don't explode again. |
 
-The run starts with a choice of 3 of the 5 golems. Each mastery is followed straight away by a choice of the golems she doesn't have yet. The pause screen lists the golem buffs that are up.
+The run starts with a choice of 3 of the 5 golems. More come from boss rounds that pass over the mastery tree, and from the shop. The pause screen lists the golem buffs that are up.
 
 ### Tags and augments
 
@@ -264,6 +264,19 @@ Legendary relics:
 - **Splitter Prism** (projectile): +1 projectile to all projectile skills.
 - **Earthshaker Crown** (melee): +20% melee damage and +30% increased area of effect.
 - **Bastion Idol**: 10% damage reduction.
+
+**Gold and the shop**
+
+Slain monsters sometimes drop gold, which is collected at once (the coins fly to you; the count is at the top right, under the round). Stronger monsters drop it more often and in bigger amounts: tanks and vampires more than grunts, higher monster levels more than lower. Each round's monsters are worth about 36 gold together, and a boss always drops 100, so a five-round stretch brings in roughly 280. Summoned extras (bats, grunts called in by tanks or the boss) drop nothing.
+
+After each boss round a gold portal to the shop opens beside the usual purple portal onward. Step into it to shop; **Leave** (or **Escape**) puts you back beside it, and you can go in again until you take the purple portal. The wares stay the same for that visit, and each can be bought only once:
+
+- **Top row:** three random relics you could find, at least one rare or better. Prices are about 50 / 100 / 150 / 200 for common / rare / epic / legendary, give or take 15%.
+- **Bottom left:** a boon for 50 - choose one of three, like the one after each round.
+- **Bottom middle:** a choice of one of three active skills your character doesn't have, for 100.
+- **Bottom right:** reallocate a mastery for 100 - give one up (its effects are undone), then choose another from your tree. **Cancel** on the first step refunds the gold. A mastery can't be given up while a mastery after it on the tree is taken.
+
+Click a ware or use **WASD** / the arrows and **Enter**. Prices you can't afford show in red.
 
 **Critical strikes**
 
@@ -325,7 +338,7 @@ Portals appear only when the map changes. Once you have chosen your rewards afte
 
 Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building and stacking like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
 
-Each run starts in the castle's great hall, where all six characters stand: **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage) and **Golemancer** (focus, magic damage). Walk with **WASD** or the arrows, stand by one and press **Enter** to read about it, change its skin and confirm. A short scene then summons it onto the battlefield; **Enter** or a click skips it. **Back** or **Escape** returns to the main menu. Walk out of the doorway on the left to the **Hall of Glory**, where clicking the golden statue (or pressing **Enter** in front of it) shows your Accomplishments; walk back through the doorway or press **Escape** to return. The opening story plays before the hall only the first time. To see the story again, choose **Replay story** on the main menu.
+Each run starts in the castle's great hall, where all six characters stand: **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage) and **Golemancer** (focus, magic damage). Walk with **WASD** or the arrows, stand by one and press **Enter** to read about it, change its skin and confirm. **Masteries** (or **Tab**) in that popup shows the character's whole mastery tree; hover over a mastery to read what it does and what it needs first. A short scene then summons it onto the battlefield; **Enter** or a click skips it. **Back** or **Escape** returns to the main menu. Walk out of the doorway on the left to the **Hall of Glory**, where clicking the golden statue (or pressing **Enter** in front of it) shows your Accomplishments; walk back through the doorway or press **Escape** to return. The opening story plays before the hall only the first time. To see the story again, choose **Replay story** on the main menu.
 
 **Rage** (Warrior)
 

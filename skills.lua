@@ -223,23 +223,23 @@ Skills.list = {
       text = "Gilded and gleaming, it makes every strike count.",
       desc = "Summon a Gold Golem that slams nearby enemies in an area for physical damage. While it lives, you and your golems have +20% area of effect and +10% crit chance." },
 
-    -- Golemancer masteries (listed in classes.lua). Each also offers a new golem.
+    -- Golemancer masteries (listed in classes.lua)
     { id = "elementalist", name = "Elementalist", pool = "Golemancer", type = "passive", icon = "both",
       tags = {},
       text = "Each element strengthens the others.",
-      desc = "Golem buffs are 10% stronger for each golem you have out. Also choose a new golem." },
+      desc = "Golem buffs are 10% stronger for each golem you have out." },
     { id = "rock_solid", name = "Rock Solid", pool = "Golemancer", type = "passive", icon = "aegis",
       tags = {},
       text = "Your creations are built to last.",
-      desc = "Your golems take 25% less damage. Also choose a new golem." },
+      desc = "Your golems take 25% less damage." },
     { id = "empowered_cores", name = "Empowered Cores", pool = "Golemancer", type = "passive", icon = "sword",
       tags = {},
       text = "Their hearts burn hotter than before.",
-      desc = "Your golems deal 25% more damage. Also choose a new golem." },
+      desc = "Your golems deal 25% more damage." },
     { id = "volatile_golems", name = "Volatile Golems", pool = "Golemancer", type = "passive", icon = "burst",
       tags = {},
       text = "What your golems break, breaks loudly.",
-      desc = "Enemies your golems kill have a 25% chance to explode, dealing magic damage to enemies nearby. Also choose a new golem." },
+      desc = "Enemies your golems kill have a 25% chance to explode, dealing magic damage to enemies nearby." },
 
     -- Ranger masteries (listed in classes.lua)
     { id = "multi_shot", name = "Multi-shot", pool = "Ranger", type = "passive", icon = "arrows",

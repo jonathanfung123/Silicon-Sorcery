@@ -45,6 +45,17 @@ C.BOSS_HEAL_PCT = 0.5             -- share of max HP restored for clearing a bos
 C.NON_WIZARD_COOLDOWN_MULT = 0.5  -- every class but the Wizard recharges in this share of the time
 C.DOUBLE_UPGRADE_CHANCE = 0.05   -- chance per offered minor upgrade to be doubled
  
+-- Gold (see gold.lua) and the shop after each boss round (see shop.lua)
+C.GOLD_PER_ROUND = 36              -- a round's regular monsters are worth about this much together
+C.GOLD_BOSS = 100                  -- a boss always drops this
+C.GOLD_BASE_CHANCE = 0.35          -- a grunt's chance to drop gold; stronger monsters drop more often
+C.GOLD_AVERAGE_WEIGHT = 1.15       -- how much a typical monster is worth compared with a grunt
+C.GOLD_LEVEL_STEP = 0.3            -- each monster level above the first is worth this much more
+C.SHOP_RELIC_PRICES = { common = 50, rare = 100, epic = 150, legendary = 200 }
+C.SHOP_PRICE_VARIANCE = 0.15
+C.SHOP_BOON_PRICE = 50
+C.SHOP_SKILL_PRICE = 100
+C.SHOP_REALLOCATE_PRICE = 100
 C.MASTERY_EVERY_ROUNDS = 5         -- a mastery can be activated after every 5th (boss) round
 C.MASTERY_MAX = 4                  -- ...up to this many times
 C.BOSS_ACTIVE_CHOICES = 3          -- active skills offered when the mastery tree is passed over

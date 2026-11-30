@@ -36,7 +36,7 @@ local selected = 1
 local hover                     -- the node under the mouse, open or not
 local altChoice, altLabel       -- the "learn an active skill instead" button, if offered
 local openedAt = 0
-local headingFont, titleFont, textFont, smallFont
+local headingFont, titleFont, textFont, smallFont, tinyFont
 
 --
 -- Layout
@@ -129,6 +129,14 @@ end
 
 local view          -- while set, { cx, cy, scale }: the tree drawn small elsewhere (see drawMini)
 
+-- How big nodes and their labels are drawn: smaller on the small copy of the tree
+local function size()
+    return view and math.max(0.6, view.scale) or 1
+end
+local function labelFont()
+    return view and tinyFont or smallFont
+end
+
 local function nodePosition(n)
     if view then return view.cx + n.ox * view.scale, view.cy + n.oy * view.scale end
     local cx, cy = frame()
@@ -157,6 +165,7 @@ local function fonts()
     titleFont = love.graphics.newFont(20)
     textFont = love.graphics.newFont(15)
     smallFont = love.graphics.newFont(13)
+    tinyFont = love.graphics.newFont(10)       -- labels on the small copy of the tree
 end
 
 function MasteryTree.open(cards, title)
@@ -331,22 +340,24 @@ end
 local function drawRoot(time)
     local x, y = nodePosition(root)
     local color = GOLD
-    for k = 1, 3 do
-        setColor(color, (0.12 + 0.05 * math.sin(time * 2)) / k)
-        love.graphics.circle("fill", x, y, ROOT_RADIUS + k * 5)
+    local k = size()
+    local radius = ROOT_RADIUS * k
+    for ring = 1, 3 do
+        setColor(color, (0.12 + 0.05 * math.sin(time * 2)) / ring)
+        love.graphics.circle("fill", x, y, radius + ring * 5 * k)
     end
     love.graphics.setColor(0.12, 0.1, 0.06, 1)
-    love.graphics.circle("fill", x, y, ROOT_RADIUS)
+    love.graphics.circle("fill", x, y, radius)
     setColor(color)
     love.graphics.setLineWidth(3)
-    love.graphics.circle("line", x, y, ROOT_RADIUS)
+    love.graphics.circle("line", x, y, radius)
     love.graphics.setLineWidth(1)
-    local d = ROOT_RADIUS * 0.55                        -- a diamond in the middle
+    local d = radius * 0.55                             -- a diamond in the middle
     love.graphics.polygon("fill", x, y - d, x + d, y, x, y + d, x - d, y)
 
-    love.graphics.setFont(smallFont)
+    love.graphics.setFont(labelFont())
     setColor(GOLD, 0.85)
-    love.graphics.printf(class and class.name or "", x - 60, y + ROOT_RADIUS + 6, 120, "center")
+    love.graphics.printf(class and class.name or "", x - 60, y + radius + 6 * k, 120, "center")
 end
 
 local function drawNode(n, time)
@@ -354,13 +365,14 @@ local function drawNode(n, time)
     local s = state(n)
     local focused = n == hover or (hover == nil and selectable[selected] == n)
     local ring = s == "taken" and GOLD or s == "open" and OPEN or DIM
-    local r = NODE_RADIUS + (focused and s == "open" and 2 or 0)
+    local k = size()
+    local r = NODE_RADIUS * k + (focused and s == "open" and 2 or 0)
 
     if s ~= "locked" then                               -- glow: steady when taken, pulsing when open
         local strength = s == "taken" and 0.16 or (0.1 + 0.12 * (0.5 + 0.5 * math.sin(time * 4)))
-        for k = 1, 3 do
-            setColor(ring, strength / k)
-            love.graphics.circle("fill", x, y, r + k * 6)
+        for glow = 1, 3 do
+            setColor(ring, strength / glow)
+            love.graphics.circle("fill", x, y, r + glow * 6 * k)
         end
     end
 
@@ -368,32 +380,33 @@ local function drawNode(n, time)
     love.graphics.circle("fill", x, y, r)
     if s == "taken" then
         love.graphics.setColor(0.25, 0.2, 0.07, 1)
-        love.graphics.circle("fill", x, y, r - 4)
+        love.graphics.circle("fill", x, y, r - 4 * k)
     end
 
     local iconColor = n.card.iconColor or WHITE
     if s == "locked" then
         iconColor = { iconColor[1] * 0.4, iconColor[2] * 0.4, iconColor[3] * 0.45 }
     end
-    RewardPick.drawIcon(n.card.icon, iconColor, x, y, 0.42)
+    RewardPick.drawIcon(n.card.icon, iconColor, x, y, 0.42 * k)
 
     setColor(ring)                                      -- double frame
     love.graphics.setLineWidth(s == "locked" and 2 or 4)
     love.graphics.circle("line", x, y, r)
     setColor(ring, 0.5)
     love.graphics.setLineWidth(1)
-    love.graphics.circle("line", x, y, r + 5)
+    love.graphics.circle("line", x, y, r + 5 * k)
 
     if focused then
         setColor(WHITE, 0.9)
         love.graphics.setLineWidth(2)
-        love.graphics.circle("line", x, y, r + 10)
+        love.graphics.circle("line", x, y, r + 10 * k)
         love.graphics.setLineWidth(1)
     end
 
-    love.graphics.setFont(smallFont)
+    love.graphics.setFont(labelFont())
     setColor(s == "locked" and DIM or (s == "taken" and GOLD or WHITE), s == "locked" and 0.9 or 1)
-    love.graphics.printf(n.def.name, x - 65, y + r + 9, 130, "center")
+    local labelW = view and 84 or 130
+    love.graphics.printf(n.def.name, x - labelW / 2, y + r + 9 * k, labelW, "center")
 end
 
 -- What the panel describes: the hovered node, else the selected entry
@@ -476,7 +489,7 @@ function MasteryTree.drawMini(isOpen, cx, cy, scale, mouseX, mouseY)
     for _, n in ipairs(nodes) do
         n.choice = (not n.taken and isOpen(n.id)) and 0 or nil
         local x, y = nodePosition(n)
-        if (mouseX - x) ^ 2 + (mouseY - y) ^ 2 <= (NODE_RADIUS + 6) ^ 2 then hover = n end
+        if (mouseX - x) ^ 2 + (mouseY - y) ^ 2 <= (NODE_RADIUS * size() + 6) ^ 2 then hover = n end
     end
 
     local time = love.timer.getTime()
@@ -498,6 +511,47 @@ function MasteryTree.drawMini(isOpen, cx, cy, scale, mouseX, mouseY)
     for _, n in ipairs(nodes) do n.choice = nil end
     love.graphics.setColor(1, 1, 1, 1)
     return found
+end
+
+-- A class's whole mastery tree, before a run: the tree on the left of the box and,
+-- on the right, what the node under the mouse does and what it needs first
+function MasteryTree.drawPreview(previewClass, x, y, w, h, mouseX, mouseY)
+    fonts()
+    MasteryTree.prepare(previewClass, function() return false end)
+    local textW = 200
+    local treeW = w - textW - 20
+    local radius = math.min(treeW, h) / 2
+    local scale = math.min(0.85, radius / DISC_RADIUS)
+    local parents = previewClass.masteryParents or {}
+    local found = MasteryTree.drawMini(function(id) return parents[id] == nil end,
+        x + treeW / 2, y + h / 2, scale, mouseX, mouseY)
+
+    local tx, ty = x + treeW + 20, y + 10
+    local function text(font, c, str, alpha)
+        love.graphics.setFont(font)
+        setColor(c, alpha)
+        love.graphics.printf(str, tx, ty, textW, "left")
+        local _, lines = font:getWrap(str, textW)
+        ty = ty + math.max(1, #lines) * font:getHeight() + 8
+    end
+    if not found then
+        text(textFont, WHITE, "Hover over a mastery to see what it does.", 0.6)
+        text(smallFont, WHITE, "Glowing masteries can be taken first; the rest open once the one before them on the branch is taken. One is taken after each of the first four boss rounds.", 0.45)
+        love.graphics.setColor(1, 1, 1, 1)
+        return
+    end
+    text(titleFont, OPEN, found.def.name)
+    if #found.parents == 0 then
+        text(smallFont, WHITE, "No prerequisite", 0.75)
+    else
+        local names = {}
+        for _, p in ipairs(found.parents) do table.insert(names, p.def.name) end
+        local list = #names == 1 and names[1] or table.concat(names, ", ", 1, #names - 1) .. " or " .. names[#names]
+        text(smallFont, LOCKED_TEXT, "Needs " .. list)
+    end
+    text(textFont, WHITE, found.def.desc)
+    text(smallFont, WHITE, found.def.text, 0.55)
+    love.graphics.setColor(1, 1, 1, 1)
 end
 
 function MasteryTree.draw()

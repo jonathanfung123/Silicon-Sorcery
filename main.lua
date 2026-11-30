@@ -26,6 +26,8 @@ local Monsters = require 'monsters'
 local Screen = require 'screen'
 local Bow = require 'bow'
 local Golems = require 'golems'
+local Gold = require 'gold'
+local Shop = require 'shop'
 local Melee = require 'melee'
 local Sfx = require 'sfx'
 local Effects = require 'effects'
@@ -199,6 +201,7 @@ local function damageEnemy(index, amount, stat, raw)
         end
         -- grunts called in by tanks are extras, so they leave nothing
         if not e.summoned then Pickups.roll(e.x, e.y) end
+        Gold.drop(e.x, e.y, Gold.roll(e, waveSize))     -- summoned extras drop none
         -- the poison moves to the closest unpoisoned enemy nearby, if there is one
         if isPoisoned(e) and Skills.on(player, "spreading_plague") then poisonClosest(e.x, e.y) end
     else
@@ -1129,11 +1132,6 @@ local skillEffects = {
     vampirism = function()
         player.lifesteal = roundTo(player.lifesteal + C.VAMPIRISM_LIFESTEAL, 3)
     end,
-    -- Golemancer masteries also offer a new golem right after
-    elementalist = function() table.insert(pendingRewards, 1, "boss_active") end,
-    rock_solid = function() table.insert(pendingRewards, 1, "boss_active") end,
-    volatile_golems = function() table.insert(pendingRewards, 1, "boss_active") end,
-    empowered_cores = function() table.insert(pendingRewards, 1, "boss_active") end,
     juggernaut = function()
         -- part of armor counts as physical power
         player.armorPowerPct = math.max(player.armorPowerPct, C.JUGGERNAUT_ARMOR_POWER_PCT)
@@ -1161,9 +1159,21 @@ local statAugments = {
  
 -- `starting` is the skill picked at the very start of the run. It isn't counted in `order`,
 -- so the first skill after a round still decides the look.
+-- The player's plain values (numbers, flags, strings), to see what learning a skill changed
+local function snapshot()
+    local values = {}
+    for k, v in pairs(player) do
+        local kind = type(v)
+        if kind == "number" or kind == "boolean" or kind == "string" then values[k] = v end
+    end
+    return values
+end
+
 local function learnSkill(id, starting)
     local def = Skills.byId[id]
-    table.insert(player.skills, Skills.newEntry(id))
+    local entry = Skills.newEntry(id)
+    table.insert(player.skills, entry)
+    local before = def.mastery and snapshot()
     if starting then player.startingSkill = id end
     local order = #player.skills - (player.startingSkill and 1 or 0)
  
@@ -1177,6 +1187,61 @@ local function learnSkill(id, starting)
         player.magicMult = roundTo(player.magicMult + 0.05, 3)
     end
     if skillEffects[id] then skillEffects[id](order) end
+
+    -- a mastery remembers what it changed, so the shop can take it back (see unlearnMastery)
+    if before then
+        entry.changes = {}
+        for k, v in pairs(snapshot()) do
+            if before[k] ~= v then
+                if type(v) == "number" and type(before[k]) == "number" then
+                    entry.changes[k] = { delta = v - before[k] }
+                else
+                    entry.changes[k] = { from = before[k], to = v }
+                end
+            end
+        end
+    end
+end
+
+-- Gives up a mastery, undoing what learning it changed
+local function unlearnMastery(id)
+    for i, entry in ipairs(player.skills) do
+        if entry.id == id then
+            for k, change in pairs(entry.changes or {}) do
+                if change.delta then
+                    player[k] = player[k] - change.delta
+                elseif player[k] == change.to then
+                    player[k] = change.from
+                end
+            end
+            table.remove(player.skills, i)
+            break
+        end
+    end
+    if id == "celestial_cloak" then player.cloakActive = false end
+    player.hp = math.min(player.hp, player.maxHp)
+    player.mana = math.min(player.mana, player.maxMana)
+end
+
+-- Masteries the player can give up: taken, with no taken mastery that needs them
+local function removableMasteries()
+    local list = {}
+    local parents = player.class.masteryParents or {}
+    for _, id in ipairs(player.class.masteries or {}) do
+        if Skills.find(player, id) then
+            local needed = false
+            for child, p in pairs(parents) do
+                if Skills.find(player, child) then
+                    if p == id then needed = true end
+                    if type(p) == "table" then
+                        for _, q in ipairs(p) do if q == id then needed = true end end
+                    end
+                end
+            end
+            if not needed then table.insert(list, id) end
+        end
+    end
+    return list
 end
  
 local function augmentSkill(skill, kind)
@@ -1544,6 +1609,7 @@ local function startRound()
     icePatches = {}
     Effects.reset()
     Golems.startRound()
+    Gold.reset()
     enemyShots = {}
     boulders = {}
     player.dashing = false
@@ -1577,11 +1643,62 @@ local function startSkillReward()
 end
  
 -- Opens the next reward earned this round, or starts the next round when none are left
+local shopOffer                 -- this shop visit's wares (see makeShopOffer), kept while its portal is open
+local shopReturn = false        -- the rewards being chosen were bought in the shop: go back to it
+local reallocRemoved            -- the mastery just given up in the shop, not to be picked again
+local reopenShop                -- defined with the shop, below
+
 local function nextReward()
     while #pendingRewards > 0 do
         local reward = table.remove(pendingRewards, 1)
  
-        if reward == "start_skill" then
+        if reward == "realloc" then
+            -- shop: first the mastery to give up...
+            local choices = {}
+            for _, id in ipairs(removableMasteries()) do
+                local def = Skills.byId[id]
+                local card = RewardPick.skill(def)
+                card.tag = "Give up"
+                table.insert(choices, {
+                    id = "drop_" .. id, label = "Give up " .. def.name .. ": " .. def.desc,
+                    text = "You let " .. def.name .. " go.", card = card,
+                    apply = function()
+                        unlearnMastery(id)
+                        reallocRemoved = id
+                        quietNextMenu = true
+                        table.insert(pendingRewards, 1, "realloc_pick")
+                    end,
+                })
+            end
+            if #choices > 0 then
+                -- changing your mind gives the gold back and leaves the ware unbought
+                table.insert(choices, {
+                    id = "cancel_realloc", label = "Cancel: keep your masteries",
+                    text = "You keep your masteries as they are.",
+                    card = { title = "Cancel", detail = "Keep your masteries and get your gold back.",
+                             icon = "shield", tag = "Refund" },
+                    apply = function()
+                        player.gold = player.gold + C.SHOP_REALLOCATE_PRICE
+                        shopOffer.reallocSold = false
+                    end,
+                })
+                startUpgrade(choices, "Choose a mastery to give up.")
+                return
+            end
+        elseif reward == "realloc_pick" then
+            -- ...then a new one from the tree (the one given up only if nothing else is open)
+            local choices = {}
+            for _, choice in ipairs(pickTreeMasteries()) do
+                if choice.id ~= reallocRemoved then table.insert(choices, choice) end
+            end
+            if #choices == 0 then choices = pickTreeMasteries() end
+            reallocRemoved = nil
+            if #choices > 0 then
+                MasteryTree.prepare(player.class, hasSkill)
+                startUpgrade(choices, "Choose a new mastery.", MasteryTree)
+                return
+            end
+        elseif reward == "start_skill" then
             local choices = pickStartingSkills()
             if #choices > 0 then
                 startUpgrade(choices, "Choose your starting skill.")
@@ -1641,13 +1758,132 @@ local function nextReward()
         end
     end
  
-    if Portal.leadsToNewMap(round) then     -- the way on is a portal to walk into
+    if shopReturn then                      -- back to the shop the reward was bought in
+        shopReturn = false
+        reopenShop()
+        return
+    end
+
+    -- the way on is a portal to walk into; after a boss there is a shop portal too
+    local afterBoss = round > 0 and Boss.isBossRound(round)     -- round 0 is the start of a run
+    if Portal.leadsToNewMap(round) or afterBoss then
         player.status = Levels.newStatus()
         Portal.open(player)
+        if afterBoss then
+            shopOffer = nil         -- fresh wares for this visit
+            Portal.openShop(player)
+        end
     else
         startRound()
     end
     love.update = love.gameplay
+end
+
+--
+-- The shop ---------------------------------------------------------------------
+--
+
+-- Rolls the shop's wares: three relics, then the training row. Each can be bought once
+-- while the shop portal is open.
+local function makeShopOffer()
+    local offer = { relics = {} }
+    for _, found in ipairs(Relics.shopOffer(player, 3)) do
+        local base = C.SHOP_RELIC_PRICES[found.rarity.id] or 100
+        local price = math.floor(base * (1 + (math.random() * 2 - 1) * C.SHOP_PRICE_VARIANCE) + 0.5)
+        table.insert(offer.relics, { rarity = found.rarity, relic = found.relic, price = price })
+    end
+    return offer
+end
+
+-- The six wares as Shop draws them
+local function shopWares()
+    local wares = {}
+    for i = 1, 3 do
+        local item = shopOffer.relics[i]
+        if item then
+            local card = RewardPick.relic(item.rarity, item.relic)
+            wares[i] = { title = item.relic.name, detail = item.relic.effect, tag = item.rarity.name .. " relic",
+                         icon = "gem", iconColor = item.rarity.color or { 0.9, 0.9, 0.95 },
+                         border = item.rarity.color, price = item.price, sold = item.sold, mark = card.mark }
+        else
+            wares[i] = { title = "Empty", detail = "No more relics to find.", icon = "gem",
+                         unavailable = "Sold out" }
+        end
+    end
+    wares[4] = { title = "Boon", detail = "Choose one of three boons, like the one after each round.",
+                 tag = "Minor upgrade", icon = "up", iconColor = { 0.55, 0.9, 0.55 }, price = C.SHOP_BOON_PRICE,
+                 sold = shopOffer.boonSold }
+    local canLearn = #pickBossActives(1) > 0
+    wares[5] = { title = "Active skill", detail = "Choose one of three active skills you don't have yet.",
+                 tag = "New skill", icon = "book", iconColor = { 0.9, 0.8, 0.55 }, border = { 0.5, 0.85, 1 },
+                 price = C.SHOP_SKILL_PRICE, sold = shopOffer.skillSold,
+                 unavailable = not canLearn and not shopOffer.skillSold and "None left" or nil }
+    local canRealloc = #removableMasteries() > 0
+    wares[6] = { title = "Reallocate", detail = "Give up one of your masteries and choose another from your tree.",
+                 tag = "Mastery", icon = "rings", iconColor = { 1, 0.82, 0.25 }, border = { 1, 0.82, 0.25 },
+                 price = C.SHOP_REALLOCATE_PRICE, sold = shopOffer.reallocSold,
+                 unavailable = not canRealloc and not shopOffer.reallocSold and "No mastery to change" or nil }
+    return wares
+end
+
+function reopenShop()
+    Shop.open(shopWares())
+    love.update = love.shop
+end
+
+local function openShop()
+    if not shopOffer then shopOffer = makeShopOffer() end
+    Music.chime()
+    reopenShop()
+end
+
+local function leaveShop()
+    player.x, player.y = Portal.shopExit()      -- just outside, so it isn't entered again at once
+    player.dashing = false
+    ignoreDash = true
+    love.update = love.gameplay
+end
+
+-- Tries to buy ware `i`
+local function buyWare(i)
+    local ware = shopWares()[i]
+    if ware.sold or ware.unavailable then return end
+    if player.gold < ware.price then
+        Shop.flash("Not enough gold.")
+        return
+    end
+    player.gold = player.gold - ware.price
+    if i <= 3 then
+        local item = shopOffer.relics[i]
+        Relics.grant(player, { rarity = item.rarity, relic = item.relic })
+        item.sold = true
+        Shop.flash("You bought the " .. item.relic.name .. ".")
+        Sfx.play("level")
+    elseif i == 4 then
+        shopOffer.boonSold = true
+        shopReturn = true
+        table.insert(pendingRewards, 1, "minor")
+        nextReward()
+        return
+    elseif i == 5 then
+        shopOffer.skillSold = true
+        shopReturn = true
+        table.insert(pendingRewards, 1, "boss_active")     -- choose one of three
+        nextReward()
+        return
+    elseif i == 6 then
+        shopOffer.reallocSold = true
+        shopReturn = true
+        table.insert(pendingRewards, 1, "realloc")
+        nextReward()
+        return
+    end
+    Shop.refresh(shopWares())
+end
+
+local function shopAction(action)
+    if action == "leave" then leaveShop()
+    elseif action then buyWare(action) end
 end
  
 -- Queues the rewards for the wave that was just cleared
@@ -1802,6 +2038,11 @@ function love.keypressed(key)
         if key == "return" or key == "kpenter" or key == "space" then Portal.skip() end
         return
     end
+
+    if love.update == love.shop then
+        shopAction(Shop.keypressed(key))
+        return
+    end
  
     --Game over: Enter starts a new run, Escape goes to the main menu
     if love.update == love.gameover then
@@ -1927,10 +2168,13 @@ function love.mousemoved(x, y)
     if love.update == love.paused then pauseButtonHover(x, y) end
     if love.update == love.introDialogue and pickingClass then Castle.mousemoved(x, y) end
     if love.update == love.upgrade and pickingReward then rewardPicker.mousemoved(x, y) end
+    if love.update == love.shop then Shop.mousemoved(x, y) end
 end
  
 function love.mousepressed(x, y, button)
-    if love.update == love.transition then
+    if love.update == love.shop then
+        shopAction(Shop.mousepressed(x, y, button))
+    elseif love.update == love.transition then
         if button == 1 then Portal.skip() end
     elseif love.update == love.menu then
         runMenuAction(Menu.mousepressed(x, y, button))
@@ -2122,6 +2366,7 @@ function resetGame()
         killHeal = 0,           -- Bloodthirst
         lifesteal = 0,          -- share of damage dealt leeched back as health
         critChance = 0,         -- chance a hit is a critical strike; past 1 does nothing
+        gold = 0,               -- from slain monsters, spent in the shop
         leech = {},             -- health each running leech still has to give back
         rageCharge = 0,         -- Warrior's Rage (see warrior.lua)
         rageTime = 0,
@@ -2158,6 +2403,7 @@ function resetGame()
     boulders = {}
     Effects.reset()
     Golems.reset()
+    Gold.reset()
     Cyber.reset()
     Desert.reset()
     spawnQueue = {}
@@ -2172,6 +2418,7 @@ function resetGame()
     waveSize = 0
     toSpawn = 0                 -- enemies of this wave that haven't appeared yet
     pendingRewards = {}
+    shopOffer, shopReturn = nil, false
  
     shootTimer = 0
  
@@ -2259,6 +2506,10 @@ function love.transition(dt)
         startRound()
         love.update = love.gameplay
     end
+end
+
+-- The shop: input is handled in love.keypressed and love.mousepressed
+function love.shop(dt)
 end
 
 function love.upgrade(dt)
@@ -2530,6 +2781,7 @@ function love.gameplay(dt)
     Desert.update(dt)
     Enemies.updateBoulders(dt)
     Golems.update(dt)
+    Gold.update(dt)
  
     -- Automatic attack toward the mouse: a punch, a sword swing, or a shot
     shootTimer = shootTimer + dt
@@ -2699,7 +2951,9 @@ function love.gameplay(dt)
             enemyShots = {}
             boulders = {}
             player.status = Levels.newStatus()
-            if Portal.entered(player) then
+            if Portal.enteredShop(player) then
+                openShop()
+            elseif Portal.entered(player) then
                 Portal.travel(round + 1)
                 love.update = love.transition
             end
@@ -2951,6 +3205,8 @@ function drawPauseMenu()
         "    Critical strike chance: " .. pct(math.min(1, player.critChance + Golems.critBonus()))
             .. " (+" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " damage)",
         "    Cast speed: " .. pct(player.castSpeed),
+        "",
+        "Gold: " .. player.gold,
         "",
         "Relics (" .. #player.relics .. ")",
     }
@@ -3238,6 +3494,7 @@ local function drawScreen()
     end
     Vampire.drawOverlay(defaultFont)
     Effects.draw()
+    Gold.draw()
     love.graphics.setColor(1, 1, 1, 1)
  
     -- Enemy shots: red orbs with a pale core
@@ -3431,6 +3688,17 @@ local function drawScreen()
         hudText("Round " .. round, 10, "right")
         hudText("Enemies left: " .. (toSpawn + #enemies + Desert.pending()), 42, "right")
     end
+    do      -- gold, under the round counters
+        local text = tostring(player.gold)
+        local tw = hudFont:getWidth(text)
+        local tx = screenWidth - 10 - tw
+        Gold.drawCoin(tx - 14, 74 + hudFont:getHeight() / 2, 8)
+        love.graphics.setColor(0, 0, 0, 1)
+        love.graphics.print(text, tx + 1, 75)
+        love.graphics.setColor(1, 0.85, 0.3, 1)
+        love.graphics.print(text, tx, 74)
+        love.graphics.setColor(1, 1, 1, 1)
+    end
     Boss.draw(hudFont)
     if love.update == love.gameplay then Dev.drawHud(defaultFont) end
     love.graphics.setFont(defaultFont)
@@ -3475,6 +3743,8 @@ local function drawScreen()
         drawSkillBar()
     end
  
+    if love.update == love.shop then Shop.draw(player.gold) end
+
     -- Dialogue UI is drawn last so it sits on top of everything
     love.graphics.setColor(1, 1, 1, 1)
     if love.update == love.upgrade and pickingReward then

@@ -272,5 +272,40 @@ function Relics.grant(player, reward)
     table.insert(player.relics, relic.name)
 end
  
+-- Up to `count` different relics for the shop, as { rarity, relic }: one rare or better
+-- if any is left, the rest rolled like drops. Only relics the player could find.
+function Relics.shopOffer(player, count)
+    local pool = {}
+    for tier, rarity in ipairs(Relics.rarities) do
+        for _, relic in ipairs(availableRelics(player, rarity.id)) do
+            table.insert(pool, { rarity = rarity, relic = relic, tier = tier })
+        end
+    end
+
+    local offer = {}
+    local function take(fits)
+        local options = {}
+        for i, entry in ipairs(pool) do
+            if fits(entry) then table.insert(options, i) end
+        end
+        if #options == 0 then return false end
+        table.insert(offer, table.remove(pool, options[math.random(#options)]))
+        return true
+    end
+
+    take(function(entry) return entry.tier >= 2 end)
+    while #offer < count and #pool > 0 do
+        local rarity = rollRarity()
+        if not take(function(entry) return entry.rarity == rarity end) then
+            take(function() return true end)
+        end
+    end
+    for i = #offer, 2, -1 do                -- so the rare one isn't always first
+        local j = math.random(i)
+        offer[i], offer[j] = offer[j], offer[i]
+    end
+    return offer
+end
+
 return Relics
  

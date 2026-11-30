@@ -30,7 +30,7 @@ local function fonts()
     if titleFont then return end
     titleFont = love.graphics.newFont(18)
     textFont = love.graphics.newFont(14)
-    smallFont = love.graphics.newFont(12)
+    smallFont = love.graphics.newFont(13)
 end
 
 local function color(c, alpha)
@@ -113,30 +113,31 @@ local function drawDescription(player, x, y, w, h, def, status, statusColor, not
         return
     end
 
+    -- name and status, then cooldown, weapon and tags, then what it does
     love.graphics.setFont(titleFont)
     color(statusColor)
-    love.graphics.print(def.name, tx, y + 8)
-    local nameW = titleFont:getWidth(def.name)
+    love.graphics.print(def.name, tx, y + 6)
     love.graphics.setFont(smallFont)
     color(statusColor, 0.85)
-    love.graphics.print(status, tx + nameW + 12, y + 13)
+    love.graphics.print(status, tx + titleFont:getWidth(def.name) + 12, y + 11)
 
     local facts = {}
     if def.cooldown then table.insert(facts, "Cooldown " .. def.cooldown .. " s") end
     if def.weapon then table.insert(facts, def.weapon:sub(1, 1):upper() .. def.weapon:sub(2) .. " only") end
     if #def.tags > 0 then table.insert(facts, table.concat(def.tags, ", ")) end
+    local top = y + 30
     if #facts > 0 then
         color(GOLD, 0.8)
-        love.graphics.printf(table.concat(facts, "  -  "), tx, y + 13, tw, "right")
+        love.graphics.print(table.concat(facts, "  -  "), tx, top)
+        top = top + smallFont:getHeight() + 4
     end
 
-    love.graphics.setFont(textFont)
     color(TEXT)
-    love.graphics.printf(def.desc, tx, y + 36, tw, "left")
+    love.graphics.printf(def.desc, tx, top, tw, "left")
+    local _, lines = smallFont:getWrap(def.desc, tw)
     if note then
-        love.graphics.setFont(smallFont)
         color(LOCKED)
-        love.graphics.printf(note, tx, y + h - 20, tw, "left")
+        love.graphics.print(note, tx, top + #lines * smallFont:getHeight() + 2)
     end
 end
 

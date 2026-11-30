@@ -1,5 +1,6 @@
--- Portals, seen only when the map changes: one to walk into after the last round on
--- a map, then a screen with a warning about the new map's hazard.
+-- Portals, seen only when the map changes or a boss falls: one to walk into after the
+-- last round on a map, then a screen with a warning about the new map's hazard. After
+-- a boss a gold portal to the shop opens beside it.
 
 local Arenas = require 'arenas'
 
@@ -12,10 +13,11 @@ Portal.MIN_WAIT = 0.4           -- too soon to skip, so a held key can't flash p
 local SPOTS = { { 400, 300 }, { 260, 300 }, { 540, 300 } }
 
 local spot                      -- the open portal, or nil
+local shopSpot                  -- the gold portal to the shop, after a boss round
 local travel                    -- { round, elapsed, skipped } while between maps
 
 function Portal.reset()
-    spot, travel = nil, nil
+    spot, travel, shopSpot = nil, nil, nil
 end
 
 -- Whether the round after `round` is on another map. The run's first round never counts.
@@ -36,6 +38,30 @@ function Portal.isOpen()
     return spot ~= nil
 end
 
+-- The gold portal to the shop, on another of the spots: the farther one from the player
+function Portal.openShop(player)
+    local far = -1
+    for _, s in ipairs(SPOTS) do
+        if not (spot and spot.x == s[1] and spot.y == s[2]) then
+            local d = (player.x - s[1]) ^ 2 + (player.y - s[2]) ^ 2
+            if d > far then shopSpot, far = { x = s[1], y = s[2] }, d end
+        end
+    end
+end
+
+function Portal.shopOpen()
+    return shopSpot ~= nil
+end
+
+function Portal.enteredShop(player)
+    return shopSpot ~= nil and (player.x - shopSpot.x) ^ 2 + (player.y - shopSpot.y) ^ 2 <= Portal.RADIUS ^ 2
+end
+
+-- Where to put the player on leaving the shop: just below its portal
+function Portal.shopExit()
+    return shopSpot.x, shopSpot.y + Portal.RADIUS + 34
+end
+
 function Portal.position()
     if spot then return spot.x, spot.y end
 end
@@ -46,7 +72,7 @@ end
 
 -- Starts the screen leading into `round`, which waits to be dismissed
 function Portal.travel(round)
-    spot = nil
+    spot, shopSpot = nil, nil
     travel = { round = round, elapsed = 0 }
 end
 
@@ -60,18 +86,22 @@ function Portal.update(dt)
     return travel.skipped == true
 end
 
--- Rings turning around a bright middle
-local function swirl(x, y, size)
+-- Rings turning around a bright middle; `gold` for the shop's portal
+local function swirl(x, y, size, gold)
     local now = love.timer.getTime()
-    love.graphics.setColor(0.35, 0.1, 0.6, 0.45)
+    if gold then love.graphics.setColor(0.6, 0.42, 0.05, 0.45) else love.graphics.setColor(0.35, 0.1, 0.6, 0.45) end
     love.graphics.ellipse("fill", x, y, size * 1.35, size * 1.35)
-    love.graphics.setColor(0.12, 0.02, 0.25, 1)
+    if gold then love.graphics.setColor(0.25, 0.15, 0.02, 1) else love.graphics.setColor(0.12, 0.02, 0.25, 1) end
     love.graphics.ellipse("fill", x, y, size, size)
     love.graphics.setLineWidth(math.max(2, size / 10))
     for i = 1, 4 do
         local r = size * (1.15 - i * 0.22)
         local turn = now * (1 + i * 0.7)
-        love.graphics.setColor(0.45 + i * 0.1, 0.35 + i * 0.12, 1, 0.95)
+        if gold then
+            love.graphics.setColor(1, 0.65 + i * 0.07, 0.2 + i * 0.1, 0.95)
+        else
+            love.graphics.setColor(0.45 + i * 0.1, 0.35 + i * 0.12, 1, 0.95)
+        end
         for arm = 0, 1 do
             local a = turn + arm * math.pi
             love.graphics.arc("line", "open", x, y, r, a, a + 2)
@@ -95,9 +125,14 @@ end
 function Portal.draw(font)
     if not spot then return end
     swirl(spot.x, spot.y, Portal.RADIUS + 6)
+    if shopSpot then swirl(shopSpot.x, shopSpot.y, Portal.RADIUS + 6, true) end
     local previous = love.graphics.getFont()
     love.graphics.setFont(font)
-    shadowed("The portal is open - step into it", 110, { 0.8, 0.75, 1 })
+    if shopSpot then
+        shadowed("Gold portal: the shop.  Purple portal: onward", 110, { 1, 0.85, 0.45 })
+    else
+        shadowed("The portal is open - step into it", 110, { 0.8, 0.75, 1 })
+    end
     love.graphics.setFont(previous)
     love.graphics.setColor(1, 1, 1, 1)
 end

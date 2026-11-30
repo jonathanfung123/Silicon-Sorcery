@@ -12,6 +12,7 @@ local C = require 'constants'
 local Sfx = require 'sfx'
 local Statue = require 'statue'
 local Records = require 'records'
+local MasteryTree = require 'masterytree'
 
 local Castle = {}
 
@@ -77,6 +78,8 @@ local BACK = { x = 10, y = 10, w = 84, h = 30 }
 local PANEL = { x = 90, y = 60, w = 620, h = 480 }
 local CONFIRM = { x = 360, y = 488, w = 160, h = 38 }
 local CANCEL = { x = 534, y = 488, w = 140, h = 38 }
+local MASTERIES = { x = 114, y = 488, w = 212, h = 38 }    -- opens the class's mastery page
+local PAGE_BACK = { x = 290, y = 488, w = 220, h = 38 }
 local PREV = { x = 116, y = 384, w = 32, h = 30 }
 local NEXT = { x = 292, y = 384, w = 32, h = 30 }
 
@@ -87,6 +90,7 @@ local atStatue          -- standing in front of it
 local overStatue        -- the mouse is on it
 local viewing           -- the Accomplishments screen is up
 local popup             -- the character whose popup is open, or nil
+local masteryPage       -- the popup's character's mastery tree is shown over it
 local hover             -- the button the mouse is over
 local summon            -- { who, t, cue } while the summoning scene plays
 local openedAt, clock = 0, 0
@@ -252,7 +256,7 @@ end
 --
 
 local function openPopup(i)
-    popup, hover = i, nil
+    popup, hover, masteryPage = i, nil, false
     Sfx.play("swoosh", 1.6)
 end
 
@@ -291,8 +295,14 @@ function Castle.keypressed(key)
         end
         return
     end
+    if popup and masteryPage then
+        if key == "escape" or key == "backspace" or key == "tab" or confirm then masteryPage = false end
+        return
+    end
     if popup then
-        if key == "escape" or key == "backspace" then
+        if key == "tab" then
+            masteryPage, hover = true, nil
+        elseif key == "escape" or key == "backspace" then
             popup = nil
         elseif key == "a" or key == "left" then
             changeSkin(-1)
@@ -321,7 +331,7 @@ end
 function Castle.mousemoved(x, y)
     hover = nil
     if summon then return end
-    local buttons = popup and { CONFIRM, CANCEL, PREV, NEXT } or { BACK }
+    local buttons = masteryPage and { PAGE_BACK } or popup and { CONFIRM, CANCEL, PREV, NEXT, MASTERIES } or { BACK }
     for _, button in ipairs(buttons) do
         if inside(x, y, button) then hover = button end
     end
@@ -340,8 +350,13 @@ function Castle.mousepressed(x, y, button)
         if onStatue(x, y) then openRecords() end
         return
     end
+    if popup and masteryPage then
+        if inside(x, y, PAGE_BACK) then masteryPage, hover = false, nil end
+        return
+    end
     if popup then
-        if inside(x, y, CONFIRM) then startSummon(popup)
+        if inside(x, y, MASTERIES) then masteryPage, hover = true, nil
+        elseif inside(x, y, CONFIRM) then startSummon(popup)
         elseif inside(x, y, CANCEL) then popup = nil
         elseif inside(x, y, PREV) then changeSkin(-1)
         elseif inside(x, y, NEXT) then changeSkin(1) end
@@ -676,6 +691,27 @@ local function drawPopup()
 
     button(CONFIRM, "Confirm  (Enter)")
     button(CANCEL, "Cancel  (Esc)")
+    button(MASTERIES, "Masteries  (Tab)")
+end
+
+-- The popup's character's mastery tree, over the popup
+local function drawMasteryPage()
+    local c = CHARACTERS[popup]
+    rect(0, 0, 800, 600, 0, 0, 0, 0.55)
+    color(24, 22, 34, 0.99)
+    love.graphics.rectangle("fill", PANEL.x, PANEL.y, PANEL.w, PANEL.h, 14, 14)
+    love.graphics.setColor(c.color)
+    love.graphics.setLineWidth(3)
+    love.graphics.rectangle("line", PANEL.x, PANEL.y, PANEL.w, PANEL.h, 14, 14)
+    love.graphics.setLineWidth(1)
+
+    love.graphics.setFont(fonts.name)
+    love.graphics.setColor(c.color)
+    love.graphics.printf(c.name .. " masteries", PANEL.x, PANEL.y + 14, PANEL.w, "center")
+
+    local mx, my = love.mouse.getPosition()
+    MasteryTree.drawPreview(Classes.byId[c.id], PANEL.x + 16, PANEL.y + 56, PANEL.w - 32, 360, mx, my)
+    button(PAGE_BACK, "Back  (Esc)")
 end
 
 --
@@ -901,6 +937,7 @@ function Castle.draw(battlefield)
         or "Walk with WASD or the arrows")
 
     if popup then drawPopup() end
+    if popup and masteryPage then drawMasteryPage() end
     love.graphics.setColor(1, 1, 1, 1)
 end
 
