@@ -509,41 +509,23 @@ end
 -- Orbital Strike: mark random spots; each strike lands after ORBITAL_FALL_TIME.
 -- No strike's center may sit inside another strike's radius (the radii can overlap).
 -- Casts one extra strike for every full 100% of attack speed above the base.
-local function castOrbitalStrike()
+-- Strikes spaced evenly round the cursor, so the middle of them all is where you aimed
+local function castOrbitalStrike(aimX, aimY)
     local mods = Skills.mods(player, "orbital_strike")
     local extra = math.floor(math.max(0, player.attackSpeed - 1) + 1e-6)
     local count = C.ORBITAL_STRIKE_COUNT + extra + mods.projectiles
     local radius = C.ORBITAL_RADIUS * mods.area
- 
-    -- keeps the blast circle mostly on screen, however large it gets
-    local marginX = math.min(radius, screenWidth / 3)
-    local marginY = math.min(radius, screenHeight / 3)
-    local centers = {}
- 
-    for _ = 1, count do
-        for attempt = 1, 50 do   -- retry a limited number of times so it can never loop forever
-            local x = marginX + math.random() * (screenWidth - 2 * marginX)
-            local y = marginY + math.random() * (screenHeight - 2 * marginY)
- 
-            local ok = true
-            for _, c in ipairs(centers) do
-                if getDistance(x, y, c.x, c.y) < radius then
-                    ok = false
-                    break
-                end
-            end
- 
-            -- on the last attempt, overlap rather than lose a strike
-            if ok or attempt == 50 then
-                table.insert(centers, { x = x, y = y })
-                table.insert(strikes, { x = x, y = y, radius = radius, damageMult = mods.damage,
-                                        timer = 0, landed = false, blastTimer = 0 })
-                break
-            end
-        end
+    -- with many strikes the ring widens, so they don't all pile onto one spot
+    local spread = radius * C.ORBITAL_SPREAD * math.max(1, count / 4)
+
+    for i = 1, count do
+        local a = -math.pi / 2 + (i - 1) * 2 * math.pi / count      -- the first one above
+        table.insert(strikes, { x = aimX + math.cos(a) * spread, y = aimY + math.sin(a) * spread,
+                                radius = radius, damageMult = mods.damage,
+                                timer = 0, landed = false, blastTimer = 0 })
     end
 end
- 
+
 local function updateStrikes(dt)
     for i = #strikes, 1, -1 do
         local s = strikes[i]

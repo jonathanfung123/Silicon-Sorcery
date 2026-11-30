@@ -134,12 +134,12 @@ Tanks and bosses are never knocked back.
 
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
-| Orbital Strike | Active | 12 (AS) | 3 strikes on random spots after 1 s, radius 75, 3x P. One extra strike per 100% attack speed above normal |
-| Piercing Round | Active | 2.5 (AS) | 3 short-range rounds (150) in a 20° spread, 0.5x P each, piercing |
-| Rocket Barrage | Active | 6.5 (AS) | 3 rockets toward the cursor that explode (radius 55) for 2x P |
+| Orbital Strike | Active | 8.4 (AS) | 3 strikes after 1 s, evenly round the cursor so it is at their middle, radius 75, 3x P each. One extra strike per 100% attack speed above normal |
+| Piercing Round | Active | 1.8 (AS) | 3 short-range rounds (150) in a 20° spread, 0.5x P each, piercing |
+| Rocket Barrage | Active | 4.5 (AS) | 3 rockets toward the cursor that explode (radius 55) for 2x P |
 | Auto Turret | Active | 11 (AS) | A turret where you stand that shoots the nearest enemy every 0.4 s, 0.8x P. It stays, across rounds too, until destroyed. Grunts, shooters, tanks and bosses within 260 of it, and nearer to it than to you, go after it. It has 60% of your max HP, and monsters' punches, shots, boulders and bats damage it without it ever healing. Casting again replaces it |
 | EMP Blast | Active | 9.5 (AS) | Radius 140: 1.5x P, stuns for 1.5 s (bosses half) and destroys enemy shots |
-| Rail Laser | Active | 7 (AS) | A beam to the screen edge, 4x P to everything in line |
+| Rail Laser | Active | 4.9 (AS) | A wide beam to the screen edge, 8x P to everything in line |
 | Pulse Cannon | Passive | - | 25% less damage. Bullets split into 2 fireballs on hit |
 | Rapid-fire Boots | Mastery | dash | Dash cooldown is divided by attack speed; each dash fires 2 bullets at the closest enemy |
 | Ricochet | Mastery | - | Bullets bounce to up to 2 more enemies at half damage |
@@ -191,11 +191,11 @@ Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium 
 
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
-| Explosive Arrow | Active | 5 (AS) | An arrow toward the cursor (1x P) that explodes on the enemy it hits: 2x P to everything within 70 |
-| Ice Arrow | Active | 8 (AS) | An arrow toward the cursor that hits the first enemy for 2.5x P and leaves ice (radius 80) for 10 s. Enemies on it are 30% slower |
+| Explosive Arrow | Active | 3.5 (AS) | An arrow toward the cursor (1x P) that explodes on the enemy it hits: 2x P to everything within 70 |
+| Ice Arrow | Active | 5.6 (AS) | An arrow toward the cursor that hits the first enemy for 2.5x P and leaves ice (radius 80) for 10 s. Enemies on it are 30% slower |
 | Multi-shot | Mastery | - | +2 projectiles to the bow and every projectile skill |
-| Rain of Arrows | Active | 9 (AS) | A volley into the air that rains on radius 90 around the cursor for 3 s: six hits of 0.8x P. Each extra projectile adds a hit |
-| Fire Arrow | Active | 7 (AS) | An arrow toward the cursor that hits the first enemy for 3x P. It and everything within 60 burns for 4 s, taking 0.6x P every second. Burning doesn't stack |
+| Rain of Arrows | Active | 6.3 (AS) | A volley into the air that rains on radius 90 around the cursor for 3 s: six hits of 0.8x P. Each extra projectile adds a hit |
+| Fire Arrow | Active | 4.9 (AS) | An arrow toward the cursor that hits the first enemy for 3x P. It and everything within 60 burns for 4 s, taking 0.6x P every second. Burning doesn't stack |
 | Chain Arrow | Mastery | - | Every arrow, from the bow or a skill, bounces once to the nearest other enemy after it hits, at full damage. Skill arrows explode or leave ice again where they bounce to |
 | Precision | Mastery | - | +50% critical strike chance, and critical strikes deal 75% extra damage instead of 50% |
 | Lucky Volley | Mastery | - | Needs any one of Precision, Multi-shot or Chain Arrow. Every arrow volley (bow or arrow skill) has a chance equal to your crit chance to fire 1 extra arrow. With Chain Arrow, each arrow also has that chance to bounce a second time |
