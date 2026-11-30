@@ -42,10 +42,20 @@ def layout(sheet_path):
     origin = tuple(int(n) for n in re.search(r"origin = \{ (\d+), (\d+) \}", text).groups())
     rows = re.findall(r'"(\w+)"', re.search(r"rows = \{([^}]*)\}", text).group(1))
     frames = re.findall(r'"(\w+)"', re.search(r"frames = \{([^}]*)\}", text).group(1))
-    found = re.search(r"hits = \{(.*)\}\s*\}", text)
+    found = re.search(r"hits = \{(.*?)\},\s*\n", text) or re.search(r"hits = \{(.*)\}\s*\}", text)
     hits = {name: (float(arc), float(reach)) for name, arc, reach in
             re.findall(r"(\w+) = \{ ([\d.]+), ([\d.]+) \}", found.group(1))} if found else {}
-    return dict(cell=cell, origin=origin, rows=rows, frames=frames, hits=hits)
+    shows = {name: (effect, row, int(frame), int(flip)) for name, effect, row, frame, flip in
+             re.findall(r'(\w+) = \{ "(\w+)", "(\w+)", (\d+), (-?\d+) \}', text)}
+    effects = {}
+    for effect in {e for e, *_ in shows.values()}:
+        path = sheet_path[:-len("_sheet.png")] + "_" + effect + ".png"
+        if os.path.exists(path):
+            etext = open(path[:-4] + ".lua").read()
+            effects[effect] = dict(
+                pixels=png.read(path)[2], cell=int(re.search(r"cell = (\d+)", etext).group(1)),
+                rows=re.findall(r'"(\w+)"', re.search(r"rows = \{([^}]*)\}", etext).group(1)))
+    return dict(cell=cell, origin=origin, rows=rows, frames=frames, hits=hits, shows=shows, effects=effects)
 
 
 def sequence(frames):
@@ -76,31 +86,70 @@ def blend(p):
     return tuple(int(c * a + bg * (1 - a)) for c, bg in zip((r, g, b), BACKGROUND))
 
 
+def effect_layer(effect, row, frame, facing, flip, room):
+    """An effect frame turned to `facing` (radians) and flipped, on a room x room canvas
+    centred on the character, as RGBA (None where clear)."""
+    cell, pixels = effect["cell"], effect["pixels"]
+    r = effect["rows"].index(row)
+    out = [[None] * room for _ in range(room)]
+    c, ec = room / 2, cell / 2
+    cos, sin = math.cos(-facing), math.sin(-facing)
+    for y in range(room):
+        for x in range(room):
+            dx, dy = x + 0.5 - c, y + 0.5 - c
+            ux, uy = dx * cos - dy * sin, (dx * sin + dy * cos) * flip
+            sx, sy = int(math.floor(ux + ec)), int(math.floor(uy + ec))
+            if 0 <= sx < cell and 0 <= sy < cell:
+                p = pixels[r * cell + sy][(frame - 1) * cell + sx]
+                if p[3]:
+                    out[y][x] = p
+    return out
+
+
+def over_rgb(base, p):
+    a = p[3] / 255
+    return tuple(int(c * a + b * (1 - a)) for c, b in zip(p[:3], base))
+
+
 def picture(pixels, sheet, name, show_hits):
     """One step of the animation: the frame in every direction, as rows of RGB."""
     cell, origin, frames = sheet["cell"], sheet["origin"], sheet["frames"]
     col = frames.index(name)
-    hit = sheet["hits"].get(name.split("_walk")[0]) if show_hits else None
-    # with hit areas, each direction gets room for the longest reach round the character
-    room = cell
-    if show_hits and sheet["hits"]:
-        room = max(cell, 2 * int(max(r for _, r in sheet["hits"].values()) / GAME_SCALE) + 6)
+    attack = name.split("_walk")[0]
+    hit = sheet["hits"].get(attack) if show_hits else None
+    show = sheet["shows"].get(attack)
+    effect = sheet["effects"].get(show[0]) if show else None
+    # room round the character for the longest reach
+    reaches = [r for _, r in sheet["hits"].values()]
+    room = max(cell, 2 * int(max(reaches) / GAME_SCALE) + 6) if reaches else cell
+    room += room % 2
     left, top = room // 2 - origin[0], room // 2 - origin[1]
     size = room * SCALE
     out = [[BACKGROUND] * (size * 3) for _ in range(size * 3)]
     for (cx, cy), (row, mirrored) in COMPASS.items():
         r = sheet["rows"].index(row)
-        ox, oy = cx * size, cy * size
+        facing = math.radians(ANGLES[row] if not mirrored else 180 - ANGLES[row])
+        canvas = [[BACKGROUND] * room for _ in range(room)]
+        x0 = left if not mirrored else room - cell - left
         for y in range(cell):
             line = pixels[r * cell + y][col * cell:(col + 1) * cell]
             if mirrored:
                 line = line[::-1]
-            big = [blend(p) for p in line for _ in range(SCALE)]
-            x0 = ox + (left if not mirrored else room - cell - left) * SCALE
+            for x, p in enumerate(line):
+                if p[3]:
+                    canvas[top + y][x0 + x] = blend(p)
+        if effect:      # drawn over the character, as warrior.lua does
+            flip = show[3] * (-1 if mirrored else 1)
+            for y, line in enumerate(effect_layer(effect, show[1], show[2], facing, flip, room)):
+                for x, p in enumerate(line):
+                    if p:
+                        canvas[y][x] = over_rgb(canvas[y][x], p)
+        ox, oy = cx * size, cy * size
+        for y, line in enumerate(canvas):
+            big = [p for p in line for _ in range(SCALE)]
             for dy in range(SCALE):
-                out[oy + (top + y) * SCALE + dy][x0:x0 + cell * SCALE] = big
+                out[oy + y * SCALE + dy][ox:ox + size] = big
         if hit:
-            facing = math.radians(ANGLES[row] if not mirrored else 180 - ANGLES[row])
             arc, reach = math.radians(hit[0]), hit[1] / GAME_SCALE * SCALE
             mx, my = ox + size // 2, oy + size // 2
 

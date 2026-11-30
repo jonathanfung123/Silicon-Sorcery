@@ -5,8 +5,9 @@
 
 See charsheet.py for the layout every character's sheet shares. The body is drawn once
 below, in the Original skin's colors; each skin recolors it (see `retag` for which part
-is which) and may add a face, a beard, horns, wings or a halo. The swings are a
-forehand, a backhand and a heavy overhead slash (warrior.lua plays them).
+is which) and may add a face, a beard, horns, wings or a halo. The Warrior holds a long
+two-handed cleaver; the swings are a forehand, a backhand and a heavy overhead slash
+(warrior.lua plays them).
 """
 
 import math
@@ -15,14 +16,17 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from charsheet import (Character, OUTLINE, blank, direction, body_point, line, opaque,  # noqa: E402
-                       outline, project, stamp, CELL, FLAT)
+                       outline, project, stamp, CELL, FLAT, SCALE, swipe, lance, ring_wave, merge)
 
 SHOULDER_HEIGHT = 15
 SHOULDER_OUT = 6
-ARM = 6                     # shoulder to hand
-BLADE = 20
-GRIP = 3
-TWO_HANDED = 2              # the heavy slash: hands near the middle, not at the shoulder
+ARM = 6                     # from between the shoulders to the hands
+HANDS = 1                   # the hands are this far toward the right hand from the middle
+GRIP = 7                    # long enough for both hands
+BLADE = 32                  # a long cleaver: its tip reaches most of the way to a swing's reach
+SPINE = 1.5                 # from the middle line of the blade to its straight back
+EDGE = (1.5, 6.5)           # ...and to its cutting edge, near the guard and widest near the tip
+NECK = 4                    # how long the blade stays narrow above the guard
 
 
 # The colors of each part, as the body grids name them, for the Original skin
@@ -40,9 +44,12 @@ ORIGINAL = {
     "P": "8d9ab3", "Q": "6b7790", "R": "48526a",    # greaves
 }
 
-# The sword is the same in every skin
-SWORD = {"blade": "e6edf7", "edge": "a3b1c7", "shine": "ffffff", "guard": "e6b22e",
-         "guard_light": "ffe58a", "grip": "674024"}
+# The cleaver is the same in every skin
+CLEAVER = {"edge": "ffffff", "blade": "c9d3e2", "flat": "a3b1c7", "spine": "6b7790", "guard": "e6b22e",
+           "guard_light": "ffe58a", "grip": "674024", "wrap": "8a5a36"}
+# Where the hanging left arm is in each body grid: (first column, last column, first
+# row, last row). Both hands are on the cleaver, so it comes off and is drawn reaching.
+LEFT_ARM = {"S": (23, 27, 14, 21), "SE": (23, 26, 14, 21), "N": (4, 8, 14, 21), "NE": (4, 8, 14, 21)}
 
 # Faces and beards, over the body in the directions that show the face. '.' leaves
 # the body as it is. Each is keyed by direction, with its own colors.
@@ -77,7 +84,7 @@ VIKING_BEARD = {
 # Each skin: the sheet it writes, the colors that differ from the Original, and what
 # it adds. `crest` False takes the plume off the helmet.
 SKINS = {
-    "warrior": dict(colors={}),
+    "warrior": dict(colors={}, slash=("ffffff", "c4e4ff", "7fb2e6")),
     "warrior_black_knight": dict(colors={
         "E": "6d6f88", "G": "45475c", "F": "282938",
         "H": "d6a8ff", "I": "b98ae8", "K": "62308e",
@@ -89,7 +96,7 @@ SKINS = {
         "L": "3a3040", "M": "282030", "N": "18121e",
         "O": "45475c",
         "P": "2c2a38", "Q": "1e1d28", "R": "121118",
-    }, horns=("e4e6f2", "c9ccdd", "8d90a8")),
+    }, horns=("e4e6f2", "c9ccdd", "8d90a8"), slash=("f4e8ff", "c08cff", "7a44c8")),
     "warrior_paladin": dict(colors={
         "E": "fff0a0", "G": "efc23c", "F": "b4841c",
         "H": "ffffff", "I": "e9e6da", "K": "bab5a4",
@@ -100,7 +107,8 @@ SKINS = {
         "L": "a9781a", "M": "86600f", "N": "5e4209",
         "O": "f2c196",
         "P": "e9e6da", "Q": "8c6612", "R": "60450a",
-    }, crest=False, face=PALADIN_FACE, wings=("ffffff", "e9e6da", "bab5a4"), halo=("fff6b0", "e6c84a")),
+    }, crest=False, face=PALADIN_FACE, wings=("ffffff", "e9e6da", "bab5a4"), halo=("fff6b0", "e6c84a"),
+        slash=("fffbe0", "ffe58a", "e6b22e")),
     "warrior_viking": dict(colors={
         "E": "cfd4dc", "G": "969da9", "F": "626875",
         "H": "a07248", "I": "78522f", "K": "52361e",
@@ -111,7 +119,7 @@ SKINS = {
         "L": "e2b45a", "M": "b4862e", "N": "7e5c1a",
         "O": "f2c196",
         "P": "6b4a30", "Q": "4c321f", "R": "322013",
-    }, crest=False, face=VIKING_BEARD, horns=("fff6da", "e8d6a8", "b59f6c"),
+    }, crest=False, face=VIKING_BEARD, horns=("fff6da", "e8d6a8", "b59f6c"), slash=("ffffff", "d4f2f6", "8cc4d4"),
         arm={"pauldron": "cdbfa5", "pauldron_dark": "6c604e", "glove": "a07248", "glove_dark": "52361e"}),
 }
 
@@ -292,10 +300,10 @@ BODIES = {
 
 
 def grip(facing, pose):
-    """Where the hands hold the sword for a pose, and the way the blade points."""
-    turn, elevation = pose[0], pose[1]
-    side = pose[2] if len(pose) > 2 else SHOULDER_OUT
-    sx, sy, sz = body_point(facing, side, 0, SHOULDER_HEIGHT)
+    """Where the hands hold the cleaver for a pose (the top of the grip, where the
+    blade starts), and the way the blade points."""
+    turn, elevation = pose
+    sx, sy, sz = body_point(facing, HANDS, 0, SHOULDER_HEIGHT)
     dx, dy, dz = direction(facing, turn, elevation)
     return sx + dx * ARM, sy + dy * ARM, max(sz - 6, sz + dz * ARM), dx, dy, dz
 
@@ -304,10 +312,9 @@ class Warrior(Character):
     bodies = BODIES
     colors = ORIGINAL
     skins = SKINS
-    # (turn, elevation[, side]) in degrees: where the blade points from where the Warrior
-    # faces (positive toward its sword hand), how far above level, and how far toward the
-    # sword hand the hands are (the shoulder unless given)
-    rest = (35, 55)
+    # (turn, elevation) in degrees: where the blade points from where the Warrior faces
+    # (positive toward its right hand) and how far above level. Both hands always hold it.
+    rest = (40, -35)        # held low and forward, the tip toward the ground
     # The forehand and backhand sweep the 120 degrees warrior.lua hits (SWING_ARC); the
     # heavy slash comes straight down the middle of its narrower wedge
     attacks = [
@@ -319,16 +326,37 @@ class Warrior(Character):
         ("swing2a", (-60, 10), False),
         ("swing2b", (0, 0), True),
         ("swing2c", (60, -5), True),
-        # third swing: raised overhead with both hands, then brought straight down
-        ("swing3a", (0, 80, TWO_HANDED), False),
-        ("swing3b", (0, 135, TWO_HANDED), False),
-        ("swing3c", (0, 20, TWO_HANDED), True),
-        ("swing3d", (0, -20, TWO_HANDED), True),
+        # third swing: raised overhead, then brought straight down
+        ("swing3a", (0, 80), False),
+        ("swing3b", (0, 135), False),
+        ("swing3c", (0, 20), True),
+        ("swing3d", (0, -20), True),
     ]
     # warrior.lua's SWING_ARC and SWING_REACH, and the heavy slash's HEAVY_ARC and
     # SWING_REACH * HEAVY_REACH_MULT, for the --hits previews
     hits = {"swing1b": (120, 80), "swing1c": (120, 80), "swing2b": (120, 80), "swing2c": (120, 80),
             "swing3c": (70, 96), "swing3d": (70, 96)}
+    # The swipe over each strike, for previews (warrior.lua plays it through the swing):
+    # the forehand sweeps against the drawn direction, so it is flipped
+    shows = {"swing1b": ("slash", "sweep", 2, -1), "swing1c": ("slash", "sweep", 3, -1),
+             "swing2b": ("slash", "sweep", 2, 1), "swing2c": ("slash", "sweep", 3, 1),
+             "swing3c": ("slash", "chop", 2, 1), "swing3d": ("slash", "chop", 3, 1)}
+
+    def effects(self, skin):
+        """sprites/<skin>_slash.png: the swipes that show how far a swing really reaches.
+        A row for the forehand and backhand (sweep), the heavy slash (chop) and Whirling
+        Backswing (spin), each drawn for its reach and arc in warrior.lua."""
+        colors = skin["slash"]
+        size = 2 * int(96 / SCALE) + 4
+        sweep = [swipe(size, 80, 120, 0.4, colors), swipe(size, 80, 120, 0.8, colors),
+                 swipe(size, 80, 120, 1.0, colors, fade=0.9), swipe(size, 80, 120, 1.0, colors, 0.45, 0.15)]
+        chop = [merge(lance(size, 96, colors), swipe(size, 96, 70, 1.0, colors, 0.3, 0.9, taper=False)),
+                merge(lance(size, 96, colors, 0.7), ring_wave(size, 96, 70, 0.7, colors)),
+                ring_wave(size, 96, 70, 1.0, colors, width=9),
+                ring_wave(size, 96, 70, 1.0, colors, fade=0.4, width=4)]
+        spin = [swipe(size, 80, 360, 0.4, colors), swipe(size, 80, 360, 0.75, colors),
+                swipe(size, 80, 360, 1.0, colors, fade=0.9), swipe(size, 80, 360, 1.0, colors, 0.45, 0.15)]
+        return {"slash": [("sweep", 80, sweep), ("chop", 96, chop), ("spin", 80, spin)]}
 
     def retag(self, direction, x, y, ch):
         """The grids are drawn in the Original's colors, where the crest, tunic and cape
@@ -373,60 +401,92 @@ class Warrior(Character):
             tags[y][x] = None
         return tags
 
+    def body_grid(self, direction, skin):
+        grid = super().body_grid(direction, skin)
+        if direction in LEFT_ARM:       # both hands are on the cleaver
+            x0, x1, y0, y1 = LEFT_ARM[direction]
+            for y in range(y0, y1 + 1):
+                for x in range(x0, x1 + 1):
+                    grid[y][x] = None
+        return grid
+
     def held(self, facing, pose, skin):
-        """The sword arm and sword, outlined, and whether they are in front of the body."""
+        """Both arms and the cleaver, outlined, and whether they are in front of the body."""
         colors = self.palette(skin)
         arm = dict(pauldron=colors["E"], pauldron_dark=colors["G"], glove=colors["L"], glove_dark=colors["M"])
         arm.update(skin.get("arm", {}))
-        sx, sy, sz = body_point(facing, SHOULDER_OUT, 0, SHOULDER_HEIGHT)
         hx, hy, hz, dx, dy, dz = grip(facing, pose)
 
-        def at(t):
+        def at(t):      # t along the cleaver from the top of the grip
             return project(hx + dx * t, hy + dy * t, max(0, hz + dz * t), FLAT)
 
         layer = blank()
-        s, h = project(sx, sy, sz, FLAT), project(hx, hy, hz, FLAT)
-        tip = at(GRIP + BLADE)
-        # blade, darker edge first, the bright spine over it
-        line(layer, at(GRIP), tip, opaque(SWORD["edge"]), 2)
-        line(layer, at(GRIP), at(GRIP + BLADE - 2), opaque(SWORD["blade"]))
-        stamp(layer, *at(GRIP + 2), opaque(SWORD["shine"]))
-        # crossguard, across the blade on screen
-        bx, by = tip[0] - h[0], tip[1] - h[1]
-        length = math.hypot(bx, by) or 1
-        px, py = -by / length, bx / length
-        g = at(GRIP - 0.5)
-        line(layer, (g[0] - px * 2.5, g[1] - py * 2.5), (g[0] + px * 2.5, g[1] + py * 2.5),
-             opaque(SWORD["guard"]))
-        stamp(layer, *g, opaque(SWORD["guard_light"]))
-        # grip and pommel
-        line(layer, at(-1), at(GRIP - 1.5), opaque(SWORD["grip"]))
-        stamp(layer, *at(-1.5), opaque(SWORD["guard"]))
-        # the arm: pauldron, arm, glove
-        line(layer, s, h, opaque(colors["G"]), 3)
-        line(layer, s, h, opaque(colors["E"]))
-        stamp(layer, s[0] - 1, s[1] - 1, opaque(arm["pauldron"]), 3)
-        stamp(layer, s[0] - 1, s[1] + 1, opaque(arm["pauldron_dark"]), 3)
-        stamp(layer, s[0] - 1, s[1] + 1, opaque(colors["F"]))
-        stamp(layer, h[0] - 1, h[1] - 1, opaque(arm["glove"]), 2)
-        stamp(layer, h[0], h[1], opaque(arm["glove_dark"]))
+        tip = at(BLADE)
+        bx, by = tip[0] - at(0)[0], tip[1] - at(0)[1]
+        length = math.hypot(bx, by)
+        # across the blade on screen; when it points at the viewer it is seen end on
+        px, py = (-by / length, bx / length) if length > 1 else (1, 0)
+        side_on = min(1, length / BLADE + 0.35)
+        # the blade: a straight spine along one side; the cutting edge narrow above the
+        # guard, flaring wide toward the tip, which is cut at an angle
+        steps = int(BLADE * 2)
+        for i in range(steps + 1):
+            t = 1 + (BLADE - 1) * i / steps
+            cx, cy = at(t)
+            flare = max(0, (t - NECK) / (BLADE - NECK)) ** 0.7
+            edge = EDGE[0] + (EDGE[1] - EDGE[0]) * flare - max(0, t - (BLADE - 3)) * 1.5
+            back, edge = -SPINE * side_on, edge * side_on
+            middle = (back + edge) / 2
+            w = back
+            while w <= edge:
+                if w < back + 1.1:
+                    colour = CLEAVER["spine"]
+                elif w > edge - 1.1:
+                    colour = CLEAVER["edge"]
+                else:
+                    colour = CLEAVER["flat"] if w < middle else CLEAVER["blade"]
+                stamp(layer, cx + px * w, cy + py * w, opaque(colour))
+                w += 0.5
+        hole = at(BLADE - 5)     # the hole near the tip
+        hw = (EDGE[1] - SPINE) / 2 * side_on - 1
+        stamp(layer, hole[0] + px * hw - 0.5, hole[1] + py * hw - 0.5, opaque(CLEAVER["spine"]), 2)
+        # guard, across the blade
+        g = at(0.5)
+        line(layer, (g[0] - px * 3.5, g[1] - py * 3.5), (g[0] + px * 3.5, g[1] + py * 3.5), opaque(CLEAVER["guard"]))
+        stamp(layer, *g, opaque(CLEAVER["guard_light"]))
+        # the long grip, wrapped, and its pommel
+        for i in range(int(GRIP * 2) + 1):
+            t = -GRIP * i / (GRIP * 2)
+            stamp(layer, *at(t), opaque(CLEAVER["wrap"] if int(-t) % 2 else CLEAVER["grip"]), 2)
+        stamp(layer, *at(-GRIP - 0.5), opaque(CLEAVER["guard"]), 2)
+        # the arms, each from its shoulder to its hand on the grip
+        for side, t in ((SHOULDER_OUT, -1.5), (-SHOULDER_OUT, -GRIP + 2)):
+            s = project(*body_point(facing, side, 0, SHOULDER_HEIGHT), FLAT)
+            h = at(t)
+            line(layer, s, h, opaque(colors["G"]), 3)
+            line(layer, s, h, opaque(colors["E"]))
+            stamp(layer, s[0] - 1, s[1] - 1, opaque(arm["pauldron"]), 3)
+            stamp(layer, s[0] - 1, s[1] + 1, opaque(arm["pauldron_dark"]), 3)
+            stamp(layer, s[0] - 1, s[1] + 1, opaque(colors["F"]))
+            stamp(layer, h[0] - 1, h[1] - 1, opaque(arm["glove"]), 2)
+            stamp(layer, h[0], h[1], opaque(arm["glove_dark"]))
         layer = outline(layer)
         # in front of the body unless the blade reaches away from the viewer
-        mid_depth = hy + dy * (GRIP + BLADE / 2)
+        mid_depth = hy + dy * BLADE / 2
         return layer, mid_depth > -3
 
     def swept(self, facing, before, after):
         """A solid crescent over the path the blade swept between two poses, brightest
         at the tip and at the newest end."""
         layer = blank()
-        steps, tip = 60, GRIP + BLADE
+        steps = 60
         for i in range(steps + 1):
             t = i / steps
             pose = tuple(b + (a - b) * t for b, a in zip(before, after))
             hx, hy, hz, dx, dy, dz = grip(facing, pose)
-            reach = tip * 0.3
-            while reach <= tip:
-                out = (reach - tip * 0.3) / (tip * 0.7)
+            reach = BLADE * 0.4
+            while reach <= BLADE:
+                out = (reach - BLADE * 0.4) / (BLADE * 0.6)
                 alpha = int(230 * (0.25 + 0.75 * t) * (0.3 + 0.7 * out))
                 x, y = project(hx + dx * reach, hy + dy * reach, max(0, hz + dz * reach), FLAT)
                 px, py = int(x), int(y)
@@ -434,7 +494,6 @@ class Warrior(Character):
                     layer[py][px] = (255, 255, 255, alpha)
                 reach += 0.5
         return layer
-
 
 if __name__ == "__main__":
     Warrior().run()

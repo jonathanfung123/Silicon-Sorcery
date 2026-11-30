@@ -19,6 +19,7 @@ local OCTANTS = { { "E", 1 }, { "SE", 1 }, { "S", 1 }, { "SE", -1 },
                   { "E", -1 }, { "NE", -1 }, { "N", 1 }, { "NE", 1 } }
 
 local sheets = {}               -- a skin's picture path -> its sheet, or false for none
+local effects = {}              -- "<picture path>:<effect>" -> its effect sheet, or false
 local poses = {}                -- weapon -> the class's pose function (see CharSheet.pose)
 local drawn = nil               -- how the hero being drawn was drawn: { sheet, row, mirror }
 
@@ -39,7 +40,8 @@ local function load(path)
                 layout.cell, layout.cell, w, h)
         end
     end
-    return { image = image, quads = quads, originX = layout.origin[1], originY = layout.origin[2] }
+    return { image = image, quads = quads, originX = layout.origin[1], originY = layout.origin[2],
+             bodyX = layout.body[1], bodyY = layout.body[2] }
 end
 
 -- The sheet for one of main.lua's player sprites (from Skins.sprites), or nil
@@ -93,8 +95,55 @@ function CharSheet.drawHero(sprite)
         love.graphics.draw(sheet.image, sheet.quads[row][frame], player.x, player.y, 0,
             SCALE * mirror, SCALE, sheet.originX, sheet.originY)
     end)
-    drawn = { sheet = sheet, row = row, mirror = mirror }
+    drawn = { sheet = sheet, row = row, mirror = mirror, path = sprite.path }
     return true
+end
+
+--
+-- Effects: sheets a class draws over its attacks (a sword's swipe), made with the
+-- character's sheets: sprites/<picture>_<effect>.png, a row of frames for each kind
+--
+
+local function loadEffect(path, name)
+    local base = path:gsub("%.png$", "_" .. name)
+    if not love.filesystem.getInfo(base .. ".png") or not love.filesystem.getInfo(base .. ".lua") then
+        return false
+    end
+    local layout = love.filesystem.load(base .. ".lua")()
+    local image = love.graphics.newImage(base .. ".png")
+    image:setFilter("linear", "linear")
+    local w, h = image:getDimensions()
+    local rows = {}
+    for r, row in ipairs(layout.rows) do
+        rows[row] = { reach = layout.reach[row] }
+        for f = 1, layout.frames do
+            rows[row][f] = love.graphics.newQuad((f - 1) * layout.cell, (r - 1) * layout.cell,
+                layout.cell, layout.cell, w, h)
+        end
+    end
+    return { image = image, rows = rows, frames = layout.frames,
+             originX = layout.origin[1], originY = layout.origin[2] }
+end
+
+-- The effect called `name` for the hero just drawn from a sheet, or nil
+function CharSheet.effect(name)
+    if not drawn then return nil end
+    local key = drawn.path .. ":" .. name
+    if effects[key] == nil then effects[key] = loadEffect(drawn.path, name) end
+    return effects[key] or nil
+end
+
+-- Draws a row of an effect round the hero: `through` 0 to 1 picks the frame, turned to
+-- `angle`, flipped across it if `flip` is -1, and sized so its edge lands on `reach`
+-- (game pixels), however far the attack reaches now
+function CharSheet.drawEffect(effect, row, through, angle, flip, reach)
+    local kind = effect.rows[row]
+    local frame = math.max(1, math.min(effect.frames, math.floor(through * effect.frames) + 1))
+    local size = SCALE * reach / kind.reach
+    Anim.crisp(effect.image, function()
+        love.graphics.draw(effect.image, kind[frame], player.x, player.y, angle,
+            size, size * flip, effect.originX, effect.originY)
+    end)
 end
 
 -- Whether the hero just drawn came from a sheet, and if so the row and mirror used
@@ -103,14 +152,16 @@ function CharSheet.drewHero()
     return false
 end
 
--- Runs `draw` in the pixels of the cell the hero was just drawn from (for eyes and the
--- like, placed by the art). Does nothing if they weren't drawn from a sheet.
-function CharSheet.inCell(draw)
+-- Runs `draw(row)` in the pixels of the 32x32 body art the hero was just drawn from, for
+-- eyes and the like placed by the art (whatever the size of the sheet's cells). Does
+-- nothing if they weren't drawn from a sheet.
+function CharSheet.inBody(draw)
     if not drawn then return end
+    local sheet = drawn.sheet
     love.graphics.push()
     love.graphics.translate(player.x, player.y)
     love.graphics.scale(drawn.mirror * SCALE, SCALE)
-    love.graphics.translate(-drawn.sheet.originX, -drawn.sheet.originY)
+    love.graphics.translate(sheet.bodyX - sheet.originX, sheet.bodyY - sheet.originY)
     draw(drawn.row)
     love.graphics.pop()
 end

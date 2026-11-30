@@ -9,7 +9,8 @@ which charsheet.lua in the game reads:
   - one CELL x CELL cell per frame: first the frames every character has (MOVES),
     then the character's own (its `attacks`), then each attack again mid-step
     (WALKING), named "<attack>_walk1" and "_walk2"
-  - the character's position is ORIGIN in each cell
+  - the character's position is ORIGIN in each cell, and the 32x32 body grid's top
+    left corner is BODY_AT (so the game can place things, like eyes, by the body art)
 
 Bodies are drawn by hand as 32x32 grids of palette letters, without anything held in
 the hand. Whatever is held (a sword, a staff, a bow), and horns, wings or a halo, is
@@ -27,11 +28,11 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import png  # noqa: E402
 
-CELL = 80                   # room for a long weapon at full stretch
+CELL = 160                  # room for a long weapon at full stretch, held overhead or low
 BODY = 32
-BODY_AT = (24, 30)          # where the 32x32 body sits in its cell
-FEET = (40, 60)             # the point on the ground under the character, in a cell
-ORIGIN = (40, 46)           # the cell pixel at the character's position (the body's middle)
+BODY_AT = (64, 74)          # where the 32x32 body sits in its cell
+FEET = (80, 104)            # the point on the ground under the character, in a cell
+ORIGIN = (80, 90)           # the cell pixel at the character's position (the body's middle)
 DEPTH = 0.5                 # how much a step toward the viewer moves down the screen
 # Weapons are drawn without that squash: in the game an attack reaches as far up and
 # down the screen as across it, so a blade should look as long facing north as east
@@ -177,6 +178,108 @@ def wing(facing, side, colors):
     return outline(layer), depth
 
 
+#
+# Swipes: effect sheets the game draws over an attack, flat on the ground, turned to the
+# aim and scaled to the attack's real reach. Drawn pointing east, sweeping clockwise
+# (the game flips them for the other way), in pixels the game draws at SCALE.
+#
+
+EFFECT_FRAMES = 4
+
+
+def _steps(alpha, levels=6):
+    """Alpha in a few flat steps, as pixel art fades."""
+    return max(0, min(255, int(round(alpha * levels)) * 255 // levels))
+
+
+def swipe(size, reach, arc, sweep, colors, fade=1.0, thick=0.42, taper=True):
+    """A crescent swept from one side of `arc` (degrees) to `sweep` (0 to 1) of the way
+    across, its outer rim on `reach` (game pixels): thick and bright at the leading edge,
+    thinning back along the tail, with streaks through it. Without `taper` it is an even
+    band, as thick and bright all the way across."""
+    rim, body, streak = (hexes(c) for c in colors)
+    layer = [[CLEAR] * size for _ in range(size)]
+    c, radius = size / 2, reach / SCALE
+    for y in range(size):
+        for x in range(size):
+            dx, dy = x + 0.5 - c, y + 0.5 - c
+            r = math.hypot(dx, dy)
+            if r > radius + 0.5 or sweep <= 0:
+                continue
+            angle = math.degrees(math.atan2(dy, dx))
+            if arc >= 360:
+                s = (angle % 360) / 360
+            else:
+                if abs(angle) > arc / 2:
+                    continue
+                s = (angle + arc / 2) / arc
+            if s > sweep:
+                continue
+            head = s / sweep if taper else 1.0          # 0 at the tail, 1 at the leading edge
+            inner = radius * (1 - thick * (0.2 + 0.8 * head ** 1.5))
+            if r < inner:
+                continue
+            depth = (r - inner) / max(1, radius - inner)  # 0 inside, 1 at the rim
+            # the leading edge: a line about a pixel and a half wide, at any radius
+            leading = taper and (sweep - s) * math.radians(min(arc, 360)) * r < 1.5
+            if r > radius - 1.5 or leading:
+                colour, alpha = rim, 1.0
+            elif depth > 0.5:
+                colour, alpha = body, 0.85
+            else:
+                if int(r) % 3 == 0:                     # streaks
+                    continue
+                colour, alpha = streak, 0.6
+            alpha *= (0.3 + 0.7 * head) * fade
+            if alpha > 0.05:
+                layer[y][x] = (*colour, _steps(alpha))
+    return layer
+
+
+def lance(size, reach, colors, fade=1.0):
+    """A beam of light straight out along the aim to `reach`."""
+    rim, body, _ = (hexes(c) for c in colors)
+    layer = [[CLEAR] * size for _ in range(size)]
+    c, radius = size / 2, reach / SCALE
+    for x in range(int(c + 4), min(size, int(c + radius) + 1)):
+        t = (x - c) / radius
+        for dy, colour, alpha in ((0, rim, 1.0), (-1, rim, 0.9), (1, body, 0.8), (-2, body, 0.5), (2, body, 0.4)):
+            y = int(c) + dy
+            a = alpha * fade * (0.4 + 0.6 * t)
+            if a > 0.05:
+                layer[y][x] = (*colour, _steps(a))
+    return layer
+
+
+def ring_wave(size, reach, arc, at, colors, fade=1.0, width=7):
+    """A band across `arc` with its outer edge at `at` of the way out to `reach`."""
+    rim, body, streak = (hexes(c) for c in colors)
+    layer = [[CLEAR] * size for _ in range(size)]
+    c, outer = size / 2, reach / SCALE * at
+    for y in range(size):
+        for x in range(size):
+            dx, dy = x + 0.5 - c, y + 0.5 - c
+            r = math.hypot(dx, dy)
+            if r > outer + 0.5 or r < outer - width:
+                continue
+            if abs(math.degrees(math.atan2(dy, dx))) > arc / 2:
+                continue
+            depth = (r - (outer - width)) / width
+            colour, alpha = (rim, 1.0) if r > outer - 1.5 else (body, 0.8) if depth > 0.45 else (streak, 0.5)
+            layer[y][x] = (*colour, _steps(alpha * fade))
+    return layer
+
+
+def merge(*layers):
+    out = [row[:] for row in layers[0]]
+    for layer in layers[1:]:
+        for y, row in enumerate(layer):
+            for x, p in enumerate(row):
+                if p[3] > out[y][x][3]:
+                    out[y][x] = p
+    return out
+
+
 def halo(facing, colors):
     layer = blank()
     light, dark = (opaque(c) for c in colors)
@@ -201,6 +304,10 @@ class Character:
     rest       the pose held while standing and walking
     hits       {attack frame: (arc in degrees, reach in game pixels)}: where the attack
                really hits, copied from the class's module, only to draw it on previews
+    effects(skin) -> {name: [(row name, reach in game pixels, [EFFECT_FRAMES layers])]}:
+               swipe sheets written as sprites/<skin>_<name>.png; see `swipe`
+    shows      {attack frame: (effect, row, frame, flip)}: which effect frame goes with
+               an attack frame, only for previews (the class's module decides in game)
     held(facing, pose, skin)   -> (layer, in front of the body?) for what is in hand, or None
     swept(facing, before, after) -> layer streaking behind a frame with `smear`, or None
     retag(direction, x, y, letter) -> the letter to color it as, to split one color
@@ -213,6 +320,10 @@ class Character:
     attacks = []
     rest = None
     hits = {}
+    shows = {}
+
+    def effects(self, skin):
+        return {}
 
     def held(self, facing, pose, skin):
         return None
@@ -331,12 +442,16 @@ class Character:
         names = ", ".join('"%s"' % name for name, *_ in self.frames())
         rows = ", ".join('"%s"' % d for d, _ in DIRECTIONS)
         hits = ", ".join("%s = { %g, %g }" % (name, arc, reach) for name, (arc, reach) in self.hits.items())
+        shows = ", ".join('%s = { "%s", "%s", %d, %d }' % (name, *show) for name, show in self.shows.items())
         return ("-- Made by tools/%s; the layout of the sheet beside it, for charsheet.lua\n"
-                "return { cell = %d, origin = { %d, %d }, rows = { %s },\n"
+                "return { cell = %d, origin = { %d, %d }, body = { %d, %d }, rows = { %s },\n"
                 "         frames = { %s },\n"
-                "         -- for previews only (tools/sheet_gif.py --hits): arc, reach\n"
-                "         hits = { %s } }\n"
-                % (os.path.basename(sys.argv[0]), CELL, ORIGIN[0], ORIGIN[1], rows, names, hits))
+                "         -- for previews only (tools/sheet_gif.py): where attacks hit (arc, reach)\n"
+                "         -- and the effect frame shown with each (effect, row, frame, flip)\n"
+                "         hits = { %s },\n"
+                "         shows = { %s } }\n"
+                % (os.path.basename(sys.argv[0]), CELL, ORIGIN[0], ORIGIN[1], BODY_AT[0], BODY_AT[1], rows, names,
+                   hits, shows))
 
     def run(self):
         """Writes sprites/<name>_sheet.png and its layout for every skin.
@@ -352,4 +467,25 @@ class Character:
                 out = os.path.join(preview, name + "_sheet_preview.png")
                 png.write(out, *png.scaled(width, height, sheet, 4, background=(70, 90, 70, 255)))
                 print("preview:", out)
+            for effect, rows in self.effects(skin).items():
+                self.write_effect(root, name + "_" + effect, rows)
         print("frames:", " ".join(name for name, *_ in self.frames()))
+
+    def write_effect(self, root, name, rows):
+        """An effect sheet: a row of EFFECT_FRAMES square cells for each kind, centred
+        on the character, and its layout for charsheet.lua."""
+        size = len(rows[0][2][0])
+        sheet = blank(size * EFFECT_FRAMES, size * len(rows))
+        for r, (_, _, frames) in enumerate(rows):
+            for f, layer in enumerate(frames):
+                for y in range(size):
+                    sheet[r * size + y][f * size:(f + 1) * size] = layer[y]
+        png.write(os.path.join(root, "sprites", name + ".png"), size * EFFECT_FRAMES, size * len(rows), sheet)
+        with open(os.path.join(root, "sprites", name + ".lua"), "w") as f:
+            f.write("-- Made by tools/%s; the layout of the effect sheet beside it, for charsheet.lua\n"
+                    "return { cell = %d, origin = { %g, %g }, frames = %d,\n"
+                    "         rows = { %s },\n"
+                    "         reach = { %s } }     -- game pixels each row is drawn for\n"
+                    % (os.path.basename(sys.argv[0]), size, size / 2, size / 2, EFFECT_FRAMES,
+                       ", ".join('"%s"' % row for row, _, _ in rows),
+                       ", ".join("%s = %g" % (row, reach) for row, reach, _ in rows)))

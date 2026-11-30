@@ -76,9 +76,9 @@ local GRIP = 15                     -- pixels from the middle of the sword image
 local EYES = { { 14.5, 9.5 }, { 17.5, 9.5 } }
 
 -- The skins with a sheet (made by tools/warrior_sheet.py, drawn by charsheet.lua) hold the
--- sword in the art. Where the eyes are in a sheet's cell, for each row that shows the face:
-local SHEET_EYES = { S = { { 29.5, 31.5 }, { 34.5, 31.5 } }, SE = { { 31.5, 31.5 }, { 36.5, 31.5 } },
-                     E = { { 35.5, 31.5 } } }
+-- cleaver in the art. Where the eyes are in a sheet's body art, for each row that shows the face:
+local SHEET_EYES = { S = { { 13.5, 11.5 }, { 18.5, 11.5 } }, SE = { { 15.5, 11.5 }, { 20.5, 11.5 } },
+                     E = { { 19.5, 11.5 } } }
 local WINDUP_SHOW = 0.1             -- seconds before a swing that it is drawn winding up
 local SLASH_INNER = 0.55            -- the slash over a sheet's swing starts at this share of the reach
 local SLASH_SPEED = 2.5             -- ...and sweeps the whole arc in this share of the time shown
@@ -290,7 +290,7 @@ function Warrior.drawEyes()
     if fromSheet then
         eyes = SHEET_EYES[row]
         if not eyes then return end         -- facing away
-        inSpace = function(_, _, draw) CharSheet.inCell(draw) end
+        inSpace = function(_, _, draw) CharSheet.inBody(draw) end
     end
 
     inSpace(player, 1.5, function()
@@ -638,8 +638,8 @@ local function drawSword(angle, reach)
         angle + math.rad(45), reach / 68, reach / 68, 16, 16)
 end
 
--- The forehand's or backhand's slash, over a sheet-drawn blade: a crescent out to the
--- swing's real reach, sweeping across the area hit the way the blade swings
+-- The forehand's or backhand's slash, over a sheet-drawn blade with no swipe sheet: a
+-- crescent out to the swing's real reach, sweeping across the area hit the way the blade swings
 local function drawSlash(fade)
     local _, mirror = CharSheet.facing(swing.angle)
     -- the forehand sweeps from the sword hand across, the backhand back; mirrored
@@ -748,6 +748,19 @@ function Warrior.draw()
     elseif swing then
         local fade = swing.timer / swing.show
         local sheet = CharSheet.drewHero()
+        local swipe = sheet and CharSheet.effect("slash")
+        if swipe then       -- the swipe shows the whole area the swing reaches
+            local _, mirror = CharSheet.facing(swing.angle)
+            local kind, flip = "sweep", 1
+            if swing.spin then kind = "spin"
+            elseif swing.step == COMBO then kind = "chop"
+            -- the forehand sweeps from the sword hand across, the backhand back; mirrored
+            -- art holds the sword in the other hand
+            else flip = (swing.step == 2 and 1 or -1) * mirror end
+            love.graphics.setColor(1, 1, 1, 1)
+            CharSheet.drawEffect(swipe, kind, 1 - fade, swing.angle, flip, swing.reach)
+            return
+        end
         -- the whole area hit, faint under the slash when the sheet draws the blade
         love.graphics.setColor(0.9, 0.95, 1, (sheet and 0.18 or 0.4) * fade)
         if swing.arc >= 2 * math.pi then
