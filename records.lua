@@ -94,10 +94,27 @@ local function overall(key)
 end
 
 -- Draws the screen's contents over whatever background is already there
+local headerFonts = {}          -- by column width, so it is only made once
+
+-- The largest font in which the longest class name fits its column
+local function headerFont(width)
+    if not headerFonts[width] then
+        for size = 14, 8, -1 do
+            headerFonts[width] = love.graphics.newFont(size)
+            local widest = 0
+            for _, id in ipairs(CLASS_IDS) do
+                widest = math.max(widest, headerFonts[width]:getWidth(Classes.get(id).name))
+            end
+            if widest <= width - 4 then break end
+        end
+    end
+    return headerFonts[width]
+end
+
 function Records.draw(titleFont, textFont)
     local screenWidth, screenHeight = love.graphics.getDimensions()
     local x, w = 40, screenWidth - 80
-    local labelWidth = 180
+    local labelWidth = 150
     local columnWidth = (w - labelWidth) / (#CLASS_IDS + 1)
 
     love.graphics.setColor(0, 0, 0, 0.82)
@@ -112,11 +129,12 @@ function Records.draw(titleFont, textFont)
     end
 
     local y = 170
-    love.graphics.setFont(textFont)
+    love.graphics.setFont(headerFont(math.floor(columnWidth)))
     love.graphics.setColor(0.6, 0.85, 1, 1)
     cell("All", 0, y)
     for i, id in ipairs(CLASS_IDS) do cell(Classes.get(id).name, i, y) end
     love.graphics.rectangle("fill", x, y + 26, w, 1)
+    love.graphics.setFont(textFont)
     y = y + 44
 
     for _, row in ipairs(ROWS) do
