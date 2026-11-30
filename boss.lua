@@ -3,6 +3,8 @@
 -- Uses the globals `player`, `enemies`, `enemyShots`, `blasts`, `waveSize`,
 -- `screenWidth` and `screenHeight` from main.lua.
 
+local Heroes = require 'heroes'
+
 local Boss = {}
 
 Boss.EVERY_ROUNDS = 5
@@ -115,6 +117,7 @@ function Boss.update(dt)
     end
 
     for _, e in ipairs(bosses) do
+        Heroes.target(e.x, e.y)         -- it aims at whoever is nearest
         -- attacks start once it has walked on screen
         e.onScreen = e.onScreen or (e.x >= 0 and e.x <= screenWidth and e.y >= 0 and e.y <= screenHeight)
         if e.onScreen and (e.stunTimer or 0) <= 0 then
@@ -133,6 +136,7 @@ function Boss.update(dt)
             if ready("bossSummonTimer", SUMMON_INTERVAL) then summon(e) end
         end
     end
+    Heroes.use(1)
 end
 
 -- Health bar under the top HUD (its arrival is in bossentrance.lua)

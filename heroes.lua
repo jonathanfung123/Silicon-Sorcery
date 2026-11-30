@@ -75,4 +75,56 @@ function Heroes.each(fn)
     Heroes.use(was)
 end
 
+--
+-- Two heroes in one fight. With one hero all of these come to the same thing as before.
+--
+
+-- The standing hero closest to (x, y), passing over one hidden by Smoke Bomb unless
+-- there is no one else
+function Heroes.nearest(x, y)
+    local best, bestD = nil, math.huge
+    for n, entry in ipairs(list) do
+        local p = entry.player
+        if not p.down then
+            local d = (p.x - x) ^ 2 + (p.y - y) ^ 2
+            if (p.smokeTimer or 0) > 0 then d = d + 1e12 end
+            if d < bestD then best, bestD = n, d end
+        end
+    end
+    return best or 1
+end
+
+-- A monster at (x, y) turns to the nearest hero: they become `player` until the next
+-- call, so call Heroes.use(1) when all the monsters have had their turn
+function Heroes.target(x, y)
+    if #list > 1 then Heroes.use(Heroes.nearest(x, y)) end
+end
+
+-- Runs `fn` as each standing hero. Stops early if it returns true.
+function Heroes.standing(fn)
+    local was = current
+    for n = 1, #list do
+        if not list[n].player.down then
+            Heroes.use(n)
+            if fn(n) then break end
+        end
+    end
+    Heroes.use(was)
+end
+
+-- The first hero still standing: whose turn does what must happen only once a step
+function Heroes.first()
+    for n, entry in ipairs(list) do
+        if not entry.player.down then return n end
+    end
+    return 1
+end
+
+function Heroes.anyStanding()
+    for _, entry in ipairs(list) do
+        if not entry.player.down and entry.player.hp > 0 then return true end
+    end
+    return false
+end
+
 return Heroes

@@ -3,6 +3,7 @@
 -- `waveSize`, `toSpawn`, `screenWidth`, `screenHeight` and `cyborgAnimation` from main.lua.
 
 local C = require 'constants'
+local Heroes = require 'heroes'
 local Records = require 'records'
 local Boss = require 'boss'
 local Levels = require 'levels'
@@ -58,14 +59,16 @@ function Enemies.separate()
             end
         end
 
-        for _, e in ipairs(walkers) do
-            local spacing = e.radius + player.radius - C.ENEMY_PLAYER_OVERLAP
-            local nx, ny, d = direction(player.x, player.y, e.x, e.y)
-            if d < spacing then
-                e.x = player.x + nx * spacing
-                e.y = player.y + ny * spacing
+        Heroes.standing(function()      -- nobody can be walked through
+            for _, e in ipairs(walkers) do
+                local spacing = e.radius + player.radius - C.ENEMY_PLAYER_OVERLAP
+                local nx, ny, d = direction(player.x, player.y, e.x, e.y)
+                if d < spacing then
+                    e.x = player.x + nx * spacing
+                    e.y = player.y + ny * spacing
+                end
             end
-        end
+        end)
     end
 
     -- An enemy that has walked fully on screen stays there, whether it moves, is pushed
@@ -190,8 +193,15 @@ function Enemies.updateShots(dt)
         shot.y = shot.y + shot.dy * C.ENEMY_SHOT_SPEED * dt
 
         local golem = Golems.touching(shot.x, shot.y, C.ENEMY_SHOT_RADIUS)
-        if getDistance(player.x, player.y, shot.x, shot.y) < player.radius + C.ENEMY_SHOT_RADIUS then
-            hurtPlayer(shot.damage, shot.level, nil, shot)
+        local struck = false
+        Heroes.standing(function()
+            if getDistance(player.x, player.y, shot.x, shot.y) < player.radius + C.ENEMY_SHOT_RADIUS then
+                hurtPlayer(shot.damage, shot.level, nil, shot)
+                struck = true
+                return true             -- one shot, one hero
+            end
+        end)
+        if struck then
             table.remove(enemyShots, i)
         elseif golem then               -- golems block shots too
             Golems.hurt(golem, shot.damage)
@@ -269,6 +279,7 @@ function Enemies.spawn(kind, x, y, level)
         animation = cyborgAnimation:clone()     -- each enemy gets its own animation clock
     }
     newEnemy.animation:gotoFrame(math.random(1, 4)) -- so they don't all animate in sync
+    if kind == "boss" and Heroes.count() > 1 then newEnemy.enemy_hp = newEnemy.enemy_hp * C.COOP_BOSS_HP end
     if kind == "boss" then Boss.init(newEnemy) end
     if kind == "vampire" then Vampire.init(newEnemy) end
     if kind == "bat" then newEnemy.wingPhase = math.random() * 2 * math.pi end
@@ -301,16 +312,18 @@ function Enemies.updateBoulders(dt)
         local rock = boulders[i]
         rock.timer = rock.timer + dt
         if rock.timer >= C.BOULDER_FLIGHT_TIME then
-            if getDistance(player.x, player.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then
-                hurtPlayer(rock.damage, rock.level, nil, rock)
-            end
-            for _, g in ipairs(Golems.list()) do
-                if getDistance(g.x, g.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then Golems.hurt(g, rock.damage) end
-            end
-            local turret = Cyber.turret()
-            if turret and getDistance(turret.x, turret.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then
-                Cyber.hurtTurret(turret, rock.damage)
-            end
+            Heroes.standing(function()      -- everyone under it, with their golems and turret
+                if getDistance(player.x, player.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then
+                    hurtPlayer(rock.damage, rock.level, nil, rock)
+                end
+                for _, g in ipairs(Golems.list()) do
+                    if getDistance(g.x, g.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then Golems.hurt(g, rock.damage) end
+                end
+                local turret = Cyber.turret()
+                if turret and getDistance(turret.x, turret.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then
+                    Cyber.hurtTurret(turret, rock.damage)
+                end
+            end)
             table.insert(blasts, { x = rock.x, y = rock.y, radius = C.BOULDER_BLAST_RADIUS,
                                    timer = C.PORTAL_BLAST_TIME, color = { 0.75, 0.55, 0.35 } })
             table.remove(boulders, i)
@@ -323,6 +336,7 @@ function Enemies.updateTanks(dt)
     local summoners = {}
     for _, e in ipairs(enemies) do
         if e.kind == "tank" and (e.stunTimer or 0) <= 0 then
+            Heroes.target(e.x, e.y)
             e.onScreen = e.onScreen or (e.x >= 0 and e.x <= screenWidth and e.y >= 0 and e.y <= screenHeight)
             if e.onScreen then
                 e.throwTimer = e.throwTimer - dt * (e.attackRate or 1)
@@ -341,6 +355,7 @@ function Enemies.updateTanks(dt)
         end
     end
 
+    Heroes.use(1)
     -- added after the loop, since summoning grows the list being walked
     for _, tank in ipairs(summoners) do
         local start = math.random() * 2 * math.pi

@@ -10,6 +10,8 @@ local Monsters = require 'monsters'
 local Levels = require 'levels'
 local Sfx = require 'sfx'
 
+local Heroes = require 'heroes'
+
 local BossEntrance = {}
 
 -- When each part starts, in seconds
@@ -115,11 +117,11 @@ function BossEntrance.update(dt)
     end
     if scene.t >= IMPACT then
         scene.hit = true
-        pushClear()
+        Heroes.standing(function() pushClear() end)
     end
     if scene.t >= LENGTH or scene.skipped then
         scene.done, scene.settled = true, 0
-        pushClear()
+        Heroes.standing(function() pushClear() end)
         return true
     end
     return false

@@ -46,6 +46,21 @@ function Controls.use(newFrame)
     frame = newFrame
 end
 
+-- Each hero has their own controls (see heroes.lua)
+function Controls.export()
+    return { frame }
+end
+
+function Controls.import(s)
+    frame = s[1]
+end
+
+function Controls.fresh()
+    return { idle() }
+end
+
+Controls.idle = idle
+
 function Controls.down(name)
     return frame[name] and true or false
 end

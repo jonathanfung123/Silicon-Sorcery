@@ -4,6 +4,7 @@
 -- Uses the globals `player`, `enemies` and `blasts` from main.lua.
 
 local C = require 'constants'
+local Heroes = require 'heroes'
 local Skills = require 'skills'
 local Sfx = require 'sfx'
 local Cyber = require 'cyber'     -- its turret is a target like a golem
@@ -154,22 +155,42 @@ end
 
 -- An enemy's hit on a golem: armor (melee golems' own, plus a Stone Golem's) and Rock Solid scale it down
 function Golems.hurt(g, amount)
-    if g.isTurret then return Cyber.hurtTurret(g, amount) end
-    if g.invuln > 0 or g.hp <= 0 then return end
+    local was = Heroes.current()
+    Heroes.use(g.owner or was)
+    local function done()
+        Heroes.use(was)
+    end
+    if g.isTurret then
+        Cyber.hurtTurret(g, amount)
+        return done()
+    end
+    if g.invuln > 0 or g.hp <= 0 then return done() end
     local armor = (g.type.melee and C.MELEE_GOLEM_ARMOR or 0) + Golems.armorBonus()
     local reduction = Skills.find(player, "rock_solid") and C.ROCK_SOLID_REDUCTION or 0
     g.hp = g.hp - amount * C.ARMOR_SCALE / (C.ARMOR_SCALE + armor) * (1 - reduction)
     g.invuln = C.GOLEM_INVULN_TIME
     g.flash = C.HIT_FLASH_TIME
     if g.hp <= 0 then remove(g) end
+    done()
 end
 
 -- The first golem a circle touches, or the Gunslinger's turret, or nil
+-- Any hero's golem or turret there. It remembers whose it is, for Golems.hurt.
 function Golems.touching(x, y, radius)
-    for _, g in ipairs(list) do
-        if (g.x - x) ^ 2 + (g.y - y) ^ 2 < (g.radius + radius) ^ 2 then return g end
+    local was, found = Heroes.current(), nil
+    for n = 1, Heroes.count() do
+        Heroes.use(n)
+        for _, g in ipairs(list) do
+            if (g.x - x) ^ 2 + (g.y - y) ^ 2 < (g.radius + radius) ^ 2 then found = g break end
+        end
+        found = found or Cyber.touching(x, y, radius)
+        if found then
+            found.owner = n
+            break
+        end
     end
-    return Cyber.touching(x, y, radius)
+    Heroes.use(was)
+    return found
 end
 
 -- A new round: they come along to wherever she starts, healed

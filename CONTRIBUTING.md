@@ -41,6 +41,12 @@ Otherwise the two heroes share it.
 
 Don't use `--dev` for this: its tools aren't recorded.
 
+## Two heroes
+
+Start with `--partner` (or `--partner warrior`) to fight beside a computer-played second
+hero. While a monster acts, `player` is the hero nearest to it (`Heroes.target`); anything
+that can hit more than one hero loops over them (`Heroes.standing`).
+
 ## Two limits in `main.lua`
 
 LuaJIT allows 200 local names at the top of a file and 60 outside names inside one
