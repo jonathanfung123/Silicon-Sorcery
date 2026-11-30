@@ -54,6 +54,7 @@ local function shoot(e, angle)
         damage = e.damage / Boss.TYPE.damage,    -- one grunt hit
         level = e.level,
         kind = e.kind,
+        from = e,                                -- who fired it (for Repentance)
     })
 end
 
@@ -124,9 +125,11 @@ function Boss.update(dt)
                 return true
             end
 
-            if ready("ringTimer", RING_INTERVAL) then fireRing(e) end
-            if ready("fanTimer", FAN_INTERVAL) then fireFan(e) end
-            if ready("bossThrowTimer", THROW_INTERVAL) then throwVolley(e) end
+            -- Smoke Bomb: no attacks while the player is hidden
+            local hidden = player.smokeTimer > 0
+            if not hidden and ready("ringTimer", RING_INTERVAL) then fireRing(e) end
+            if not hidden and ready("fanTimer", FAN_INTERVAL) then fireFan(e) end
+            if not hidden and ready("bossThrowTimer", THROW_INTERVAL) then throwVolley(e) end
             if ready("bossSummonTimer", SUMMON_INTERVAL) then summon(e) end
         end
     end

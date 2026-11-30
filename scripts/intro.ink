@@ -41,3 +41,8 @@ All in a moment, it returns, but not like it once was. You find that the world t
     ~ origin = "golemancer"
     Why fight alone? You press the glowing focus to the ground, and stone, flame, water and wind answer, ready to rise at your call.
     -> END
+
+* [Bring light to the wastes - Take the holy scepter]
+    ~ origin = "priest"
+    The machines fear what they cannot understand. You raise a golden scepter, and a beam of pure light answers your prayer.
+    -> END
