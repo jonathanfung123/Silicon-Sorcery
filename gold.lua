@@ -11,7 +11,7 @@ local Gold = {}
 local coins = {}        -- bits flying to the player; only the look, the scrap is already counted
 
 -- How much a monster is worth compared with a plain grunt
-local WEIGHTS = { grunt = 1, shooter = 1.2, mummy = 1.5, worm = 2, vampire = 3, tank = 4 }
+local WEIGHTS = { grunt = 1, shooter = 1.2, mummy = 1.5, worm = 2, vampire = 3, tank = 4, darkmage = 2.5, mechamage = 2.5, sludge = 2 }
 
 function Gold.reset()
     coins = {}

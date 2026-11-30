@@ -66,4 +66,19 @@ add("worm", "Tunnels under you, safe until cracks warn it is coming up. It burst
 add("mummy", "Runs at you, lights its fuse when close and explodes. Killing it while it is lit only delays the blast a moment.", 1,
     "Priests of a buried kingdom, wrapped for a quiet eternity. The machines dug them up and packed them with something that was not linen.")
 
+-- Sludges: each is one element, so their effect is said here rather than by EFFECTS
+local SLUDGE = "Crawls after you, leaving puddles behind it and spitting more. It bursts into a wide pool when it dies. "
+add("sludge.3", SLUDGE .. "Its acid poisons you.", 1,
+    "Every vat the machines ever poured away found its way to the same low ground. It has been crawling uphill ever since.")
+add("sludge.4", SLUDGE .. "Its fire sets you alight.", 1,
+    "Slag from the foundries that forgot to cool. It is looking for something to melt, and it is very patient.")
+add("sludge.5", SLUDGE .. "Its ice freezes you.", 1,
+    "Coolant from the cold vaults, leaking for a century. Whatever it passes over remembers winter.")
+
+add("darkmage", "Hangs back and mends the most hurt monster, barely at all for a boss. Only when it is the last one standing does it turn its staff on you.", 1,
+    "A scholar of your old world who heard what your ritual could do and chose the winning side. It keeps the machines whole in return for their secrets.")
+
+add("mechamage", "Hangs back and powers up the monsters inside its ring: they hit harder and shrug off damage, bosses less so. It shoots only once no one but mages is left.", 1,
+    "The machines' answer to wizardry. They studied what spilled out of your ritual, could not feel any of it, and built something to imitate it with a very large battery.")
+
 return Lore

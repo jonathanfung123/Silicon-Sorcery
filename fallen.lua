@@ -7,19 +7,20 @@ local Anim = require 'anim'
 local Monsters = require 'monsters'
 local Vampire = require 'vampire'
 local Desert = require 'desert'
+local Foes = require 'foes'
 local Bestiary = require 'bestiary'
 local Lore = require 'lore'
 
 local Fallen = {}
 
-local TILE_W, TILE_H, GAP = 130, 74, 5
+local TILE_W, TILE_H, GAP = 130, 67, 4      -- seven rows have to fit
 local GRID_X, GRID_Y = 108, 62
 local PANEL = { x = 30, y = 70, w = 740, h = 462 }
 local STATS_W = 440         -- the left of the panel: portrait, counts and medals; the rest is lore
 
 local MEDAL_COLORS = { { 0.8, 0.5, 0.25 }, { 0.78, 0.82, 0.9 }, { 1, 0.8, 0.2 } }
 -- how big each kind is drawn: art scale for the sprite designs, size for the rest
-local SCALES = { grunt = 1.5, shooter = 1.5, tank = 1.7, vampire = 1.6, boss = 1.75 }
+local SCALES = { grunt = 1.5, shooter = 1.5, tank = 1.7, vampire = 1.6, boss = 1.75, darkmage = 1.5, mechamage = 1.5 }
 
 local row, col = 1, 1       -- the tile selected
 local open                  -- the entry whose details are up, or nil
@@ -136,7 +137,10 @@ local function portrait(entry, x, y, size, met)
         love.graphics.translate(x, y)
         love.graphics.scale(s)
         e.x, e.y = 0, kind == "worm" and 2 or 0
-        if kind == "bat" then Vampire.drawEnemy(e, 1, 1, 1, 0)
+        if kind == "sludge" then
+            love.graphics.scale(0.9 / 1.4)      -- its art is already near this size
+            Foes.drawEnemy(e, 1, 1, 1, 0)
+        elseif kind == "bat" then Vampire.drawEnemy(e, 1, 1, 1, 0)
         else Desert.drawEnemy(e, 1, 1, 1, 0) end
         love.graphics.pop()
     end
@@ -179,8 +183,8 @@ local function drawTile(r, c, entry)
     local met = Bestiary.met(entry)
     box(x, y, w, h, r == row and c == col)
     love.graphics.setScissor()
-    portrait(entry, x + w / 2, y + 30, 1, met)
-    text(fonts.small, met and entry.name or "???", x, y + h - 15, w,
+    portrait(entry, x + w / 2, y + 28, 0.92, met)
+    text(fonts.small, met and entry.name or "???", x, y + h - 14, w,
         met and 0.92 or 0.5, met and 0.94 or 0.5, met and 0.96 or 0.55)
     local tier = Bestiary.medal(entry)
     if tier > 0 then medal(tier, x + w - 14, y + 20, 8) end

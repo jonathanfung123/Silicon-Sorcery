@@ -4,6 +4,7 @@
 -- `screenHeight` from main.lua.
 
 local C = require 'constants'
+local Wave = require 'wave'
 local Levels = require 'levels'
 local Anim = require 'anim'
 local Monsters = require 'monsters'
@@ -241,15 +242,9 @@ function Vampire.drawOverlay(font)
 
     local leech = player.status.bloodLeech
     if leech and alive(leech.vampire) then
-        -- drops of blood, drifting from the player to the vampire
-        local dx, dy = leech.vampire.x - player.x, leech.vampire.y - player.y
-        local length = math.sqrt(dx * dx + dy * dy)
-        love.graphics.setColor(0.85, 0.02, 0.1, 0.85)
-        for d = (love.timer.getTime() * C.BLOOD_DOT_SPEED) % C.BLOOD_DOT_GAP, length, C.BLOOD_DOT_GAP do
-            if d > player.radius and d < length - leech.vampire.radius then
-                love.graphics.circle("fill", player.x + dx / length * d, player.y + dy / length * d, 2.5)
-            end
-        end
+        -- blood drawn off, flowing from the player to the vampire
+        Wave.draw(player.x, player.y, leech.vampire.x, leech.vampire.y, Wave.COLORS.blood,
+                  { swell = 8, size = 2.5 })
     end
 
     for _, e in ipairs(enemies) do

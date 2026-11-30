@@ -269,6 +269,39 @@ C.MUMMY_BLAST_RADIUS = 85
 C.MUMMY_PULSE_SLOW = 3               -- flashes a second as the fuse starts
 C.MUMMY_PULSE_FAST = 14              -- and as it ends
 
+-- Dark Mages heal the most hurt monster, and shoot only when no one else is left
+C.DARKMAGE_HEAL_INTERVAL = 2.5
+C.DARKMAGE_HEAL_PCT = 0.20           -- share of the target's max health
+C.DARKMAGE_BOSS_HEAL_PCT = 0.03      -- ...far less for a boss
+C.DARKMAGE_SHOT_INTERVAL = 2
+C.DARKMAGE_BEAM_TIME = 0.9         -- how long the healing wave shows
+-- Sludges leave puddles behind them, spit more and burst into a pool
+C.PUDDLE_TIME = 5                    -- seconds every puddle and pool lasts
+C.PUDDLE_FADE = 1.5                  -- it fades over the last of them
+C.SLUDGE_TRAIL_STEP = 10             -- pixels crawled between puddles
+C.SLUDGE_TRAIL_RADIUS = 16
+C.SLUDGE_DEATH_RADIUS = 55
+C.SLUDGE_SPIT_INTERVAL = 3.5
+C.SLUDGE_SPIT_RANGE = 350
+C.SLUDGE_SPIT_FLIGHT = 1.0           -- seconds in the air, with the landing spot marked
+C.SLUDGE_SPIT_RADIUS = 35
+C.SLUDGE_SPIT_ARC = 90               -- how high the blob rises (pixels)
+
+-- How the first four poison rounds bring in the new monsters: the fewest (min) and most
+-- (max) of a type in that round's wave. Later rounds go by their shares alone.
+C.WAVE_RULES = {
+    [11] = { sludge = { min = 1 }, vampire = { max = 0 } },
+    [12] = { sludge = { min = 1 }, vampire = { max = 1 } },
+    [13] = { vampire = { min = 2 } },
+    [14] = { darkmage = { min = 1 } },
+}
+
+-- Mecha Mages strengthen the monsters around them: harder hits, tougher plating
+C.MECHA_AURA_RADIUS = 130
+C.MECHA_DAMAGE_MULT = 1.3            -- damage the empowered deal
+C.MECHA_ARMOR = 0.4                  -- share of damage to them that is shrugged off
+C.MECHA_BOSS_ARMOR = 0.2             -- ...half that for a boss
+
 C.ENEMY_TYPES = {
     worm    = { hp = 3,   damage = 1.5, speed = 80,  radius = 22, tint = { 0.75, 0.45, 0.3 },
                 share = 0.10 },
@@ -277,10 +310,17 @@ C.ENEMY_TYPES = {
     grunt   = { hp = 1,   damage = 1, speed = 150, radius = 16, tint = { 1, 1, 1 } },
     shooter = { hp = 0.8, damage = 1, speed = 120, radius = 16, tint = { 0.85, 0.45, 1 },
                 firstRound = 3, share = 0.10, shareStep = 0.02, maxShare = 0.25 },
-    tank    = { slots = 2, hp = 12,  damage = 2, speed = 60,  radius = 36, tint = { 0.8, 0.35, 0.35 },
+    tank    = { slots = 3, hp = 12,  damage = 2, speed = 60,  radius = 36, tint = { 0.8, 0.35, 0.35 },
                 firstRound = 6, share = 0.05, shareStep = 0.01, maxShare = 0.15 },
     boss    = Boss.TYPE,    -- leads every 5th round
-    vampire = { hp = 4,    damage = 1,   speed = 90,  radius = 22, tint = { 0.6, 0.05, 0.2 }, slots = 2,
+    -- from the poison rounds; see foes.lua
+    darkmage = { slots = 2, hp = 3,  damage = 1.2, speed = 80, radius = 18, tint = { 0.45, 0.2, 0.65 },
+                 firstRound = 14, share = 0.05, shareStep = 0.005, maxShare = 0.10 },
+    mechamage = { slots = 2, hp = 4, damage = 1.2, speed = 75, radius = 18, tint = { 0.95, 0.6, 0.15 },
+                  firstRound = 16, share = 0.05, shareStep = 0.005, maxShare = 0.10 },
+    sludge   = { slots = 2, hp = 3,  damage = 1,   speed = 45, radius = 20, tint = { 0.4, 0.75, 0.2 },
+                 firstRound = 11, share = 0.06, shareStep = 0.005, maxShare = 0.12 },
+    vampire = { hp = 4,    damage = 1,   speed = 90,  radius = 22, tint = { 0.6, 0.05, 0.2 }, slots = 3,
                 firstRound = 11, share = 0.04, shareStep = 0.005, maxShare = 0.10 },
     bat     = { hp = 0.25, damage = 0.4, speed = 320, radius = 9,  tint = { 0.4, 0.15, 0.45 }, slots = 0 },  -- summoned only; their vampire's slots cover them
 }
@@ -297,8 +337,6 @@ C.BAT_CIRCLE_TIME = 2                -- seconds circling between dives
 C.BAT_DIVE_MULT = 1.5                -- times the bat's speed while diving
 C.BAT_DIVE_STAGGER = 0.08            -- seconds between one bat starting its dive and the next
 C.BAT_OVERSHOOT = 120                -- how far past the player a dive carries
-C.BLOOD_DOT_GAP = 18                 -- pixels between the dots running from the player to the vampire
-C.BLOOD_DOT_SPEED = 60               -- pixels a second they travel
 C.BLOOD_LEECH_TIME = 6               -- seconds the leech lasts after the latest bite
 C.SHOOTER_RANGE = 250                -- shooters approach until about this close
 C.SHOOTER_RETREAT_RANGE = 180        -- and back away when the player is closer than this

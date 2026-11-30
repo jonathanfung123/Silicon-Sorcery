@@ -205,11 +205,15 @@ end
 -- The types in a wave, in random spawn order
 function Enemies.buildSpawnQueue(size)
     local queue = {}
-    for _, name in ipairs({ "shooter", "tank", "vampire" }) do
+    local rules = C.WAVE_RULES[round] or {}
+    for _, name in ipairs({ "shooter", "tank", "vampire", "darkmage", "mechamage", "sludge" }) do
         local t = C.ENEMY_TYPES[name]
         if round >= t.firstRound then
             local share = math.min(t.maxShare, t.share + t.shareStep * (round - t.firstRound))
-            for _ = 1, math.max(1, math.floor(size * share + 0.5)) do table.insert(queue, name) end
+            local rule = rules[name] or {}
+            local count = math.max(rule.min or 1, math.floor(size * share + 0.5))
+            if rule.max then count = math.min(count, rule.max) end
+            for _ = 1, count do table.insert(queue, name) end
         end
     end
     if Arenas.themes[Arenas.forRound(round)].name == "Desert" then
@@ -230,6 +234,10 @@ end
 function Enemies.spawn(kind, x, y, level)
     local enemyType = C.ENEMY_TYPES[kind]
     level = level or 1
+    if kind == "darkmage" or kind == "mechamage" then level = 1 end   -- only the one kind of each
+    if kind == "sludge" and level < 3 then          -- acid, fire or ice, as far as the round goes
+        level = math.random(3, math.max(3, Levels.newest(round)))
+    end
     Records.monster(kind, level, "seen")
     local power = Levels.list[level]
     local newEnemy = {

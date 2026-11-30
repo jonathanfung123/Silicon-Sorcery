@@ -7,6 +7,7 @@
 
 local C = require 'constants'
 local Skills = require 'skills'
+local Wave = require 'wave'
 local Levels = require 'levels'
 local Golems = require 'golems'
 local Anim = require 'anim'
@@ -329,21 +330,14 @@ function Priest.drawAuras()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
--- A wavering beam of light from (x1, y1) to (x2, y2); `flash` brightens it as it hits
+-- A wave of holy light from (x1, y1) to (x2, y2); `flash` brightens it as it hits
 local function beam(x1, y1, x2, y2, width, flash)
-    local t = love.timer.getTime()
-    local pulse = 0.8 + 0.2 * math.sin(t * 25)
+    Wave.draw(x1, y1, x2, y2, Wave.COLORS.holy, { swell = width * 2.5, size = width, flare = flash })
     love.graphics.setBlendMode("add")
-    love.graphics.setColor(1, 0.8, 0.3, (0.25 + 0.35 * flash) * pulse)
-    love.graphics.setLineWidth(width * (2.2 + flash))
-    love.graphics.line(x1, y1, x2, y2)
-    love.graphics.setColor(1, 0.95, 0.7, 0.8 * pulse)
-    love.graphics.setLineWidth(width * (0.7 + 0.6 * flash))
-    love.graphics.line(x1, y1, x2, y2)
     love.graphics.setColor(1, 0.9, 0.5, 0.5 + 0.5 * flash)
     love.graphics.circle("fill", x2, y2, width * (1.5 + 2 * flash))
     love.graphics.setBlendMode("alpha")
-    love.graphics.setLineWidth(1)
+    love.graphics.setColor(1, 1, 1, 1)
 end
 
 -- The tip of the scepter, on the side the Priest faces (the staff in the sprite's

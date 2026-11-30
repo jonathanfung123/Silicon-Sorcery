@@ -22,6 +22,7 @@ local Arenas = require 'arenas'
 local Portal = require 'portal'
 local Vampire = require 'vampire'
 local Desert = require 'desert'
+local Foes = require 'foes'
 local Anim = require 'anim'
 local Monsters = require 'monsters'
 local Screen = require 'screen'
@@ -148,6 +149,7 @@ local function damageEnemy(index, amount, stat, raw)
         amount = amount * Warrior.damageMult(e)                 -- Executioner and Rage
         amount = amount * (1 + Golems.damageBonus())            -- Fire Golem
         amount = amount * Priest.damageTakenMult(e)             -- Repentance in Divinity
+        amount = amount * Foes.damageTakenMult(e)               -- a Mecha Mage's plating
     end
     -- critical strike: a chance for extra damage (chance past 100% does nothing)
     local crit = not raw and math.random() < player.critChance + Golems.critBonus()   -- Gold Golem
@@ -175,6 +177,7 @@ local function damageEnemy(index, amount, stat, raw)
         if e.kind == "boss" then bossSlain = true end
         Effects.death(e)
         Desert.onDeath(e)             -- a lit mummy still goes off
+        Foes.onDeath(e)               -- a Sludge bursts into a pool
         Sfx.play(e.kind == "boss" and "bossDeath" or "death", e.kind == "tank" and 0.75 or 1)
         score = score + 1
         Records.addKill(player.class.id)
@@ -1664,6 +1667,7 @@ local function startRound()
     Arenas.reset(round)           -- this round's map and its hazards
     Portal.reset()
     Desert.reset()
+    Foes.reset()
     enemySpawnTimer = math.huge   -- the first enemy appears right away
     Enemies.resetCrowd()
     shootTimer = 0
@@ -2461,6 +2465,7 @@ function love.load(args)
     Priest.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder, room = Enemies.room })
     Desert.setup({ hurtPlayer = hurtPlayer })
+    Foes.setup({ hurtPlayer = hurtPlayer })
     Vampire.setup({ spawnEnemy = Enemies.spawn, showHeal = function(x, y, amount)
         table.insert(damageNumbers, { x = x, y = y, text = "+" .. math.floor(amount), stat = "heal", timer = 0 })
     end })
@@ -2612,6 +2617,7 @@ function resetGame()
     Gun.reset()
     Sorcery.reset()
     Desert.reset()
+    Foes.reset()
     spawnQueue = {}
     levelQueue = {}             -- the level of each enemy still to spawn
     healthDrops = {}
@@ -2751,6 +2757,7 @@ local function dismissEscorts()
     toSpawn = 0
     enemyShots, boulders = {}, {}
     Desert.reset()
+    Foes.reset()
 end
 
 -- The Extra Life bought in the shop: get back up where you fell, once
@@ -2762,6 +2769,7 @@ local function useExtraLife()
     player.invulnTimer = C.EXTRA_LIFE_INVULN_TIME
     enemyShots, boulders = {}, {}
     Desert.reset()
+    Foes.reset()
     table.insert(blasts, { x = player.x, y = player.y, radius = 90,
                            timer = C.PORTAL_BLAST_TIME, color = { 1, 0.85, 0.4 } })
     table.insert(damageNumbers, { x = player.x, y = player.y - 50, text = "Revived!", stat = "heal", timer = 0 })
@@ -3088,7 +3096,7 @@ function sim.stepGame(dt)
             -- rooted where it came up
         elseif Melee.holds(e) then
             -- planted while it winds up a punch
-        elseif e.kind == "shooter" or e.kind == "vampire" then
+        elseif e.kind == "shooter" or e.kind == "vampire" or e.kind == "darkmage" or e.kind == "mechamage" then
             Enemies.updateShooter(e, dt, e.speed * speedMult)
         elseif e.kind == "bat" then
             Vampire.moveBat(e, dt, e.speed * speedMult)
@@ -3126,6 +3134,7 @@ function sim.stepGame(dt)
     Boss.update(dt)
     Vampire.update(dt)
     Desert.update(dt)
+    Foes.update(dt)
     Enemies.updateBoulders(dt)
     Golems.update(dt)
     Priest.update(dt)                      -- the scepter does its own attacking
@@ -3422,7 +3431,7 @@ local function drawTutorial()
     entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Potions sometimes drop and soon vanish. Every 5th round is a boss: kill it to win, then choose a mastery.")
     entry("Skills", "Choose a first skill as you start. Bosses reward a mastery or an active. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
-    entry("Monster levels", "Tougher ones join every 5 rounds: yellow (shock), green (poison), red (burn) and ice (freeze). Vampires leech: damage heals them.")
+    entry("Monster levels", "Each new map is tougher: yellow (shock), green (poison), red (burn) and ice (freeze). Vampires leech: damage heals them. Mages heal or buff; Sludges spill pools.")
     entry("Maps", "After a boss, walk into the portal. New maps have hazards: dash to cross them.")
  
     y = y + 8
@@ -4035,6 +4044,7 @@ local function drawScreen()
     drawArrowPatches()       -- on the ground, under the enemies
     Desert.drawGround()
     Desert.drawBombs()
+    Foes.drawGround()
 
     -- Draw enemies (light blue while slowed, red pulse when hit)
     for _, e in ipairs(enemies) do
@@ -4047,6 +4057,8 @@ local function drawScreen()
             Vampire.drawEnemy(e, r, g, b, flash)
         elseif e.kind == "worm" or e.kind == "mummy" then
             Desert.drawEnemy(e, r, g, b, flash)
+        elseif e.kind == "darkmage" or e.kind == "mechamage" or e.kind == "sludge" then
+            Foes.drawEnemy(e, r, g, b, flash)
         else
             local enemyType = C.ENEMY_TYPES[e.kind]
             -- the boss's designs have their own colors; shooters and tanks tint the grunt's
@@ -4085,6 +4097,7 @@ local function drawScreen()
     end
     Vampire.drawOverlay(defaultFont)
     Gun.drawMarks()
+    Foes.draw()
     Sorcery.draw()
     Effects.draw()
     Gold.draw()

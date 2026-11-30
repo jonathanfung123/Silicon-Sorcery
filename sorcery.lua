@@ -6,6 +6,7 @@ local C = require 'constants'
 local Skills = require 'skills'
 local Sfx = require 'sfx'
 local Controls = require 'controls'
+local Wave = require 'wave'
 
 local Sorcery = {}
 
@@ -380,15 +381,10 @@ function Sorcery.draw()
     local time = love.timer.getTime()
     if siphon then
         for _, e in ipairs(siphon.targets) do
+            -- what is drawn out flows from them to you
+            Wave.draw(e.x, e.y, player.x, player.y, Wave.COLORS.siphon)
             love.graphics.setColor(0.4, 0.95, 0.9, 0.85)
-            love.graphics.setLineWidth(3)
-            love.graphics.line(player.x, player.y, e.x, e.y)
-            love.graphics.setLineWidth(1)
             love.graphics.circle("line", e.x, e.y, e.radius + 5)
-            for i = 0, 2 do         -- motes flowing back to you
-                local t = (time * 1.5 + i / 3) % 1
-                love.graphics.circle("fill", e.x + (player.x - e.x) * t, e.y + (player.y - e.y) * t, 4)
-            end
         end
     end
     if stance then
