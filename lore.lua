@@ -78,4 +78,7 @@ add("sludge.5", SLUDGE .. "Its ice freezes you.", 1,
 add("darkmage", "Hangs back and mends the most hurt monster, barely at all for a boss. Only when it is the last one standing does it turn its staff on you.", 1,
     "A scholar of your old world who heard what your ritual could do and chose the winning side. It keeps the machines whole in return for their secrets.")
 
+add("mechamage", "Hangs back and powers up the monsters inside its ring: they hit harder and shrug off damage, bosses less so. It shoots only once no one but mages is left.", 1,
+    "The machines' answer to wizardry. They studied what spilled out of your ritual, could not feel any of it, and built something to imitate it with a very large battery.")
+
 return Lore

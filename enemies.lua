@@ -206,7 +206,7 @@ end
 function Enemies.buildSpawnQueue(size)
     local queue = {}
     local rules = C.WAVE_RULES[round] or {}
-    for _, name in ipairs({ "shooter", "tank", "vampire", "darkmage", "sludge" }) do
+    for _, name in ipairs({ "shooter", "tank", "vampire", "darkmage", "mechamage", "sludge" }) do
         local t = C.ENEMY_TYPES[name]
         if round >= t.firstRound then
             local share = math.min(t.maxShare, t.share + t.shareStep * (round - t.firstRound))
@@ -234,7 +234,7 @@ end
 function Enemies.spawn(kind, x, y, level)
     local enemyType = C.ENEMY_TYPES[kind]
     level = level or 1
-    if kind == "darkmage" then level = 1 end        -- there is only the one kind
+    if kind == "darkmage" or kind == "mechamage" then level = 1 end   -- only the one kind of each
     if kind == "sludge" and level < 3 then          -- acid, fire or ice, as far as the round goes
         level = math.random(3, math.max(3, Levels.newest(round)))
     end

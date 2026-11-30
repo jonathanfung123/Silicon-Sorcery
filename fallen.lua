@@ -20,7 +20,7 @@ local STATS_W = 440         -- the left of the panel: portrait, counts and medal
 
 local MEDAL_COLORS = { { 0.8, 0.5, 0.25 }, { 0.78, 0.82, 0.9 }, { 1, 0.8, 0.2 } }
 -- how big each kind is drawn: art scale for the sprite designs, size for the rest
-local SCALES = { grunt = 1.5, shooter = 1.5, tank = 1.7, vampire = 1.6, boss = 1.75, darkmage = 1.5 }
+local SCALES = { grunt = 1.5, shooter = 1.5, tank = 1.7, vampire = 1.6, boss = 1.75, darkmage = 1.5, mechamage = 1.5 }
 
 local row, col = 1, 1       -- the tile selected
 local open                  -- the entry whose details are up, or nil

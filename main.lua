@@ -145,6 +145,7 @@ local function damageEnemy(index, amount, stat, raw)
         amount = amount * Warrior.damageMult(e)                 -- Executioner and Rage
         amount = amount * (1 + Golems.damageBonus())            -- Fire Golem
         amount = amount * Priest.damageTakenMult(e)             -- Repentance in Divinity
+        amount = amount * Foes.damageTakenMult(e)               -- a Mecha Mage's plating
     end
     -- critical strike: a chance for extra damage (chance past 100% does nothing)
     local crit = not raw and math.random() < player.critChance + Golems.critBonus()   -- Gold Golem
@@ -2898,7 +2899,7 @@ function love.gameplay(dt)
             -- rooted where it came up
         elseif Melee.holds(e) then
             -- planted while it winds up a punch
-        elseif e.kind == "shooter" or e.kind == "vampire" or e.kind == "darkmage" then
+        elseif e.kind == "shooter" or e.kind == "vampire" or e.kind == "darkmage" or e.kind == "mechamage" then
             Enemies.updateShooter(e, dt, e.speed * speedMult)
         elseif e.kind == "bat" then
             Vampire.moveBat(e, dt, e.speed * speedMult)
@@ -3198,7 +3199,7 @@ local function drawTutorial()
     entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Potions sometimes drop and soon vanish. Every 5th round is a boss: kill it to win, then choose a mastery.")
     entry("Skills", "Choose a first skill as you start. Bosses reward a mastery or an active. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
-    entry("Monster levels", "Each new map is tougher: yellow (shock), green (poison), red (burn) and ice (freeze). Vampires leech: damage heals them. Dark Mages heal; Sludges spill pools.")
+    entry("Monster levels", "Each new map is tougher: yellow (shock), green (poison), red (burn) and ice (freeze). Vampires leech: damage heals them. Mages heal or buff; Sludges spill pools.")
     entry("Maps", "After a boss, walk into the portal. New maps have hazards: dash to cross them.")
  
     y = y + 8
@@ -3817,7 +3818,7 @@ local function drawScreen()
             Vampire.drawEnemy(e, r, g, b, flash)
         elseif e.kind == "worm" or e.kind == "mummy" then
             Desert.drawEnemy(e, r, g, b, flash)
-        elseif e.kind == "darkmage" or e.kind == "sludge" then
+        elseif e.kind == "darkmage" or e.kind == "mechamage" or e.kind == "sludge" then
             Foes.drawEnemy(e, r, g, b, flash)
         else
             local enemyType = C.ENEMY_TYPES[e.kind]

@@ -32,6 +32,7 @@ local SPAWNS = {
     { name = "Sand worms", kind = "worm", count = 3 },
     { name = "Mummies",  kind = "mummy",   count = 4 },
     { name = "Dark mages", kind = "darkmage", count = 2 },
+    { name = "Mecha mages", kind = "mechamage", count = 2 },
     { name = "Sludges",  kind = "sludge",  count = 4 },
 }
 local MAX_ROUND, MAX_COUNT = 50, 30

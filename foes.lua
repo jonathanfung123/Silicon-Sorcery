@@ -1,5 +1,6 @@
--- Two monsters with rules of their own. The Dark Mage heals the most hurt monster, and
--- only shoots once there is no one left to heal. The Sludge crawls after the player,
+-- Monsters with rules of their own. The Dark Mage heals the most hurt monster, and
+-- only shoots once there is no one left to heal. The Mecha Mage makes the monsters near
+-- it hit harder and take less damage, and shoots once only mages are left. The Sludge crawls after the player,
 -- leaving puddles of acid, fire or ice behind it, spitting more and bursting into a pool.
 -- Uses the globals `player`, `enemies`, `enemyShots`, `screenWidth` and `screenHeight`
 -- from main.lua.
@@ -92,18 +93,20 @@ local function mostHurt()
     return worst
 end
 
+-- A single aimed shot every so often, for a mage with nothing else to do
+local function shootPlayer(e, step)
+    e.shotTimer = (e.shotTimer or C.DARKMAGE_SHOT_INTERVAL / 2) - step
+    if e.shotTimer <= 0 and player.smokeTimer <= 0 then
+        e.shotTimer = C.DARKMAGE_SHOT_INTERVAL
+        local a = math.atan2(player.y - e.y, player.x - e.x)
+        table.insert(enemyShots, { x = e.x, y = e.y, dx = math.cos(a), dy = math.sin(a),
+                                   damage = e.damage, level = e.level, kind = e.kind, from = e })
+    end
+end
+
 local function updateMage(e, dt)
     local step = dt * (e.attackRate or 1)
-    if alone() then
-        e.shotTimer = (e.shotTimer or C.DARKMAGE_SHOT_INTERVAL / 2) - step
-        if e.shotTimer <= 0 and player.smokeTimer <= 0 then
-            e.shotTimer = C.DARKMAGE_SHOT_INTERVAL
-            local a = math.atan2(player.y - e.y, player.x - e.x)
-            table.insert(enemyShots, { x = e.x, y = e.y, dx = math.cos(a), dy = math.sin(a),
-                                       damage = e.damage, level = e.level, kind = e.kind, from = e })
-        end
-        return
-    end
+    if alone() then return shootPlayer(e, step) end
 
     e.healTimer = (e.healTimer or C.DARKMAGE_HEAL_INTERVAL) - step
     if e.healTimer > 0 then return end
@@ -117,6 +120,51 @@ local function updateMage(e, dt)
     target.enemy_hp = math.min(target.maxHp, target.enemy_hp + target.maxHp * pct)
     table.insert(beams, { from = e, to = target, left = C.DARKMAGE_BEAM_TIME })
     Sfx.play("swoosh", 1.7)
+end
+
+--
+-- Mecha Mage
+--
+
+-- Gives or takes away the boost to a monster's own damage, once each way
+local function empower(e, on)
+    if on == (e.empowered == true) then return end
+    e.empowered = on or nil
+    e.damage = on and e.damage * C.MECHA_DAMAGE_MULT or e.damage / C.MECHA_DAMAGE_MULT
+end
+
+-- Who stands in a working Mecha Mage's aura. They don't strengthen each other, and
+-- two auras are no stronger than one.
+local function updateAuras()
+    local mages = {}
+    for _, e in ipairs(enemies) do
+        if e.kind == "mechamage" and e.entered and (e.stunTimer or 0) <= 0 then table.insert(mages, e) end
+    end
+    for _, e in ipairs(enemies) do
+        local near = false
+        for _, m in ipairs(mages) do
+            if e.kind ~= "mechamage" and (e.x - m.x)^2 + (e.y - m.y)^2 < (C.MECHA_AURA_RADIUS + e.radius)^2 then
+                near = true
+                break
+            end
+        end
+        empower(e, near)
+    end
+end
+
+-- The share of a hit that gets through the plating
+function Foes.damageTakenMult(e)
+    if not e.empowered then return 1 end
+    return 1 - (e.kind == "boss" and C.MECHA_BOSS_ARMOR or C.MECHA_ARMOR)
+end
+
+-- True when only mages are left, with nothing for it to strengthen but a Dark Mage
+local function onlyMages()
+    if Desert.burrowed() > 0 then return false end
+    for _, e in ipairs(enemies) do
+        if e.kind ~= "darkmage" and e.kind ~= "mechamage" then return false end
+    end
+    return true
 end
 
 --
@@ -168,11 +216,14 @@ local function updateFloor(dt)
 end
 
 function Foes.update(dt)
+    updateAuras()
     for _, e in ipairs(enemies) do
         if e.kind == "sludge" then
             updateSludge(e, dt)
         elseif e.kind == "darkmage" and e.entered and (e.stunTimer or 0) <= 0 then
             updateMage(e, dt)
+        elseif e.kind == "mechamage" and e.entered and (e.stunTimer or 0) <= 0 and onlyMages() then
+            shootPlayer(e, dt * (e.attackRate or 1))
         end
     end
     for i = #blobs, 1, -1 do
@@ -211,6 +262,21 @@ function Foes.drawGround()
         love.graphics.circle("fill", b.x, b.y, C.SLUDGE_SPIT_RADIUS * t)
         love.graphics.setColor(c[1], c[2], c[3], 0.9)
         love.graphics.circle("line", b.x, b.y, C.SLUDGE_SPIT_RADIUS)
+    end
+    -- each Mecha Mage's reach: a slowly turning dashed ring
+    local time = love.timer.getTime()
+    for _, e in ipairs(enemies) do
+        if e.kind == "mechamage" and e.entered and (e.stunTimer or 0) <= 0 then
+            love.graphics.setColor(1, 0.6, 0.1, 0.07)
+            love.graphics.circle("fill", e.x, e.y, C.MECHA_AURA_RADIUS)
+            love.graphics.setColor(1, 0.65, 0.15, 0.7)
+            love.graphics.setLineWidth(3)
+            for i = 0, 15 do
+                local a = time * 0.5 + i * math.pi / 8
+                love.graphics.arc("line", "open", e.x, e.y, C.MECHA_AURA_RADIUS, a, a + math.pi / 14, 4)
+            end
+            love.graphics.setLineWidth(1)
+        end
     end
     love.graphics.setColor(1, 1, 1, 1)
 end
@@ -287,6 +353,22 @@ function Foes.draw()
         stamp(picture("blob_" .. ELEMENTS[b.level]), x, y, 2.5)
     end
     for _, beam in ipairs(beams) do drawHeal(beam) end
+    -- a little orange shield over everyone the plating covers
+    for _, e in ipairs(enemies) do
+        if e.empowered then
+            local x, y = e.x + e.radius * 0.85, e.y - e.radius
+            local shield = { x - 6, y - 7, x + 6, y - 7, x + 6, y, x, y + 7, x - 6, y }
+            love.graphics.setColor(1, 0.62, 0.1, 1)
+            love.graphics.polygon("fill", shield)
+            love.graphics.setColor(0.2, 0.08, 0, 1)
+            love.graphics.setLineWidth(2)
+            love.graphics.polygon("line", shield)
+            love.graphics.setLineWidth(1)
+            love.graphics.setColor(1, 0.95, 0.7, 1)
+            love.graphics.rectangle("fill", x - 1, y - 4, 2, 7)      -- an arrow: stronger
+            love.graphics.polygon("fill", x - 4, y - 1, x, y - 5, x + 4, y - 1)
+        end
+    end
     love.graphics.setColor(1, 1, 1, 1)
 end
 

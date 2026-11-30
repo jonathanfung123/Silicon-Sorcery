@@ -296,6 +296,12 @@ C.WAVE_RULES = {
     [14] = { darkmage = { min = 1 } },
 }
 
+-- Mecha Mages strengthen the monsters around them: harder hits, tougher plating
+C.MECHA_AURA_RADIUS = 130
+C.MECHA_DAMAGE_MULT = 1.3            -- damage the empowered deal
+C.MECHA_ARMOR = 0.4                  -- share of damage to them that is shrugged off
+C.MECHA_BOSS_ARMOR = 0.2             -- ...half that for a boss
+
 C.ENEMY_TYPES = {
     worm    = { hp = 3,   damage = 1.5, speed = 80,  radius = 22, tint = { 0.75, 0.45, 0.3 },
                 share = 0.10 },
@@ -310,6 +316,8 @@ C.ENEMY_TYPES = {
     -- from the poison rounds; see foes.lua
     darkmage = { slots = 2, hp = 3,  damage = 1.2, speed = 80, radius = 18, tint = { 0.45, 0.2, 0.65 },
                  firstRound = 14, share = 0.05, shareStep = 0.005, maxShare = 0.10 },
+    mechamage = { slots = 2, hp = 4, damage = 1.2, speed = 75, radius = 18, tint = { 0.95, 0.6, 0.15 },
+                  firstRound = 16, share = 0.05, shareStep = 0.005, maxShare = 0.10 },
     sludge   = { slots = 2, hp = 3,  damage = 1,   speed = 45, radius = 20, tint = { 0.4, 0.75, 0.2 },
                  firstRound = 11, share = 0.06, shareStep = 0.005, maxShare = 0.12 },
     vampire = { hp = 4,    damage = 1,   speed = 90,  radius = 22, tint = { 0.6, 0.05, 0.2 }, slots = 3,

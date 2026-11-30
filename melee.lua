@@ -26,7 +26,7 @@ end
 function Melee.update(dt, hurt)
     for _, e in ipairs(enemies) do
         local m = e.melee
-        if e.kind == "worm" or e.kind == "mummy" or e.kind == "darkmage" or e.kind == "sludge" then
+        if e.kind == "worm" or e.kind == "mummy" or e.kind == "darkmage" or e.kind == "mechamage" or e.kind == "sludge" then
             -- they attack in their own way (see desert.lua and foes.lua)
         elseif e.kind == "bat" then
             if within(e, 0) then hurt(e.damage, e.level, e) end

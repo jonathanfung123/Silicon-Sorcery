@@ -38,14 +38,14 @@ Bestiary.rows = {
       { id = "sludge.4", kind = "sludge", level = 4, name = "Fire Sludge", full = "Fire Sludge" },
       { id = "sludge.5", kind = "sludge", level = 5, name = "Ice Sludge", full = "Ice Sludge" } },
     { label = "Others", single("bat", "Bat"), single("worm", "Sand Worm"), single("mummy", "Mummy"),
-      single("darkmage", "Dark Mage") },
+      single("darkmage", "Dark Mage"), single("mechamage", "Mecha Mage") },
 }
 
 -- The kills each medal takes; bosses are far rarer
 Bestiary.MEDALS = { "Bronze", "Silver", "Gold" }
 local NEEDED = { 10, 100, 500 }
 local BOSS_NEEDED = { 1, 5, 25 }
-local ONE_ENTRY = { bat = true, worm = true, mummy = true, darkmage = true }
+local ONE_ENTRY = { bat = true, worm = true, mummy = true, darkmage = true, mechamage = true }
 
 local data = {}
 local dirty = false
