@@ -57,7 +57,7 @@ Going to the main menu from the pause screen keeps your run: the menu then offer
 
 **Skins** changes how each class looks, with a tab per class:
 
-- **Wizard:** Original, Druid, Desert Mystic, Battle Mage
+- **Wizard:** Wizardo, Druid, Desert Mystic, Battle Mage
 - **Cybernetic:** Enforcer, Visor, Endoskeleton, Neon Hood
 - **Warrior:** Original, Black Knight, Viking, Paladin
 - **Brawler:** Original, Endoskeleton, Boxer, Luchador
