@@ -36,7 +36,7 @@ local EXECUTE_MULT = 2
 local IRON_SKIN_COOLDOWN = 8
 local LAST_STAND_BELOW = 0.35       -- share of the player's health
 local LAST_STAND_REDUCTION = 0.3
-local LAST_STAND_ATTACK_SPEED = 0.3
+local LAST_STAND_DAMAGE = 0.3
 local CLEAVE_EVERY = 4              -- Cleaving Wave: every fourth swing
 local CLEAVE_LENGTH = 260
 local CLEAVE_WIDTH = 70
@@ -49,7 +49,7 @@ local UNDYING_RAGE_DURATION = 15    -- with Undying Rage
 local RAGE_LOCKOUT = 5              -- seconds after Rage before the meter fills again
 local RAGE_SPEED_MULT = 2           -- move speed while raging
 local RAGE_ATTACK_SPEED = 0.5
-local RAGE_REDUCTION = 0.3          -- damage reduction while raging
+local RAGE_KILL_HEAL_PCT = 0.01     -- max health restored for each kill once Rage ends
 local RAGE_DAMAGE_MULT = 2
 local BERSERK_REDUCTION_PCT = 0.005 -- Berserk: per point on the meter while building
 local BERSERK_DAMAGE_PCT = 0.01
@@ -81,6 +81,15 @@ function Warrior.setup(deps)
     rageFont = love.graphics.newFont(96)
 end
 
+-- Rage is over: heal for what it killed
+local function endRage()
+    player.rageTime, player.rageCharge = 0, 0
+    if player.hp > 0 and player.rageKills > 0 then
+        player.hp = math.min(player.maxHp, player.hp + player.maxHp * RAGE_KILL_HEAL_PCT * player.rageKills)
+    end
+    player.rageKills = 0
+end
+
 -- Clears anything still going when a round starts
 function Warrior.reset()
     swing = nil
@@ -91,7 +100,7 @@ function Warrior.reset()
     player.whirlwindTick = 0
     player.warCryTimer = 0
     -- the meter carries over, but a Rage still running ends with the round
-    if player.rageTime > 0 then player.rageTime, player.rageCharge = 0, 0 end
+    if player.rageTime > 0 then endRage() end
     player.rageAge = 0              -- seconds since Rage began, for its animations
 end
 
@@ -131,7 +140,19 @@ function Warrior.activateRage()
     player.rageDuration = Skills.find(player, "undying_rage") and UNDYING_RAGE_DURATION or RAGE_DURATION
     player.rageTime = player.rageDuration
     player.rageAge = 0
+    player.rageKills = 0
     Sfx.play("explosion", 0.6)
+end
+
+-- A monster died: counted toward the heal when Rage ends
+function Warrior.onKill()
+    if Warrior.raging() then player.rageKills = player.rageKills + 1 end
+end
+
+-- Rage: the most health a hit can take, since the Warrior can't drop below 1
+function Warrior.capDamage(damage)
+    if not Warrior.raging() then return damage end
+    return math.max(0, math.min(damage, player.hp - 1))
 end
 
 function Warrior.speedMult()
@@ -148,7 +169,7 @@ local function updateRage(dt)
         player.rageAge = player.rageAge + dt
         player.rageTime = player.rageTime - dt
         if player.rageTime <= 1e-6 then
-            player.rageTime, player.rageCharge = 0, 0
+            endRage()
             player.rageLockout = RAGE_LOCKOUT
         else
             player.rageCharge = RAGE_MAX * player.rageTime / player.rageDuration
@@ -358,15 +379,15 @@ local function lastStanding()
     return Skills.on(player, "last_stand") and player.hp < player.maxHp * LAST_STAND_BELOW
 end
 
--- Last Stand's, Rage's and Berserk's share of damage ignored right now
+-- Last Stand's and Berserk's share of damage ignored right now
 function Warrior.damageReduction()
-    local rage = Warrior.raging() and RAGE_REDUCTION or berserkPoints() * BERSERK_REDUCTION_PCT
-    return (lastStanding() and LAST_STAND_REDUCTION or 0) + rage
+    return (lastStanding() and LAST_STAND_REDUCTION or 0) + berserkPoints() * BERSERK_REDUCTION_PCT
 end
 
--- Executioner, Rage and Berserk: how much harder to hit this enemy
+-- Executioner, Last Stand, Rage and Berserk: how much harder to hit this enemy
 function Warrior.damageMult(e)
     local mult = Warrior.raging() and RAGE_DAMAGE_MULT or 1 + berserkPoints() * BERSERK_DAMAGE_PCT
+    if lastStanding() then mult = mult * (1 + LAST_STAND_DAMAGE) end
     if e.maxHp and e.enemy_hp < e.maxHp * EXECUTE_BELOW and Skills.on(player, "executioner") then
         mult = mult * EXECUTE_MULT
     end
@@ -397,6 +418,15 @@ local function cleave(angle)
             damageEnemy(i, damage, "physical")
         end
     end
+    -- the wave cuts down enemy shots in its path too
+    for i = #enemyShots, 1, -1 do
+        local shot = enemyShots[i]
+        local along = (shot.x - player.x) * dx + (shot.y - player.y) * dy
+        local across = math.abs((shot.x - player.x) * dy - (shot.y - player.y) * dx)
+        if along > 0 and along < CLEAVE_LENGTH + C.ENEMY_SHOT_RADIUS and across < width / 2 + C.ENEMY_SHOT_RADIUS then
+            table.remove(enemyShots, i)
+        end
+    end
     wave = { x = player.x, y = player.y, angle = angle, width = width, timer = CLEAVE_SHOW_TIME }
 end
 
@@ -413,7 +443,6 @@ end
 function Warrior.attackInterval()
     local speed = player.attackSpeed + Warrior.carnageAttackSpeed()
         + (player.warCryTimer > 0 and WARCRY_ATTACK_SPEED or 0)
-        + (lastStanding() and LAST_STAND_ATTACK_SPEED or 0)
         + (Warrior.raging() and RAGE_ATTACK_SPEED or 0)
     return SWING_TIME / speed
 end

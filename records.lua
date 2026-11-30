@@ -10,7 +10,7 @@ local Records = {}
 
 local FILE = "records"
 -- The characters, in the order their cards are shown
-local CLASS_IDS = { "wizard", "cyber", "brawler", "warrior", "ranger", "golemancer" }
+local CLASS_IDS = { "wizard", "cyber", "brawler", "warrior", "ranger", "golemancer", "priest" }
 
 -- Overall values are saved as "totalKills", a class's as "wizard.totalKills"
 local KEYS = { "totalKills", "bestKills", "totalRounds", "bestRounds" }
@@ -117,9 +117,10 @@ local LOOKS = {
     warrior = { skin = "Warrior", color = { 0.95, 0.75, 0.35 } },
     ranger = { skin = "Ranger", color = { 0.5, 0.85, 0.45 } },
     golemancer = { skin = "Golemancer", color = { 0.75, 0.55, 1 } },
+    priest = { skin = "Priest", color = { 1, 0.85, 0.45 } },
 }
 
-local CARD_W, CARD_GAP, CARD_TOP, CARD_H = 122, 7, 228, 298
+local CARD_W, CARD_GAP, CARD_TOP, CARD_H = 104, 6, 228, 298
 
 local fonts, firstFrame
 
@@ -288,7 +289,7 @@ function Records.draw()
 
     local best = champion()
     for i, id in ipairs(CLASS_IDS) do
-        drawCard(id, 13 + (i - 1) * (CARD_W + CARD_GAP) + 3, id == best)
+        drawCard(id, 18 + (i - 1) * (CARD_W + CARD_GAP), id == best)
     end
 
     color(255, 255, 255, 0.55)
