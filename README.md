@@ -203,7 +203,7 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 | --- | --- | --- | --- |
 | Whirlwind | Active | 6.5 (AS) | Spin for 2 s while moving, hitting radius 75 every 0.25 s for 1x P |
 | Ground Slam | Active | 8 (AS) | Radius 130: 4x P and a 60% slow for 3 s |
-| War Cry | Active | 12 (AS) | 5 s of 30% damage reduction and +30% swing speed |
+| War Cry | Active | 12 (AS) | 5 s of 30% damage reduction and +30% swing speed. Goes out with a roar and a shockwave (for show, it hits nothing), and embers rise while it lasts |
 | Deflect | Passive | - | Swings and Whirlwind destroy enemy shots in their area |
 | Whirling Backswing | Passive | - | Every third swing is a full circle |
 | Bloodthirst | Passive | - | Heal 2 per kill |

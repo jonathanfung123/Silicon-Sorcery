@@ -29,6 +29,8 @@ local SLAM_SLOW_MULT = 0.4          -- 60% slower
 local SLAM_SLOW_DURATION = 3
 local WARCRY_TIME = 5
 local WARCRY_ATTACK_SPEED = 0.3
+local CRY_BURST_TIME = 0.6          -- the shockwave as War Cry goes out
+local CRY_BURST_RADIUS = 170        -- how far it travels (for show: it hits nothing)
 local BLAST_TIME = 0.25             -- matches the blast fade in main.lua
 
 local EXECUTE_BELOW = 0.3           -- Executioner: share of an enemy's health
@@ -72,6 +74,7 @@ local damageEnemy, getPower         -- from main.lua
 local swordImage
 local swing = nil                   -- the swing being shown: angle, arc, reach, timer
 local wave = nil                    -- the Cleaving Wave being shown
+local cryAge = nil                  -- seconds since War Cry went out, while its shockwave shows
 local rageFont
 
 function Warrior.setup(deps)
@@ -85,6 +88,7 @@ end
 function Warrior.reset()
     swing = nil
     wave = nil
+    cryAge = nil
     player.ironSkinTimer = 0        -- ready again each round
     player.cleaveCount = 0
     player.whirlwindTimer = 0
@@ -463,8 +467,56 @@ end
 
 function Warrior.castWarCry()
     player.warCryTimer = WARCRY_TIME
-    table.insert(blasts, { x = player.x, y = player.y, radius = 60,
-                           timer = BLAST_TIME, color = { 1, 0.35, 0.2 } })
+    cryAge = 0
+    Sfx.play("roar", 1.5)       -- the boss's roar, pitched up to a man's
+end
+
+-- A jagged ring, so the shout reads as noise and not as a blast
+local function shoutRing(radius, turn)
+    local points = {}
+    for i = 0, 47 do
+        local a = turn + i / 48 * 2 * math.pi
+        local r = radius * (i % 2 == 0 and 1.08 or 0.92)
+        table.insert(points, player.x + math.cos(a) * r)
+        table.insert(points, player.y + math.sin(a) * r)
+    end
+    love.graphics.polygon("line", points)
+end
+
+-- The shockwave as it goes out, then embers rising for as long as it lasts
+local function drawWarCry()
+    local width = love.graphics.getLineWidth()
+    if cryAge then
+        local t = cryAge / CRY_BURST_TIME
+        love.graphics.setColor(1, 0.5, 0.15, 0.3 * math.max(0, 1 - t * 3))
+        love.graphics.circle("fill", player.x, player.y, 30 + 60 * t)
+        for i = 0, 2 do                 -- three rings, one after another
+            local p = (t - i * 0.18) / (1 - i * 0.18)
+            if p > 0 then
+                local out = 1 - (1 - p)^2           -- fast at first
+                love.graphics.setColor(1, 0.75 - 0.2 * i, 0.25, 1 - p)
+                love.graphics.setLineWidth(6 * (1 - p) + 1)
+                shoutRing(20 + (CRY_BURST_RADIUS - 20) * out, i * 0.07)
+            end
+        end
+    end
+    if player.warCryTimer > 0 then
+        local time = love.timer.getTime()
+        local fade = math.min(1, player.warCryTimer)        -- dies down over the last second
+        local pulse = 0.5 + 0.5 * math.sin(time * 9)
+        love.graphics.setColor(1, 0.35, 0.2, (0.6 + 0.35 * pulse) * fade)
+        love.graphics.setLineWidth(2)
+        love.graphics.circle("line", player.x, player.y, 24 + 3 * pulse)
+        for i = 1, 18 do
+            local phase = (time * 1.1 + i * 0.618) % 1
+            local x = player.x + math.sin(i * 2.4) * 30
+            local y = player.y + 22 - phase * 64
+            love.graphics.setColor(1, 0.6 - 0.5 * phase, 0.05, math.min(1, (1 - phase) * 1.6) * fade)
+            love.graphics.rectangle("fill", x - 2.5, y - 4, 5, 8)
+        end
+    end
+    love.graphics.setLineWidth(width)
+    love.graphics.setColor(1, 1, 1, 1)
 end
 
 local function whirlwindReach()
@@ -479,6 +531,10 @@ function Warrior.update(dt)
         if wave.timer <= 0 then wave = nil end
     end
     if player.warCryTimer > 0 then player.warCryTimer = player.warCryTimer - dt end
+    if cryAge then
+        cryAge = cryAge + dt
+        if cryAge >= CRY_BURST_TIME then cryAge = nil end
+    end
 
     -- a freeze holds the spin where it is; it carries on afterwards
     if player.whirlwindTimer > 0 and not Levels.frozen(player.status) then
@@ -555,12 +611,7 @@ function Warrior.draw()
         love.graphics.setColor(1, 0.2, 0.15, 0.5 + 0.4 * math.sin(love.timer.getTime() * 8))
         love.graphics.circle("line", player.x, player.y, 28)
     end
-    if player.warCryTimer > 0 then
-        love.graphics.setColor(1, 0.35, 0.2, 0.9)
-        love.graphics.setLineWidth(2)
-        love.graphics.circle("line", player.x, player.y, 24)
-        love.graphics.setLineWidth(1)
-    end
+    drawWarCry()
 
     if player.whirlwindTimer > 0 then
         local reach = whirlwindReach()
