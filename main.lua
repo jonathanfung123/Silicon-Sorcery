@@ -98,7 +98,7 @@ local function getDistance(x1, y1, x2, y2)
 end
  
 local plagueVials = {}      -- Spreading Plague vials still in the air
-local icePatches = {}       -- Ice Arrow: patches of ice that slow enemies on them
+local arrowPatches = {}     -- ice and rings of fire left by the Ranger's arrows
 
 -- Spreading Plague: a poisoned enemy stays poisoned until it dies (see updatePlague)
 local function isPoisoned(e)
@@ -723,7 +723,8 @@ end
 
 local function castIceArrow(aimX, aimY)
     local mods = Skills.mods(player, "ice_arrow")
-    shootArrows("ice_arrow", "ice_arrow", aimX, aimY, { patchRadius = C.ICE_PATCH_RADIUS * mods.area })
+    shootArrows("ice_arrow", "ice_arrow", aimX, aimY,
+        { blastRadius = C.ICE_PATCH_RADIUS * mods.area, blastDamageMult = mods.damage })
 end
 
 local function castFireArrow(aimX, aimY)
@@ -756,66 +757,105 @@ local function updateBurns(dt)
     end
 end
 
+-- Sets an enemy alight; being lit again restarts the time without stacking
+local function ignite(e, damage)
+    if not e.burnTime then e.burnTick = 0 end       -- relighting can't delay damage
+    e.burnTime, e.burnDamage = C.FIRE_ARROW_BURN_TIME, damage
+end
+
+-- Damages everything within the radius, with a flash to show how far it reached
+local function arrowBurst(x, y, radius, damage, color)
+    for i = #enemies, 1, -1 do
+        local e = enemies[i]
+        if getDistance(x, y, e.x, e.y) < radius + e.radius then
+            damageEnemy(i, damage, "physical")
+        end
+    end
+    table.insert(blasts, { x = x, y = y, radius = radius, timer = C.PORTAL_BLAST_TIME, color = color })
+end
+
 -- What an arrow skill does where it hits, on top of the arrow's own damage
 local function arrowImpact(b)
+    local function damage(pct) return getPower("attack") * pct * b.blastDamageMult end
     if b.kind == "explosive_arrow" then
-        local damage = getPower("attack") * C.EXPLOSIVE_ARROW_DAMAGE_PCT * b.blastDamageMult
-        for i = #enemies, 1, -1 do
-            local e = enemies[i]
-            if getDistance(b.x, b.y, e.x, e.y) < b.blastRadius + e.radius then
-                damageEnemy(i, damage, "physical")
-            end
-        end
-        table.insert(blasts, { x = b.x, y = b.y, radius = b.blastRadius,
-                               timer = C.PORTAL_BLAST_TIME, color = { 1, 0.55, 0.2 } })
+        arrowBurst(b.x, b.y, b.blastRadius, damage(C.EXPLOSIVE_ARROW_DAMAGE_PCT), { 1, 0.55, 0.2 })
         Sfx.play("explosion", 1.15)
     elseif b.kind == "fire_arrow" then
-        local damage = getPower("attack") * C.FIRE_ARROW_BURN_PCT * b.blastDamageMult
+        arrowBurst(b.x, b.y, b.blastRadius, damage(C.FIRE_ARROW_BURST_PCT), { 1, 0.3, 0.05 })
+        local burn = damage(C.FIRE_ARROW_BURN_PCT)
         for _, e in ipairs(enemies) do
-            if getDistance(b.x, b.y, e.x, e.y) < b.blastRadius + e.radius then
-                if not e.burnTime then e.burnTick = 0 end   -- relighting can't delay damage
-                e.burnTime, e.burnDamage = C.FIRE_ARROW_BURN_TIME, damage
-            end
+            if getDistance(b.x, b.y, e.x, e.y) < b.blastRadius + e.radius then ignite(e, burn) end
         end
-        table.insert(blasts, { x = b.x, y = b.y, radius = b.blastRadius,
-                               timer = C.PORTAL_BLAST_TIME, color = { 1, 0.3, 0.05 } })
+        table.insert(arrowPatches, { x = b.x, y = b.y, radius = b.blastRadius,
+                                     timer = C.FIRE_RING_TIME, burn = burn })
         Sfx.play("explosion", 1.5)
     elseif b.kind == "ice_arrow" then
-        table.insert(icePatches, { x = b.x, y = b.y, radius = b.patchRadius, timer = C.ICE_PATCH_TIME })
+        arrowBurst(b.x, b.y, b.blastRadius, damage(C.ICE_ARROW_BURST_PCT), { 0.65, 0.9, 1 })
+        table.insert(arrowPatches, { x = b.x, y = b.y, radius = b.blastRadius, timer = C.ICE_PATCH_TIME })
+        Sfx.play("explosion", 1.9)
     end
 end
 
--- Enemies on the ice are slowed while they stay on it (a stronger slow already on them wins)
-local function updateIcePatches(dt)
-    for i = #icePatches, 1, -1 do
-        local p = icePatches[i]
+-- Enemies on ice are slowed while they stay on it (a stronger slow already on them wins),
+-- and enemies in a ring of fire catch fire. A patch with `burn` is a ring of fire.
+local function updateArrowPatches(dt)
+    for i = #arrowPatches, 1, -1 do
+        local p = arrowPatches[i]
         p.timer = p.timer - dt
         if p.timer <= 0 then
-            table.remove(icePatches, i)
+            table.remove(arrowPatches, i)
         else
             for _, e in ipairs(enemies) do
                 if getDistance(p.x, p.y, e.x, e.y) < p.radius + e.radius * 0.5 then
-                    if e.slowTimer <= 0.1 then e.slowMult = C.ICE_PATCH_SLOW_MULT end
-                    e.slowTimer = math.max(e.slowTimer, 0.1)
+                    if p.burn then
+                        ignite(e, p.burn)
+                    else
+                        if e.slowTimer <= 0.1 then e.slowMult = C.ICE_PATCH_SLOW_MULT end
+                        e.slowTimer = math.max(e.slowTimer, 0.1)
+                    end
                 end
             end
         end
     end
 end
 
-local function drawIcePatches()
-    for _, p in ipairs(icePatches) do
-        local fade = math.min(1, p.timer)               -- melts away over the last second
-        love.graphics.setColor(0.6, 0.85, 1, 0.28 * fade)
-        love.graphics.circle("fill", p.x, p.y, p.radius)
-        love.graphics.setColor(0.85, 0.95, 1, 0.7 * fade)
-        love.graphics.setLineWidth(2)
-        love.graphics.circle("line", p.x, p.y, p.radius)
-        love.graphics.setLineWidth(1)
-        for k = 0, 5 do                                 -- a few glints
-            local a = k * math.pi / 3 + p.x * 0.01
-            love.graphics.setColor(1, 1, 1, 0.45 * fade)
-            love.graphics.circle("fill", p.x + math.cos(a) * p.radius * 0.55, p.y + math.sin(a) * p.radius * 0.55, 2)
+local function drawFireRing(p, fade)
+    local time = love.timer.getTime()
+    love.graphics.setColor(1, 0.35, 0.05, 0.14 * fade)          -- scorched ground inside
+    love.graphics.circle("fill", p.x, p.y, p.radius)
+    love.graphics.setColor(1, 0.45, 0.1, 0.7 * fade)
+    love.graphics.setLineWidth(3)
+    love.graphics.circle("line", p.x, p.y, p.radius)
+    love.graphics.setLineWidth(1)
+    local count = math.floor(p.radius / 7)                      -- flames all round the edge
+    for k = 1, count do
+        local a = k * 2 * math.pi / count
+        local x, y = p.x + math.cos(a) * p.radius, p.y + math.sin(a) * p.radius
+        local flick = math.sin(time * 12 + k * 2.3) * 3
+        love.graphics.setColor(1, 0.35, 0.05, 0.85 * fade)
+        love.graphics.polygon("fill", x - 6, y + 3, x + 6, y + 3, x + flick * 0.6, y - 13 - flick)
+        love.graphics.setColor(1, 0.85, 0.2, 0.95 * fade)
+        love.graphics.polygon("fill", x - 3, y + 3, x + 3, y + 3, x + flick * 0.4, y - 6 - flick * 0.5)
+    end
+end
+
+local function drawArrowPatches()
+    for _, p in ipairs(arrowPatches) do
+        local fade = math.min(1, p.timer)               -- dies away over the last second
+        if p.burn then
+            drawFireRing(p, fade)
+        else
+            love.graphics.setColor(0.6, 0.85, 1, 0.28 * fade)
+            love.graphics.circle("fill", p.x, p.y, p.radius)
+            love.graphics.setColor(0.85, 0.95, 1, 0.7 * fade)
+            love.graphics.setLineWidth(2)
+            love.graphics.circle("line", p.x, p.y, p.radius)
+            love.graphics.setLineWidth(1)
+            for k = 0, 5 do                             -- a few glints
+                local a = k * math.pi / 3 + p.x * 0.01
+                love.graphics.setColor(1, 1, 1, 0.45 * fade)
+                love.graphics.circle("fill", p.x + math.cos(a) * p.radius * 0.55, p.y + math.sin(a) * p.radius * 0.55, 2)
+            end
         end
     end
     love.graphics.setColor(1, 1, 1, 1)
@@ -1607,7 +1647,7 @@ local function startRound()
     strikes = {}
     blasts = {}
     plagueVials = {}
-    icePatches = {}
+    arrowPatches = {}
     Effects.reset()
     Golems.startRound()
     Gold.reset()
@@ -2399,7 +2439,7 @@ function resetGame()
     damageNumbers = {}
     blasts = {}
     plagueVials = {}
-    icePatches = {}
+    arrowPatches = {}
     enemyShots = {}
     boulders = {}
     Effects.reset()
@@ -2578,7 +2618,7 @@ function love.gameplay(dt)
     updatePlague(dt)
     updateBurns(dt)
     updatePlagueVials(dt)
-    updateIcePatches(dt)
+    updateArrowPatches(dt)
     Bow.updateRain(dt)
     updateLeech(dt)
     Warrior.update(dt)
@@ -3455,7 +3495,7 @@ local function drawScreen()
         end
     end
 
-    drawIcePatches()         -- on the ground, under the enemies
+    drawArrowPatches()       -- on the ground, under the enemies
     Desert.drawGround()
     Desert.drawBombs()
 
