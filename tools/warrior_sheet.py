@@ -66,27 +66,49 @@ PALADIN_FACE = {
     "E": {10: ".................IIII", 11: ".................JJKJ",
           12: ".................LLLL", 13: "................LLML"},
 }
-VIKING_BEARD = {
-    "colors": {"K": "d2976a", "L": "3a5a78", "1": "f08c34", "2": "cc6420", "3": "913f12",
-               "A": "1e1a28"},
-    "S": {10: "............AKKKKKKA", 11: "............ALLKKLLA",
-          12: "...........A11KKKK33A", 13: "..........A1112222333A",
-          14: "..........A1112222333A", 15: "...........A11122233A",
-          16: "...........A11122233A", 17: "............A112233A",
-          18: ".............A1223A", 19: "..............A23A", 20: "...............AA"},
-    "SE": {10: ".............AKKKKKKA", 11: ".............AKLLKKLL",
-           12: "............A11KKKK33A", 13: "...........A1112222333A",
-           14: "...........A1112222333A", 15: "............A11122233A",
-           16: "............A11122233A", 17: ".............A112233A",
-           18: "..............A1223A", 19: "...............A23A", 20: "................AA"},
-    "E": {10: ".................AKKKA", 11: ".................AKLKA",
-          12: "................A11KKA", 13: "...............A11222A",
-          14: "...............A112223A", 15: "................A1223A",
-          16: "................A123A", 17: ".................A3A", 18: "..................A"},
+def _mirrored(halves):
+    """Front-on rows from their left halves (columns 9 to 15), mirrored round the middle."""
+    return {y: "." * 9 + half + half[::-1] for y, half in halves.items()}
+
+
+# The Mercenary has no helmet: spiky hair, a cloth headband with a metal plate (its tails
+# trailing behind), and a bandage over the lower face. Drawn over the head rows, which
+# `bare_head` clears.
+MERCENARY_HEAD = {
+    "colors": {"A": "1e1a28", "h": "2e2f3a", "k": "4a4c5c", "b": "5a6272", "c": "3e4452",
+               "m": "d4d8e2", "n": "8d93a3", "s": "e8b48a", "t": "c98f66", "i": "2a1e1e",
+               "w": "ece8de", "v": "c4bfb2"},
+    "S": _mirrored({1: "..A..A.", 2: ".AhAAhA", 3: "Ahhhkhh", 4: "Ahkhhhh", 5: "Abbbbmm",
+                    6: "Acbbbmn", 7: "Ahsssss", 8: "Assiiss", 9: "Aswwwww", 10: "Atwwvww",
+                    11: ".Awwwvw", 12: ".Avwwww", 13: "..Avvww"}),
+    "SE": {1: "............A..A..A..A", 2: "...........AhAAhAAhAAhA",
+           3: "..........AhhhkhhhhhhhA", 4: "..........AhkhhhhhkhhhA",
+           5: "........AAAbbbbbbmmmbbA", 6: ".......AbcAcbbbbbmnmbbA",
+           7: "........AbAhssssssssssA", 8: ".........A.Asssiissiis.A",
+           9: "..........AswwwwwwwwwsA", 10: "..........AtwwvwwwwvwwA",
+           11: "...........AwwwvwwvwwA", 12: "...........AvwwwwwwwA",
+           13: "............AvvwwwwA"},
+    "E": {1: "..........A..A", 2: ".........AhAAhA.A", 3: "........AhhhhhhAhA",
+          4: ".......AhhkhhhhhhhA", 5: "......AhhhhhhhhhhhA", 6: "....AAbbbbbbbbbbmmA",
+          7: "...AbcAcbbbbbbbbnmA", 8: "...Ab..AhhhhhssssssA", 9: "....A..AhhhhsssiissA",
+          10: ".......AhhtsswwwwwA", 11: ".......AhtsswwwvwwwA", 12: "........AttwwwwwwA",
+          13: ".........AAvvvwwA"},
+    "NE": {1: "............A..A", 2: "...........AhAAhA.A", 3: "..........AhhhhhhAhA",
+           4: ".........AhhkhhhhhhhA", 5: ".........AhhhhhhhhhhA", 6: ".........AbbbbbbbbbbA",
+           7: "........AcbAcbbbbbbbA", 8: "........Ab.AbAhhhhhsA", 9: ".........A.AbAhhhhhsA",
+           10: "...........A.AhhhhhhA", 11: "..............AhhhhA", 12: "..............AttttA",
+           13: "...............AAAA"},
+    "N": {1: "...........A..A...A..A", 2: "..........AhAAhA.AhAAhA",
+          3: ".........AhhhhhhhhhhhhA", 4: ".........AhhkhhhhhhkhhA",
+          5: ".........AhhhhhhhhhhhhA", 6: ".........AbbbbbccbbbbbA",
+          7: ".........AbbbbAccAbbbbA", 8: ".........AhhhhAbbAhhhhA",
+          9: ".........AhhhhAbbAhhhhA", 10: ".........AhhhhhAAhhhhhA",
+          11: "..........AhhhhhhhhhhA", 12: "..........AttttttttttA", 13: "...........AAAAAAAAAA"},
 }
+MERCENARY_EYES = {"S": [(13, 8.5), (19, 8.5)], "SE": [(15, 8.5), (19, 8.5)], "E": [(16, 9.5)]}
 
 # Each skin: the sheet it writes, the colors that differ from the Original, and what
-# it adds. `crest` False takes the plume off the helmet.
+# it adds (see charsheet.Character for the keys). `crest` False takes the plume off the helmet.
 SKINS = {
     "warrior": dict(colors={}, slash=("ffffff", "c4e4ff", "7fb2e6")),
     "warrior_black_knight": dict(colors={
@@ -113,18 +135,17 @@ SKINS = {
         "P": "e9e6da", "Q": "8c6612", "R": "60450a",
     }, crest=False, face=PALADIN_FACE, wings=("ffffff", "e9e6da", "bab5a4"), halo=("fff6b0", "e6c84a"),
         slash=("fffbe0", "ffe58a", "e6b22e")),
-    "warrior_viking": dict(colors={
-        "E": "cfd4dc", "G": "969da9", "F": "626875",
-        "H": "a07248", "I": "78522f", "K": "52361e",
-        "B": "7a8a48", "D": "5a6a32", "C": "3c481f",
-        "u": "a07248", "v": "78522f", "w": "52361e",
-        "x": "8a3a2e", "y": "66281f", "z": "431812",
-        "J": "3a5a78",
-        "L": "e2b45a", "M": "b4862e", "N": "7e5c1a",
-        "O": "f2c196",
-        "P": "6b4a30", "Q": "4c321f", "R": "322013",
-    }, crest=False, face=VIKING_BEARD, horns=("fff6da", "e8d6a8", "b59f6c"), slash=("ffffff", "d4f2f6", "8cc4d4"),
-        arm={"pauldron": "cdbfa5", "pauldron_dark": "6c604e", "glove": "a07248", "glove_dark": "52361e"}),
+    "warrior_mercenary": dict(colors={
+        "E": "e8b48a", "G": "c98f66", "F": "8f5e40",      # bare arms and shoulders
+        "H": "6b4a30", "I": "4c321f", "K": "322013",      # leather straps
+        "B": "4a5260", "D": "383e4a", "C": "262a33",      # a dark sleeveless tunic
+        "u": "9aa0ad", "v": "6b7280", "w": "4a505c",      # the strap's buckle
+        "x": "3e4450", "y": "2c313b", "z": "1d2129",      # a dark cloak behind
+        "L": "5a4030", "M": "3e2c20", "N": "2a1d14",
+        "O": "e8b48a",
+        "P": "7c8494", "Q": "5c6370", "R": "3e4450",      # wrapped legs
+    }, bare_head=True, face=MERCENARY_HEAD, eyes=MERCENARY_EYES, still=True,
+        slash=("ffffff", "d8e2e8", "9aa8b4"), arm={"glove": "ece8de", "glove_dark": "c4bfb2"}),
 }
 
 # The body without the sword arm. `hip` is the first row of legs, `split` the column
@@ -345,6 +366,7 @@ class Warrior(Character):
         ("swing3c", (0, 20), True),
         ("swing3d", (0, -20), True),
     ]
+    eyes = {"S": [(13.5, 11.5), (18.5, 11.5)], "SE": [(15.5, 11.5), (20.5, 11.5)], "E": [(19.5, 11.5)]}
     # warrior.lua's SWING_ARC and SWING_REACH, and the heavy slash's HEAVY_ARC and
     # SWING_REACH * HEAVY_REACH_MULT, for the --hits previews
     hits = {"swing1b": (120, 80), "swing1c": (120, 80), "swing2b": (120, 80), "swing2c": (120, 80),
@@ -413,6 +435,16 @@ class Warrior(Character):
         for x, y in orphans:
             tags[y][x] = None
         return tags
+
+    def still(self, skin):
+        """The skin's picture: facing front, both arms hanging (the left one as drawn,
+        the right its mirror image), as the old pictures are and anim.lua expects."""
+        frame = Character.body_grid(self, "S", skin)
+        for y in range(14, 22):
+            for x in range(23, 27):
+                frame[y][31 - x] = frame[y][x]
+        row = [[p or (0, 0, 0, 0) for p in r] * 2 for r in frame]
+        return 64, 64, row + [r[:] for r in row]
 
     def body_grid(self, direction, skin):
         grid = super().body_grid(direction, skin)

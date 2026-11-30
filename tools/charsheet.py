@@ -312,6 +312,11 @@ class Character:
                swipe sheets written as sprites/<skin>_<name>.png; see `swipe`
     shows      {attack frame: (effect, row, frame, flip)}: which effect frame goes with
                an attack frame, only for previews (the class's module decides in game)
+    eyes       {direction: [(x, y)]}: the middle of each eye in the body grid, for effects
+               like glowing eyes; a skin's `eyes` replaces it
+    skin keys  colors, face (rows painted over the body, with their colors), bare_head
+               (no helmet: `face` draws the whole head), horns, wings, halo, eyes, still
+               (also write the skin's picture, see `still`)
     held(facing, pose, skin)   -> (layer, place) for what is in hand, or a list of them
                for parts that go different places (a blade behind, hands in front), or
                None. place is FRONT, BEHIND or UNDER_HEAD (True and False for the first two)
@@ -327,6 +332,15 @@ class Character:
     rest = None
     hits = {}
     shows = {}
+    eyes = {}
+
+    def still(self, skin):
+        """The skin's one picture (64x64: the same 32x32 frame four times), for the skin
+        screen and anywhere the game draws it without a sheet. Written for skins with
+        `still`, so a hand-drawn one is never overwritten."""
+        frame = self.body_grid("S", skin)
+        row = [[p or CLEAR for p in r] * 2 for r in frame]
+        return BODY * 2, BODY * 2, row + [r[:] for r in row]
 
     def effects(self, skin):
         return {}
@@ -369,6 +383,9 @@ class Character:
         """The body as rows of colors (None where clear), in the skin's look, face and all."""
         colors = self.palette(skin)
         grid = [[opaque(colors[t]) if t else None for t in row] for row in self.tags(direction, skin)]
+        if skin.get("bare_head"):       # the skin draws its own head (in `face`) instead
+            for y in range(HEAD_ROWS):
+                grid[y] = [None] * BODY
         face = skin.get("face")
         if face and direction in face:
             for y, row in face[direction].items():
@@ -454,21 +471,25 @@ class Character:
                     sheet[row * CELL + y][col * CELL:(col + 1) * CELL] = cell[y]
         return width, height, sheet
 
-    def layout(self):
+    def layout(self, skin):
         """sprites/<name>_sheet.lua: what charsheet.lua needs to read the sheet."""
         names = ", ".join('"%s"' % name for name, *_ in self.frames())
         rows = ", ".join('"%s"' % d for d, _ in DIRECTIONS)
         hits = ", ".join("%s = { %g, %g }" % (name, arc, reach) for name, (arc, reach) in self.hits.items())
         shows = ", ".join('%s = { "%s", "%s", %d, %d }' % (name, *show) for name, show in self.shows.items())
+        eyes = ", ".join("%s = { %s }" % (d, ", ".join("{ %g, %g }" % e for e in spots))
+                         for d, spots in skin.get("eyes", self.eyes).items())
         return ("-- Made by tools/%s; the layout of the sheet beside it, for charsheet.lua\n"
                 "return { cell = %d, origin = { %d, %d }, body = { %d, %d }, rows = { %s },\n"
                 "         frames = { %s },\n"
+                "         -- the middle of each eye in the body art, for each row that shows the face\n"
+                "         eyes = { %s },\n"
                 "         -- for previews only (tools/sheet_gif.py): where attacks hit (arc, reach)\n"
                 "         -- and the effect frame shown with each (effect, row, frame, flip)\n"
                 "         hits = { %s },\n"
                 "         shows = { %s } }\n"
                 % (os.path.basename(sys.argv[0]), CELL, ORIGIN[0], ORIGIN[1], BODY_AT[0], BODY_AT[1], rows, names,
-                   hits, shows))
+                   eyes, hits, shows))
 
     def run(self):
         """Writes sprites/<name>_sheet.png and its layout for every skin.
@@ -479,7 +500,9 @@ class Character:
             width, height, sheet = self.build(skin)
             png.write(os.path.join(root, "sprites", name + "_sheet.png"), width, height, sheet)
             with open(os.path.join(root, "sprites", name + "_sheet.lua"), "w") as f:
-                f.write(self.layout())
+                f.write(self.layout(skin))
+            if skin.get("still"):
+                png.write(os.path.join(root, "sprites", name + ".png"), *self.still(skin))
             if preview:
                 out = os.path.join(preview, name + "_sheet_preview.png")
                 png.write(out, *png.scaled(width, height, sheet, 4, background=(70, 90, 70, 255)))

@@ -41,7 +41,7 @@ local function load(path)
         end
     end
     return { image = image, quads = quads, originX = layout.origin[1], originY = layout.origin[2],
-             bodyX = layout.body[1], bodyY = layout.body[2] }
+             bodyX = layout.body[1], bodyY = layout.body[2], eyes = layout.eyes or {} }
 end
 
 -- The sheet for one of main.lua's player sprites (from Skins.sprites), or nil
@@ -150,6 +150,12 @@ end
 function CharSheet.drewHero()
     if drawn then return true, drawn.row, drawn.mirror end
     return false
+end
+
+-- Where the eyes are in the body art of the hero just drawn from a sheet, as a list of
+-- { x, y }, or nil when they face away or weren't drawn from a sheet
+function CharSheet.eyes()
+    return drawn and drawn.sheet.eyes[drawn.row]
 end
 
 -- Runs `draw(row)` in the pixels of the 32x32 body art the hero was just drawn from, for

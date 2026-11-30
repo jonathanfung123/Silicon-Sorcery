@@ -75,10 +75,6 @@ local GRIP = 15                     -- pixels from the middle of the sword image
 
 local EYES = { { 14.5, 9.5 }, { 17.5, 9.5 } }
 
--- The skins with a sheet (made by tools/warrior_sheet.py, drawn by charsheet.lua) hold the
--- cleaver in the art. Where the eyes are in a sheet's body art, for each row that shows the face:
-local SHEET_EYES = { S = { { 13.5, 11.5 }, { 18.5, 11.5 } }, SE = { { 15.5, 11.5 }, { 20.5, 11.5 } },
-                     E = { { 19.5, 11.5 } } }
 local WINDUP_SHOW = 0.1             -- seconds before a swing that it is drawn winding up
 local SLASH_INNER = 0.55            -- the slash over a sheet's swing starts at this share of the reach
 local SLASH_SPEED = 2.5             -- ...and sweeps the whole arc in this share of the time shown
@@ -286,9 +282,8 @@ function Warrior.drawEyes()
     local skin = Skins.equipped("Warrior")
     local glow = 0.8 + 0.2 * math.sin(love.timer.getTime() * 11)
     local eyes, inSpace = skin and SKIN_EYES[skin.id] or EYES, Anim.inSpriteSpace
-    local fromSheet, row = CharSheet.drewHero()
-    if fromSheet then
-        eyes = SHEET_EYES[row]
+    if CharSheet.drewHero() then        -- a sheet says where its eyes are
+        eyes = CharSheet.eyes()
         if not eyes then return end         -- facing away
         inSpace = function(_, _, draw) CharSheet.inBody(draw) end
     end

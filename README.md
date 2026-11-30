@@ -74,7 +74,7 @@ Going to the main menu from the pause screen keeps your run: the menu then offer
 
 - **Wizard:** Wizardo, Druid, Desert Mystic, Battle Mage
 - **Cybernetic:** Enforcer, Visor, Endoskeleton, Neon Hood
-- **Warrior:** Original, Black Knight, Viking, Paladin
+- **Warrior:** Original, Black Knight, Mercenary, Paladin
 - **Brawler:** Original, Endoskeleton, Boxer, Luchador
 
 Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** then **Enter** to choose; **Escape** goes back. Each class remembers its own skin, and skins change nothing but the look. Your class decides your look for the whole run, whichever list your skills come from.

@@ -61,7 +61,7 @@ local CLASSES = {
     { name = "Warrior", skins = {
         oneSkin("Warrior", "original", "Original", "warrior"),
         oneSkin("Warrior", "black_knight", "Black Knight", "warrior_black_knight"),
-        oneSkin("Warrior", "viking", "Viking", "warrior_viking"),
+        oneSkin("Warrior", "mercenary", "Mercenary", "warrior_mercenary"),
         oneSkin("Warrior", "paladin", "Paladin", "warrior_paladin"),
     } },
     { name = "Ranger", skins = {
