@@ -55,7 +55,10 @@ def layout(sheet_path):
             effects[effect] = dict(
                 pixels=png.read(path)[2], cell=int(re.search(r"cell = (\d+)", etext).group(1)),
                 rows=re.findall(r'"(\w+)"', re.search(r"rows = \{([^}]*)\}", etext).group(1)))
-    return dict(cell=cell, origin=origin, rows=rows, frames=frames, hits=hits, shows=shows, effects=effects)
+    found = re.search(r"holds = \{([^}]*)\}", text)
+    holds = {name: float(secs) for name, secs in re.findall(r"(\w+) = ([\d.]+)", found.group(1))} if found else {}
+    return dict(cell=cell, origin=origin, rows=rows, frames=frames, hits=hits, shows=shows,
+                effects=effects, holds=holds)
 
 
 def sequence(frames):
@@ -169,7 +172,8 @@ def picture(pixels, sheet, name, show_hits):
 def make(sheet_path, out_dir, show_hits=False):
     sheet = layout(sheet_path)
     _, _, pixels = png.read(sheet_path)
-    steps = sequence(sheet["frames"])
+    steps = [(name, round(sheet["holds"][name.split("_walk")[0]] * 100) if name.split("_walk")[0] in sheet["holds"]
+              else delay) for name, delay in sequence(sheet["frames"])]
     cache = {}
     pictures = []
     for name, _ in steps:

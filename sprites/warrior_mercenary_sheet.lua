@@ -6,4 +6,5 @@ return { cell = 160, origin = { 80, 90 }, body = { 64, 74 }, rows = { "S", "SE",
          -- for previews only (tools/sheet_gif.py): where attacks hit (arc, reach)
          -- and the effect frame shown with each (effect, row, frame, flip)
          hits = { swing1c = { 120, 80 }, swing2c = { 120, 80 }, swing3d = { 70, 96 } },
-         shows = { swing1c = { "slash", "sweep", 3, -1 }, swing2c = { "slash", "sweep", 3, 1 }, swing3d = { "slash", "chop", 3, 1 } } }
+         shows = { swing1c = { "slash", "sweep", 3, -1 }, swing2c = { "slash", "sweep", 3, 1 }, swing3d = { "slash", "chop", 3, 1 } },
+         holds = { swing3d = 0.45 } }

@@ -369,6 +369,8 @@ class Warrior(Character):
     # the forehand sweeps against the drawn direction, so it is flipped
     shows = {"swing1c": ("slash", "sweep", 3, -1), "swing2c": ("slash", "sweep", 3, 1),
              "swing3d": ("slash", "chop", 3, 1)}
+    # warrior.lua's HEAVY_SHOW_TIME + HEAVY_HOLD: the heavy slash lands and stays a moment
+    holds = {"swing3d": 0.45}
 
     def effects(self, skin):
         """sprites/<skin>_slash.png: the swipes that show how far a swing really reaches.

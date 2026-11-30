@@ -312,6 +312,8 @@ class Character:
                swipe sheets written as sprites/<skin>_<name>.png; see `swipe`
     shows      {attack frame: (effect, row, frame, flip)}: which effect frame goes with
                an attack frame, only for previews (the class's module decides in game)
+    holds      {attack frame: seconds}: how long the class's module shows a frame, for
+               previews, where it is longer than the rest
     eyes       {direction: [(x, y)]}: the middle of each eye in the body grid, for effects
                like glowing eyes; a skin's `eyes` replaces it
     skin keys  colors, face (rows painted over the body, with their colors), bare_head
@@ -332,6 +334,7 @@ class Character:
     rest = None
     hits = {}
     shows = {}
+    holds = {}
     eyes = {}
 
     def still(self, skin):
@@ -477,6 +480,7 @@ class Character:
         rows = ", ".join('"%s"' % d for d, _ in DIRECTIONS)
         hits = ", ".join("%s = { %g, %g }" % (name, arc, reach) for name, (arc, reach) in self.hits.items())
         shows = ", ".join('%s = { "%s", "%s", %d, %d }' % (name, *show) for name, show in self.shows.items())
+        holds = ", ".join("%s = %g" % (name, secs) for name, secs in self.holds.items())
         eyes = ", ".join("%s = { %s }" % (d, ", ".join("{ %g, %g }" % e for e in spots))
                          for d, spots in skin.get("eyes", self.eyes).items())
         return ("-- Made by tools/%s; the layout of the sheet beside it, for charsheet.lua\n"
@@ -487,9 +491,10 @@ class Character:
                 "         -- for previews only (tools/sheet_gif.py): where attacks hit (arc, reach)\n"
                 "         -- and the effect frame shown with each (effect, row, frame, flip)\n"
                 "         hits = { %s },\n"
-                "         shows = { %s } }\n"
+                "         shows = { %s },\n"
+                "         holds = { %s } }\n"
                 % (os.path.basename(sys.argv[0]), CELL, ORIGIN[0], ORIGIN[1], BODY_AT[0], BODY_AT[1], rows, names,
-                   eyes, hits, shows))
+                   eyes, hits, shows, holds))
 
     def run(self):
         """Writes sprites/<name>_sheet.png and its layout for every skin.

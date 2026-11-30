@@ -25,6 +25,7 @@ local HEAVY_ARC = math.rad(70)
 local HEAVY_REACH_MULT = 1.2
 local HEAVY_KNOCKBACK = 45
 local HEAVY_SHOW_TIME = 0.3
+local HEAVY_HOLD = 0.15             -- its pose stays this much longer, only for looks (no deflecting)
 -- Whirling Backswing: the combo's last swing is a full circle instead of the heavy slash
 
 local WHIRLWIND_TIME = 2
@@ -507,8 +508,9 @@ function Warrior.swing(angle)
     local reach = SWING_REACH * reachMult * mods.area
     hitEnemies(getPower("attack") * SWING_DAMAGE_PCT * damageMult * mods.damage, angle, arc, reach, push)
     deflectShots(angle, arc, reach)
+    -- timer runs down past 0 for the hold, while the pose shows but the swing does nothing
     swing = { angle = angle, arc = arc, reach = reach, timer = show, show = show, step = step,
-              spin = spin or nil }
+              spin = spin or nil, hold = step == COMBO and not spin and HEAVY_HOLD or 0 }
 
     if Skills.on(player, "cleaving_wave") then
         player.cleaveCount = player.cleaveCount + 1
@@ -620,9 +622,9 @@ function Warrior.update(dt)
     end
 
     if swing then
-        deflectShots(swing.angle, swing.arc, swing.reach)
+        if swing.timer > 0 then deflectShots(swing.angle, swing.arc, swing.reach) end
         swing.timer = swing.timer - dt
-        if swing.timer <= 0 then swing = nil end
+        if swing.timer <= -swing.hold then swing = nil end
     end
 end
 
@@ -670,7 +672,7 @@ local function inSprite(angle)
 end
 
 local function swinging()
-    return swing and player.weapon == "sword" and player.whirlwindTimer <= 0
+    return swing and swing.timer > 0 and player.weapon == "sword" and player.whirlwindTimer <= 0
 end
 
 -- How the Warrior's own arm is held for Anim.draw, or nil while it hangs
@@ -741,7 +743,7 @@ function Warrior.draw()
         local spin = love.timer.getTime() * 18
         drawSword(spin, reach)
         drawSword(spin + math.pi, reach)
-    elseif swing then
+    elseif swing and swing.timer > 0 then
         local fade = swing.timer / swing.show
         local sheet = CharSheet.drewHero()
         local swipe = sheet and CharSheet.effect("slash")
