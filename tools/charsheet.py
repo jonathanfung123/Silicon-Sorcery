@@ -41,6 +41,10 @@ SCALE = 1.5                 # how large the game draws a sheet
 LEG_LIFT = 2
 HEAD_SIDE = 6               # from the middle of the head to the side of the helmet
 HEAD_HEIGHT = 23            # the side of the head, above the ground
+HEAD_ROWS = 14              # the rows of a body grid above the neck: the head
+# Where a held part goes: behind the body, in front of all of it, or over the body but
+# under the head (arms crossing the chest without covering the face)
+BEHIND, FRONT, UNDER_HEAD = "behind", "front", "under head"
 
 DIRECTIONS = [("S", 90), ("SE", 45), ("E", 0), ("NE", -45), ("N", -90)]
 
@@ -308,9 +312,9 @@ class Character:
                swipe sheets written as sprites/<skin>_<name>.png; see `swipe`
     shows      {attack frame: (effect, row, frame, flip)}: which effect frame goes with
                an attack frame, only for previews (the class's module decides in game)
-    held(facing, pose, skin)   -> (layer, in front of the body?) for what is in hand, a
-               list of them for parts that go either side (a blade behind, hands in
-               front), or None
+    held(facing, pose, skin)   -> (layer, place) for what is in hand, or a list of them
+               for parts that go different places (a blade behind, hands in front), or
+               None. place is FRONT, BEHIND or UNDER_HEAD (True and False for the first two)
     swept(facing, before, after) -> layer streaking behind a frame with `smear`, or None
     retag(direction, x, y, letter) -> the letter to color it as, to split one color
                into parts a skin can color apart
@@ -374,22 +378,25 @@ class Character:
         return grid
 
     def body_layers(self, direction, legs, skin):
-        """The body above the hip, and the legs (lifted for a step), each a layer."""
+        """The head, the body between the neck and the hip, and the legs (lifted for a
+        step), each a layer."""
         spec = self.bodies[direction]
-        top, bottom = blank(), blank()
+        head, top, bottom = blank(), blank(), blank()
         ox, oy = BODY_AT
         for y, row in enumerate(self.body_grid(direction, skin)):
             for x, colour in enumerate(row):
                 if not colour:
                     continue
-                if y < spec["hip"]:
+                if y < HEAD_ROWS:
+                    head[oy + y][ox + x] = colour
+                elif y < spec["hip"]:
                     top[oy + y][ox + x] = colour
                 else:
                     lift = 0
                     if (legs == 1 and x < spec["split"]) or (legs == 2 and x >= spec["split"]):
                         lift = LEG_LIFT
                     bottom[oy + y - lift][ox + x] = colour
-        return top, bottom
+        return head, top, bottom
 
     def extras(self, facing, skin):
         """The skin's horns, wings and halo, as (layer, depth) each."""
@@ -407,9 +414,12 @@ class Character:
 
     def frame(self, direction, facing, legs, pose, previous, skin, around):
         cell = blank()
-        top, bottom = self.body_layers(direction, legs, skin)
+        head, top, bottom = self.body_layers(direction, legs, skin)
         held = self.held(facing, pose, skin) or []
         held = [held] if isinstance(held, tuple) else held
+        # True and False from `held` mean in front and behind
+        held = [(layer, FRONT if place is True else BEHIND if place is False else place)
+                for layer, place in held]
         if previous:
             streak = self.swept(facing, previous, pose)
             if streak:
@@ -417,17 +427,19 @@ class Character:
         for layer, depth in around:
             if depth <= 1:
                 over(cell, layer)
-        for layer, in_front in held:
-            if not in_front:
-                over(cell, layer)
-        over(cell, bottom)      # legs first, so a lifted one tucks behind the body
-        over(cell, top)
-        for layer, depth in around:
-            if depth > 1:
-                over(cell, layer)
-        for layer, in_front in held:
-            if in_front:
-                over(cell, layer)
+        for place in (BEHIND, None, UNDER_HEAD, "head", FRONT):
+            if place is None:
+                over(cell, bottom)      # legs first, so a lifted one tucks behind the body
+                over(cell, top)
+            elif place == "head":
+                over(cell, head)
+                for layer, depth in around:
+                    if depth > 1:
+                        over(cell, layer)
+            else:
+                for layer, where in held:
+                    if where == place:
+                        over(cell, layer)
         return cell
 
     def build(self, skin):

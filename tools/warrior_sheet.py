@@ -16,7 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from charsheet import (Character, OUTLINE, blank, direction, body_point, line, opaque,  # noqa: E402
-                       outline, project, stamp, CELL, FLAT, DEPTH, SCALE, swipe, lance, ring_wave, merge)
+                       outline, project, stamp, CELL, FLAT, DEPTH, BEHIND, FRONT, UNDER_HEAD, SCALE, swipe, lance, ring_wave, merge)
 
 SHOULDER_HEIGHT = 15
 SHOULDER_OUT = 6
@@ -29,6 +29,8 @@ EDGE = (1.5, 6.5)           # ...and to its cutting edge, near the guard and wid
 NECK = 4                    # how long the blade stays narrow above the guard
 CARRY = "carry"             # a pose resting the cleaver on the right shoulder
 CARRY_AT = 4                # how far up the blade the shoulder takes its weight
+HANDS_UP = 2                # how far above the shoulders the hands go, except overhead
+OVERHEAD = 70               # degrees of elevation from which the hands go up over the head
 
 
 # The colors of each part, as the body grids name them, for the Original skin
@@ -311,7 +313,9 @@ def grip(facing, pose):
         sx, sy, sz = body_point(facing, SHOULDER_OUT, 0, SHOULDER_HEIGHT + 1)
         return sx - dx * CARRY_AT, sy - dy * CARRY_AT, sz - dz * CARRY_AT, dx, dy, dz
     sx, sy, sz = body_point(facing, HANDS, 0, SHOULDER_HEIGHT)
-    return sx + dx * ARM, sy + dy * ARM, max(sz - 6, sz + dz * ARM), dx, dy, dz
+    # the hands stay between the chest and the shoulders, below the face, unless raised overhead
+    top = sz + ARM if elevation >= OVERHEAD else sz + HANDS_UP
+    return sx + dx * ARM, sy + dy * ARM, max(sz - 6, min(top, sz + dz * ARM)), dx, dy, dz
 
 
 class Warrior(Character):
@@ -431,9 +435,8 @@ class Warrior(Character):
         def at(t):      # t along the cleaver from the top of the grip
             return project(hx + dx * t, hy + dy * t, max(0, hz + dz * t), depth)
 
-        layer = blank()
-        # carried, the blade may go behind the body while the hands stay in front
-        blade = blank() if carry else layer
+        layer = blank()         # the grip and the arms
+        blade = blank()         # the blade can go behind the body while the hands stay in front
         tip = at(BLADE)
         bx, by = tip[0] - at(0)[0], tip[1] - at(0)[1]
         length = math.hypot(bx, by)
@@ -483,11 +486,18 @@ class Warrior(Character):
             stamp(layer, s[0] - 1, s[1] + 1, opaque(colors["F"]))
             stamp(layer, h[0] - 1, h[1] - 1, opaque(arm["glove"]), 2)
             stamp(layer, h[0], h[1], opaque(arm["glove_dark"]))
-        # in front of the body unless the blade reaches away from the viewer
-        blade_front = hy + dy * BLADE / 2 > -3
-        if carry:       # the hands, in front of the chest unless facing away
-            return [(outline(blade), blade_front), (outline(layer), hy > -2)]
-        return outline(layer), blade_front
+        # the blade in front of the body unless it reaches away from the viewer
+        blade_place = FRONT if hy + dy * BLADE / 2 > -3 else BEHIND
+        # when the face shows, the arms cross the chest under the head, never over the
+        # face; facing away, the body hides them unless they come back past it, as when
+        # raised over the head
+        if math.sin(math.radians(facing)) >= 0:
+            hands_place = UNDER_HEAD
+        elif hy > 2:
+            hands_place = FRONT
+        else:
+            hands_place = BEHIND
+        return [(outline(blade), blade_place), (outline(layer), hands_place)]
 
     def swept(self, facing, before, after):
         """A solid crescent over the path the blade swept between two poses, brightest
