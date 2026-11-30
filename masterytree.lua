@@ -20,6 +20,9 @@ local PANEL_W, PANEL_GAP = 264, 20
 local TOP = 82                  -- top of the board
 local BUTTON_H = 50
 local INPUT_DELAY = 0.4         -- so a dash with Space can't pick by accident
+local MINI_NODE = 0.72          -- node size on the pause screen, as a share of the full one
+local MINI_SPREAD = 1.4         -- the furthest apart nodes go there, against the full tree
+local MINI_LABEL = 150          -- room kept at the sides for the outer nodes' names
 
 local GOLD = { 1, 0.82, 0.25 }
 local OPEN = { 0.5, 0.85, 1 }
@@ -127,10 +130,14 @@ local function frame()
     return cx, cy, panelX
 end
 
-local view          -- while set, { cx, cy, scale }: the tree drawn small elsewhere (see drawMini)
+-- while set, the tree is being drawn elsewhere (see drawMini): { cx, cy, midX, midY,
+-- spreadX, spreadY, size }, spacing and node size being scaled separately
+local view
 
 local function nodePosition(n)
-    if view then return view.cx + n.ox * view.scale, view.cy + n.oy * view.scale end
+    if view then
+        return view.cx + (n.ox - view.midX) * view.spreadX, view.cy + (n.oy - view.midY) * view.spreadY
+    end
     local cx, cy = frame()
     return cx + n.ox, cy + n.oy
 end
@@ -328,25 +335,45 @@ local function drawEdge(n, from, time)
     end
 end
 
+local function nodeSize()
+    return view and view.size or 1
+end
+
+-- On the pause screen, where lines run close, names get a dark patch to sit on
+local function labelBacking(text, x, y)
+    if not view then return end
+    local font = love.graphics.getFont()
+    local w, lines = font:getWrap(text, 150)
+    local r, g, b, a = love.graphics.getColor()
+    love.graphics.setColor(0.07, 0.07, 0.1, 0.88)
+    love.graphics.rectangle("fill", x - w / 2 - 3, y, w + 6, #lines * font:getHeight(), 4, 4)
+    love.graphics.setColor(r, g, b, a)
+end
+
 local function drawRoot(time)
     local x, y = nodePosition(root)
+    local size = nodeSize()
+    local radius = ROOT_RADIUS * size
     local color = GOLD
     for k = 1, 3 do
         setColor(color, (0.12 + 0.05 * math.sin(time * 2)) / k)
-        love.graphics.circle("fill", x, y, ROOT_RADIUS + k * 5)
+        love.graphics.circle("fill", x, y, radius + k * 5 * size)
     end
     love.graphics.setColor(0.12, 0.1, 0.06, 1)
-    love.graphics.circle("fill", x, y, ROOT_RADIUS)
+    love.graphics.circle("fill", x, y, radius)
     setColor(color)
     love.graphics.setLineWidth(3)
-    love.graphics.circle("line", x, y, ROOT_RADIUS)
+    love.graphics.circle("line", x, y, radius)
     love.graphics.setLineWidth(1)
-    local d = ROOT_RADIUS * 0.55                        -- a diamond in the middle
+    local d = radius * 0.55                             -- a diamond in the middle
     love.graphics.polygon("fill", x, y - d, x + d, y, x, y + d, x - d, y)
 
     love.graphics.setFont(smallFont)
     setColor(GOLD, 0.85)
-    love.graphics.printf(class and class.name or "", x - 60, y + ROOT_RADIUS + 6, 120, "center")
+    local name = class and class.name or ""
+    labelBacking(name, x, y + radius + 6)
+    setColor(GOLD, 0.85)
+    love.graphics.printf(name, x - 75, y + radius + 6, 150, "center")
 end
 
 local function drawNode(n, time)
@@ -354,13 +381,14 @@ local function drawNode(n, time)
     local s = state(n)
     local focused = n == hover or (hover == nil and selectable[selected] == n)
     local ring = s == "taken" and GOLD or s == "open" and OPEN or DIM
-    local r = NODE_RADIUS + (focused and s == "open" and 2 or 0)
+    local size = nodeSize()
+    local r = NODE_RADIUS * size + (focused and s == "open" and 2 or 0)
 
     if s ~= "locked" then                               -- glow: steady when taken, pulsing when open
         local strength = s == "taken" and 0.16 or (0.1 + 0.12 * (0.5 + 0.5 * math.sin(time * 4)))
         for k = 1, 3 do
             setColor(ring, strength / k)
-            love.graphics.circle("fill", x, y, r + k * 6)
+            love.graphics.circle("fill", x, y, r + k * 6 * size)
         end
     end
 
@@ -368,32 +396,34 @@ local function drawNode(n, time)
     love.graphics.circle("fill", x, y, r)
     if s == "taken" then
         love.graphics.setColor(0.25, 0.2, 0.07, 1)
-        love.graphics.circle("fill", x, y, r - 4)
+        love.graphics.circle("fill", x, y, r - 4 * size)
     end
 
     local iconColor = n.card.iconColor or WHITE
     if s == "locked" then
         iconColor = { iconColor[1] * 0.4, iconColor[2] * 0.4, iconColor[3] * 0.45 }
     end
-    RewardPick.drawIcon(n.card.icon, iconColor, x, y, 0.42)
+    RewardPick.drawIcon(n.card.icon, iconColor, x, y, 0.42 * size)
 
     setColor(ring)                                      -- double frame
     love.graphics.setLineWidth(s == "locked" and 2 or 4)
     love.graphics.circle("line", x, y, r)
     setColor(ring, 0.5)
     love.graphics.setLineWidth(1)
-    love.graphics.circle("line", x, y, r + 5)
+    love.graphics.circle("line", x, y, r + 5 * size)
 
     if focused then
         setColor(WHITE, 0.9)
         love.graphics.setLineWidth(2)
-        love.graphics.circle("line", x, y, r + 10)
+        love.graphics.circle("line", x, y, r + 10 * size)
         love.graphics.setLineWidth(1)
     end
 
     love.graphics.setFont(smallFont)
     setColor(s == "locked" and DIM or (s == "taken" and GOLD or WHITE), s == "locked" and 0.9 or 1)
-    love.graphics.printf(n.def.name, x - 65, y + r + 9, 130, "center")
+    local width = view and 150 or 130
+    labelBacking(n.def.name, x, y + r + 9 * size)
+    love.graphics.printf(n.def.name, x - width / 2, y + r + 9 * size, width, "center")
 end
 
 -- What the panel describes: the hovered node, else the selected entry
@@ -466,25 +496,40 @@ local function drawButton()
     love.graphics.printf(altLabel, bx, by + (bh - textFont:getHeight()) / 2, bw, "center")
 end
 
--- The tree drawn small at (cx, cy), for the pause screen: call prepare first.
--- `isOpen(id)` says whether a node could be taken next. Returns the node under
--- (mouseX, mouseY), if any, as { id, def, taken, parents }.
-function MasteryTree.drawMini(isOpen, cx, cy, scale, mouseX, mouseY)
+-- Fits the tree into a width by height box centred on (cx, cy)
+local function miniView(cx, cy, width, height)
+    local minX, maxX, minY, maxY = root.ox, root.ox, root.oy, root.oy
+    for _, n in ipairs(nodes) do
+        minX, maxX = math.min(minX, n.ox), math.max(maxX, n.ox)
+        minY, maxY = math.min(minY, n.oy), math.max(maxY, n.oy)
+    end
+    local node = 2 * NODE_RADIUS * MINI_NODE
+    local spreadY = math.min(MINI_SPREAD, (height - node - 44) / math.max(1, maxY - minY))
+    local spreadX = math.min(MINI_SPREAD, spreadY * 1.35, (width - MINI_LABEL) / math.max(1, maxX - minX))
+    -- a little above the middle, leaving room for the names under the lowest nodes
+    return { cx = cx, cy = cy - 8, midX = (minX + maxX) / 2, midY = (minY + maxY) / 2,
+             spreadX = spreadX, spreadY = spreadY, size = MINI_NODE }
+end
+
+-- The tree drawn inside a box centred on (cx, cy), for the pause screen: call
+-- prepare first. `isOpen(id)` says whether a node could be taken next. Returns the
+-- node under (mouseX, mouseY), if any, as { id, def, taken, parents }.
+function MasteryTree.drawMini(isOpen, cx, cy, width, height, mouseX, mouseY)
     fonts()
-    view = { cx = cx, cy = cy, scale = scale }
+    view = miniView(cx, cy, width, height)
     selectable, hover = {}, nil
     for _, n in ipairs(nodes) do
         n.choice = (not n.taken and isOpen(n.id)) and 0 or nil
         local x, y = nodePosition(n)
-        if (mouseX - x) ^ 2 + (mouseY - y) ^ 2 <= (NODE_RADIUS + 6) ^ 2 then hover = n end
+        if (mouseX - x) ^ 2 + (mouseY - y) ^ 2 <= (NODE_RADIUS * view.size + 6) ^ 2 then hover = n end
     end
 
     local time = love.timer.getTime()
     love.graphics.setColor(0.07, 0.07, 0.1, 0.9)
-    love.graphics.circle("fill", cx, cy, DISC_RADIUS * scale)
+    love.graphics.rectangle("fill", cx - width / 2, cy - height / 2, width, height, 14, 14)
     setColor(GOLD, 0.45)
     love.graphics.setLineWidth(3)
-    love.graphics.circle("line", cx, cy, DISC_RADIUS * scale)
+    love.graphics.rectangle("line", cx - width / 2, cy - height / 2, width, height, 14, 14)
     love.graphics.setLineWidth(1)
     for _, n in ipairs(nodes) do
         if #n.parents == 0 then drawEdge(n, root, time) end

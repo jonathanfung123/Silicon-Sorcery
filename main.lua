@@ -31,6 +31,7 @@ local Sfx = require 'sfx'
 local Effects = require 'effects'
 local Skins = require 'skins'
 local Dev = require 'devtools'
+local RelicPanel = require 'relicpanel'
 local RewardPick = require 'rewardpick'
 local MasteryTree = require 'masterytree'
  
@@ -2951,11 +2952,11 @@ function drawPauseMenu()
         "    Physical multiplier: " .. pct(player.attackMult),
         "    Magic multiplier: " .. pct(player.magicMult),
         "    Attack speed: " .. pct(player.attackSpeed + Warrior.carnageAttackSpeed() + Golems.attackSpeedBonus()),
-        "    Critical strike chance: " .. pct(math.min(1, player.critChance + Golems.critBonus()))
+        "    Crit chance: " .. pct(math.min(1, player.critChance + Golems.critBonus()))
             .. " (+" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " damage)",
         "    Cast speed: " .. pct(player.castSpeed),
         "",
-        "Relics (" .. #player.relics .. ")",
+        "Relic bonuses",
     }
     -- golem buffs that are up, just above the relics
     local buffs = Golems.describeBuffs()
@@ -2986,8 +2987,9 @@ function drawPauseMenu()
     relicLine(1 - bonus.cooldown, pct(1 - bonus.cooldown) .. " shorter cooldowns")
     relicLine(bonus.projectiles, "+" .. bonus.projectiles .. " projectile")
  
+    local spacing = math.min(18, (boxH - 55 - 24) / #stats)     -- clear of the footer however long
     for i, line in ipairs(stats) do
-        love.graphics.print(line, boxX + 24, boxY + 55 + (i - 1) * 18)
+        love.graphics.print(line, boxX + 24, boxY + 55 + (i - 1) * spacing)
     end
  
     -- Skills, actives first: name and tags, then any augments on a second line
@@ -3035,8 +3037,15 @@ function drawPauseMenu()
  
     section("active", "Active skills")
     section("passive", "Passive skills")
+
+    -- the relics you hold, in the room left under the skills
+    local footerY = boxY + boxH - 22
+    local mx, my = love.mouse.getPosition()
+    local drawRelicTip = RelicPanel.draw(player.relics, x, y, width, footerY - y - 4, mx, my)
+    love.graphics.setColor(1, 1, 1, 1)
  
-    love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
+    love.graphics.printf(footer, boxX, footerY, boxW, "center")
+    drawRelicTip()
 end
  
 local function drawScreen()

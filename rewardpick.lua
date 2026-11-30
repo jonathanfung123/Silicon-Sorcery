@@ -354,6 +354,7 @@ local function picture(name)
     end
     return pictures[name] or nil
 end
+RewardPick.picture = picture
 
 --
 -- Drawing

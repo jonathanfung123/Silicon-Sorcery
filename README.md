@@ -53,6 +53,8 @@ The main menu has **Start**, **Tutorial**, **Accomplishments**, **Skins**, **Rep
 
 The pause screen's skill tree tab lists your class's active skills on the left and shows its mastery tree on the right, gold where taken. Hover over a skill or a mastery to read what it does, its cooldown and tags, and for a locked mastery what it needs first.
 
+The first pause screen lists the relics you have found under your skills, each with its icon; hover over one to read its effect.
+
 Going to the main menu from the pause screen keeps your run: the menu then offers **Resume** and **New game**. The run is held only while the game is open; quitting, or starting a new run, discards it.
 
 **Skins** changes how each class looks, with a tab per class:
