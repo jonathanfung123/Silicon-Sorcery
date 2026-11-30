@@ -185,7 +185,9 @@ function Progression.draw(player, x, y, width, height)
             status, statusColor = "Mastery - locked", TEXT
             local names = {}
             for _, p in ipairs(hoveredNode.parents) do table.insert(names, p.def.name) end
-            if #names > 0 then
+            if hoveredNode.closedBy then
+                note = "Closed: you took " .. hoveredNode.closedBy .. "."
+            elseif #names > 0 then
                 note = "Take " .. (#names == 1 and names[1]
                     or table.concat(names, ", ", 1, #names - 1) .. " or " .. names[#names]) .. " first."
             end

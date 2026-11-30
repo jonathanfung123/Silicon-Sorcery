@@ -314,13 +314,15 @@ local function drawBow(x, y, angle, pull)
     love.graphics.setLineWidth(1)
 end
 
--- Drawn over the player. `charge` is how far back the bowstring is, 0 to 1.
-function Anim.drawWeapon(charge)
+-- Drawn over the player. `charge` is how far back the bowstring is, 0 to 1;
+-- `muzzle` is where a gun's flash goes, as { x, y }.
+function Anim.drawWeapon(charge, muzzle)
     local angle, fade = player.rotation, Anim.attackFade(player)
     if player.weapon == "bow" then
         drawBow(player.x, player.y, angle, math.max(0, math.min(1, charge)))
     elseif fade > 0.45 and (player.weapon == "gun" or player.weapon == "wand" or player.weapon == "focus") then
         local x, y = player.x + math.cos(angle) * 26, player.y + math.sin(angle) * 26
+        if player.weapon == "gun" and muzzle then x, y = muzzle[1], muzzle[2] end
         local size = (fade - 0.45) / 0.55
         if player.weapon == "gun" then      -- muzzle flash
             love.graphics.setColor(1, 0.85, 0.25, 0.95)

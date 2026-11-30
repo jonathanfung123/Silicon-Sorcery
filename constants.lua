@@ -31,6 +31,29 @@ C.SCREEN_FLASH_EDGE = 0.7       -- opacity of the red at the screen edges
 C.SCREEN_FLASH_EDGE_WIDTH = 60  -- how far the edge glow reaches in (pixels)
 C.MAX_DASH_DISTANCE = 150
 C.BASE_SHOOT_RATE = 0.5         -- seconds between shots
+
+-- The Gunslinger's weapons (gun.lua). `damage` is against one ordinary bullet,
+-- `interval` and `reload` are seconds before attack speed shortens them.
+C.GUNS = {
+    pistol   = { name = "Gun",              magazine = 10, interval = 0.12,  reload = 1.0, damage = 0.65 },
+    machine  = { name = "Machine Gun",      magazine = 50, interval = 0.075, reload = 2.5, damage = 0.55, spread = math.rad(4) },
+    launcher = { name = "Grenade Launcher", magazine = 4,  interval = 0.6,   reload = 1.8, damage = 1.1,  blast = 60, perMark = 0.5 },
+    siege    = { name = "Siege Launcher",   magazine = 6,  interval = 0.6,   reload = 2.0, damage = 1.4,  blast = 90, perMark = 0.7 },
+}
+C.GUN_REPEAT_AFTER = 0.2        -- holding this long starts firing again and again
+C.GUN_REST_REFILL = 1.2         -- a magazine refills after this long unused
+C.GUN_SWAP_TIME = 0.25
+C.GUN_CLOSE_AIM = 40            -- with the cursor this near, shots aim from the body
+C.GUNSMITH_RELOAD = 0.75        -- reload time with Gunsmith
+-- Bullets mark what they hit, and a grenade detonates the marks, adding the
+-- launcher's perMark for each. The launcher's damage is set so that about two
+-- grenades kill an ordinary monster, or one if it is marked.
+C.MARK_MAX = 10
+C.MARK_TIME = 4                 -- seconds the marks last after the latest hit
+C.GRENADE_RANGE = 300
+C.GRENADE_FLIGHT = 0.55         -- seconds in the air
+C.GRENADE_ARC = 70              -- how high it is lobbed (pixels)
+C.GRENADE_SPREAD = 40           -- between grenades lobbed together
 C.BASE_SPEED = 200
  
 -- The Brawler's ultimate, charged by dealing and taking damage (see brawler.lua)

@@ -25,6 +25,7 @@ local Anim = require 'anim'
 local Monsters = require 'monsters'
 local Screen = require 'screen'
 local Bow = require 'bow'
+local Gun = require 'gun'
 local Golems = require 'golems'
 local Gold = require 'gold'
 local Shop = require 'shop'
@@ -825,7 +826,7 @@ end
  
 -- The basic ranged attack. `power` is the bow's charge: it scales damage, speed and
 -- range together. The wand and gun always use 1 and have no range limit.
-local function fireVolley(aimAngle, power)
+local function fireVolley(aimAngle, power, fromX, fromY)   -- from the player, unless given
     local bow = player.weapon == "bow"
     local mods = Skills.mods(player, "basic")
     local count = 1 + mods.projectiles
@@ -847,7 +848,7 @@ local function fireVolley(aimAngle, power)
         -- charged arrows go through monsters: a medium one a few, a full one any number
         local pierce = bow and power > 1
             and (power >= C.BOW_MULT[3] and math.huge or C.BOW_PIERCE_MEDIUM) or nil
-        addProjectile(Classes.weapons[player.weapon].projectile, player.x, player.y, a, speed, 5,
+        addProjectile(Classes.weapons[player.weapon].projectile, fromX or player.x, fromY or player.y, a, speed, 5,
             mods.damage * power, { range = range, travelRemaining = range, power = power,
                                    pierceLeft = pierce, hitEnemies = pierce and {} or nil })
     end
@@ -861,8 +862,19 @@ local function looseArrows(power)
     fireVolley(math.atan2(mouseY - player.y, mouseX - player.x), power)
 end
 
+-- One shot of the Gunslinger's gun, `power` times an ordinary bullet
+local function gunShot(angle, power, x, y)
+    Anim.attack(player)
+    fireVolley(angle, power, x, y)
+end
+
+-- The Ranger and the Gunslinger fire with the left button, so their skills start on the right
+local function leftShoots()
+    return Bow.equipped() or Gun.equipped()
+end
+
 local function castLabels()
-    return Bow.equipped() and C.BOW_CAST_LABELS or C.CAST_LABELS
+    return leftShoots() and C.BOW_CAST_LABELS or C.CAST_LABELS
 end
 
 local function activeSkills()
@@ -1598,6 +1610,7 @@ local function startRound()
     Warrior.reset()
     Brawler.reset()
     Bow.reset()
+    Gun.reset()
     Cyber.startRound()
     -- every round starts with all abilities ready
     for _, s in ipairs(player.skills) do s.charge = 1 end
@@ -2096,6 +2109,7 @@ function love.keypressed(key)
     if key == "escape" or key == "e" then
         if love.update == love.gameplay then
             Bow.cancel()
+            Gun.cancel()
             love.update = love.paused
             pauseTab = "stats"
             pauseSelected = 1
@@ -2115,10 +2129,11 @@ function love.keypressed(key)
  
     if love.update == love.gameplay then
         if Dev.hotkey(key) then return end
-        local castKeys = Bow.equipped() and C.BOW_CAST_KEYS or C.CAST_KEYS
+        local castKeys = leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS
         if castKeys[key] then castSlot(castKeys[key]) end
-        if key == "lshift" or key == "rshift" then     -- does nothing for other classes
+        if key == "lshift" or key == "rshift" then     -- each does nothing for other classes
             Warrior.activateRage()
+            Gun.swap()
         end
         return
     end
@@ -2161,6 +2176,11 @@ function love.keypressed(key)
     end
 end
  
+-- Scrolling swaps the Gunslinger's weapon, like Shift
+function love.wheelmoved(x, y)
+    if love.update == love.gameplay and (x ~= 0 or y ~= 0) then Gun.scroll() end
+end
+ 
 function love.mousemoved(x, y)
     if love.update == love.menu then Menu.mousemoved(x, y) end
     if love.update == love.devmenu then Dev.mousemoved(x, y) end
@@ -2196,8 +2216,12 @@ function love.mousepressed(x, y, button)
             runPauseAction(pauseButtonAt(x, y))
         end
     elseif love.update == love.gameplay then
-        if Bow.equipped() then      -- left shoots, right casts the first skill
-            if button == 1 then Bow.press() elseif button == 2 then castSlot(1) end
+        if leftShoots() then        -- left shoots, right casts the first skill
+            if button == 1 then
+                if Bow.equipped() then Bow.press() else Gun.press() end
+            elseif button == 2 then
+                castSlot(1)
+            end
         elseif button == 1 or button == 2 then
             -- with Final Smash ready, holding left click charges it and a quick one still casts
             if button == 2 or not Brawler.press(function() castSlot(1) end) then castSlot(button) end
@@ -2247,7 +2271,6 @@ function love.load(args)
     Monsters.load()
  
     fireballImage, fireballAnimation, fireballW, fireballH = loadFireball("sprites/fireball.png", 0.1)
-    bulletImage, bulletAnimation, bulletW, bulletH = loadFireball("sprites/simple_bullet.png", 0.1)
     arrowImage, arrowAnimation, arrowW, arrowH = loadFireball("sprites/arrow.png", 0.1)
     orbImage, orbAnimation, orbW, orbH = loadFireball("sprites/orb.png", 0.15)
     giantFireballImage, giantFireballAnimation, giantFireballW, giantFireballH = loadFireball("sprites/giant_fireball.png", 0.1)
@@ -2268,6 +2291,7 @@ function love.load(args)
     Brawler.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Bow.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Cyber.setup({ damageEnemy = damageEnemy, getPower = getPower })
+    Gun.setup({ damageEnemy = damageEnemy, getPower = getPower, shoot = gunShot })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
     Golems.setup({ damageEnemy = damageEnemy, getDistance = getDistance, getPower = getPower })
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder, room = Enemies.room })
@@ -2406,6 +2430,7 @@ function resetGame()
     Golems.reset()
     Gold.reset()
     Cyber.reset()
+    Gun.reset()
     Desert.reset()
     spawnQueue = {}
     levelQueue = {}             -- the level of each enemy still to spawn
@@ -2547,7 +2572,6 @@ function love.gameplay(dt)
         playerSprites[player.spriteKey].animation:update(dt)
     end
     fireballAnimation:update(dt)
-    bulletAnimation:update(dt)
     arrowAnimation:update(dt)
     orbAnimation:update(dt)
     giantFireballAnimation:update(dt)
@@ -2793,7 +2817,8 @@ function love.gameplay(dt)
     local interval = isSword and Warrior.attackInterval() or isFists and Brawler.attackInterval()
         or C.BASE_SHOOT_RATE / (player.attackSpeed + Golems.attackSpeedBonus())   -- Wind Golem
     Bow.update(dt, looseArrows)            -- the bow does its own shooting
-    if not Bow.equipped() and shootTimer >= interval and not Levels.frozen(player.status)
+    Gun.update(dt, mouseX, mouseY)         -- ...and so do the Gunslinger's weapons
+    if not leftShoots() and shootTimer >= interval and not Levels.frozen(player.status)
         and not Brawler.charging() then
         shootTimer = 0
  
@@ -2877,6 +2902,7 @@ function love.gameplay(dt)
                         and not (b.hitEnemies and b.hitEnemies[e])
                         and getDistance(b.x, b.y, e.x, e.y) < b.radius + e.radius then
                         -- Pulse Cannon: bullets split into 2 fireballs on impact
+                        if b.kind == "bullet" then Gun.mark(e) end     -- for a grenade to detonate
                         if b.kind == "bullet" and Skills.on(player, "pulse_cannon") then
                             spawnPulseFireballs(b, e)
                         end
@@ -3025,7 +3051,7 @@ local function drawTutorial()
  
     heading("CONTROLS")
     entry("Move", "WASD.")
-    entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. Ranger: hold left click to charge a shot. Its skills: right click, Q, R, F.")
+    entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. Ranger: hold left click to charge a shot. Gunslinger: click or hold to fire, Shift or scroll swaps weapons, grenades detonate bullet marks. Their skills: right click, Q, R, F.")
     entry("Dash", "Space dashes to your cursor. Brawler: hold left click for Final Smash. Warrior: Shift for Rage.")
     entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana, no cooldowns.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
@@ -3434,16 +3460,20 @@ local function drawScreen()
     elseif status.slow > 0 then tr, tg, tb = 0.7, 0.85, 1 end
     love.graphics.setColor(tr, tg * (1 - 0.8 * flash), tb * (1 - 0.8 * flash), 1)
     local sprite = playerSprites[player.spriteKey]
+    -- the Gunslinger's sheet shows whichever weapon is in hand
+    local look = Gun.equipped() and Gun.look()
+    if look then sprite = playerSprites[player.spriteKey .. "_" .. look] or sprite end
     -- a swing or punch moves the sprite's own arm
     Anim.draw(player, sprite.image, 1.5, Warrior.armPose() or Brawler.armPose(sprite.image))
     love.graphics.setColor(1, 1, 1, 1)
     Warrior.drawEyes()                  -- red while raging
-    Anim.drawWeapon(Bow.equipped() and Bow.pull() or 0)
+    Anim.drawWeapon(Bow.equipped() and Bow.pull() or 0, Gun.equipped() and { Gun.muzzle() } or nil)
     Bow.draw()
     Bow.drawRain()
     Warrior.draw()
     Brawler.draw()
     Cyber.draw()
+    Gun.draw()
  
     -- Arcane Orbit orbs (giant fireball sprite as a placeholder)
     if Skills.on(player, "arcane_orbit") then
@@ -3509,6 +3539,7 @@ local function drawScreen()
         Anim.drawWarnings(e, Monsters.image(e))
     end
     Vampire.drawOverlay(defaultFont)
+    Gun.drawMarks()
     Effects.draw()
     Gold.draw()
     love.graphics.setColor(1, 1, 1, 1)
@@ -3544,9 +3575,9 @@ local function drawScreen()
     love.graphics.setColor(1, 1, 1, 1)
     for _, b in ipairs(bullets) do
         if b.kind == "bullet" then
-            bulletAnimation:draw(bulletImage, b.x, b.y, b.angle, 1, 1, bulletW / 2, bulletH / 2)
+            Gun.drawBullet(b.x, b.y, b.angle)
         elseif b.kind == "piercing_round" then
-            bulletAnimation:draw(bulletImage, b.x, b.y, b.angle, 1.5, 1.5, bulletW / 2, bulletH / 2)
+            Gun.drawBullet(b.x, b.y, b.angle, 1.4, true)
         elseif b.kind == "giant_fireball" then
             giantFireballAnimation:draw(giantFireballImage, b.x, b.y, b.angle, b.scale, b.scale, giantFireballW / 2, giantFireballH / 2)
         elseif ARROW_KINDS[b.kind] then
@@ -3755,6 +3786,7 @@ local function drawScreen()
  
     Warrior.drawMeter(screenHeight - 94)       -- Warriors have no mana either
     Brawler.drawMeter(screenHeight - 94)       -- Brawlers have no mana, so the place is free
+    Gun.drawHud(screenHeight - 94, screenWidth)     -- and so do Gunslingers
 
     if love.update == love.gameplay then Warrior.drawRageText() end
 

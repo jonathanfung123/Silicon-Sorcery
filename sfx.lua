@@ -87,6 +87,16 @@ local SOUNDS = {
         local crack = (noise:random() * 2 - 1) * 2 * math.max(0, 1 - t / 0.05)
         return (crack + 2.2 * state.rumble + glide(p, state, 120, 28)) * math.min(1, t / 0.003) * (1 - p) ^ 1.6
     end },
+    -- a gunshot: a sharp snap with a short thump under it
+    shot = { length = 0.09, volume = 0.35, gap = 0.04, make = function(t, p, state, noise)
+        local snap = (noise:random() * 2 - 1) * math.max(0, 1 - t / 0.03)
+        return (1.4 * snap + glide(p, state, 220, 70)) * (1 - p) ^ 2
+    end },
+    -- the grenade launcher: a hollow thunk
+    launch = { length = 0.2, volume = 0.55, gap = 0.1, make = function(t, p, state, noise)
+        local puff = (noise:random() * 2 - 1) * 0.5 * math.max(0, 1 - t / 0.05)
+        return (glide(p, state, 190, 60) + puff) * math.min(1, t / 0.004) * (1 - p) ^ 1.7
+    end },
 }
 
 local loaded = {}

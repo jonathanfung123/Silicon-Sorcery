@@ -71,7 +71,9 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Action | Control |
 | --- | --- |
 | Move | WASD or arrow keys |
-| Aim | Mouse (attacks fire automatically toward the cursor) |
+| Aim | Mouse (attacks fire automatically toward the cursor; the Gunslinger fires on click) |
+| Fire, or hold to keep firing (Gunslinger) | Left click |
+| Swap gun and grenade launcher (Gunslinger) | Shift or scroll |
 | Charge a bow shot (Ranger) | Hold left click, then let go |
 | Cast skills (Ranger) | Right click or 1, then Q or 2, R or 3, F or 4, and 5 |
 | Dash | Space (toward the cursor) |
@@ -113,7 +115,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard ign
 | Class | Attack |
 | --- | --- |
 | Wizard | A fireball every 0.5 s (AS), 1x M |
-| Gunslinger | A bullet every 0.5 s (AS), 1x P |
+| Gunslinger | Not automatic: see Gunslinger weapons below |
 | Brawler | A punch every 0.25 s (AS), 0.9x P, reach 50, 80° arc. Every third punch does double damage and knocks back. The dash hits everything it passes for 2x P, and you can't be hit while charging |
 | Warrior | A swing every 0.7 s (AS), 2.5x P, reach 80, 120° arc, with knockback |
 | Ranger | An arrow every 0.5 s (AS), 1x P. Arrows fly faster than bullets |
@@ -138,6 +140,19 @@ Tanks and bosses are never knocked back.
 
 ### Gunslinger (150 HP)
 
+**Gunslinger weapons.** Click to fire one shot, hold to keep firing, and press **Shift** or scroll to swap weapons. Skills are on right click, Q, R, F and 5. Each weapon has its own magazine, which reloads when empty and refills after 1.2 s unused. Attack speed shortens both the time between shots and reloading, and extra projectiles add bullets or grenades per shot. Damage is against one ordinary bullet (1x P).
+
+| Weapon | Rounds | Between shots | Reload | Damage |
+| --- | --- | --- | --- | --- |
+| Gun | 10 | 0.12 s | 1 s | 0.65x |
+| Machine Gun (mastery) | 50 | 0.075 s | 2.5 s | 0.55x, slight spread |
+| Grenade Launcher | 4 | 0.6 s | 1.8 s | 1.1x, radius 60, plus 0.5x a mark |
+| Siege Launcher (mastery) | 6 | 0.6 s | 2 s | 1.4x, radius 90, plus 0.7x a mark |
+
+Grenades arc up to 300 toward the cursor, pass over monsters and explode where they land. Your character holds whichever weapon is in hand, and the Machine Gun and Siege Launcher look different again, in every Gunslinger skin.
+
+**Mark and detonate.** Each bullet that hits a monster leaves a mark on it, up to 10, shown as pips overhead; they fade 4 s after the last hit. A grenade that catches a marked monster detonates them, adding the launcher's bonus for each (5x for all 10, or 7x with the Siege Launcher). Early on, it takes about two grenades to kill an ordinary monster, or one if it is marked. So tag a crowd with a bullet each and finish them with one grenade, or empty the gun into a tough target and swap while it reloads.
+
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
 | Orbital Strike | Active | 8.4 (AS) | 3 strikes after 1 s, evenly round the cursor so it is at their middle, radius 75, 3x P each. One extra strike per 100% attack speed above normal |
@@ -149,6 +164,9 @@ Tanks and bosses are never knocked back.
 | Pulse Cannon | Passive | - | 25% less damage. Bullets split into 2 fireballs on hit |
 | Rapid-fire Boots | Mastery | dash | Dash cooldown is divided by attack speed; each dash fires 2 bullets at the closest enemy |
 | Ricochet | Mastery | - | Bullets bounce to up to 2 more enemies at half damage |
+| Gunsmith | Mastery | - | Both weapons reload 25% faster |
+| Machine Gun | Mastery | - | After Gunsmith. Upgrades the gun; closes Siege Launcher |
+| Siege Launcher | Mastery | - | After Gunsmith. Upgrades the grenade launcher; closes Machine Gun |
 | Reinforced Bullets | Mastery | - | +60 armor, and a quarter of your armor counts as physical power |
 | Titanium Bioskeleton | Mastery | - | +30% damage reduction, +50 max HP, and 10 physical power for every skill you have when you take it, counting this one but not your starting skill |
 | Overclocked Servos | Mastery | - | +100% attack speed and +100% move speed |

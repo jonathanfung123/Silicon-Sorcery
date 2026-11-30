@@ -42,8 +42,12 @@ Classes.byId = {
         sprite = "Cybernetic",
         skillGroups = { "Cybernetic" },
         fillSkillChoices = true,    -- offer 2 skills from the one group
-        masteries = { "rapid_boots", "overclocked_servos", "ricochet", "reinforced_bullets", "titanium_bio" },
-        masteryParents = { overclocked_servos = "rapid_boots", titanium_bio = "reinforced_bullets" },
+        masteries = { "rapid_boots", "overclocked_servos", "ricochet", "reinforced_bullets", "titanium_bio",
+                      "gunsmith", "machine_gun", "siege_launcher" },
+        masteryParents = { overclocked_servos = "rapid_boots", titanium_bio = "reinforced_bullets",
+                           machine_gun = "gunsmith", siege_launcher = "gunsmith" },
+        -- the gun fork: taking one of these closes the other
+        masteryExclusive = { machine_gun = "siege_launcher", siege_launcher = "machine_gun" },
     },
     brawler = {
         id = "brawler",

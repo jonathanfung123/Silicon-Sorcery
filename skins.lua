@@ -20,6 +20,18 @@ local function oneSkin(key, id, name, path)
     return { id = id, name = name, sprites = { { key = key, path = "sprites/" .. path .. ".png" } } }
 end
 
+-- A Gunslinger skin: besides its sheet (holding the gun), one for each other weapon,
+-- named after it (see gun.lua's Gun.look)
+local GUN_LOOKS = { "machine", "launcher", "siege" }
+local function gunSkin(id, name, path)
+    local skin = oneSkin("Cybernetic", id, name, path)
+    for _, look in ipairs(GUN_LOOKS) do
+        table.insert(skin.sprites, { key = "Cybernetic_" .. look, path = "sprites/" .. path .. "_" .. look .. ".png",
+                                     variant = true })      -- not shown on the skin screen
+    end
+    return skin
+end
+
 -- `glove` and `band` color the fists drawn as it punches; `shot` is the fist on the class tile
 local function brawlerSkin(id, name, suffix, glove, band)
     local skin = oneSkin("Brawler", id, name, "brawler" .. suffix)
@@ -35,10 +47,10 @@ local CLASSES = {
         wizardSkin("battle_mage", "Battle Mage", "_battle_mage"),
     } },
     { name = "Cybernetic", label = "Gunslinger", skins = {
-        oneSkin("Cybernetic", "enforcer", "Enforcer", "cyber_enforcer"),
-        oneSkin("Cybernetic", "visor", "Visor", "cyber_wizard_visor"),
-        oneSkin("Cybernetic", "endoskeleton", "Endoskeleton", "cyber_endoskeleton"),
-        oneSkin("Cybernetic", "neon_hood", "Neon Hood", "cyber_wizard_neon_hood"),
+        gunSkin("enforcer", "Enforcer", "cyber_enforcer"),
+        gunSkin("visor", "Visor", "cyber_wizard_visor"),
+        gunSkin("endoskeleton", "Endoskeleton", "cyber_endoskeleton"),
+        gunSkin("neon_hood", "Neon Hood", "cyber_wizard_neon_hood"),
     } },
     { name = "Brawler", skins = {
         brawlerSkin("original", "Original", "", { 0.72, 0.75, 0.82 }, { 0.88, 0.28, 0.24 }),
@@ -285,7 +297,7 @@ function Skins.draw()
         love.graphics.rectangle("fill", x + 12, y + 12, w - 24, 150, 8, 8)
         love.graphics.setColor(1, 1, 1, 1)
         local first = skin.sprites[1].preview
-        if skin.sprites[2] then     -- both of the Wizard's forms, side by side
+        if skin.sprites[2] and not skin.sprites[2].variant then     -- both of the Wizard's forms, side by side
             local second = skin.sprites[2].preview
             first.animation:draw(first.image, x + 15, y + 55, 0, 2, 2)
             second.animation:draw(second.image, x + w - 79, y + 55, 0, 2, 2)

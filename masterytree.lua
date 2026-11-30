@@ -102,6 +102,8 @@ function MasteryTree.prepare(newClass, isTaken)
         local n = { id = id, def = def, card = RewardPick.skill(def),
                     parentIds = type(p) == "table" and p or (p and { p } or {}),
                     children = {}, taken = isTaken(id) }
+        local rival = (class.masteryExclusive or {})[id]
+        if rival and not n.taken and isTaken(rival) then n.closedBy = Skills.byId[rival].name end
         table.insert(nodes, n)
         byId[id] = n
     end
@@ -467,7 +469,9 @@ local function drawPanel()
     text(titleFont, s == "taken" and GOLD or s == "open" and OPEN or WHITE, def.name)
     local status = s == "taken" and "Mastery - taken" or s == "open" and "Mastery - available" or "Mastery - locked"
     text(smallFont, s == "locked" and LOCKED_TEXT or WHITE, status, 0.85)
-    if s == "locked" and #entry.parents > 0 then
+    if entry.closedBy then
+        text(smallFont, LOCKED_TEXT, "Closed: you took " .. entry.closedBy .. ".")
+    elseif s == "locked" and #entry.parents > 0 then
         local names, anyTaken = {}, false
         for _, p in ipairs(entry.parents) do
             table.insert(names, p.def.name)

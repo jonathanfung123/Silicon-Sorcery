@@ -13,6 +13,7 @@ local Sfx = require 'sfx'
 local Statue = require 'statue'
 local Records = require 'records'
 local MasteryTree = require 'masterytree'
+local Gun = require 'gun'
 
 local Castle = {}
 
@@ -25,8 +26,8 @@ local CHARACTERS = {
     },
     {
         id = "cyber", name = "Gunslinger", skin = "Cybernetic", color = { 1, 0.45, 0.35 },
-        shot = "sprites/simple_bullet.png", weapon = "Gun",
-        weaponText = "Shoots toward your cursor twice a second. Physical damage.",
+        shot = "bullet", weapon = "Gun and Launcher",
+        weaponText = "Click or hold to fire; bullets mark monsters. Shift to grenades, which detonate the marks.",
         classText = "You embrace the machines. Upgrades boost physical, not magic.",
     },
     {
@@ -105,7 +106,7 @@ local function load()
     }
     shots = {}
     for i, c in ipairs(CHARACTERS) do
-        if c.shot then
+        if c.shot and c.shot ~= "bullet" then      -- bullets are drawn by gun.lua
             local image = love.graphics.newImage(c.shot)
             image:setFilter("nearest", "nearest")
             local w, h = image:getDimensions()
@@ -497,6 +498,7 @@ local function sprite(c)
 end
 
 local function drawShot(i, x, y, angle, size)
+    if CHARACTERS[i].shot == "bullet" then return Gun.drawBullet(x, y, angle, size) end
     local s = shots[i]
     love.graphics.draw(s.image, s.quad, x, y, angle, size, size, s.w / 2, s.h / 2)
 end
@@ -531,12 +533,17 @@ local function drawCharacter(i, x, y, scale, showing)
     if not showing then return end
 
     if c.id == "wizard" or c.id == "cyber" then
+        -- shots leave the Gunslinger's muzzle (column 31, row 18.5 of the sheet)
+        local from, flash, level = x + 26 * k, x + 28 * k, y + 2 * k
+        if c.id == "cyber" then
+            from, flash, level = x + 15 * scale, x + 15 * scale, y + 2.5 * scale
+        end
         if t < 0.6 then
-            drawShot(i, x + (26 + 100 * t) * k, y + 2 * k, 0, k)
+            drawShot(i, from + 100 * t * k, level, 0, k)
         end
         if t < 0.15 then
             love.graphics.setColor(1, 0.8, 0.3, 0.9)
-            love.graphics.circle("fill", x + 28 * k, y + 2 * k, (4 + 40 * t) * k)
+            love.graphics.circle("fill", flash, level, (4 + 40 * t) * k)
         end
     elseif c.id == "brawler" and t > 0.15 and t < 0.5 then
         love.graphics.setColor(1, 1, 1, 1 - (t - 0.15) / 0.35)

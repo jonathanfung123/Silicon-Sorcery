@@ -116,6 +116,18 @@ Skills.list = {
       tags = { "projectile", "physical", "cooldown", "ranged" },
       text = "Your cannon hums, loaded with something sharper.",
       desc = "Fire three piercing rounds toward your cursor in a tight spread. Each round hits every enemy it passes through once." },
+    { id = "gunsmith", weapon = "gun", name = "Gunsmith", pool = "Cybernetic", type = "passive", icon = "hourglass",
+      tags = {},
+      text = "You strip your weapons down and build them back better.",
+      desc = "Your gun and grenade launcher reload 25% faster." },
+    { id = "machine_gun", weapon = "gun", name = "Machine Gun", pool = "Cybernetic", type = "passive", icon = "chevrons",
+      tags = {},
+      text = "The barrels start to spin.",
+      desc = "Your gun fires far faster with 50 rounds, each a little weaker, but takes longer to reload." },
+    { id = "siege_launcher", weapon = "gun", name = "Siege Launcher", pool = "Cybernetic", type = "passive", icon = "burst",
+      tags = {},
+      text = "Something much heavier unfolds from your shoulder.",
+      desc = "Your grenade launcher holds 6 shells with harder, wider explosions." },
     { id = "ricochet", name = "Ricochet", pool = "Cybernetic", type = "passive",
       tags = { "projectile", "physical", "ranged" },
       text = "Your rounds learn to find a second target.",
@@ -364,7 +376,14 @@ function Skills.on(player, id)
 end
 
 -- Whether a mastery's prerequisite is met: no parent, the parent, or any one of a list
+-- The mastery that shut this one out by being taken first, if any
+function Skills.closedBy(player, id)
+    local rival = (player.class.masteryExclusive or {})[id]
+    return rival and Skills.find(player, rival) and rival or nil
+end
+
 function Skills.parentsMet(player, id)
+    if Skills.closedBy(player, id) then return false end
     local parents = (player.class.masteryParents or {})[id]
     if not parents then return true end
     if type(parents) == "string" then return Skills.find(player, parents) ~= nil end
