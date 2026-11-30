@@ -67,12 +67,14 @@ function RewardPick.relic(rarity, relic)
              rarity = RELIC_RARITY[rarity.id] }
 end
 
--- The icon is the skill's main trait; its color says magic or physical
+-- Every skill has a picture of its own, named after its id. Without one, the shape is
+-- the skill's main trait and its color says magic or physical.
 function RewardPick.skill(def)
     local has = def.has
     return {
         title = def.name,
         detail = def.desc,
+        art = "skill_" .. def.id,
         icon = def.icon or has.stat and "up" or has.projectile and "arrows" or has.area and "rings"
             or has.cooldown and "hourglass" or "shield",
         iconColor = def.icon and ICON_COLOR[def.icon]
@@ -355,6 +357,21 @@ local function picture(name)
     return pictures[name] or nil
 end
 RewardPick.picture = picture
+
+-- For other screens: a card's picture at artScale, or failing that its shape at
+-- shapeScale, centred on (x, y). `tint` darkens either one, as for a locked node.
+function RewardPick.drawCardIcon(card, x, y, artScale, shapeScale, tint, shapeColor)
+    local r, g, b = 1, 1, 1
+    if tint then r, g, b = tint[1], tint[2], tint[3] end
+    local art = card.art and picture(card.art)
+    if art then
+        love.graphics.setColor(r, g, b, 1)
+        love.graphics.draw(art, x, y, 0, artScale, artScale, art:getWidth() / 2, art:getHeight() / 2)
+    else
+        local c = card.iconColor or shapeColor or { 1, 1, 1 }
+        icon(card.icon, { c[1] * r, c[2] * g, c[3] * b }, x, y, shapeScale)
+    end
+end
 
 --
 -- Drawing
