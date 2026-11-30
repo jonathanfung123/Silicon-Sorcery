@@ -15,13 +15,14 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from charsheet import (Character, OUTLINE, blank, direction, body_point, line, opaque,  # noqa: E402
-                       outline, project, stamp, CELL)
+                       outline, project, stamp, CELL, FLAT)
 
 SHOULDER_HEIGHT = 15
 SHOULDER_OUT = 6
 ARM = 6                     # shoulder to hand
-BLADE = 16
+BLADE = 20
 GRIP = 3
+TWO_HANDED = 2              # the heavy slash: hands near the middle, not at the shoulder
 
 
 # The colors of each part, as the body grids name them, for the Original skin
@@ -290,28 +291,44 @@ BODIES = {
 }
 
 
+def grip(facing, pose):
+    """Where the hands hold the sword for a pose, and the way the blade points."""
+    turn, elevation = pose[0], pose[1]
+    side = pose[2] if len(pose) > 2 else SHOULDER_OUT
+    sx, sy, sz = body_point(facing, side, 0, SHOULDER_HEIGHT)
+    dx, dy, dz = direction(facing, turn, elevation)
+    return sx + dx * ARM, sy + dy * ARM, max(sz - 6, sz + dz * ARM), dx, dy, dz
+
+
 class Warrior(Character):
     bodies = BODIES
     colors = ORIGINAL
     skins = SKINS
-    # (turn, elevation) in degrees: where the blade points from where the Warrior faces
-    # (positive toward its sword hand), and how far above level
+    # (turn, elevation[, side]) in degrees: where the blade points from where the Warrior
+    # faces (positive toward its sword hand), how far above level, and how far toward the
+    # sword hand the hands are (the shoulder unless given)
     rest = (35, 55)
+    # The forehand and backhand sweep the 120 degrees warrior.lua hits (SWING_ARC); the
+    # heavy slash comes straight down the middle of its narrower wedge
     attacks = [
         # first swing: forehand, from the sword side across
-        ("swing1a", (105, 15), False),
-        ("swing1b", (15, 0), True),
-        ("swing1c", (-75, -5), True),
+        ("swing1a", (60, 15), False),
+        ("swing1b", (0, 0), True),
+        ("swing1c", (-60, -5), True),
         # second swing: backhand, back across
-        ("swing2a", (-95, 10), False),
-        ("swing2b", (-5, 0), True),
-        ("swing2c", (85, -5), True),
-        # third swing: raised overhead, then brought straight down
-        ("swing3a", (20, 85), False),
-        ("swing3b", (0, 140), False),
-        ("swing3c", (0, 15), True),
-        ("swing3d", (0, -35), True),
+        ("swing2a", (-60, 10), False),
+        ("swing2b", (0, 0), True),
+        ("swing2c", (60, -5), True),
+        # third swing: raised overhead with both hands, then brought straight down
+        ("swing3a", (0, 80, TWO_HANDED), False),
+        ("swing3b", (0, 135, TWO_HANDED), False),
+        ("swing3c", (0, 20, TWO_HANDED), True),
+        ("swing3d", (0, -20, TWO_HANDED), True),
     ]
+    # warrior.lua's SWING_ARC and SWING_REACH, and the heavy slash's HEAVY_ARC and
+    # SWING_REACH * HEAVY_REACH_MULT, for the --hits previews
+    hits = {"swing1b": (120, 80), "swing1c": (120, 80), "swing2b": (120, 80), "swing2c": (120, 80),
+            "swing3c": (70, 96), "swing3d": (70, 96)}
 
     def retag(self, direction, x, y, ch):
         """The grids are drawn in the Original's colors, where the crest, tunic and cape
@@ -362,14 +379,13 @@ class Warrior(Character):
         arm = dict(pauldron=colors["E"], pauldron_dark=colors["G"], glove=colors["L"], glove_dark=colors["M"])
         arm.update(skin.get("arm", {}))
         sx, sy, sz = body_point(facing, SHOULDER_OUT, 0, SHOULDER_HEIGHT)
-        dx, dy, dz = direction(facing, *pose)
-        hx, hy, hz = sx + dx * ARM, sy + dy * ARM, max(sz - 6, sz + dz * ARM)
+        hx, hy, hz, dx, dy, dz = grip(facing, pose)
 
         def at(t):
-            return project(hx + dx * t, hy + dy * t, max(0, hz + dz * t))
+            return project(hx + dx * t, hy + dy * t, max(0, hz + dz * t), FLAT)
 
         layer = blank()
-        s, h = project(sx, sy, sz), project(hx, hy, hz)
+        s, h = project(sx, sy, sz, FLAT), project(hx, hy, hz, FLAT)
         tip = at(GRIP + BLADE)
         # blade, darker edge first, the bright spine over it
         line(layer, at(GRIP), tip, opaque(SWORD["edge"]), 2)
@@ -403,18 +419,16 @@ class Warrior(Character):
         """A solid crescent over the path the blade swept between two poses, brightest
         at the tip and at the newest end."""
         layer = blank()
-        sx, sy, sz = body_point(facing, SHOULDER_OUT, 0, SHOULDER_HEIGHT)
-        steps, tip = 60, ARM + GRIP + BLADE
+        steps, tip = 60, GRIP + BLADE
         for i in range(steps + 1):
             t = i / steps
-            turn = before[0] + (after[0] - before[0]) * t
-            elevation = before[1] + (after[1] - before[1]) * t
-            dx, dy, dz = direction(facing, turn, elevation)
-            reach = tip * 0.5
+            pose = tuple(b + (a - b) * t for b, a in zip(before, after))
+            hx, hy, hz, dx, dy, dz = grip(facing, pose)
+            reach = tip * 0.3
             while reach <= tip:
-                out = (reach - tip * 0.5) / (tip * 0.5)
+                out = (reach - tip * 0.3) / (tip * 0.7)
                 alpha = int(230 * (0.25 + 0.75 * t) * (0.3 + 0.7 * out))
-                x, y = project(sx + dx * reach, sy + dy * reach, max(0, sz + dz * reach))
+                x, y = project(hx + dx * reach, hy + dy * reach, max(0, hz + dz * reach), FLAT)
                 px, py = int(x), int(y)
                 if 0 <= px < CELL and 0 <= py < CELL and layer[py][px][3] < alpha:
                     layer[py][px] = (255, 255, 255, alpha)

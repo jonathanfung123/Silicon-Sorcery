@@ -66,6 +66,8 @@ by hand:
 ```sh
 python3 tools/warrior_sheet.py                  # every Warrior skin
 python3 tools/warrior_sheet.py --preview /tmp   # and enlarged copies to look at
+python3 tools/sheet_gif.py gifs                 # animated GIFs of every sheet
+python3 tools/sheet_gif.py --hits gifs          # with where each attack really hits
 ```
 
 `tools/charsheet.py` holds what every character shares: the directions, the walk, the
@@ -73,7 +75,8 @@ layout, drawing held things and horns, wings or a halo in 3D. To give a class a 
 
 1. Copy `tools/warrior_sheet.py`. Draw the body for S, SE, E, NE and N as 32x32 grids
    without anything in hand, set its colors and skins, and write `held` (what is in hand,
-   for a pose) and `attacks` (the frames after idle, walk1 and walk2).
+   for a pose) and `attacks` (the frames after idle, walk1 and walk2). Copy the class's
+   hit areas into `hits` and check the art against them with `sheet_gif.py --hits`.
 2. Run it, look at the preview, and commit the sheets with the script.
 3. In the class's module, register a pose for its weapon with `CharSheet.pose` to pick
    the attack frame and facing (return nothing to stand or walk toward the cursor).

@@ -80,6 +80,11 @@ local EYES = { { 14.5, 9.5 }, { 17.5, 9.5 } }
 local SHEET_EYES = { S = { { 29.5, 31.5 }, { 34.5, 31.5 } }, SE = { { 31.5, 31.5 }, { 36.5, 31.5 } },
                      E = { { 35.5, 31.5 } } }
 local WINDUP_SHOW = 0.1             -- seconds before a swing that it is drawn winding up
+local SLASH_INNER = 0.55            -- the slash over a sheet's swing starts at this share of the reach
+local SLASH_SPEED = 2.5             -- ...and sweeps the whole arc in this share of the time shown
+local SLASH_SEGMENTS = 16
+local SLASH_ALPHA = 0.55
+local SLAM_TIP = 0.5                -- the sheet's heavy slash lands at this share of its reach
 local HEAVY_WINDUP_SHOW = 0.25      -- the heavy slash raises the sword for longer
 local SKIN_EYES = { black_knight = { { 14, 10.5 }, { 18, 10.5 } } }
 
@@ -633,6 +638,30 @@ local function drawSword(angle, reach)
         angle + math.rad(45), reach / 68, reach / 68, 16, 16)
 end
 
+-- The forehand's or backhand's slash, over a sheet-drawn blade: a crescent out to the
+-- swing's real reach, sweeping across the area hit the way the blade swings
+local function drawSlash(fade)
+    local _, mirror = CharSheet.facing(swing.angle)
+    -- the forehand sweeps from the sword hand across, the backhand back; mirrored
+    -- art holds the sword in the other hand
+    local sweep = (swing.step == 2 and 1 or -1) * mirror
+    local from = swing.angle - sweep * swing.arc / 2
+    local swept = math.min(1, (1 - fade) * SLASH_SPEED)
+    local inner, outer = swing.reach * SLASH_INNER, swing.reach
+    for i = 0, SLASH_SEGMENTS - 1 do
+        local t0, t1 = i / SLASH_SEGMENTS, (i + 1) / SLASH_SEGMENTS
+        if t1 > swept then break end
+        local a0, a1 = from + sweep * swing.arc * t0, from + sweep * swing.arc * t1
+        local c0, s0, c1, s1 = math.cos(a0), math.sin(a0), math.cos(a1), math.sin(a1)
+        -- brightest at the leading edge, thinning toward where it started
+        love.graphics.setColor(1, 1, 1, SLASH_ALPHA * fade * (0.25 + 0.75 * t1 / swept))
+        love.graphics.polygon("fill", player.x + c0 * inner, player.y + s0 * inner,
+            player.x + c0 * outer, player.y + s0 * outer, player.x + c1 * outer, player.y + s1 * outer,
+            player.x + c1 * inner, player.y + s1 * inner)
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
 -- The angle of the blade partway through the swing being shown
 local function bladeAngle()
     return swing.angle - swing.arc / 2 + swing.arc * (1 - swing.timer / swing.show)
@@ -718,7 +747,9 @@ function Warrior.draw()
         drawSword(spin + math.pi, reach)
     elseif swing then
         local fade = swing.timer / swing.show
-        love.graphics.setColor(0.9, 0.95, 1, 0.4 * fade)
+        local sheet = CharSheet.drewHero()
+        -- the whole area hit, faint under the slash when the sheet draws the blade
+        love.graphics.setColor(0.9, 0.95, 1, (sheet and 0.18 or 0.4) * fade)
         if swing.arc >= 2 * math.pi then
             love.graphics.circle("fill", player.x, player.y, swing.reach)
         else
@@ -728,7 +759,7 @@ function Warrior.draw()
         love.graphics.setColor(1, 1, 1, 1)
         if swing.step == COMBO and not swing.spin then      -- the heavy slash lands
             local t = 1 - fade
-            local d = swing.reach * 0.7
+            local d = swing.reach * (sheet and SLAM_TIP or 0.7)
             love.graphics.setColor(1, 0.95, 0.85, 0.8 * fade)
             love.graphics.setLineWidth(3)
             love.graphics.circle("line", player.x + math.cos(swing.angle) * d,
@@ -736,7 +767,10 @@ function Warrior.draw()
             love.graphics.setLineWidth(1)
             love.graphics.setColor(1, 1, 1, 1)
         end
-        if CharSheet.drewHero() then return end     -- the sheet has the blade and its streak
+        if sheet then       -- the sheet has the blade; the slash shows how far it reaches
+            if swing.step < COMBO then drawSlash(fade) end
+            return
+        end
         local at = bladeAngle()
         -- the bright edge trailing the blade
         love.graphics.setColor(1, 1, 1, 0.85 * fade)

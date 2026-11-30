@@ -27,12 +27,16 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import png  # noqa: E402
 
-CELL = 64
+CELL = 80                   # room for a long weapon at full stretch
 BODY = 32
-BODY_AT = (16, 20)          # where the 32x32 body sits in its cell
-FEET = (32, 50)             # the point on the ground under the character, in a cell
-ORIGIN = (32, 36)           # the cell pixel at the character's position (the body's middle)
+BODY_AT = (24, 30)          # where the 32x32 body sits in its cell
+FEET = (40, 60)             # the point on the ground under the character, in a cell
+ORIGIN = (40, 46)           # the cell pixel at the character's position (the body's middle)
 DEPTH = 0.5                 # how much a step toward the viewer moves down the screen
+# Weapons are drawn without that squash: in the game an attack reaches as far up and
+# down the screen as across it, so a blade should look as long facing north as east
+FLAT = 1.0
+SCALE = 1.5                 # how large the game draws a sheet
 LEG_LIFT = 2
 HEAD_SIDE = 6               # from the middle of the head to the side of the helmet
 HEAD_HEIGHT = 23            # the side of the head, above the ground
@@ -114,8 +118,8 @@ def outline(layer):
 # 3D
 #
 
-def project(x, y, z):
-    return FEET[0] + x, FEET[1] + y * DEPTH - z
+def project(x, y, z, depth=DEPTH):
+    return FEET[0] + x, FEET[1] + y * depth - z
 
 
 def direction(facing, turn, elevation):
@@ -195,6 +199,8 @@ class Character:
     skins      {sheet name: dict(colors={...}, face=..., horns=..., wings=..., halo=...)}
     attacks    [(name, pose, smear)]: the character's own frames after MOVES
     rest       the pose held while standing and walking
+    hits       {attack frame: (arc in degrees, reach in game pixels)}: where the attack
+               really hits, copied from the class's module, only to draw it on previews
     held(facing, pose, skin)   -> (layer, in front of the body?) for what is in hand, or None
     swept(facing, before, after) -> layer streaking behind a frame with `smear`, or None
     retag(direction, x, y, letter) -> the letter to color it as, to split one color
@@ -206,6 +212,7 @@ class Character:
     skins = {}
     attacks = []
     rest = None
+    hits = {}
 
     def held(self, facing, pose, skin):
         return None
@@ -323,10 +330,13 @@ class Character:
         """sprites/<name>_sheet.lua: what charsheet.lua needs to read the sheet."""
         names = ", ".join('"%s"' % name for name, *_ in self.frames())
         rows = ", ".join('"%s"' % d for d, _ in DIRECTIONS)
+        hits = ", ".join("%s = { %g, %g }" % (name, arc, reach) for name, (arc, reach) in self.hits.items())
         return ("-- Made by tools/%s; the layout of the sheet beside it, for charsheet.lua\n"
                 "return { cell = %d, origin = { %d, %d }, rows = { %s },\n"
-                "         frames = { %s } }\n"
-                % (os.path.basename(sys.argv[0]), CELL, ORIGIN[0], ORIGIN[1], rows, names))
+                "         frames = { %s },\n"
+                "         -- for previews only (tools/sheet_gif.py --hits): arc, reach\n"
+                "         hits = { %s } }\n"
+                % (os.path.basename(sys.argv[0]), CELL, ORIGIN[0], ORIGIN[1], rows, names, hits))
 
     def run(self):
         """Writes sprites/<name>_sheet.png and its layout for every skin.
