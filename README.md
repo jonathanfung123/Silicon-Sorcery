@@ -45,6 +45,8 @@ You can also drag the project folder onto `love.exe`.
 love .
 ```
 
+The window opens at 1200x900 where there is room. Drag its edges to resize it, or go fullscreen; the game scales to fit, with black bars if the shape differs.
+
 ## How to play
 
 The main menu has **Start**, **Tutorial**, **Accomplishments**, **Skins**, **Replay story** (once you have seen the story) and **Quit**. Choose with **W** / **S** or the mouse, and confirm with **Enter**, **Space** or a click. **T** also opens the tutorial.
@@ -69,6 +71,7 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Charge a bow shot (Ranger) | Hold left click, then let go |
 | Cast skills (Ranger) | Right click or 1, then Q or 2, R or 3, F or 4, and 5 |
 | Dash | Space (toward the cursor) |
+| Fullscreen | Cmd or Alt with Enter, or F11 (Fn + F11 on a Mac) |
 | Final Smash (Brawler) or Rage (Warrior), when charged | Shift |
 | Cast active skills 1 and 2 | Left and right click, or 1 and 2 |
 | Cast active skills 3, 4 and 5 | Q, R and F, or 3, 4 and 5 |

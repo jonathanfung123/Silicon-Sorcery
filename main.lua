@@ -22,6 +22,7 @@ local Portal = require 'portal'
 local Vampire = require 'vampire'
 local Desert = require 'desert'
 local Anim = require 'anim'
+local Screen = require 'screen'
 local Bow = require 'bow'
 local Golems = require 'golems'
 local Melee = require 'melee'
@@ -1967,6 +1968,7 @@ end
 --
  
 function love.load(args)
+    Screen.setup()     -- first, so everything after sees an 800x600 screen
     sti = require 'libraries/sti'
     narrator = require 'libraries/narrator'
     camera = require 'libraries/camera'

@@ -423,6 +423,11 @@ local function animate(t)
 end
 
 -- Draws the map for a round. meadow draws the first map, which is a tiled one.
+-- Throws away the painted maps, which a change of window can wipe; they repaint when next drawn
+function Arenas.forget()
+    canvases = {}
+end
+
 function Arenas.draw(round, meadow)
     local index = Arenas.forRound(round)
     love.graphics.setColor(1, 1, 1, 1)
