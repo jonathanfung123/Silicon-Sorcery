@@ -131,6 +131,10 @@ C.RICOCHET_DAMAGE_MULT = 0.5       -- bounce hits deal 0.5x the bullet's damage
 -- Rounds
 C.WAVE_BASE_SIZE = 10                -- enemies in round 1
 C.WAVE_SIZE_STEP = 3                 -- extra enemies each round
+C.WAVE_SCALE = 0.85                  -- applied to the size the two above give
+C.MAX_ON_BOARD = 20                  -- slots; most enemies take 1 (see `slots` in ENEMY_TYPES)
+C.BATCH_SIZE = 5                     -- once full, slots to free before more of the wave comes
+C.BATCH_INTERVAL = 0.15              -- seconds between the enemies of such a batch
 C.BASE_SPAWNS_PER_SECOND = 2         -- spawn rate in round 1
 C.SPAWN_RATE_PER_ROUND = 0.08        -- extra spawns per second each round
 C.MAX_SPAWNS_PER_SECOND = 8          -- cap so it can't flood the screen
@@ -187,12 +191,12 @@ C.ENEMY_TYPES = {
     grunt   = { hp = 1,   damage = 1, speed = 150, radius = 16, tint = { 1, 1, 1 } },
     shooter = { hp = 0.8, damage = 1, speed = 120, radius = 16, tint = { 0.85, 0.45, 1 },
                 firstRound = 3, share = 0.10, shareStep = 0.02, maxShare = 0.25 },
-    tank    = { hp = 12,  damage = 2, speed = 60,  radius = 36, tint = { 0.8, 0.35, 0.35 },
+    tank    = { slots = 2, hp = 12,  damage = 2, speed = 60,  radius = 36, tint = { 0.8, 0.35, 0.35 },
                 firstRound = 6, share = 0.05, shareStep = 0.01, maxShare = 0.15 },
     boss    = Boss.TYPE,    -- leads every 5th round
-    vampire = { hp = 4,    damage = 1,   speed = 90,  radius = 22, tint = { 0.6, 0.05, 0.2 },
+    vampire = { hp = 4,    damage = 1,   speed = 90,  radius = 22, tint = { 0.6, 0.05, 0.2 }, slots = 2,
                 firstRound = 11, share = 0.04, shareStep = 0.005, maxShare = 0.10 },
-    bat     = { hp = 0.25, damage = 0.4, speed = 320, radius = 9,  tint = { 0.4, 0.15, 0.45 } },  -- summoned only
+    bat     = { hp = 0.25, damage = 0.4, speed = 320, radius = 9,  tint = { 0.4, 0.15, 0.45 }, slots = 0 },  -- summoned only; their vampire's slots cover them
 }
 -- Vampires keep their distance and call in bats, which circle the player and dive as a swarm
 C.VAMPIRE_FIRST_SUMMON = 1           -- seconds after walking on screen

@@ -84,7 +84,7 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Pick a class or reward tile | Click it, or A / D then Enter or Space |
 | Move the selection in menus | W (up) / S (down) |
 
-The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. Clearing a boss round restores half of your max health. Otherwise there is no automatic healing between rounds, and health regen stops while a portal is waiting for you: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. Killing the boss ends the round, even with other enemies still standing, and after the first four boss rounds you also take a node on your class's mastery tree, or a new active skill instead. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
+The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. Clearing a boss round restores half of your max health. Otherwise there is no automatic healing between rounds, and health regen stops while a portal is waiting for you: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. The board holds at most 20 monsters (tanks and vampires count as 2, bats don't count). When it is full, the rest of the wave waits until there is room for 5, then rushes in together; grunts summoned by tanks and bosses follow the same limit. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. Killing the boss ends the round, even with other enemies still standing, and after the first four boss rounds you also take a node on your class's mastery tree, or a new active skill instead. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
 
 Boons, relics, skills and augments are offered as tiles. A light blue shimmer marks a rare boon or rare relic, purple an epic relic, and a gold one with sparkles a doubled boon or legendary relic.
 
@@ -277,7 +277,7 @@ Monsters don't hurt you just by touching you (bats do). One in reach stops, rais
 
 **Monster levels**
 
-Every 5 rounds a tougher level joins the waves. All enemy types can have a level, shown by a pulsing glow. The newest level starts at a fifth of its first wave and grows to most of it.
+Every 5 rounds a tougher level joins the waves. All enemy types except bats can have a level, shown by a pulsing glow. A vampire's level isn't passed on to its bats, so their hits never poison, burn, shock or freeze. The newest level starts at a fifth of its first wave and grows to most of it.
 
 | Level | From round | Glow | Effect when it hits you |
 | --- | --- | --- | --- |

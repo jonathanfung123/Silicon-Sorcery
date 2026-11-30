@@ -1513,7 +1513,7 @@ end
 local function startRound()
     round = round + 1
     if round == 1 then Records.startRun(player.class.id) end
-    waveSize = C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)
+    waveSize = math.floor((C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)) * C.WAVE_SCALE + 0.5)
     if Boss.isBossRound(round) then
         local escorts = math.floor(waveSize * Boss.ESCORT_SHARE)
         spawnQueue = Enemies.buildSpawnQueue(escorts)
@@ -1533,6 +1533,7 @@ local function startRound()
     Portal.reset()
     Desert.reset()
     enemySpawnTimer = math.huge   -- the first enemy appears right away
+    Enemies.resetCrowd()
     shootTimer = 0
     Warrior.reset()
     Brawler.reset()
@@ -2023,7 +2024,7 @@ function love.load(args)
     Cyber.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
     Golems.setup({ damageEnemy = damageEnemy, getDistance = getDistance, getPower = getPower })
-    Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder })
+    Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder, room = Enemies.room })
     Desert.setup({ hurtPlayer = hurtPlayer })
     Vampire.setup({ spawnEnemy = Enemies.spawn, showHeal = function(x, y, amount)
         table.insert(damageNumbers, { x = x, y = y, text = "+" .. math.floor(amount), stat = "heal", timer = 0 })
@@ -2430,7 +2431,7 @@ function love.gameplay(dt)
  
     -- Spawn the rest of this wave
     enemySpawnTimer = enemySpawnTimer + dt
-    if toSpawn > 0 and enemySpawnTimer >= Enemies.getSpawnInterval() then
+    if toSpawn > 0 and Enemies.waveReady(spawnQueue[#spawnQueue] or "grunt", enemySpawnTimer) then
         enemySpawnTimer = 0
         toSpawn = toSpawn - 1
  

@@ -49,7 +49,7 @@ local function summon(vampire)
     for i = 1, count do
         local a = start + i * (2 * math.pi / count)
         local reach = vampire.radius + 12
-        spawnEnemy("bat", vampire.x + math.cos(a) * reach, vampire.y + math.sin(a) * reach, vampire.level)
+        spawnEnemy("bat", vampire.x + math.cos(a) * reach, vampire.y + math.sin(a) * reach, 1)     -- never levelled
         local bat = enemies[#enemies]
         bat.owner = vampire
         bat.summoned = true             -- extras, so they leave no potions

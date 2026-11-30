@@ -25,11 +25,11 @@ local SUMMON_COUNT = 4
 local SUMMON_MAX_ALIVE = 8          -- so a long fight can't flood the screen
 local BANNER_TIME = 2.5
 
-local spawnEnemy, throwBoulder      -- from main.lua
+local spawnEnemy, throwBoulder, room    -- from main.lua
 local bannerTimer = 0
 
 function Boss.setup(deps)
-    spawnEnemy, throwBoulder = deps.spawnEnemy, deps.throwBoulder
+    spawnEnemy, throwBoulder, room = deps.spawnEnemy, deps.throwBoulder, deps.room
 end
 
 function Boss.isBossRound(round)
@@ -96,7 +96,7 @@ local function summon(e)
     for _, other in ipairs(enemies) do
         if other.fromBoss then alive = alive + 1 end
     end
-    local count = math.min(SUMMON_COUNT, SUMMON_MAX_ALIVE - alive)
+    local count = math.min(SUMMON_COUNT, SUMMON_MAX_ALIVE - alive, room())
     if count <= 0 then return end
 
     local start = math.random() * 2 * math.pi
