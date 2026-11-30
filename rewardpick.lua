@@ -5,25 +5,29 @@
 -- rarity is nil, "blue", "purple" or "gold". `art` names a picture in
 -- sprites/icons; without one the tile draws the simple shape named by `icon`.
 
+local Runestone = require 'runestone'
+
 local RewardPick = {}
 
-local WIDTH, HEIGHT, GAP = 230, 400, 22     -- WIDTH shrinks when four have to fit
+local WIDTH, HEIGHT, GAP = 230, 422, 22     -- WIDTH shrinks when four have to fit
 local EDGE = 12                 -- space kept at the sides of the screen
-local TOP = 135
+local TOP = 128
 local LIFT = 12                 -- how far the highlighted tile rises
 local INPUT_DELAY = 0.4         -- so a dash with Space can't pick by accident
 
-local RARITY = {
-    blue = { 0.55, 0.8, 1 },
-    purple = { 0.8, 0.45, 1 },
-    gold = { 1, 0.82, 0.2 },
-}
 local WHITE = { 0.92, 0.92, 0.95 }
 
 local choices, heading = {}, ""
 local selected = 1
 local openedAt = 0
 local headingFont, titleFont, textFont
+local narrowTitleFont   -- for a name with a word too wide for titleFont
+local fitFonts          -- textFont, then smaller ones for descriptions too long for it
+
+-- Lettering to suit the stone (both under the SIL Open Font License; see fonts/)
+local CARVED = "fonts/Cinzel.ttf"      -- names and the heading: chiselled capitals
+local SCRIPT = "fonts/IMFell.ttf"      -- everything else: an old printed hand
+local WORDS_TOP, WORDS_HIGHEST = 152, 143   -- from the tile's top: below the runes
 
 --
 -- What each kind of choice looks like on its tile
@@ -103,9 +107,13 @@ end
 
 function RewardPick.open(list, title)
     if not headingFont then
-        headingFont = love.graphics.newFont(24)
-        titleFont = love.graphics.newFont(20)
-        textFont = love.graphics.newFont(15)
+        -- made fine enough to stay sharp when the window is enlarged
+        local function font(path, size) return love.graphics.newFont(path, size, "normal", 3) end
+        headingFont = font(CARVED, 24)
+        titleFont = font(CARVED, 20)
+        narrowTitleFont = font(CARVED, 15)
+        textFont = font(SCRIPT, 17)
+        fitFonts = { textFont, font(SCRIPT, 15), font(SCRIPT, 13), font(SCRIPT, 11) }
     end
     choices, heading = list, title
     selected = 1
@@ -377,60 +385,55 @@ end
 -- Drawing
 --
 
--- A four-pointed twinkle
-local function sparkle(x, y, size, alpha)
-    love.graphics.setColor(1, 0.97, 0.8, alpha)
-    polygon(x, y - size, x + size * 0.25, y, x, y + size, x - size * 0.25, y)
-    polygon(x - size, y, x, y - size * 0.25, x + size, y, x, y + size * 0.25)
+-- Words cut into the stone: a dark edge under them keeps them readable. `heavy`
+-- thickens the strokes, as a chisel would.
+local function inscribed(text, x, y, w, color, alpha, heavy)
+    love.graphics.setColor(0.05, 0.03, 0.04, 0.9)
+    for _, o in ipairs({ { 1.5, 1.5 }, { -1, 1 }, { 0, 2 }, { 0, -1 } }) do
+        love.graphics.printf(text, x + o[1], y + o[2], w, "center")
+    end
+    love.graphics.setColor(color[1], color[2], color[3], alpha or 1)
+    love.graphics.printf(text, x, y, w, "center")
+    if heavy then love.graphics.printf(text, x + 0.7, y, w, "center") end
 end
 
--- A band of light sweeping across a rare tile, plus twinkles on gold ones
-local function shimmer(c, i, x, y, w, h, time)
-    local color = RARITY[c.rarity]
-    local gold = c.rarity == "gold"
-    local sweep = ((time * 0.55 + i * 0.23) % 1.5) * (w + 160) - 120
-
-    love.graphics.setScissor(x + 3, y + 3, w - 6, h - 6)
-    love.graphics.setBlendMode("add")
-    for k, width in ipairs({ 54, 30, 10 }) do        -- soft edges, bright middle
-        local alpha = (gold and 0.11 or 0.075) * (k == 3 and 1.4 or 1)
-        local left = x + sweep - width / 2
-        love.graphics.setColor(color[1], color[2], color[3], alpha)
-        polygon(left + 60, y, left + 60 + width, y, left + width - 20, y + h, left - 20, y + h)
-    end
-    love.graphics.setBlendMode("alpha")
-    if gold then
-        local spots = { { 0.13, 0.09 }, { 0.87, 0.17 }, { 0.09, 0.31 }, { 0.9, 0.34 }, { 0.12, 0.82 }, { 0.88, 0.88 } }
-        for k, p in ipairs(spots) do
-            local glow = math.max(0, math.sin(time * 3 + k * 1.7 + i))
-            sparkle(x + p[1] * w, y + p[2] * h, 4 + 5 * glow, glow)
-        end
-    end
-    love.graphics.setScissor()
+local function height(font, text, width)
+    local _, lines = font:getWrap(text, width)
+    return math.max(1, #lines) * font:getHeight()
 end
 
-local function drawTile(i, c, time)
+-- Where the words go on a tile w wide and h tall, measured from its top: the name and
+-- description sit midway between the runes and the label at the foot. A long
+-- description moves up, and takes smaller lettering if it still wouldn't fit. A name
+-- too wide for the tile in one word does the same.
+function RewardPick.layout(c, w, h)
+    local tw = w - 42        -- clear of the carved border
+    local titleFace = titleFont
+    for word in c.title:gmatch("%S+") do
+        if titleFont:getWidth(word) > tw then titleFace = narrowTitleFont end
+    end
+    local titleHeight = height(titleFace, c.title, tw)
+
+    local font, tagTop, block
+    for _, try in ipairs(fitFonts) do
+        font = try
+        tagTop = h - 18 - height(font, c.tag or "", tw)
+        block = titleHeight + 6 + height(font, c.detail or "", tw)
+        if WORDS_HIGHEST + block <= tagTop then break end
+    end
+    local spare = tagTop - 4 - WORDS_TOP - block
+    local top = spare > 0 and WORDS_TOP + spare * 0.45 or math.max(WORDS_HIGHEST, tagTop - block)
+    return { x = 21, width = tw, title = top, detail = top + titleHeight + 6, font = font,
+             titleFont = titleFace, tag = tagTop, bottom = top + block }
+end
+
+local function drawTile(i, c)
     local x, y, w, h = rect(i)
     local chosen = i == selected
     if chosen then y = y - LIFT end
-    local rarity = RARITY[c.rarity]
-    local border = rarity or WHITE
-    local pulse = 0.5 + 0.5 * math.sin(time * 4 + i)
+    local light = Runestone.color(c.rarity)
 
-    if rarity then                      -- glow around rare tiles
-        for k = 1, 3 do
-            love.graphics.setColor(rarity[1], rarity[2], rarity[3], (0.1 + 0.12 * pulse) / k)
-            love.graphics.setLineWidth(4)
-            love.graphics.rectangle("line", x - k * 3, y - k * 3, w + k * 6, h + k * 6, 14, 14)
-        end
-    end
-
-    love.graphics.setColor(chosen and 0.17 or 0.08, chosen and 0.17 or 0.08, chosen and 0.23 or 0.12, 0.97)
-    love.graphics.rectangle("fill", x, y, w, h, 12, 12)
-    love.graphics.setColor(border[1], border[2], border[3], (rarity or chosen) and 1 or 0.45)
-    love.graphics.setLineWidth(chosen and 5 or 2)
-    love.graphics.rectangle("line", x, y, w, h, 12, 12)
-    love.graphics.setLineWidth(1)
+    Runestone.draw(x, y, w, h, i, c.rarity, chosen)
 
     local art = c.art and picture(c.art)
     if art then
@@ -438,30 +441,24 @@ local function drawTile(i, c, time)
         love.graphics.draw(art, math.floor(x + w / 2), y + 78, 0, ART_SCALE, ART_SCALE,
             art:getWidth() / 2, art:getHeight() / 2)
     else
-        icon(c.icon, c.iconColor or ICON_COLOR[c.icon] or border, x + w / 2, y + 78, 1)
+        icon(c.icon, c.iconColor or ICON_COLOR[c.icon] or light, x + w / 2, y + 78, 1)
     end
 
-    local tx, tw = x + 14, w - 28
-    love.graphics.setFont(titleFont)
-    love.graphics.setColor(border[1], border[2], border[3], 1)
-    local _, titleLines = titleFont:getWrap(c.title, tw)
-    love.graphics.printf(c.title, tx, y + 142, tw, "center")
+    local at = RewardPick.layout(c, w, h)
+    local tx, tw = x + at.x, at.width
+    local parchment = { 0.95, 0.9, 0.78 }
+    love.graphics.setFont(at.titleFont)
+    inscribed(c.title, tx, y + at.title, tw, c.rarity and light or parchment, 1, true)
 
-    love.graphics.setFont(textFont)
-    love.graphics.setColor(1, 1, 1, 1)
-    love.graphics.printf(c.detail or "", tx, y + 152 + #titleLines * titleFont:getHeight(), tw, "center")
+    love.graphics.setFont(at.font)
+    inscribed(c.detail or "", tx, y + at.detail, tw, { 0.97, 0.94, 0.86 })
 
-    love.graphics.setColor(border[1], border[2], border[3], rarity and 1 or 0.65)
-    local _, tagLines = textFont:getWrap(c.tag or "", tw)
-    love.graphics.printf(c.tag or "", tx, y + h - 14 - math.max(1, #tagLines) * textFont:getHeight(), tw, "center")
-
-    if rarity then shimmer(c, i, x, y, w, h, time) end
+    love.graphics.setFont(at.font)
+    inscribed(c.tag or "", tx, y + at.tag, tw, c.rarity and light or parchment, c.rarity and 1 or 0.75)
 end
 
 function RewardPick.draw()
     local screenWidth, screenHeight = love.graphics.getDimensions()
-    local time = love.timer.getTime()
-
     love.graphics.setColor(0, 0, 0, 0.72)
     love.graphics.rectangle("fill", 0, 0, screenWidth, screenHeight)
 
@@ -469,7 +466,7 @@ function RewardPick.draw()
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.printf(heading, 40, 82, screenWidth - 80, "center")
 
-    for i, c in ipairs(choices) do drawTile(i, c, time) end
+    for i, c in ipairs(choices) do drawTile(i, c) end
 
     love.graphics.setFont(textFont)
     love.graphics.setColor(1, 1, 1, 0.65)
