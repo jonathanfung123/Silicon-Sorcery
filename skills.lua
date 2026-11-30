@@ -12,7 +12,7 @@ local MIN_COOLDOWN_MULT = 0.40      -- cooldowns never drop below this share of 
 local MULTI_SHOT_PROJECTILES = 2    -- Multi-shot: added to every projectile skill and the basic attack
 
 -- Fields that only some skills have:
---   weapon:   the weapon ("wand", "gun", "bow", "sword", "fists", "focus" or "scepter") that must be equipped to use the skill
+--   weapon:   the weapon ("wand", "gun", "bow", "sword", "fists", "focus", "scepter" or "hammer") that must be equipped to use the skill
 --   priest:   also offered to the Priest, whatever its pool (see Skills.inGroup)
 --   cooldown: seconds to recharge. A class that uses mana (the Wizard) pays mana for active
 --             skills instead, MANA_PER_COOLDOWN for each second, with only a short cooldown
@@ -348,6 +348,26 @@ Skills.list = {
       text = "Your faith makes every blessing stronger.",
       desc = "Your auras' buffs and debuffs are 25% stronger." },
 
+    -- Dwarf (hammer only; no "projectile" tags: it never shoots)
+    { id = "fissure", weapon = "hammer", name = "Fissure", short = "Fissure", pool = "Dwarf", type = "active",
+      cooldown = 8, tags = { "physical", "area", "cooldown", "melee" },
+      text = "The ground splits where your hammer falls.",
+      desc = "Bring the hammer down toward the cursor, damaging enemies in a cone. Cracks stay in the ground for 2 seconds, slowing and damaging enemies on them." },
+    { id = "earthquake", weapon = "hammer", name = "Earthquake", short = "Quake", pool = "Dwarf", type = "active",
+      cooldown = 10, icon = "burst", tags = { "physical", "area", "cooldown", "melee" },
+      text = "The mountain remembers your name.",
+      desc = "Slam the ground, damaging enemies in a small circle around you. The quake repeats 2 times, each bigger and stronger than the last." },
+
+    -- Dwarf masteries (listed in classes.lua)
+    { id = "big_heart", name = "Small Body, Big Heart", pool = "Dwarf", type = "passive", icon = "heart",
+      tags = {},
+      text = "There is more to you than meets the eye.",
+      desc = "Gain 50 max HP. 10% of your max HP is added to your physical power." },
+    { id = "aftershock", name = "Aftershock", pool = "Dwarf", type = "passive", icon = "burst",
+      tags = {},
+      text = "Every blow you strike echoes through the stone.",
+      desc = "Your skills go off again shortly after. A repeated Fissure starts from the same place and aims at a different nearby enemy. Earthquake gains another repeat." },
+
     -- Warrior masteries (listed in classes.lua)
     { id = "executioner", weapon = "sword", name = "Executioner", pool = "Warrior", type = "passive",
       tags = { "melee" },
@@ -410,6 +430,7 @@ Skills.basic = {
     focus = { tags = { "projectile", "magic", "ranged" } },
     -- extra projectiles are extra beams, each to the next closest enemy
     scepter = { tags = { "projectile", "magic", "ranged" } },
+    hammer = { tags = { "physical", "area", "melee" } },
 }
 
 local function tagSet(tags)

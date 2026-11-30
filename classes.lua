@@ -1,12 +1,13 @@
 -- What each class starts with. Keys match the `origin` values in scripts/intro.ink.
 --
--- weapon:    "wand", "gun", "bow", "sword", "fists", "focus" or "scepter" (see Classes.weapons)
+-- weapon:    "wand", "gun", "bow", "sword", "fists", "focus", "scepter" or "hammer" (see Classes.weapons)
 -- stats:     fields of the player table to overwrite at the start of the run
 -- masteries: skill ids only this class can activate, one at a time at the mastery rounds.
 --            The order sets where each branch sits on the mastery tree.
 -- masteryParents: mastery id -> the mastery that must be taken first, or a list of masteries
 --            of which any one will do. Masteries without
 --            one branch straight from the tree's start node.
+-- fixedAttackSpeed: attack speed upgrades and relics are never offered
  
 local Classes = {}
  
@@ -20,6 +21,7 @@ Classes.weapons = {
     fists = { damageType = "physical" },
     focus = { projectile = "orb",      damageType = "magic" },
     scepter = { damageType = "magic" },     -- a beam, not a projectile (see priest.lua)
+    hammer = { damageType = "physical" },   -- slams in a rectangle (see dwarf.lua)
 }
  
 Classes.byId = {
@@ -139,6 +141,21 @@ Classes.byId = {
                            pious = { "divinity", "transcendence", "sanctity" } },
         upgradeText = {
             fire_rate = { name = "Swift Prayer", text = "Your scepter's light pulses faster." },
+        },
+    },
+    dwarf = {
+        id = "dwarf",
+        name = "Dwarf",
+        weapon = "hammer",
+        sprite = "Dwarf",
+        skillGroups = { "Dwarf" },
+        fillSkillChoices = true,
+        fixedAttackSpeed = true,    -- one slam every 1.5 seconds, always
+        stats = { maxHp = 200, defense = 30, speed = 170, attackPower = 20 },
+        pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
+        masteries = { "big_heart", "aftershock" },
+        upgradeText = {
+            attack_power = { name = "Heavier Head", text = "Your hammer lands like a rockfall." },
         },
     },
 }
