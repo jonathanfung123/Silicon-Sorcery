@@ -1,0 +1,57 @@
+-- How grunts, shooters, tanks and bosses look: one design for each monster level,
+-- drawn as a body and a separate arm that swings (see anim.lua). Shooters and tanks
+-- wear the grunt's design under their own tint.
+
+local Anim = require 'anim'
+
+local Monsters = {}
+
+-- px, py: the shoulder; length: from it to the hand; rest: the way the arm points
+-- as drawn, in radians. Arms that hang need their own raised and struck angles.
+local function level(px, py, length)
+    return { px = px, py = py, length = length, rest = 0 }
+end
+local function hanging(name, px, py)
+    return { name = name, px = px, py = py, length = 18, rest = math.pi / 2, up = -2.5, down = -0.9,
+             grow = 1.1, shrink = 0.85 }
+end
+
+local MINIONS = {       -- by monster level
+    { name = "drone",   arm = level(22, 19, 8) },
+    { name = "trooper", arm = level(23, 20, 7) },
+    { name = "ghoul",   arm = level(22, 18, 7) },
+    { name = "imp",     arm = level(22, 19, 8) },
+    { name = "cryo",    arm = level(22, 19, 8) },
+}
+
+-- bosses are drawn a little smaller than their art, to sit nearer their hitbox
+local staff = { px = 40, py = 25, length = 12, rest = -math.pi / 2, up = -0.5, down = 1.2,
+                grow = 1.05, shrink = 0.85 }
+local BOSSES = {
+    { name = "siege",    arm = hanging("siege", 41, 17) },
+    { name = "overlord", arm = staff },
+    { name = "demon",    arm = hanging("demon", 41, 20) },
+    { name = "colossus", arm = hanging("colossus", 41, 20) },
+    { name = "warden",   arm = hanging("warden", 41, 21) },
+}
+
+local function load(design)
+    local path = "sprites/monsters/" .. design.name .. ".png"
+    local body = love.graphics.newImage(path)
+    local arm = love.graphics.newImage("sprites/monsters/" .. design.name .. "_arm.png")
+    Anim.registerMonster(body, arm, path, design.arm)
+    design.image = body
+end
+
+function Monsters.load()
+    for _, design in ipairs(MINIONS) do load(design) end
+    for _, design in ipairs(BOSSES) do load(design) end
+end
+
+-- The body image of this enemy, which Anim.draw takes
+function Monsters.image(e)
+    local list = e.kind == "boss" and BOSSES or MINIONS
+    return list[e.level or 1].image
+end
+
+return Monsters

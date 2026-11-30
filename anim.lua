@@ -56,65 +56,67 @@ end
 local ARM_UP, ARM_DOWN = -1.9, 0.9      -- radians; 0 is how the arm is drawn, level
 local ARM_GROW = 1.3                    -- the swinging arm is drawn a little larger
 
--- Works out where the legs are in a sheet, so call once for each character image.
--- `arm`, for a sheet with an arm that can swing: the frame it is cleanest in, the
--- rectangle holding it, the shoulder it turns about and how far the hand is from it.
-function Anim.register(image, path, arm)
-    local data = love.image.newImageData(path)
+-- Where a figure's legs are: the row they start at and the column between them
+local function findLegs(data)
+    local size = data:getWidth()
+    local function solid(x, y)
+        local _, _, _, alpha = data:getPixel(x, y)
+        return alpha > 0.5
+    end
     local bottom, columns, count = 0, 0, 0
-    for y = 0, FRAME - 1 do
-        for x = 0, FRAME - 1 do
-            local _, _, _, a = data:getPixel(x, y)
-            if a > 0.5 then bottom = math.max(bottom, y) end
+    for y = 0, size - 1 do
+        for x = 0, size - 1 do
+            if solid(x, y) then bottom = math.max(bottom, y) end
         end
     end
-    local hip = bottom - LEG_ROWS + 1
+    local hip = bottom - math.floor(LEG_ROWS * size / FRAME + 0.5) + 1
     for y = hip, bottom do
-        for x = 0, FRAME - 1 do
-            local _, _, _, a = data:getPixel(x, y)
-            if a > 0.5 then columns, count = columns + x + 0.5, count + 1 end
+        for x = 0, size - 1 do
+            if solid(x, y) then columns, count = columns + x + 0.5, count + 1 end
         end
     end
-    local split = count > 0 and math.floor(columns / count + 0.5) or FRAME / 2
+    return hip, count > 0 and math.floor(columns / count + 0.5) or size / 2
+end
+
+-- The leg and body pieces of a one frame image
+local function pieces(size, hip, split)
+    return {
+        body = love.graphics.newQuad(0, 0, size, hip, size, size),
+        left = love.graphics.newQuad(0, hip, split, size - hip, size, size),
+        right = love.graphics.newQuad(split, hip, size - split, size - hip, size, size),
+    }
+end
+
+-- Call once for each of the player's sheets
+function Anim.register(image, path)
+    -- the first frame is the one held; legs are measured from it
+    local data = love.image.newImageData(path)
+    local first = love.image.newImageData(FRAME, FRAME)
+    first:paste(data, 0, 0, 0, 0, FRAME, FRAME)
+    local hip, split = findLegs(first)
 
     local w, h = image:getDimensions()
-    local frames = {}
-    for i = 1, 4 do
-        local fx, fy = (i - 1) % 2 * FRAME, math.floor((i - 1) / 2) * FRAME
-        frames[i] = {
-            body = love.graphics.newQuad(fx, fy, FRAME, hip, w, h),
-            left = love.graphics.newQuad(fx, fy + hip, split, FRAME - hip, w, h),
-            right = love.graphics.newQuad(fx + split, fy + hip, FRAME - split, FRAME - hip, w, h),
-        }
-    end
-    sheets[image] = { frames = frames, hip = hip, split = split }
+    sheets[image] = { hip = hip, split = split, size = FRAME, quads = {
+        body = love.graphics.newQuad(0, 0, FRAME, hip, w, h),
+        left = love.graphics.newQuad(0, hip, split, FRAME - hip, w, h),
+        right = love.graphics.newQuad(split, hip, FRAME - split, FRAME - hip, w, h),
+    } }
 
     local boxes = PLAYER_ARMS[path:match("([%w_]+)%.png$")]
     if boxes then
-        local quads = {     -- the same legs, for an image that is one frame
-            body = love.graphics.newQuad(0, 0, FRAME, hip, FRAME, FRAME),
-            left = love.graphics.newQuad(0, hip, split, FRAME - hip, FRAME, FRAME),
-            right = love.graphics.newQuad(split, hip, FRAME - split, FRAME - hip, FRAME, FRAME),
-        }
-        sheets[image].cut, sheets[image].cutQuads = cutArms(data, boxes, (image:getFilter())), quads
+        sheets[image].cut = cutArms(data, boxes, (image:getFilter()))
+        sheets[image].cutQuads = pieces(FRAME, hip, split)     -- the same legs, for a one frame image
     end
-    if not arm then return end
+end
 
-    -- the same frame again in pieces that leave the arm out
-    local fx, fy = (arm.frame - 1) % 2 * FRAME, math.floor((arm.frame - 1) / 2) * FRAME
-    local function piece(x, y, pw, ph)
-        return { quad = love.graphics.newQuad(fx + x, fy + y, pw, ph, w, h), x = x, y = y }
-    end
-    sheets[image].arm = {
-        quad = love.graphics.newQuad(fx + arm.x, fy + arm.y, arm.w, arm.h, w, h),
-        x = arm.x, y = arm.y, px = arm.px, py = arm.py, length = arm.length,
-        body = {
-            piece(0, 0, FRAME, arm.y),
-            piece(0, arm.y, arm.x, arm.h),
-            piece(0, arm.y + arm.h, FRAME, hip - arm.y - arm.h),
-        },
-        frame = frames[arm.frame],
-    }
+-- A monster: its body, and its arm drawn apart so it can swing. `spec` is from monsters.lua.
+function Anim.registerMonster(body, armImage, path, spec)
+    body:setFilter("linear", "linear")
+    armImage:setFilter("linear", "linear")
+    local size = body:getWidth()
+    local hip, split = findLegs(love.image.newImageData(path))
+    sheets[body] = { hip = hip, split = split, size = size, quads = pieces(size, hip, split),
+                     arm = armImage, spec = spec }
 end
 
 local function mix(from, to, t)
@@ -134,20 +136,21 @@ end
 
 -- Where a monster's swinging arm is, or nil while it just hangs as drawn. It rises,
 -- then comes down at the end of the wind-up: the moment it is down is the hit.
-function Anim.armAngle(e)
+function Anim.armAngle(e, up, down)
+    up, down = up or ARM_UP, down or ARM_DOWN
     local m = e.melee
     if m then
         if m.phase == "windup" then
             if m.time > C.ENEMY_SWING then
-                return mix(0, ARM_UP, (C.ENEMY_WINDUP - m.time) / (C.ENEMY_WINDUP - C.ENEMY_SWING) * 1.5)
+                return mix(0, up, (C.ENEMY_WINDUP - m.time) / (C.ENEMY_WINDUP - C.ENEMY_SWING) * 1.5)
             end
-            return mix(ARM_UP, ARM_DOWN, 1 - m.time / C.ENEMY_SWING)
+            return mix(up, down, 1 - m.time / C.ENEMY_SWING)
         end
         local since = C.ENEMY_RECOVER - m.time
-        if since < C.ENEMY_STRIKE_SHOW then return ARM_DOWN end
+        if since < C.ENEMY_STRIKE_SHOW then return down end
     end
     local t = throwing(e)
-    if t then return mix(0, ARM_UP, t * 2) end
+    if t then return mix(0, up, t * 2) end
 end
 
 local function state(actor)
@@ -206,43 +209,72 @@ function Anim.inSpriteSpace(actor, scale, draw)
     love.graphics.pop()
 end
 
-local function drawLegs(sheet, image, quads, step)
-    love.graphics.draw(image, quads.left, 0, sheet.hip - math.max(0, step) * LEG_LIFT)
-    love.graphics.draw(image, quads.right, sheet.split, sheet.hip - math.max(0, -step) * LEG_LIFT)
+-- Keeps pixel art sharp and even at any size: each art pixel stays one flat square,
+-- with only the single screen pixel on its edge blended. Plain enlarging would smear
+-- the art, and nearest-neighbour makes some pixels wider than others.
+local CRISP = [[
+    extern vec2 size;
+    vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+        vec2 pixel = uv * size;
+        vec2 edge = floor(pixel + 0.5);
+        pixel = edge + clamp((pixel - edge) / fwidth(pixel), -0.5, 0.5);
+        return Texel(tex, pixel / size) * color;
+    }
+]]
+local crisp
+
+-- Draws with that shader, unless the caller has one on already (the red hit flash)
+local function sharply(image, draw)
+    if love.graphics.getShader() then return draw() end
+    crisp = crisp or love.graphics.newShader(CRISP)
+    crisp:send("size", { image:getDimensions() })
+    love.graphics.setShader(crisp)
+    draw()
+    love.graphics.setShader()
 end
 
--- Draws a character's current frame centred on it, in the current color.
+local function drawLegs(sheet, image, quads, step)
+    local lift = LEG_LIFT * sheet.size / FRAME
+    love.graphics.draw(image, quads.left, 0, sheet.hip - math.max(0, step) * lift)
+    love.graphics.draw(image, quads.right, sheet.split, sheet.hip - math.max(0, -step) * lift)
+end
+
+-- Draws a character centred on it, in the current color. `scale` is for 32 pixel art.
 -- `pose` moves one of the player's own arms: { side = "left" or "right", turn, dx, dy, grow },
 -- with dx and dy in sprite pixels.
 function Anim.draw(actor, image, scale, pose)
     local sheet = sheets[image]
-    local swing = sheet.arm
-    local angle = swing and actor.kind and Anim.armAngle(actor)
-    -- one frame is held: the sheet's idle loop shifts the whole figure about.
-    -- Monsters use the frame with the arm level, the one the swing is cut from.
-    local quads = swing and swing.frame or sheet.frames[1]
+    local spec = sheet.spec
     local cut = pose and sheet.cut and sheet.cut[pose.side]
     local step, face = Anim.pose(actor)
+    if spec then scale = scale * FRAME / sheet.size * (spec.shrink or 1) end
 
     love.graphics.push()
     love.graphics.translate(actor.x, actor.y)
     love.graphics.scale(face * scale, scale)
-    love.graphics.translate(-FRAME / 2, -FRAME / 2)
+    love.graphics.translate(-sheet.size / 2, -sheet.size / 2)
     -- legs first, so a lifted one tucks in behind the body
-    if cut then
-        drawLegs(sheet, cut.body, sheet.cutQuads, step)
-        love.graphics.draw(cut.body, sheet.cutQuads.body, 0, 0)
+    if cut then     -- one frame images, each with its own size for the shader
+        sharply(cut.body, function()
+            drawLegs(sheet, cut.body, sheet.cutQuads, step)
+            love.graphics.draw(cut.body, sheet.cutQuads.body, 0, 0)
+        end)
         local grow = pose.grow or 1
-        love.graphics.draw(cut.arm, cut.px + (pose.dx or 0), cut.py + (pose.dy or 0), pose.turn or 0,
-            grow, grow, cut.px, cut.py)
+        sharply(cut.arm, function()
+            love.graphics.draw(cut.arm, cut.px + (pose.dx or 0), cut.py + (pose.dy or 0), pose.turn or 0,
+                grow, grow, cut.px, cut.py)
+        end)
     else
-        drawLegs(sheet, image, quads, step)
-        if angle then   -- the body without its arm, then the arm turned at the shoulder
-            for _, p in ipairs(swing.body) do love.graphics.draw(image, p.quad, p.x, p.y) end
-            love.graphics.draw(image, swing.quad, swing.px, swing.py, angle, ARM_GROW, ARM_GROW,
-                swing.px - swing.x, swing.py - swing.y)
-        else
-            love.graphics.draw(image, quads.body, 0, 0)
+        sharply(image, function()
+            drawLegs(sheet, image, sheet.quads, step)
+            love.graphics.draw(image, sheet.quads.body, 0, 0)
+        end)
+        if spec then    -- the arm over the body, turned at the shoulder when swinging
+            local angle = Anim.armAngle(actor, spec.up, spec.down)
+            local grow = angle and (spec.grow or ARM_GROW) or 1
+            sharply(sheet.arm, function()
+                love.graphics.draw(sheet.arm, spec.px, spec.py, angle or 0, grow, grow, spec.px, spec.py)
+            end)
         end
     end
     love.graphics.pop()
@@ -324,12 +356,14 @@ end
 
 -- A rock in the raised hand, ready to throw
 local function heldRock(e, image)
-    local arm = sheets[image].arm
+    local sheet = sheets[image]
+    local spec = sheet.spec
     local _, face = Anim.pose(e)
-    local scale = 1.5 * e.radius / C.ENEMY_TYPES.grunt.radius
-    local angle, reach = Anim.armAngle(e), arm.length * ARM_GROW + 4
-    local x = e.x + face * (arm.px - FRAME / 2 + math.cos(angle) * reach) * scale
-    local y = e.y + (arm.py - FRAME / 2 + math.sin(angle) * reach) * scale
+    local scale = 1.5 * e.radius / C.ENEMY_TYPES.grunt.radius * FRAME / sheet.size * (spec.shrink or 1)
+    local angle = spec.rest + Anim.armAngle(e, spec.up, spec.down)
+    local reach = spec.length * (spec.grow or ARM_GROW) + 4
+    local x = e.x + face * (spec.px - sheet.size / 2 + math.cos(angle) * reach) * scale
+    local y = e.y + (spec.py - sheet.size / 2 + math.sin(angle) * reach) * scale
     love.graphics.setColor(0.35, 0.27, 0.22, 1)
     love.graphics.circle("fill", x, y, e.radius * 0.4, 7)
     love.graphics.setColor(0, 0, 0, 1)

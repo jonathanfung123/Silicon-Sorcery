@@ -288,6 +288,8 @@ Monsters don't hurt you just by touching you (bats do). One in reach stops, rais
 
 Every 5 rounds a tougher level joins the waves. All enemy types except bats can have a level, shown by a pulsing glow. A vampire's level isn't passed on to its bats, so their hits never poison, burn, shock or freeze. The newest level starts at a fifth of its first wave and grows to most of it.
 
+Grunts, shooters, tanks and bosses look different at each level: Sentry Drone and Siege Mech (level 1), Chrome Trooper and The Overlord (shock), Scrap Ghoul and Iron Demon (poison), Furnace Imp and Magma Colossus (burn), Cryo Sentinel and Frost Warden (freeze). Shooters and tanks wear the grunt's design in purple and red.
+
 | Level | From round | Glow | Effect when it hits you |
 | --- | --- | --- | --- |
 | 1 | 1 | none | none |

@@ -22,6 +22,7 @@ local Portal = require 'portal'
 local Vampire = require 'vampire'
 local Desert = require 'desert'
 local Anim = require 'anim'
+local Monsters = require 'monsters'
 local Screen = require 'screen'
 local Bow = require 'bow'
 local Golems = require 'golems'
@@ -37,8 +38,7 @@ local function loadSheet(path, frameTime)
     local image = love.graphics.newImage(path)
     local grid = anim8.newGrid(32, 32, image:getWidth(), image:getHeight())
     local animation = anim8.newAnimation(grid('1-2', 1, '1-2', 2), frameTime)
-    -- the monsters' cannon arm swings when they punch
-    Anim.register(image, path, { frame = 2, x = 21, y = 10, w = 11, h = 11, px = 21, py = 15, length = 7 })
+    Anim.register(image, path)
     return image, animation
 end
  
@@ -2004,6 +2004,7 @@ function love.load(args)
     playerSprites = Skins.sprites()     -- whichever skins are picked
 
     cyborgImage, cyborgAnimation = loadSheet("sprites/cyborg.png", 0.2)
+    Monsters.load()
  
     fireballImage, fireballAnimation, fireballW, fireballH = loadFireball("sprites/fireball.png", 0.1)
     bulletImage, bulletAnimation, bulletW, bulletH = loadFireball("sprites/simple_bullet.png", 0.1)
@@ -3216,8 +3217,10 @@ local function drawScreen()
             Desert.drawEnemy(e, r, g, b, flash)
         else
             local enemyType = C.ENEMY_TYPES[e.kind]
-            local tint = enemyType.tint
+            -- the boss's designs have their own colors; shooters and tanks tint the grunt's
+            local tint = e.kind == "boss" and { 1, 1, 1 } or enemyType.tint
             local scale = 1.5 * enemyType.radius / C.ENEMY_TYPES.grunt.radius
+            local image = Monsters.image(e)     -- a design for each monster level
             local sheen = Levels.list[e.level].color
             local pulse = 0.5 + 0.5 * math.sin(love.timer.getTime() * 5)
             if sheen then       -- glow around it, in the level's color
@@ -3227,14 +3230,8 @@ local function drawScreen()
                 love.graphics.circle("line", e.x, e.y, e.radius * C.HALO_SCALE)
             end
             love.graphics.setColor(r * tint[1], g * tint[2], b * tint[3], 1)
-            Anim.draw(e, cyborgImage, scale)
-            if sheen then       -- and a shine over the body, which shows on any base color
-                love.graphics.setBlendMode("add")
-                love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.25 + 0.3 * pulse)
-                Anim.draw(e, cyborgImage, scale)
-                love.graphics.setBlendMode("alpha")
-            end
-            Effects.drawHitPulse(flash, function() Anim.draw(e, cyborgImage, scale) end)
+            Anim.draw(e, image, scale)
+            Effects.drawHitPulse(flash, function() Anim.draw(e, image, scale) end)
         end
     end
     -- little flames on anything burning
@@ -3252,7 +3249,7 @@ local function drawScreen()
     end
     -- warnings go over every body, so none are hidden in a crowd
     for _, e in ipairs(enemies) do
-        Anim.drawWarnings(e, cyborgImage)
+        Anim.drawWarnings(e, Monsters.image(e))
     end
     Vampire.drawOverlay(defaultFont)
     Effects.draw()
