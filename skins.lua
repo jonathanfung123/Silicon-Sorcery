@@ -71,7 +71,10 @@ local CLASSES = {
         oneSkin("Golemancer", "original", "Original", "golemancer"),
     } },
     { name = "Priest", skins = {
-        oneSkin("Priest", "original", "Original", "priest"),
+        oneSkin("Priest", "original", "High Priest", "priest_high"),
+        oneSkin("Priest", "cleric", "Cleric", "priest_cleric"),
+        oneSkin("Priest", "inquisitor", "Inquisitor", "priest_inquisitor"),
+        oneSkin("Priest", "classic", "Priesto", "priest"),
     } },
 }
 
