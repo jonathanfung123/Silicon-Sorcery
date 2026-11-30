@@ -29,6 +29,7 @@ local Bow = require 'bow'
 local Gun = require 'gun'
 local Controls = require 'controls'
 local Replay = require 'replay'
+local Online = require 'online'
 local sim = { accumulator = 0, wait = 0 }   -- the fixed steps, and replay's pacing
 local Sorcery = require 'sorcery'
 local Golems = require 'golems'
@@ -1887,13 +1888,11 @@ local function shopAction(action)
 end
  
 function sim.playShop(dt)
-    sim.wait = sim.wait + dt
-    if sim.wait < 0.4 then return end
-    sim.wait = 0
+    if not sim.paced(dt) then return end
     local want = Replay.peekMenu("shop")
     if want then
         shopAction(tonumber(want) or want)
-    elseif not Replay.finished() then
+    elseif not Replay.waiting() then
         Replay.mismatch("the recording has nothing to buy here")
     end
 end
@@ -1922,6 +1921,9 @@ end
 local function runMenuAction(action)
     if action == "start" then
         startGame()
+    elseif action == "online" then
+        Online.open()
+        love.update = love.online
     elseif action == "replay" then
         startGame()
         replayIntro = true
@@ -2004,7 +2006,7 @@ local function finishIntro()
     math.randomseed(seed)
     Controls.clear()
     sim.accumulator = 0
-    Replay.begin(seed, player.class.id)
+    Replay.begin(seed, player.class.id, Skins.choices())
     table.insert(pendingRewards, "start_skill")    -- the starting skill comes before round 1
     nextReward()
 end
@@ -2039,7 +2041,8 @@ end
 -- Replay: a moment on each screen so it can be followed, then the recorded choice
 function sim.paced(dt)
     sim.wait = sim.wait + dt
-    if sim.wait < 0.4 then return false end
+    -- watching live there is no need to dawdle: the choice only arrives once made
+    if sim.wait < (Replay.live and 0.1 or 0.4) then return false end
     sim.wait = 0
     return true
 end
@@ -2048,7 +2051,7 @@ function sim.playChoice(dt)
     if not sim.paced(dt) then return end
     local want = Replay.peekMenu("reward")
     if not want then
-        if not Replay.finished() then Replay.mismatch("the recording has no choice here") end
+        if not Replay.waiting() then Replay.mismatch("the recording has no choice here") end
         return
     end
     sim.driving = true
@@ -2072,7 +2075,13 @@ function love.keypressed(key)
     -- mute and volume work on every screen
     if Music.keypressed(key) then return end
     if Replay.playing and not sim.driving then
-        if key == "escape" then love.event.quit() end
+        if key == "escape" then
+            if Replay.live then Online.leave() else love.event.quit() end
+        end
+        return
+    end
+    if love.update == love.online then
+        Online.keypressed(key)
         return
     end
 
@@ -2223,6 +2232,10 @@ end
  
 function love.mousepressed(x, y, button)
     if Replay.playing then return end
+    if love.update == love.online then
+        Online.mousepressed(x, y, button)
+        return
+    end
     if love.update == love.shop then
         shopAction(Shop.mousepressed(x, y, button))
     elseif love.update == love.transition then
@@ -2258,21 +2271,26 @@ end
 -- Setup ----------------------------------------------------------------------
 --
  
+-- Sets up the run that a recording, or a partner online, is about to feed in
+function sim.startRun(seed, classId, skins)
+    resetGame()
+    Classes.apply(player, classId)
+    playerSprites = Skins.sprites(skins)
+    math.randomseed(seed)
+    runPaused, pickingClass, ignoreDash, sim.wait = false, false, true, 0
+    table.insert(pendingRewards, "start_skill")
+    nextReward()
+end
+
 function sim.startReplay()
-    local seed, classId = Replay.load()
+    local seed, classId, skins = Replay.load()
     if not seed then
         Replay.playing = false
         print("There is no recorded run. Start with --record and play one first.")
         return
     end
     Records.disabled = true
-    resetGame()
-    Classes.apply(player, classId)
-    playerSprites = Skins.sprites()
-    math.randomseed(seed)
-    ignoreDash = true
-    table.insert(pendingRewards, "start_skill")
-    nextReward()
+    sim.startRun(seed, classId, skins)
 end
 
 function love.load(args)
@@ -2358,6 +2376,11 @@ function love.load(args)
     end
  
     openMenu()
+
+    Online.setup({
+        startRun = sim.startRun, startGame = startGame, openMenu = openMenu,
+        show = function() love.update = love.online end,
+    })
 
     -- started with --record or --replay (see replay.lua)
     Replay.setup(args)
@@ -2534,10 +2557,19 @@ end
  
 -- Closing the game mid-run still keeps that run's kills
 function love.quit()
+    Online.quit()
     Replay.save()
     Records.save()
 end
  
+-- The Host / Join screen (see online.lua)
+function love.online(dt)
+end
+
+function love.textinput(typed)
+    if love.update == love.online then Online.textinput(typed) end
+end
+
 function love.tutorial(dt)
     -- Tutorial input is handled in love.keypressed
 end
@@ -3177,14 +3209,20 @@ end
 function love.gameplay(dt)
     if math.abs(dt - C.SIM_STEP) < 0.002 then dt = C.SIM_STEP end     -- smooth out jitter at 60 Hz
     sim.accumulator = math.min(sim.accumulator + dt, C.SIM_STEP * C.SIM_MAX_STEPS)
+    sim.hurried = false
     while sim.accumulator >= C.SIM_STEP - 1e-9 do
         sim.accumulator = sim.accumulator - C.SIM_STEP
         local frame
         if Replay.playing then
             frame = Replay.nextFrame()
-            if not frame then
-                if not Replay.finished() then Replay.mismatch("the recording is not in a fight here") end
+            if not frame then       -- none yet, or the two games have parted
+                if not Replay.waiting() then Replay.mismatch("the recording is not in a fight here") end
+                sim.accumulator = 0
                 return
+            end
+            -- a watcher who has fallen behind catches up at double speed
+            if Replay.live and Replay.backlog() > 10 and not sim.hurried then
+                sim.accumulator, sim.hurried = sim.accumulator + C.SIM_STEP, true
             end
         else
             frame = Controls.sample(sim.slotHeld)
@@ -3706,6 +3744,13 @@ local function drawScreen()
         love.graphics.printf("Press Enter for a new run, or Escape for the main menu", 0, screenHeight / 2 + 30, screenWidth, "center")
         return
     end
+    if love.update == love.online then
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.draw(background, 0, 0, 0,
+            screenWidth / background:getWidth(), screenHeight / background:getHeight())
+        Online.draw()
+        return
+    end
     --draw main menu if in main menu state
     if love.update == love.menu then
         drawMenu()
@@ -4170,7 +4215,7 @@ function love.draw()
     if love.update == love.gameplay then
         Music.set("play")
     elseif love.update == love.menu or love.update == love.records or love.update == love.tutorial
-        or love.update == love.skins
+        or love.update == love.skins or love.update == love.online
         or love.update == love.devmenu or love.update == love.introDialogue then
         Music.set("menu", runPaused)    -- the story and class choice before a run count too
     elseif love.update == love.gameover then
@@ -4182,12 +4227,18 @@ function love.draw()
     drawScreen()
     love.graphics.setFont(defaultFont)
     Music.drawNotice()
-    if Replay.playing then
-        local line, wrong = Replay.status()
-        love.graphics.setColor(0, 0, 0, 0.8)
-        love.graphics.rectangle("fill", 150, 42, 500, 20, 4, 4)
+    local line, wrong
+    if Replay.playing and not Replay.live then
+        line, wrong = Replay.status()
+    elseif love.update ~= love.online then
+        line, wrong = Online.status()
+    end
+    if line then
+        local w = love.graphics.getFont():getWidth(line) + 24
+        love.graphics.setColor(0, 0, 0, 0.75)
+        love.graphics.rectangle("fill", (800 - w) / 2, 4, w, 20, 4, 4)
         love.graphics.setColor(wrong and 1 or 0.5, wrong and 0.4 or 1, 0.5, 1)
-        love.graphics.printf(line, 150, 44, 500, "center")
+        love.graphics.printf(line, 0, 6, 800, "center")
         love.graphics.setColor(1, 1, 1, 1)
     end
 end

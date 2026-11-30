@@ -119,12 +119,23 @@ local function equippedSkin(class)
 end
 
 -- The picked looks for every class, keyed like main.lua's playerSprites
-function Skins.sprites()
+-- `choices` (from Skins.choices) shows someone else's skins instead of yours
+function Skins.sprites(choices)
+    local picked = {}
+    for n in (choices or ""):gmatch("%d+") do table.insert(picked, tonumber(n)) end
     local list = {}
-    for _, class in ipairs(CLASSES) do
-        for _, s in ipairs(equippedSkin(class).sprites) do list[s.key] = s.game end
+    for i, class in ipairs(CLASSES) do
+        local skin = class.skins[picked[i]] or equippedSkin(class)
+        for _, s in ipairs(skin.sprites) do list[s.key] = s.game end
     end
     return list
+end
+
+-- Which skin is equipped for each class, as a short string
+function Skins.choices()
+    local picked = {}
+    for _, class in ipairs(CLASSES) do table.insert(picked, class.equipped) end
+    return table.concat(picked, ",")
 end
 
 -- The picked skin of a class

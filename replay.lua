@@ -2,6 +2,9 @@
 -- between rounds) and plays it back, to check that the same input gives the same game.
 -- Online co-op depends on that. Start the game with --record, play, then start it
 -- with --replay. A checksum every second says whether the playback still matches.
+--
+-- Watching a partner online is the same thing, live: the recorded lines go to
+-- Replay.sink as they happen, and the watcher feeds them in with Replay.feed.
 
 local Controls = require 'controls'
 
@@ -11,12 +14,36 @@ local FILE = "last_run.replay"
 local CHECK_EVERY = 60          -- steps between checksums
 
 Replay.recording = false        -- started with --record
-Replay.playing = false          -- started with --replay
+Replay.playing = false          -- the game is following a recording
+Replay.live = false             -- ...one that is still arriving
+Replay.sink = nil               -- given each recorded line as it happens (see online.lua)
+Replay.onCheck = nil            -- told (matched, second) at each checksum played back
 
 local lines                     -- the run being recorded
 local entries, at               -- the run being played, and where it has got to
 local steps = 0
 local problem                   -- why playback no longer matches, once it doesn't
+local due                       -- our checksum, waiting for the recorded one
+local pending = 0               -- steps fed in and not yet played
+
+local function emit(line)
+    if lines then table.insert(lines, line) end
+    if Replay.sink then Replay.sink(line) end
+end
+
+-- Compares recorded checksums with ours. They can arrive a moment after the step.
+local function resolve()
+    while entries and entries[at] and entries[at].kind == "h" do
+        if due then
+            local matched = entries[at].text == due
+            local second = math.floor(steps / CHECK_EVERY)
+            if not matched then problem = problem or "differs at second " .. second end
+            due = nil
+            if Replay.onCheck then Replay.onCheck(matched, second) end
+        end
+        at = at + 1
+    end
+end
 
 function Replay.setup(args)
     for _, a in ipairs(args or {}) do
@@ -25,42 +52,42 @@ function Replay.setup(args)
     end
 end
 
--- A run is starting: from here on the same input must give the same game
-function Replay.begin(seed, classId)
+-- A run is starting: from here on the same input must give the same game. `skins` is
+-- Skins.choices(), so that it looks the same too.
+function Replay.begin(seed, classId, skins)
     steps = 0
-    if not Replay.recording then return end
-    lines = { "seed " .. seed, "class " .. classId }
+    if Replay.recording then lines = {} end
+    if Replay.sink then Replay.sink("begin " .. seed .. " " .. classId .. " " .. skins) end
+    if lines then
+        lines[1], lines[2], lines[3] = "seed " .. seed, "class " .. classId, "skins " .. skins
+    end
 end
 
 -- Ends the recording, keeping what there was
 function Replay.finish()
     Replay.save()
     lines = nil
+    if Replay.sink then Replay.sink("end") end
 end
 
 -- Call after each step with its frame; `checksum` returns a string for the game's state
 function Replay.step(frame, checksum)
     steps = steps + 1
     local check = steps % CHECK_EVERY == 0
-    if lines then
-        table.insert(lines, "s " .. Controls.encode(frame))
-        if check then table.insert(lines, "h " .. checksum()) end
+    if lines or Replay.sink then
+        emit("s " .. Controls.encode(frame))
+        if check then emit("h " .. checksum()) end
     elseif Replay.playing and entries and check then
-        local expected = entries[at]
-        if expected and expected.kind == "h" then
-            at = at + 1
-            if expected.text ~= checksum() then
-                problem = problem or "differs at second " .. steps / CHECK_EVERY
-            end
-        end
+        due = checksum()
+        resolve()
     end
 end
 
 -- A choice made between rounds: written down while recording, and checked off while
 -- playing back
 function Replay.menu(kind, value)
-    if lines then
-        table.insert(lines, "m " .. kind .. " " .. tostring(value))
+    if lines or Replay.sink then
+        emit("m " .. kind .. " " .. tostring(value))
     elseif Replay.playing and entries then
         if Replay.peekMenu(kind) == tostring(value) then
             at = at + 1
@@ -74,43 +101,75 @@ function Replay.save()
     if lines then love.filesystem.write(FILE, table.concat(lines, "\n") .. "\n") end
 end
 
--- Reads the last recorded run: its seed and class, or nil if there is none
+local function start()
+    entries, at, steps, problem, due, pending = {}, 1, 0, nil, nil, 0
+end
+
+-- One recorded line: a step ("s"), a choice ("m") or a checksum ("h")
+function Replay.feed(line)
+    local kind, rest = line:match("^([shm]) (.*)$")
+    if not (kind and entries) then return end
+    table.insert(entries, { kind = kind, text = rest })
+    if kind == "s" then pending = pending + 1 end
+end
+
+-- Reads the last recorded run: its seed, class and skins, or nil if there is none
 function Replay.load()
     local text = love.filesystem.getInfo(FILE) and love.filesystem.read(FILE)
     if not text then return end
     local seed = tonumber(text:match("seed (%d+)"))
-    local classId = text:match("class (%a+)")
-    entries, at, steps, problem = {}, 1, 0, nil
-    for kind, rest in text:gmatch("\n([shm]) ([^\n]*)") do
-        table.insert(entries, { kind = kind, text = rest })
-    end
-    return seed, classId
+    start()
+    for line in text:gmatch("[^\n]+") do Replay.feed(line) end
+    return seed, text:match("class (%a+)"), text:match("skins ([%d,]+)")
 end
 
-local function take(kind)
-    local entry = entries and entries[at]
-    if entry and entry.kind == kind then
-        at = at + 1
-        return entry.text
-    end
+-- Follow a run that is arriving: feed it in as it comes
+function Replay.listen()
+    Replay.playing, Replay.live = true, true
+    start()
 end
 
--- The next step's frame, or nil if the recording has no step here
+function Replay.stop()
+    Replay.playing, Replay.live = false, false
+    entries = nil
+end
+
+-- The next step's frame, or nil if there is no step here
 function Replay.nextFrame()
-    local text = take("s")
-    return text and Controls.decode(text)
+    resolve()
+    local entry = entries and entries[at]
+    if entry and entry.kind == "s" then
+        at, pending = at + 1, pending - 1
+        return Controls.decode(entry.text)
+    end
 end
 
 -- The next recorded choice of this kind, left in place, or nil
 function Replay.peekMenu(kind)
+    resolve()
     local entry = entries and entries[at]
     if not (entry and entry.kind == "m") then return end
     local found, value = entry.text:match("^(%S+) (.*)$")
     if found == kind then return value end
 end
 
-function Replay.finished()
+-- Nothing more has been fed in yet
+function Replay.waiting()
+    resolve()
     return entries ~= nil and at > #entries
+end
+
+-- Steps fed in and not yet played
+function Replay.backlog()
+    return pending
+end
+
+function Replay.finished()
+    return not Replay.live and Replay.waiting()
+end
+
+function Replay.problem()
+    return problem
 end
 
 -- The recording expected something else here, so the two games have parted

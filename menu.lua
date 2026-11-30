@@ -3,12 +3,13 @@
 
 local Menu = {}
 
-local WIDTH, HEIGHT, GAP = 260, 34, 6     -- eight buttons have to fit
+local WIDTH, HEIGHT, GAP = 260, 30, 5     -- nine buttons have to fit
 local TOP = 252                 -- below the title painted on the background
 
 local ITEMS = {
     { id = "resume",   label = "Resume", needsRun = true },
     { id = "start",    label = "Start", labelWithRun = "New game" },
+    { id = "online",   label = "Online", notDev = true },     -- dev changes can't be sent
     { id = "tutorial", label = "Tutorial" },
     { id = "records",  label = "Accomplishments" },
     { id = "skins",    label = "Skins" },
@@ -26,7 +27,7 @@ local function visible()
     local list = {}
     for _, item in ipairs(ITEMS) do
         if (not item.needsStory or storySeen) and (not item.needsRun or runPaused)
-            and (not item.needsDev or devMode) then
+            and (not item.needsDev or devMode) and (not item.notDev or not devMode) then
             table.insert(list, item)
         end
     end

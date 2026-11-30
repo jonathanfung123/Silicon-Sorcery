@@ -47,6 +47,17 @@ love .
 
 The window opens at 1200x900 where there is room. Drag its edges to resize it, or go fullscreen; the game scales to fit, with black bars if the shape differs.
 
+## Playing online
+
+For now one player plays and the other watches the same game, live. Playing side by side is still to come.
+
+1. Both install [Tailscale](https://tailscale.com) and get onto the same network (or share one computer with the other from Tailscale's website). On the same Wi-Fi you don't need it.
+2. Both need the same version of the game. It won't connect otherwise.
+3. One chooses **Online → Host a game** and passes on the address shown. The other chooses **Online → Join a game** and types or pastes it. Allow incoming connections if macOS asks.
+4. The host chooses **Start a game**. Only the host's controls count; the guest can press **Escape** to leave.
+
+It uses UDP port 22122. Online play isn't offered in dev mode.
+
 ## How to play
 
 The main menu has **Start**, **Tutorial**, **Accomplishments**, **Skins**, **Replay story** (once you have seen the story) and **Quit**. Choose with **W** / **S** or the mouse, and confirm with **Enter**, **Space** or a click. **T** also opens the tutorial.
