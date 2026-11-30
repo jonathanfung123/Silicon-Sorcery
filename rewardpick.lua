@@ -1,8 +1,9 @@
 -- The reward tiles: boons, relics, skills and augments. It only says which tile
 -- was picked; what the choice does stays with the menu script in main.lua.
 --
--- A choice is { title, detail, tag, icon, iconColor, rarity, mark }, where
--- rarity is nil, "blue", "purple" or "gold".
+-- A choice is { title, detail, tag, art, icon, iconColor, rarity }, where
+-- rarity is nil, "blue", "purple" or "gold". `art` names a picture in
+-- sprites/icons; without one the tile draws the simple shape named by `icon`.
 
 local RewardPick = {}
 
@@ -53,26 +54,15 @@ end
 function RewardPick.boon(id, label, rare, doubled)
     local title, detail = split(label)
     local tag = doubled and (rare and "Rare, doubled!" or "Doubled!") or rare and "Rare boon" or "Boon"
-    return { title = title, detail = detail, icon = BOON_ICONS[id], tag = tag,
+    return { title = title, detail = detail, art = "boon_" .. id, icon = BOON_ICONS[id], tag = tag,
              rarity = doubled and "gold" or rare and "blue" or nil }
 end
 
 local RELIC_RARITY = { rare = "blue", epic = "purple", legendary = "gold" }
 
--- A gem, marked with whatever the relic boosts; `rarity` is an entry of Relics.rarities
+-- Every relic has a picture of its own, named after its id
 function RewardPick.relic(rarity, relic)
-    local mark = "burst"
-    for _, rule in ipairs({ { "mana regen", "manaregen" }, { "max mana", "mana" }, { "critical", "crosshair" }, { "damage reduction", "aegis" }, { "move speed", "boot" }, { "armor", "shield" }, { "regen", "regen" },
-                            { "attack speed", "chevrons" }, { "all damage", "burst" }, { "melee", "sword" }, { "ranged", "arrows" },
-                            { "magic", "orb" }, { "physical", "sword" },
-                            { "projectile", "arrows" }, { "cooldown", "hourglass" },
-                            { "area of effect", "rings" }, { "HP", "heart" } }) do
-        if relic.effect:find(rule[1], 1, true) then
-            mark = rule[2]
-            break
-        end
-    end
-    return { title = relic.name, detail = relic.effect, icon = "gem", mark = mark,
+    return { title = relic.name, detail = relic.effect, art = relic.id, icon = "gem",
              tag = rarity.name .. " relic",
              rarity = RELIC_RARITY[rarity.id] }
 end
@@ -352,6 +342,19 @@ end
 -- For other screens (the mastery tree): an icon by name, about 40 * s in radius
 RewardPick.drawIcon = icon
 
+local ART_SCALE = 4         -- whole numbers keep the pixels square
+local pictures = {}
+
+-- The pixel picture of that name, or nil if there is none
+local function picture(name)
+    if pictures[name] == nil then
+        local path = "sprites/icons/" .. name .. ".png"
+        pictures[name] = love.filesystem.getInfo(path) and love.graphics.newImage(path) or false
+        if pictures[name] then pictures[name]:setFilter("nearest", "nearest") end
+    end
+    return pictures[name] or nil
+end
+
 --
 -- Drawing
 --
@@ -411,11 +414,13 @@ local function drawTile(i, c, time)
     love.graphics.rectangle("line", x, y, w, h, 12, 12)
     love.graphics.setLineWidth(1)
 
-    icon(c.icon, c.iconColor or ICON_COLOR[c.icon] or border, x + w / 2, y + 78, 1)
-    if c.mark then                      -- what a relic boosts, in its corner
-        love.graphics.setColor(DARK[1], DARK[2], DARK[3], 0.95)
-        love.graphics.circle("fill", x + w / 2 + 38, y + 106, 19)
-        icon(c.mark, WHITE, x + w / 2 + 38, y + 106, 0.35)
+    local art = c.art and picture(c.art)
+    if art then
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.draw(art, math.floor(x + w / 2), y + 78, 0, ART_SCALE, ART_SCALE,
+            art:getWidth() / 2, art:getHeight() / 2)
+    else
+        icon(c.icon, c.iconColor or ICON_COLOR[c.icon] or border, x + w / 2, y + 78, 1)
     end
 
     local tx, tw = x + 14, w - 28
