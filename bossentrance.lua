@@ -312,8 +312,8 @@ function BossEntrance.drawTitle()
         printOutlined(name[2], screenWidth / 2 - slide, top + 68, 0.85, { 0.9, 0.9, 0.95 }, alpha)
     end
 
-    -- small, in the top right under the round counters
-    printOutlined("Space or click to skip", screenWidth - 85, 104, 0.55, { 1, 1, 1 }, 0.85)
+    -- small, low on the right, where neither place of the card reaches
+    printOutlined("Space or click to skip", screenWidth - 90, screenHeight - 118, 0.55, { 1, 1, 1 }, 0.85)
     love.graphics.setFont(previous)
     love.graphics.setColor(1, 1, 1, 1)
 end
