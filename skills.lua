@@ -200,7 +200,7 @@ Skills.list = {
       pool = "Ranger", type = "active", cooldown = 5.6, speedStat = "attackSpeed",
       tags = { "projectile", "physical", "area", "cooldown", "ranged" },
       text = "Frost creeps along the shaft.",
-      desc = "Shoot an arrow toward the cursor that hits the first enemy hard and leaves a patch of ice for 10 seconds. Enemies on the ice are 30% slower." },
+      desc = "Shoot an arrow toward the cursor that hits the first enemy hard, damages everything around it and leaves a patch of ice for 10 seconds. Enemies on the ice are 30% slower." },
     { id = "rain_of_arrows", weapon = "bow", name = "Rain of Arrows", short = "Rain",
       pool = "Ranger", type = "active", cooldown = 6.3, speedStat = "attackSpeed",
       tags = { "projectile", "physical", "area", "cooldown", "ranged" },
@@ -210,7 +210,7 @@ Skills.list = {
       pool = "Ranger", type = "active", cooldown = 4.9, speedStat = "attackSpeed",
       tags = { "projectile", "physical", "area", "cooldown", "ranged" },
       text = "You dip the arrowhead in pitch and light it.",
-      desc = "Shoot a burning arrow toward the cursor that hits the first enemy hard and sets everything close to it on fire for 4 seconds." },
+      desc = "Shoot a burning arrow toward the cursor that hits the first enemy hard, damages everything around it and leaves a ring of fire for 6 seconds that sets enemies alight." },
 
     -- Golemancer (focus only): each summons its golem (see golems.lua). At most 4 golems
     -- are out at once; summoning a fifth kind replaces the oldest.

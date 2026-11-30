@@ -81,9 +81,8 @@ local function drawActives(player, x, y, height, learned, mx, my)
         love.graphics.setLineWidth(1)
 
         local card = RewardPick.skill(def)
-        local iconColor = card.iconColor or TEXT
-        if not have then iconColor = { iconColor[1] * 0.5, iconColor[2] * 0.5, iconColor[3] * 0.55 } end
-        RewardPick.drawIcon(card.icon, iconColor, x + rowH / 2 + 2, ry + rowH / 2, rowH / 110)
+        RewardPick.drawCardIcon(card, x + rowH / 2 + 2, ry + rowH / 2, rowH >= 36 and 1.5 or 1, rowH / 110,
+            not have and { 0.5, 0.5, 0.55 }, TEXT)
 
         love.graphics.setFont(textFont)
         color(have and TEXT or FADED)

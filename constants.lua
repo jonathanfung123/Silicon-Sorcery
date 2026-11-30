@@ -70,6 +70,10 @@ C.SMASH_HITSTOP = 0.14              -- everything holds still as it lands
 C.SMASH_SHOW_TIME = 1.4             -- how long the explosion is drawn
 
 C.BOSS_HEAL_PCT = 0.5             -- share of max HP restored for clearing a boss round
+C.HEALTH_GLOBE_X = 54             -- the health globe, tucked into the bottom left corner
+C.HEALTH_GLOBE_BOTTOM = 54        -- its centre, up from the bottom of the screen
+C.HEALTH_GLOBE_RADIUS = 42
+C.ACTIVE_COOLDOWN_MULT = 2      -- every active skill's cooldown, now that a run gathers several
 C.NON_WIZARD_COOLDOWN_MULT = 0.5  -- every class but the Wizard recharges in this share of the time
 C.DOUBLE_UPGRADE_CHANCE = 0.05   -- chance per offered minor upgrade to be doubled
  
@@ -359,10 +363,13 @@ C.RAIN_DELAY = 0.5                 -- seconds for the arrows to go up and start 
 C.RAIN_TICK = 0.5                  -- seconds between hits
 C.RAIN_TICKS = 6                   -- hits, plus one for each extra projectile
 C.RAIN_DAMAGE_PCT = 0.8            -- physical power per hit
-C.FIRE_ARROW_RADIUS = 60           -- everything this close to the enemy hit catches fire
+C.FIRE_ARROW_RADIUS = 110          -- the burst around the enemy hit, and the ring of fire it leaves
+C.FIRE_ARROW_BURST_PCT = 1.5       -- physical power to everything in the burst
+C.FIRE_RING_TIME = 6               -- seconds the ring stays, setting alight whatever is in it
 C.FIRE_ARROW_BURN_PCT = 0.6        -- physical power dealt each second of burning
 C.FIRE_ARROW_BURN_TIME = 4         -- seconds; another hit starts it again, without stacking
-C.ICE_PATCH_RADIUS = 80
+C.ICE_PATCH_RADIUS = 110           -- the burst around the enemy hit, and the ice it leaves
+C.ICE_ARROW_BURST_PCT = 1.5        -- physical power to everything in the burst
 C.ICE_PATCH_TIME = 10              -- seconds the ice stays
 C.ICE_PATCH_SLOW_MULT = 0.7        -- 30% slower while on it
  

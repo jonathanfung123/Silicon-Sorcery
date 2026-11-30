@@ -1,6 +1,6 @@
--- How grunts, shooters, tanks and bosses look: one design for each monster level,
--- drawn as a body and a separate arm that swings (see anim.lua). Shooters and tanks
--- wear the grunt's design under their own tint.
+-- How grunts, shooters, tanks, vampires and bosses look: one design for each monster
+-- level, drawn as a body and a separate arm that swings (see anim.lua). Shooters and
+-- tanks wear the grunt's design under their own tint.
 
 local Anim = require 'anim'
 
@@ -24,6 +24,14 @@ local MINIONS = {       -- by monster level
     { name = "cryo",    arm = level(22, 19, 8) },
 }
 
+local VAMPIRES = {      -- by monster level
+    { name = "count",          arm = level(21, 19, 9) },
+    { name = "storm_baron",    arm = level(21, 19, 9) },
+    { name = "nosferatu",      arm = level(21, 19, 9) },
+    { name = "blood_lord",     arm = level(21, 19, 9) },
+    { name = "frost_countess", arm = level(21, 19, 9) },
+}
+
 -- bosses are drawn a little smaller than their art, to sit nearer their hitbox
 local staff = { px = 40, py = 25, length = 12, rest = -math.pi / 2, up = -0.5, down = 1.2,
                 grow = 1.05, shrink = 0.85 }
@@ -45,12 +53,13 @@ end
 
 function Monsters.load()
     for _, design in ipairs(MINIONS) do load(design) end
+    for _, design in ipairs(VAMPIRES) do load(design) end
     for _, design in ipairs(BOSSES) do load(design) end
 end
 
 -- The body image of this enemy, which Anim.draw takes
 function Monsters.image(e)
-    local list = e.kind == "boss" and BOSSES or MINIONS
+    local list = e.kind == "boss" and BOSSES or e.kind == "vampire" and VAMPIRES or MINIONS
     return list[e.level or 1].image
 end
 
