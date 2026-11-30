@@ -37,6 +37,7 @@ local sim = { accumulator = 0, wait = 0 }   -- the fixed steps, and replay's pac
 local Sorcery = require 'sorcery'
 local Golems = require 'golems'
 local Priest = require 'priest'
+local Dwarf = require 'dwarf'
 local Gold = require 'gold'
 local Shop = require 'shop'
 local Melee = require 'melee'
@@ -90,6 +91,7 @@ local function basePhysicalPower()
     return player.attackPower + player.defense * player.armorPowerPct
         + Warrior.carnageSteps() * C.CARNAGE_POWER
         + Priest.powerBonus()                                   -- Transcendence
+        + Dwarf.powerBonus()                                    -- Small Body, Big Heart
 end
 
 -- Power stat * its own multiplier
@@ -960,6 +962,8 @@ local casts = {
     summon_angel = Priest.castAngels,
     cleanse = Priest.castCleanse,
     holy_blessing = Priest.castBlessing,
+    fissure = Dwarf.castFissure,
+    earthquake = Dwarf.castEarthquake,
 }
  
 -- Whether a key or mouse button that casts this slot is down right now. Only for
@@ -1092,6 +1096,7 @@ local upgradePool = {
     { id = "fire_rate", base = 15, decimals = 0,   -- percent
       label = function(v) return "Firing rate - +" .. fmt(v) .. "% attack speed" end,
       text = "Your staff hums with eager energy.",
+      when = function() return not player.class.fixedAttackSpeed end,     -- not the Dwarf
       apply = function(v) player.attackSpeed = roundTo(player.attackSpeed + v / 100, 2) end },
     { id = "defense", base = 12, decimals = 0,
       label = function(v) return "Warding - +" .. fmt(v) .. " armor" end,
@@ -1210,6 +1215,10 @@ local skillEffects = {
     end,
     vampirism = function()
         player.lifesteal = roundTo(player.lifesteal + C.VAMPIRISM_LIFESTEAL, 3)
+    end,
+    big_heart = function()
+        player.maxHp = player.maxHp + C.BIG_HEART_HP
+        player.hp = math.min(player.maxHp, player.hp + C.BIG_HEART_HP)
     end,
     juggernaut = function()
         -- part of armor counts as physical power
@@ -1691,6 +1700,7 @@ local function startRound()
     Heroes.each(function()
         shootTimer = 0
         Warrior.reset()
+        Dwarf.reset()
         Brawler.reset()
         Bow.reset()
         Gun.reset()
@@ -2133,7 +2143,7 @@ local function finishIntro()
     sim.accumulator = 0
     local partner = sim.partnerClass
     if partner == "any" then
-        local classes = { "wizard", "cyber", "brawler", "warrior", "ranger", "golemancer", "priest" }
+        local classes = { "wizard", "cyber", "brawler", "warrior", "ranger", "golemancer", "priest", "dwarf" }
         partner = classes[love.math.random(#classes)]
     end
     Replay.begin(seed, player.class.id, Skins.choices(), partner)
@@ -2492,6 +2502,7 @@ function love.load(args)
  
     narrator:init()
     Warrior.setup({ damageEnemy = damageEnemy, getPower = getPower })
+    Dwarf.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Brawler.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Bow.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Cyber.setup({ damageEnemy = damageEnemy, getPower = getPower, mark = Gun.mark, lob = Gun.lobTurret })
@@ -2545,7 +2556,7 @@ end
  
 --Resets everything that changes during a run
 -- The parts that keep something about each hero (see heroes.lua)
-for _, part in ipairs({ Warrior, Brawler, Bow, Gun, Cyber, Golems, Sorcery, Priest, Arenas, Foes }) do
+for _, part in ipairs({ Warrior, Brawler, Bow, Gun, Cyber, Golems, Sorcery, Priest, Dwarf, Arenas, Foes }) do
     Heroes.register(part)
 end
 Heroes.register({
@@ -2983,6 +2994,7 @@ function sim.updateSkillEffects(dt)
     Bow.updateRain(dt)
     updateLeech(dt)
     Warrior.update(dt)
+    Dwarf.update(dt)
     Brawler.update(dt)
     Cyber.update(dt)
 end
@@ -3127,7 +3139,9 @@ function sim.heroAttacks(dt)
     shootTimer = shootTimer + dt
     local isSword = player.weapon == "sword"
     local isFists = player.weapon == "fists"
+    local isHammer = player.weapon == "hammer"
     local interval = isSword and Warrior.attackInterval() or isFists and Brawler.attackInterval()
+        or isHammer and Dwarf.attackInterval()                                  -- never faster
         or C.BASE_SHOOT_RATE / (player.attackSpeed + Golems.attackSpeedBonus())   -- Wind Golem
     Bow.update(dt, looseArrows)            -- the bow does its own shooting
     Gun.update(dt, mouseX, mouseY)         -- ...and so do the Gunslinger's weapons
@@ -3141,6 +3155,8 @@ function sim.heroAttacks(dt)
             Warrior.swing(aimAngle)
         elseif isFists then
             Brawler.punch(aimAngle)
+        elseif isHammer then
+            Dwarf.slam(aimAngle)
         else
             fireVolley(aimAngle, 1)
         end
@@ -3934,7 +3950,8 @@ function drawPauseMenu()
         "    Magic power: " .. fmt(player.magicPower + #player.soulTimers * C.SOUL_SIPHON_POWER),
         "    Physical multiplier: " .. pct(player.attackMult),
         "    Magic multiplier: " .. pct(player.magicMult),
-        "    Attack speed: " .. pct(player.attackSpeed + Warrior.carnageAttackSpeed() + Golems.attackSpeedBonus()),
+        player.class.fixedAttackSpeed and "    Attack speed: one slam every " .. C.HAMMER_INTERVAL .. " seconds"
+            or "    Attack speed: " .. pct(player.attackSpeed + Warrior.carnageAttackSpeed() + Golems.attackSpeedBonus()),
         "    Crit chance: " .. pct(math.min(1, player.critChance + Golems.critBonus()))
             .. " (+" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " damage)",
         "    Cast speed: " .. pct(player.castSpeed),
@@ -4085,6 +4102,7 @@ function sim.drawHero()
     Golems.draw()
     Warrior.drawAura()      -- Rage, under the sprite
     Priest.drawAuras()      -- the Priest's auras and Holy Blessing, under the sprite too
+    Dwarf.drawGround()      -- Fissure's cracks
 
     -- Draw player (light blue while the cloak is active, red flash on top when hit)
     local flash = player.hitFlashTimer / C.HIT_FLASH_TIME
@@ -4118,6 +4136,7 @@ function sim.drawHero()
     Bow.draw()
     Bow.drawRain()
     Warrior.draw()
+    Dwarf.draw()            -- the hammer and what it struck
     Brawler.draw()
     Cyber.draw()
     Gun.draw()

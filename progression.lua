@@ -21,7 +21,7 @@ local TAKEN_FILL = { 0.32, 0.25, 0.08 }
 local OPEN_FILL = { 0.15, 0.15, 0.21 }
 local HOVER_FILL = { 0.22, 0.22, 0.3 }
 
-local STARTS = { wand = "Wand", gun = "Gun", bow = "Bow", sword = "Sword", fists = "Fists", focus = "Focus", scepter = "Scepter" }
+local STARTS = { wand = "Wand", gun = "Gun", bow = "Bow", sword = "Sword", fists = "Fists", focus = "Focus", scepter = "Scepter", hammer = "Hammer" }
 
 local titleFont, textFont, smallFont
 

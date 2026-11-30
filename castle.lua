@@ -16,6 +16,7 @@ local Records = require 'records'
 local Fallen = require 'fallen'
 local MasteryTree = require 'masterytree'
 local Gun = require 'gun'
+local Dwarf = require 'dwarf'
 
 local Castle = {}
 
@@ -62,11 +63,17 @@ local CHARACTERS = {
         weaponText = "A holy beam locks onto the closest enemy, hitting it once a second. Magic damage.",
         classText = "Smites, heals and angels. Masteries add auras that bless you and punish enemies.",
     },
+    {
+        id = "dwarf", name = "Dwarf", skin = "Dwarf", color = { 0.85, 0.5, 0.3 },
+        weapon = "Giant Hammer",
+        weaponText = "Slams a rectangle in front of you every 1.5 seconds, never faster. Heavy physical damage.",
+        classText = "Slow and sturdy, with 20 physical power. Cracks the ground and shakes it in growing quakes.",
+    },
 }
 
--- Where each stands: four along the back, three in front
+-- Where each stands: four along the back, four in front (leaving the middle clear)
 local SPOTS = { { 125, 230 }, { 300, 230 }, { 500, 230 }, { 675, 230 },
-                { 150, 410 }, { 400, 410 }, { 650, 410 } }
+                { 140, 410 }, { 310, 410 }, { 490, 410 }, { 660, 410 } }
 local BACK_ROW = 4                      -- the first this many SPOTS are the back row
 local START_X, START_Y = 400, 535       -- just inside the entrance
 local WALL = 150                        -- the back wall ends here
@@ -583,8 +590,28 @@ local function drawCharacter(i, x, y, scale, showing)
         pose = { side = "right", turn = blade - math.rad(72) }
     end
 
+    -- the Dwarf's hammer: up overhead, then slammed down in front
+    local hammer
+    if c.id == "dwarf" then
+        local rest, overhead, down = math.rad(-120), math.rad(-90), math.rad(10)
+        hammer = rest
+        if showing then
+            if t < 0.35 then hammer = rest + (overhead - rest) * t / 0.35
+            elseif t < 0.42 then hammer = overhead + (down - overhead) * (t - 0.35) / 0.07
+            elseif t < 0.8 then hammer = down
+            else hammer = down + (rest - down) * (t - 0.8) / 0.2 end
+        end
+    end
+
     love.graphics.setColor(1, 1, 1, 1)
     Anim.draw(actor, sprite(c), scale, pose)
+    if hammer then
+        if showing and t >= 0.42 and t < 0.75 then      -- the ground it struck
+            love.graphics.setColor(1, 0.9, 0.7, 0.4 * (1 - (t - 0.42) / 0.33))
+            love.graphics.rectangle("fill", x, y - 14 * k, 80 * k, 40 * k)
+        end
+        Dwarf.drawHammer(x + 4 * k, y + 6 * k, hammer, 2.6 * k)
+    end
 
     if c.id == "warrior" then
         local blade = showing and math.rad(-80) + math.rad(130) * math.min(1, t * 2.2) or math.rad(-75)

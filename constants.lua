@@ -492,6 +492,31 @@ C.REPENTANCE_BURN_PCT = 0.5         -- ...damage per second in the Sanctity aura
 C.REPENTANCE_SLOW = 0.20            -- ...and slower there
 C.PIOUS_STRENGTH = 0.25             -- Pious: auras are this much stronger, buffs and debuffs alike
 
+-- Dwarf (see dwarf.lua). Attack speed never changes: one slam every HAMMER_INTERVAL seconds.
+C.HAMMER_INTERVAL = 1.5
+C.HAMMER_WINDUP = 0.28              -- the hammer rises overhead before it comes down
+C.HAMMER_PCT = 2                    -- times physical power
+C.HAMMER_LENGTH = 120               -- the rectangle it hits, out from the Dwarf
+C.HAMMER_WIDTH = 80
+C.FISSURE_PCT = 4                   -- the cone's hit, times physical power
+C.FISSURE_REACH = 200
+C.FISSURE_ARC = math.rad(70)
+C.FISSURE_TIME = 2                  -- how long the cracks stay
+C.FISSURE_TICK = 0.5                -- seconds between the cracks' hits
+C.FISSURE_TICK_PCT = 0.5            -- each, times physical power
+C.FISSURE_SLOW_MULT = 0.6           -- 40% slower on the cracks
+C.QUAKE_RADIUS = 70                 -- Earthquake: the first quake around the Dwarf
+C.QUAKE_GROWTH = 40                 -- ...each repeat reaches this much further
+C.QUAKE_OVERLAP = 15                -- each repeat is a ring starting this far inside the last one's edge
+C.QUAKE_PCT = 2                     -- the first quake, times physical power
+C.QUAKE_PCT_GROWTH = 1              -- ...each repeat hits this much harder (2x, 3x, 4x)
+C.QUAKE_REPEATS = 2                 -- quakes after the first
+C.QUAKE_INTERVAL = 0.45             -- seconds between quakes
+C.AFTERSHOCK_DELAY = 0.5            -- Aftershock: seconds before a skill goes off again
+C.AFTERSHOCK_RANGE = 1.5            -- ...a repeated Fissure looks this many reaches away for a new target
+C.BIG_HEART_POWER_PCT = 0.10        -- Small Body, Big Heart: share of max HP as physical power
+C.BIG_HEART_HP = 50
+
 -- Written to LÖVE's save folder once the opening story has been finished
 C.INTRO_SEEN_FILE = "intro_seen"
  

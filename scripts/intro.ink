@@ -46,3 +46,8 @@ All in a moment, it returns, but not like it once was. You find that the world t
     ~ origin = "priest"
     The machines fear what they cannot understand. You raise a golden scepter, and a beam of pure light answers your prayer.
     -> END
+
+* [Hit it until it stops moving - Shoulder the great hammer]
+    ~ origin = "dwarf"
+    The hammer is taller than you are, and twice as stubborn. You heave it onto your shoulder. Whatever the machines are made of, it will crack.
+    -> END

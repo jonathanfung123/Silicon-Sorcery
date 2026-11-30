@@ -124,7 +124,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mos
 - **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by cooldown relics. **Every class except the Wizard recharges in half the time shown**, including the dash, Iron Skin and Reactive Plating. **Active skills then take 1.5 times as long** (so a non-Wizard's active recharges in 0.75 of the time shown). The Wizard pays mana for actives instead (see above, which names the exceptions); their short spell cooldown is 0.75 s.
 - **Type:** *Active* is cast by the player, *Passive* is always on. A **mastery** is only offered after boss rounds.
 - Distances are in pixels.
-- **Where the code is:** names, tags and cooldowns are in `skills.lua` (the source of truth if this page falls behind), class lists and starting stats in `classes.lua`. Effects are in `main.lua` (Wizard, Ranger and most Gunslinger skills), `cyber.lua`, `warrior.lua`, `brawler.lua`, `golems.lua` (the Golemancer's golems) and `priest.lua`.
+- **Where the code is:** names, tags and cooldowns are in `skills.lua` (the source of truth if this page falls behind), class lists and starting stats in `classes.lua`. Effects are in `main.lua` (Wizard, Ranger and most Gunslinger skills), `cyber.lua`, `warrior.lua`, `brawler.lua`, `golems.lua` (the Golemancer's golems), `priest.lua` and `dwarf.lua`.
 
 ### Basic attacks (automatic, toward the cursor)
 
@@ -137,6 +137,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mos
 | Ranger | An arrow every 0.5 s (AS), 1x P. Arrows fly faster than bullets |
 | Golemancer | A magic orb every 0.5 s (AS), 1x M |
 | Priest | Not aimed: a holy beam to the closest enemy within 320 hits it every 1 s (AS) for 1x M. Each extra projectile adds a beam to the next closest enemy |
+| Dwarf | A hammer slam every 1.5 s, never faster: the hammer rises overhead for 0.28 s, then hits a rectangle 120 long and 80 wide in front of you for 2x P |
 
 Tanks and bosses are never knocked back.
 
@@ -290,6 +291,17 @@ Scepter only. The scepter's beam needs no aiming (see Basic attacks). The Priest
 | Repentance | Mastery | - | After any aura. Enemies in Divinity take 20% more damage, enemies in Transcendence deal 20% less (punches, shots and boulders), and enemies in Sanctity take 0.5x M per second and are 20% slower |
 | Pious | Mastery | - | After any aura. Aura buffs and debuffs are 25% stronger |
 
+### Dwarf (200 HP, 30 armor, 20 physical power, slow)
+
+Hammer only. The Dwarf starts with 20 physical power instead of 10 and moves at 170 (most classes move at 200). Its attack speed is fixed: attack speed boons and relics are never offered to it.
+
+| Skill | Type | Cooldown | Effect |
+| --- | --- | --- | --- |
+| Fissure | Active | 8 | Brings the hammer down toward the cursor: 4x P to everything in a 70° cone out to 200. Cracks stay in the cone for 2 s, slowing enemies on them by 40% and dealing 0.5x P every 0.5 s |
+| Earthquake | Active | 10 | Slams the ground: everything within 70 of you takes 2x P. It repeats 2 more times, 0.45 s apart and centred where you cast it. Each repeat is a ring from 15 inside the last one's edge out 40 further, hitting 1x P harder: 55 to 110 for 3x, then 95 to 150 for 4x. An enemy touching a ring is hit |
+| Small Body, Big Heart | Mastery | - | +50 max HP. 10% of your max HP is added to your physical power |
+| Aftershock | Mastery | - | Skills go off again 0.5 s later. The second Fissure starts where the first did and aims at the closest enemy within 300 (1.5 reaches) outside the first cone, else the closest enemy, else the same way. Earthquake gets a third repeat (135 to 190 for 5x) instead |
+
 ### Tags and augments
 
 Each skill has tags (projectile, magic, physical, area, cooldown, stat, melee, ranged). Relics boost every skill with a matching tag, including the basic attack. **Melee** marks strikes up close (sword and fist attacks, EMP Blast); **ranged** marks skills that hit from afar (the wand and gun, and their shots, beams and strikes). Melee and ranged only decide which relics apply. The code for augmenting a skill (+1 projectile, area of effect, cooldown, damage or a stronger stat bonus) still exists, but no reward currently offers augments.
@@ -300,7 +312,7 @@ Boons that raise the other damage type are not offered: a Wizard run sees no phy
 
 **Relics**
 
-A cleared round, boss rounds included, has a 35% chance to hand you a random relic: common (white), rare (blue), epic (purple) or legendary (gold). Each relic can only be owned once. A relic tied to a tag only drops if something you use right now has that tag: your basic attack, or a skill you have learned and can use with your weapon. A Warrior never finds projectile, ranged or magic relics, for example. Max HP, move speed, armor, health regen, attack speed, crit chance and damage reduction relics can drop for anyone. Max mana and mana regen relics only drop for classes with mana (the Wizard), and cooldown relics never drop for them. Damage relics boost every skill with a matching tag, including your basic attack.
+A cleared round, boss rounds included, has a 35% chance to hand you a random relic: common (white), rare (blue), epic (purple) or legendary (gold). Each relic can only be owned once. A relic tied to a tag only drops if something you use right now has that tag: your basic attack, or a skill you have learned and can use with your weapon. A Warrior never finds projectile, ranged or magic relics, for example. Max HP, move speed, armor, health regen, attack speed, crit chance and damage reduction relics can drop for anyone, except that attack speed relics never drop for the Dwarf. Max mana and mana regen relics only drop for classes with mana (the Wizard), and cooldown relics never drop for them. Damage relics boost every skill with a matching tag, including your basic attack.
 
 | Relic | Common | Rare | Epic |
 |---|---|---|---|
@@ -406,7 +418,7 @@ Portals appear only when the map changes. Once you have chosen your rewards afte
 
 Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building up their time like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
 
-Each run starts in the castle's great hall, where all seven characters stand: **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage), **Golemancer** (focus, magic damage) and **Priest** (scepter, magic damage, 160 HP). Walk with **WASD** or the arrows, stand by one and press **Enter** to read about it, change its skin and confirm. **Masteries** (or **Tab**) in that popup shows the character's whole mastery tree; hover over a mastery to read what it does and what it needs first. A short scene then summons it onto the battlefield; **Enter** or a click skips it. **Back** or **Escape** returns to the main menu. Walk out of the doorway on the left to the **Hall of Glory**, where clicking the golden statue (or pressing **Enter** in front of it) shows your Accomplishments; walk back through the doorway or press **Escape** to return. From the Hall of Glory, walk down the stairs at the foot of the carpet to the **Hall of the Fallen**: its altar opens a record of every monster, greyed out until you have met it. Pick one to see how many you have seen and killed, how often it has ended a run, and its bronze, silver and gold medals (10, 100 and 500 kills; 1, 5 and 25 for bosses). Each monster's card also says what it does and tells a little of its story (the text is in lore.lua). Dev-tool runs aren't recorded. The opening story plays before the hall only the first time. To see the story again, choose **Replay story** on the main menu.
+Each run starts in the castle's great hall, where all eight characters stand: **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage), **Golemancer** (focus, magic damage), **Priest** (scepter, magic damage, 160 HP) and **Dwarf** (giant hammer, physical damage, 200 HP). Walk with **WASD** or the arrows, stand by one and press **Enter** to read about it, change its skin and confirm. **Masteries** (or **Tab**) in that popup shows the character's whole mastery tree; hover over a mastery to read what it does and what it needs first. A short scene then summons it onto the battlefield; **Enter** or a click skips it. **Back** or **Escape** returns to the main menu. Walk out of the doorway on the left to the **Hall of Glory**, where clicking the golden statue (or pressing **Enter** in front of it) shows your Accomplishments; walk back through the doorway or press **Escape** to return. From the Hall of Glory, walk down the stairs at the foot of the carpet to the **Hall of the Fallen**: its altar opens a record of every monster, greyed out until you have met it. Pick one to see how many you have seen and killed, how often it has ended a run, and its bronze, silver and gold medals (10, 100 and 500 kills; 1, 5 and 25 for bosses). Each monster's card also says what it does and tells a little of its story (the text is in lore.lua). Dev-tool runs aren't recorded. The opening story plays before the hall only the first time. To see the story again, choose **Replay story** on the main menu.
 
 **Rage** (Warrior)
 
