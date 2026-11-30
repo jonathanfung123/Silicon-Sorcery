@@ -80,7 +80,6 @@ end
 local function getPower(stat)
     if stat == "magic" then
         local bonus = #player.soulTimers * C.SOUL_SIPHON_POWER    -- Soul Siphon
-            + Golems.magicPowerBonus()                            -- golems out
         return (player.magicPower + bonus) * player.magicMult
     end
     return basePhysicalPower() * player.attackMult
@@ -163,7 +162,7 @@ local function damageEnemy(index, amount, stat, raw)
         amount = amount * (1 + Golems.damageBonus())            -- Fire Golem
     end
     -- critical strike: a chance for extra damage (chance past 100% does nothing)
-    local crit = not raw and math.random() < player.critChance
+    local crit = not raw and math.random() < player.critChance + Golems.critBonus()   -- Gold Golem
     if crit then
         amount = amount * (1 + (Skills.find(player, "precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS))
     end
@@ -935,7 +934,7 @@ local casts = {
     fire_golem = function() return Golems.summon("fire_golem") end,
     water_golem = function() return Golems.summon("water_golem") end,
     wind_golem = function() return Golems.summon("wind_golem") end,
-    seeking_stones = Golems.castRocks,
+    gold_golem = function() return Golems.summon("gold_golem") end,
 }
  
 local function castSlot(slot)
@@ -1068,7 +1067,7 @@ local upgradePool = {
           -- never for the Wizard (mana upgrades instead), and only with something it speeds up
           if Skills.usesMana(player) then return false end
           for _, id in ipairs({ "celestial_cloak", "arcane_orbit", "portal_jump",
-                                "stone_golem", "fire_golem", "water_golem", "wind_golem", "seeking_stones" }) do
+                                "stone_golem", "fire_golem", "water_golem", "wind_golem", "gold_golem" }) do
               if Skills.find(player, id) then return true end
           end
           return false
@@ -2944,11 +2943,11 @@ function drawPauseMenu()
         "",
         "Damage",
         "    Physical power: " .. fmt(basePhysicalPower()),
-        "    Magic power: " .. fmt(player.magicPower + #player.soulTimers * C.SOUL_SIPHON_POWER + Golems.magicPowerBonus()),
+        "    Magic power: " .. fmt(player.magicPower + #player.soulTimers * C.SOUL_SIPHON_POWER),
         "    Physical multiplier: " .. pct(player.attackMult),
         "    Magic multiplier: " .. pct(player.magicMult),
         "    Attack speed: " .. pct(player.attackSpeed + Warrior.carnageAttackSpeed() + Golems.attackSpeedBonus()),
-        "    Critical strike chance: " .. pct(math.min(1, player.critChance))
+        "    Critical strike chance: " .. pct(math.min(1, player.critChance + Golems.critBonus()))
             .. " (+" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " damage)",
         "    Cast speed: " .. pct(player.castSpeed),
         "",

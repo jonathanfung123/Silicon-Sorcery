@@ -200,15 +200,16 @@ Skills.list = {
       text = "You dip the arrowhead in pitch and light it.",
       desc = "Shoot a burning arrow toward the cursor that hits the first enemy hard and sets everything close to it on fire for 4 seconds." },
 
-    -- Golemancer (focus only): each summons its golem (see golems.lua)
+    -- Golemancer (focus only): each summons its golem (see golems.lua). At most 4 golems
+    -- are out at once; summoning a fifth kind replaces the oldest.
     { id = "stone_golem", weapon = "focus", name = "Stone Golem", short = "Stone", pool = "Golemancer", type = "active",
-      cooldown = 8, icon = "shield", tags = { "physical", "melee", "cooldown" },
+      cooldown = 8, icon = "shield", tags = { "physical", "melee", "area", "cooldown" },
       text = "The ground rises to stand beside you.",
-      desc = "Summon a Stone Golem that punches nearby enemies for physical damage. While it lives, you and your golems have +50 armor." },
+      desc = "Summon a Stone Golem that slams nearby enemies in an area for physical damage. While it lives, you and your golems have +50 armor." },
     { id = "fire_golem", weapon = "focus", name = "Fire Golem", short = "Fire", pool = "Golemancer", type = "active",
-      cooldown = 8, icon = "burst", tags = { "magic", "melee", "cooldown" },
+      cooldown = 8, icon = "burst", tags = { "magic", "melee", "area", "cooldown" },
       text = "Molten rock takes a burning shape.",
-      desc = "Summon a Fire Golem that strikes nearby enemies for magic damage. While it lives, you and your golems deal 25% more damage." },
+      desc = "Summon a Fire Golem that slams nearby enemies in an area for magic damage. While it lives, you and your golems deal 25% more damage." },
     { id = "water_golem", weapon = "focus", name = "Water Golem", short = "Water", pool = "Golemancer", type = "active",
       cooldown = 8, icon = "regen", tags = { "magic", "ranged", "cooldown" },
       text = "A tide gathers itself into a guardian.",
@@ -217,11 +218,10 @@ Skills.list = {
       cooldown = 8, icon = "boot", tags = { "physical", "ranged", "cooldown" },
       text = "The air hardens into a restless sentinel.",
       desc = "Summon a Wind Golem that shoots enemies from afar for physical damage. While it lives, you and your golems have +20% attack speed and +15% move speed." },
-
-    { id = "seeking_stones", weapon = "focus", name = "Seeking Stones", short = "Stones", pool = "Golemancer", type = "active",
-      cooldown = 3, tags = { "projectile", "magic", "area", "cooldown", "ranged" },
-      text = "Pebbles leap from the ground, hungry for a target.",
-      desc = "Summon 3 small rocks that seek the closest enemy and burst, dealing magic damage to enemies and healing golems caught in the burst." },
+    { id = "gold_golem", weapon = "focus", name = "Gold Golem", short = "Gold", pool = "Golemancer", type = "active",
+      cooldown = 8, icon = "crosshair", tags = { "physical", "melee", "area", "cooldown" },
+      text = "Gilded and gleaming, it makes every strike count.",
+      desc = "Summon a Gold Golem that slams nearby enemies in an area for physical damage. While it lives, you and your golems have +20% area of effect and +10% crit chance." },
 
     -- Golemancer masteries (listed in classes.lua). Each also offers a new golem.
     { id = "elementalist", name = "Elementalist", pool = "Golemancer", type = "passive", icon = "both",
@@ -231,11 +231,11 @@ Skills.list = {
     { id = "rock_solid", name = "Rock Solid", pool = "Golemancer", type = "passive", icon = "aegis",
       tags = {},
       text = "Your creations are built to last.",
-      desc = "Your golems have 30% more health. Also choose a new golem." },
+      desc = "Your golems take 25% less damage. Also choose a new golem." },
     { id = "empowered_cores", name = "Empowered Cores", pool = "Golemancer", type = "passive", icon = "sword",
       tags = {},
       text = "Their hearts burn hotter than before.",
-      desc = "Your golems deal 50% more damage. Also choose a new golem." },
+      desc = "Your golems deal 25% more damage. Also choose a new golem." },
     { id = "volatile_golems", name = "Volatile Golems", pool = "Golemancer", type = "passive", icon = "burst",
       tags = {},
       text = "What your golems break, breaks loudly.",
@@ -437,7 +437,7 @@ function Skills.mods(player, id)
 
     return {
         damage = (1 + AUGMENT_DAMAGE * augments.damage) * (1 + relicDamage),
-        area = has.area and (1 + AUGMENT_AREA * augments.area) * (1 + bonus.area) or 1,
+        area = has.area and (1 + AUGMENT_AREA * augments.area) * (1 + bonus.area + (player.golemArea or 0)) or 1,
         projectiles = has.projectile and augments.projectile + bonus.projectiles
             + (Skills.find(player, "multi_shot") and MULTI_SHOT_PROJECTILES or 0) or 0,
         cooldown = has.cooldown and cooldownMult(augments.cooldown, bonus.cooldown) or 1,

@@ -12,7 +12,6 @@ local Golems = {}
 
 local list = {}         -- living golems
 local bolts = {}        -- the ranged golems' shots
-local rocks = {}        -- Seeking Stones in flight
 local damageEnemy, getDistance, getPower     -- from main.lua
 
 -- Keyed by the skill that summons each one. `stat` is the damage type it deals.
@@ -25,6 +24,8 @@ Golems.TYPES = {
                     body = { 0.2, 0.38, 0.65 }, glow = { 0.55, 0.85, 1 } },
     wind_golem  = { name = "Wind Golem",  melee = false, stat = "physical",
                     body = { 0.5, 0.68, 0.6 }, glow = { 0.9, 1, 0.95 } },
+    gold_golem  = { name = "Gold Golem",  melee = true,  stat = "physical",
+                    body = { 0.72, 0.58, 0.2 }, glow = { 1, 0.9, 0.45 } },
 }
 
 function Golems.setup(deps)
@@ -32,7 +33,8 @@ function Golems.setup(deps)
 end
 
 function Golems.reset()
-    list, bolts, rocks = {}, {}, {}
+    list, bolts = {}, {}
+    player.golemArea = 0
 end
 
 function Golems.list()
@@ -68,18 +70,19 @@ function Golems.damageBonus() return buff("fire_golem", C.FIRE_GOLEM_DAMAGE) end
 function Golems.regenPct() return buff("water_golem", C.WATER_GOLEM_REGEN_PCT) end
 function Golems.attackSpeedBonus() return buff("wind_golem", C.WIND_GOLEM_ATTACK_SPEED) end
 function Golems.moveSpeedBonus() return buff("wind_golem", C.WIND_GOLEM_MOVE_SPEED) end
-
--- Every golem out adds magic power to the Golemancer (and so to the golems too)
-function Golems.magicPowerBonus() return C.GOLEM_MAGIC_POWER * #list * buffMult() end
+function Golems.areaBonus() return buff("gold_golem", C.GOLD_GOLEM_AREA) end
+function Golems.critBonus() return buff("gold_golem", C.GOLD_GOLEM_CRIT) end
 
 -- The lines the pause screen shows for the buffs that are up
 function Golems.describeBuffs()
     local lines = {}
     local function pct(x) return math.floor(x * 100 + 0.5) .. "%" end
-    if #list > 0 then table.insert(lines, "+" .. math.floor(Golems.magicPowerBonus() * 10 + 0.5) / 10 .. " magic power") end
     if Golems.armorBonus() > 0 then table.insert(lines, "+" .. math.floor(Golems.armorBonus() + 0.5) .. " armor") end
     if Golems.damageBonus() > 0 then table.insert(lines, "+" .. pct(Golems.damageBonus()) .. " damage") end
     if Golems.regenPct() > 0 then table.insert(lines, pct(Golems.regenPct()) .. " of max HP regen per second") end
+    if Golems.areaBonus() > 0 then
+        table.insert(lines, "+" .. pct(Golems.areaBonus()) .. " area of effect, +" .. pct(Golems.critBonus()) .. " crit chance")
+    end
     if Golems.attackSpeedBonus() > 0 then
         table.insert(lines, "+" .. pct(Golems.attackSpeedBonus()) .. " attack speed, +"
             .. pct(Golems.moveSpeedBonus()) .. " move speed")
@@ -98,7 +101,6 @@ end
 
 local function maxHpFor()
     local hp = C.GOLEM_BASE_HP + C.GOLEM_HP_PER_POWER * power()
-    if Skills.find(player, "rock_solid") then hp = hp * (1 + C.ROCK_SOLID_HP) end
     return hp
 end
 
@@ -111,11 +113,27 @@ end
 -- Summoning, damage and death
 --
 
+local function remove(g)
+    for i, other in ipairs(list) do
+        if other == g then
+            table.remove(list, i)
+            table.insert(blasts, { x = g.x, y = g.y, radius = 45, timer = C.PORTAL_BLAST_TIME, color = g.type.body })
+            Sfx.play("death", 0.7)
+            return
+        end
+    end
+end
+
 -- Summons the golem for a skill next to the Golemancer at full health, replacing the
--- one already out. Returns true, so the skill goes on cooldown.
+-- one of that kind already out, or the oldest golem if C.GOLEM_MAX are out.
+-- Returns true, so the skill goes on cooldown.
 function Golems.summon(id)
     local _, i = find(id)
-    if i then table.remove(list, i) end
+    if i then
+        table.remove(list, i)
+    elseif #list >= C.GOLEM_MAX then
+        remove(list[1])         -- the list runs oldest first: a new kind replaces the oldest
+    end
 
     local a = math.random() * 2 * math.pi
     local g = {
@@ -134,23 +152,13 @@ function Golems.summon(id)
     return true
 end
 
-local function remove(g)
-    for i, other in ipairs(list) do
-        if other == g then
-            table.remove(list, i)
-            table.insert(blasts, { x = g.x, y = g.y, radius = 45, timer = C.PORTAL_BLAST_TIME, color = g.type.body })
-            Sfx.play("death", 0.7)
-            return
-        end
-    end
-end
-
--- An enemy's hit on a golem: armor (melee golems' own, plus a Stone Golem's) scales it down
+-- An enemy's hit on a golem: armor (melee golems' own, plus a Stone Golem's) and Rock Solid scale it down
 function Golems.hurt(g, amount)
     if g.isTurret then return Cyber.hurtTurret(g, amount) end
     if g.invuln > 0 or g.hp <= 0 then return end
     local armor = (g.type.melee and C.MELEE_GOLEM_ARMOR or 0) + Golems.armorBonus()
-    g.hp = g.hp - amount * C.ARMOR_SCALE / (C.ARMOR_SCALE + armor)
+    local reduction = Skills.find(player, "rock_solid") and C.ROCK_SOLID_REDUCTION or 0
+    g.hp = g.hp - amount * C.ARMOR_SCALE / (C.ARMOR_SCALE + armor) * (1 - reduction)
     g.invuln = C.GOLEM_INVULN_TIME
     g.flash = C.HIT_FLASH_TIME
     if g.hp <= 0 then remove(g) end
@@ -173,7 +181,7 @@ function Golems.startRound()
         g.maxHp = maxHpFor()
         g.hp = g.maxHp
     end
-    bolts, rocks = {}, {}
+    bolts = {}
 end
 
 --
@@ -212,7 +220,7 @@ local function golemHit(index, amount, stat)
     end
 end
 
--- Empowered Cores: golems deal 50% more damage
+-- Empowered Cores: golems deal more damage
 local function damageFor(g, pct)
     local mult = Skills.find(player, "empowered_cores") and 1 + C.EMPOWERED_CORES_DAMAGE or 1
     return power() * pct * Skills.mods(player, g.id).damage * mult
@@ -258,14 +266,30 @@ local function projectileCount()
     return 1 + Skills.mods(player, "basic").projectiles
 end
 
--- Melee golems hit their target; ranged golems fire as many bolts as her basic attack
+-- Melee golems slam an area around their target; ranged golems fire as many bolts as her basic attack
 -- does, in a fan. Crits roll on the Golemancer's crit chance (in damageEnemy).
 local function attack(g, index)
     local e = enemies[index]
     g.face = e.x > g.x and 1 or -1
     if g.type.melee then
+        -- a slam that hits everything around the target, wider with area bonuses
         g.swing = C.GOLEM_SWING_TIME
-        golemHit(index, damageFor(g, C.GOLEM_MELEE_PCT), g.type.stat)
+        local radius = C.GOLEM_MELEE_AREA * Skills.mods(player, g.id).area
+        local x, y = e.x, e.y
+        local damage = damageFor(g, C.GOLEM_MELEE_PCT)
+        -- pick the targets first: a kill can set off a Volatile Golems burst that
+        -- removes other enemies from the list partway through
+        local targets = {}
+        for _, other in ipairs(enemies) do
+            if getDistance(x, y, other.x, other.y) < radius + other.radius then table.insert(targets, other) end
+        end
+        for _, target in ipairs(targets) do
+            for i, current in ipairs(enemies) do
+                if current == target then golemHit(i, damage, g.type.stat) break end
+            end
+        end
+        table.insert(blasts, { x = x, y = y, radius = radius, timer = C.PORTAL_BLAST_TIME * 0.6,
+                               color = g.type.glow })
         Sfx.play("hit", g.id == "stone_golem" and 0.7 or 1.1)
     else
         local count = projectileCount()
@@ -393,78 +417,13 @@ local function updateBolts(dt)
     end
 end
 
---
--- Seeking Stones: small rocks that home in on the closest enemy and burst, hurting
--- enemies and healing golems caught in the burst
---
-
-function Golems.castRocks()
-    local mods = Skills.mods(player, "seeking_stones")
-    local count = C.STONES_COUNT + mods.projectiles
-    local start = math.random() * 2 * math.pi
-    for i = 1, count do
-        local a = start + i * 2 * math.pi / count
-        table.insert(rocks, {
-            x = player.x + math.cos(a) * 20, y = player.y + math.sin(a) * 20,
-            vx = math.cos(a) * C.STONES_SPEED, vy = math.sin(a) * C.STONES_SPEED,
-            timer = 0, spin = math.random() * 6,
-            damage = power() * C.STONES_DAMAGE_PCT * mods.damage,
-            radius = C.STONES_RADIUS * mods.area,
-        })
-    end
-    Sfx.play("swoosh", 0.8)
-    return true
-end
-
-local function burst(r)
-    for i = #enemies, 1, -1 do
-        local e = enemies[i]
-        if getDistance(r.x, r.y, e.x, e.y) < r.radius + e.radius then damageEnemy(i, r.damage, "magic") end
-    end
-    for _, g in ipairs(list) do
-        if getDistance(r.x, r.y, g.x, g.y) < r.radius + g.radius then
-            g.hp = math.min(g.maxHp, g.hp + g.maxHp * C.STONES_HEAL_PCT)
-        end
-    end
-    table.insert(blasts, { x = r.x, y = r.y, radius = r.radius, timer = C.PORTAL_BLAST_TIME,
-                           color = { 0.7, 0.55, 0.35 } })
-    Sfx.play("explosion", 1.6)
-end
-
-local function updateRocks(dt)
-    for i = #rocks, 1, -1 do
-        local r = rocks[i]
-        r.timer = r.timer + dt
-        r.spin = r.spin + dt * 10
-        -- after a moment flying out, steer toward the closest enemy
-        local target, best = nil, math.huge
-        for _, e in ipairs(enemies) do
-            local d = getDistance(r.x, r.y, e.x, e.y)
-            if d < best then target, best = e, d end
-        end
-        if target and r.timer > C.STONES_LAUNCH_TIME then
-            local dx, dy = target.x - r.x, target.y - r.y
-            local d = math.max(1, math.sqrt(dx * dx + dy * dy))
-            local turn = math.min(1, C.STONES_TURN * dt)
-            r.vx = r.vx + (dx / d * C.STONES_SPEED - r.vx) * turn
-            r.vy = r.vy + (dy / d * C.STONES_SPEED - r.vy) * turn
-        end
-        r.x, r.y = r.x + r.vx * dt, r.y + r.vy * dt
-        local hit = target and best < target.radius + C.STONES_SIZE
-        if hit or r.timer >= C.STONES_LIFETIME then
-            table.remove(rocks, i)
-            burst(r)
-        end
-    end
-end
-
--- Moves and fights every golem, and flies their bolts and the stones
+-- Moves and fights every golem, and flies their bolts
 function Golems.update(dt)
+    player.golemArea = Golems.areaBonus()      -- Gold Golem, read by Skills.mods
     local speedMult = 1 + Golems.moveSpeedBonus()
     for _, g in ipairs(list) do updateGolem(g, dt, speedMult) end
     separate()
     updateBolts(dt)
-    updateRocks(dt)
 end
 
 --
@@ -560,19 +519,6 @@ end
 
 function Golems.draw()
     for _, g in ipairs(list) do drawGolem(g) end
-    for _, r in ipairs(rocks) do
-        local s = C.STONES_SIZE
-        love.graphics.setColor(0.6, 0.45, 0.3, 0.3)             -- a dusty trail
-        love.graphics.circle("fill", r.x - r.vx * 0.03, r.y - r.vy * 0.03, s * 0.8)
-        love.graphics.push()
-        love.graphics.translate(r.x, r.y)
-        love.graphics.rotate(r.spin)
-        love.graphics.setColor(0.55, 0.45, 0.35, 1)
-        love.graphics.polygon("fill", -s, -s * 0.4, -s * 0.3, -s, s * 0.7, -s * 0.6, s, s * 0.3, s * 0.2, s, -s * 0.8, s * 0.6)
-        love.graphics.setColor(0, 0, 0, 0.8)
-        love.graphics.polygon("line", -s, -s * 0.4, -s * 0.3, -s, s * 0.7, -s * 0.6, s, s * 0.3, s * 0.2, s, -s * 0.8, s * 0.6)
-        love.graphics.pop()
-    end
     for _, b in ipairs(bolts) do
         setColor(b.color, 0.35)
         love.graphics.circle("fill", b.x, b.y, C.GOLEM_BOLT_RADIUS + 3)
