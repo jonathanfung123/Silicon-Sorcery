@@ -66,6 +66,16 @@ function Cyber.turret()
     return turret
 end
 
+local LURED = { grunt = true, tank = true, shooter = true, boss = true }
+
+-- The turret, if this monster goes after it rather than the player: it is near, and
+-- nearer than the player is
+function Cyber.lure(e)
+    if not turret or not LURED[e.kind] then return end
+    local d = (turret.x - e.x)^2 + (turret.y - e.y)^2
+    if d < C.TURRET_LURE_RANGE^2 and d < (player.x - e.x)^2 + (player.y - e.y)^2 then return turret end
+end
+
 function Cyber.hurtTurret(target, amount)
     -- a punch may have been aimed at one that has since gone
     if target ~= turret or turret.invuln > 0 then return end

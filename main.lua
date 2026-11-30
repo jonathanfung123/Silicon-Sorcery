@@ -2479,6 +2479,7 @@ function love.gameplay(dt)
             speedMult = e.slowMult or C.FROST_SLOW_MULT
         end
 
+        e.lure = Cyber.lure(e)         -- the Gunslinger's turret draws monsters near it
         local stunned = (e.stunTimer or 0) > 0
         if stunned then
             e.stunTimer = e.stunTimer - dt      -- EMP Blast: neither moves nor attacks
@@ -2490,6 +2491,14 @@ function love.gameplay(dt)
             Enemies.updateShooter(e, dt, e.speed * speedMult)
         elseif e.kind == "bat" then
             Vampire.moveBat(e, dt, e.speed * speedMult)
+        elseif e.lure then
+            -- straight at the turret, stopping against it
+            local dx, dy = e.lure.x - e.x, e.lure.y - e.y
+            local d = math.sqrt(dx * dx + dy * dy)
+            if d > e.radius + e.lure.radius then
+                e.x = e.x + dx / d * e.speed * speedMult * dt
+                e.y = e.y + dy / d * e.speed * speedMult * dt
+            end
         else
             -- 0 when close (charge straight in), 1 when far (flank and cut the player off)
             local spread = (getDistance(player.x, player.y, e.x, e.y) - C.ENEMY_COMMIT_DIST)
@@ -2508,7 +2517,7 @@ function love.gameplay(dt)
  
     -- Punches, and bats touching
     Melee.update(dt, hurtPlayer)
-    for _, e in ipairs(enemies) do Anim.update(e, dt, player.x) end
+    for _, e in ipairs(enemies) do Anim.update(e, dt, e.lure and e.lure.x or player.x) end
     Anim.update(player, dt, mouseX)
 
     Enemies.updateShots(dt)

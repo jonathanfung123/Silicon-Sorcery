@@ -139,8 +139,9 @@ function Enemies.updateShooter(e, dt, speed)
             and e.y >= e.radius and e.y <= screenHeight - e.radius
     end
 
-    local toPlayer = math.atan2(player.y - e.y, player.x - e.x)
-    local dist = getDistance(player.x, player.y, e.x, e.y)
+    local target = e.lure or player    -- a shooter may go for the turret instead
+    local toPlayer = math.atan2(target.y - e.y, target.x - e.x)
+    local dist = getDistance(target.x, target.y, e.x, e.y)
     local angle
 
     if not e.entered then
@@ -162,7 +163,7 @@ function Enemies.updateShooter(e, dt, speed)
     e.fireTimer = e.fireTimer - dt
     if e.fireTimer <= 0 then
         e.fireTimer = C.SHOOTER_FIRE_INTERVAL
-        local aim = math.atan2(player.y - e.y, player.x - e.x)
+        local aim = math.atan2(target.y - e.y, target.x - e.x)
         for i = 1, Enemies.shotCount(round) do
             -- the first goes straight at the player, the rest alternate to either side
             local a = aim + (i % 2 == 0 and 1 or -1) * math.floor(i / 2) * C.SHOOTER_SHOT_SPREAD
