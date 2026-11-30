@@ -39,7 +39,12 @@ C.SMASH_RADIUS = 250                -- how far it reaches
 C.SMASH_ARC = math.rad(35)          -- width of the cone, centred on the cursor
 C.SMASH_BOSS_PCT = 0.35             -- share of a boss's max health it takes
 C.SMASH_INVULN_TIME = 0.5
-C.SMASH_SHOW_TIME = 0.6             -- how long the shockwave is drawn
+C.SMASH_TAP_TIME = 0.2             -- a click let go sooner than this just casts the skill
+C.SMASH_CHARGE_TIME = 0.5           -- ...then this long wound up: rooted and untouchable
+C.SMASH_RETRY_TIME = 1.0            -- after letting go early, so cancelling can't be spammed
+C.SMASH_BLAST_DIST = 175            -- where along the cone the punch's explosion goes off
+C.SMASH_HITSTOP = 0.14              -- everything holds still as it lands
+C.SMASH_SHOW_TIME = 1.4             -- how long the explosion is drawn
 
 C.BOSS_HEAL_PCT = 0.5             -- share of max HP restored for clearing a boss round
 C.NON_WIZARD_COOLDOWN_MULT = 0.5  -- every class but the Wizard recharges in this share of the time

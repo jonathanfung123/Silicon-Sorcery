@@ -74,6 +74,19 @@ local SOUNDS = {
         local crackle = noise:random() < 0.03 and (noise:random() * 2 - 1) * 2 or 0
         return (hum + crackle) * math.min(1, p / 0.1) * (1 - p) ^ 1.5
     end },
+    -- Final Smash winding up: a swelling whine with a growl under it
+    charge = { length = 0.5, volume = 0.7, gap = 0.5, make = function(t, p, state, noise)
+        local whine = glide(p, state, 110, 950)
+        local throb = 0.65 + 0.35 * math.sin(2 * math.pi * (8 + 26 * p) * t)
+        local hiss = (noise:random() * 2 - 1) * 0.35 * p
+        return (whine + hiss) * throb * (0.2 + 0.8 * p)
+    end },
+    -- ...and landing: a crack, then a long deep boom
+    smash = { length = 1.2, volume = 1, gap = 0.5, make = function(t, p, state, noise)
+        state.rumble = (state.rumble or 0) * 0.9 + (noise:random() * 2 - 1) * 0.35
+        local crack = (noise:random() * 2 - 1) * 2 * math.max(0, 1 - t / 0.05)
+        return (crack + 2.2 * state.rumble + glide(p, state, 120, 28)) * math.min(1, t / 0.003) * (1 - p) ^ 1.6
+    end },
 }
 
 local loaded = {}

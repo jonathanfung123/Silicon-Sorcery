@@ -931,7 +931,7 @@ local casts = {
  
 local function castSlot(slot)
     local s = activeSkills()[slot]
-    if not s or s.charge < 1 or player.hp <= 0 or Levels.frozen(player.status) then return end
+    if not s or s.charge < 1 or player.hp <= 0 or Levels.frozen(player.status) or Brawler.charging() then return end
  
     -- wrong weapon, or not enough mana
     local cost = Skills.manaCost(player, s.id)
@@ -1875,8 +1875,7 @@ function love.keypressed(key)
         if Dev.hotkey(key) then return end
         local castKeys = Bow.equipped() and C.BOW_CAST_KEYS or C.CAST_KEYS
         if castKeys[key] then castSlot(castKeys[key]) end
-        if key == "lshift" or key == "rshift" then     -- each does nothing for other classes
-            Brawler.finalSmash()
+        if key == "lshift" or key == "rshift" then     -- does nothing for other classes
             Warrior.activateRage()
         end
         return
@@ -1955,7 +1954,8 @@ function love.mousepressed(x, y, button)
         if Bow.equipped() then      -- left shoots, right casts the first skill
             if button == 1 then Bow.press() elseif button == 2 then castSlot(1) end
         elseif button == 1 or button == 2 then
-            castSlot(button)
+            -- with Final Smash ready, holding left click charges it and a quick one still casts
+            if button == 2 or not Brawler.press(function() castSlot(1) end) then castSlot(button) end
         end
     elseif button == 1 and (love.update == love.introDialogue or love.update == love.upgrade)
         and narrator:isOpen() and narrator:onClick(x, y) then
@@ -2289,6 +2289,7 @@ function love.gameplay(dt)
         love.update = love.gameover
         return
     end
+    if Brawler.holdFrame(dt) then return end    -- Final Smash: everything stops as it lands
  
     if not Levels.frozen(player.status) then
         playerSprites[player.spriteKey].animation:update(dt)
@@ -2367,6 +2368,7 @@ function love.gameplay(dt)
     local moveSpeed = Levels.moveSpeed(player.status, player.speed) * Warrior.speedMult() * Bow.speedMult()
         * (1 + Golems.moveSpeedBonus())        -- Wind Golem
     local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed, dt)
+    if Brawler.charging() then velocityX, velocityY = 0, 0 end     -- rooted while Final Smash builds
     player.x = player.x + velocityX * dt
     player.y = player.y + velocityY * dt
  
@@ -2379,7 +2381,7 @@ function love.gameplay(dt)
     end
  
     if love.keyboard.isDown("space") and not ignoreDash
-        and not Levels.frozen(player.status)
+        and not Levels.frozen(player.status) and not Brawler.charging()
         and not player.dashing and player.dashCooldown <= 0 then
         local dx, dy = mouseX - player.x, mouseY - player.y
         local dist = math.sqrt(dx * dx + dy * dy)
@@ -2538,7 +2540,8 @@ function love.gameplay(dt)
     local interval = isSword and Warrior.attackInterval() or isFists and Brawler.attackInterval()
         or C.BASE_SHOOT_RATE / (player.attackSpeed + Golems.attackSpeedBonus())   -- Wind Golem
     Bow.update(dt, looseArrows)            -- the bow does its own shooting
-    if not Bow.equipped() and shootTimer >= interval and not Levels.frozen(player.status) then
+    if not Bow.equipped() and shootTimer >= interval and not Levels.frozen(player.status)
+        and not Brawler.charging() then
         shootTimer = 0
  
         local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
@@ -2703,7 +2706,7 @@ function love.gameplay(dt)
                 Portal.travel(round + 1)
                 love.update = love.transition
             end
-        elseif Effects.busy() then
+        elseif Effects.busy() or Brawler.smashing() then
             -- let the last death play out; nothing left over can hurt the winner meanwhile
             enemyShots = {}
             boulders = {}
@@ -2768,7 +2771,7 @@ local function drawTutorial()
     heading("CONTROLS")
     entry("Move", "WASD.")
     entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. Ranger: hold left click to charge a shot. Its skills: right click, Q, R, F.")
-    entry("Dash", "Space dashes to your cursor. Shift: Brawler's Final Smash or Warrior's Rage.")
+    entry("Dash", "Space dashes to your cursor. Brawler: hold left click for Final Smash. Warrior: Shift for Rage.")
     entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana, no cooldowns.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
     entry("Choices", "Walk up to a character to pick it. Click a reward tile, or use A and D then Enter.")
@@ -3096,9 +3099,13 @@ local function drawScreen()
         Portal.drawTravel(menuFont, meadow)
         return
     end
+    if Brawler.smashing() then Arenas.draw(round, meadow) end   -- no blank edges while shaking
+    love.graphics.push()
+    love.graphics.translate(Brawler.shake())     -- Final Smash jolts the world, not the HUD
     Arenas.draw(round, meadow)
     Arenas.drawHoles()
     Portal.draw(menuFont)
+    Brawler.drawGround()
  
     -- Boulder landing spots, filling in as the rock comes down
     for _, rock in ipairs(boulders) do
@@ -3263,6 +3270,9 @@ local function drawScreen()
         love.graphics.setColor(0, 0, 0, 1)
         love.graphics.circle("line", x, y, 18, 7)
     end
+    Brawler.drawSmash()
+    love.graphics.pop()
+    Brawler.drawShout(menuFont)
  
     -- Draw bullets (yellow)
     love.graphics.setColor(1, 1, 1, 1)
