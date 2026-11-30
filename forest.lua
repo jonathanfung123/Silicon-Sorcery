@@ -23,6 +23,7 @@ local RISE = 22                 -- how far a wall stands above its footprint
 local trees, walls, vines = {}, {}, {}
 local images, ground, wallArt = {}, nil, {}
 local water, waterShader, pads          -- the water's shape, how it moves, and lily pads
+local plants, windShader                -- grass, reeds and flowers, and what bends them
 
 local function objects(name)
     for _, layer in ipairs(data.layers) do
@@ -128,18 +129,11 @@ local function paintGround(rng)
     path(0, 640, W, 700, 50)
     path(790, 0, 810, H, 40)
     rgb(128, 102, 66) blob(800, 610, 150, 100)
-    for _ = 1, 2600 do                          -- tufts, leaves and pebbles
+    for _ = 1, 700 do                           -- fallen leaves and pebbles
         local x, y, pick = rng:random(0, W), rng:random(0, H), rng:random()
-        if pick < 0.55 then rgb(52, 94, 46) block(x, y, 4, 8) block(x + 4, y + 4, 4, 4)
-        elseif pick < 0.85 then rgb(104, 154, 72) block(x, y, 4, 4)
-        elseif pick < 0.93 then rgb(160, 120, 58) block(x, y, 8, 4)
+        if pick < 0.45 then rgb(104, 154, 72) block(x, y, 4, 4)
+        elseif pick < 0.75 then rgb(160, 120, 58) block(x, y, 8, 4)
         else rgb(126, 128, 118) block(x, y, 8, 4) end
-    end
-    for _ = 1, 160 do                           -- flowers
-        local x, y, pick = rng:random(0, W), rng:random(0, H), rng:random(1, 3)
-        if pick == 1 then rgb(232, 226, 240) elseif pick == 2 then rgb(240, 206, 80) else rgb(216, 110, 150) end
-        block(x, y, 4, 4) block(x - 4, y + 4, 4, 4) block(x + 4, y + 4, 4, 4) block(x, y + 8, 4, 4)
-        rgb(250, 240, 150) block(x, y + 4, 4, 4)
     end
     -- the muddy bank round the water, which is drawn live over it (see paintWater)
     rgb(92, 84, 56)
@@ -211,6 +205,77 @@ local function floatPads()
     return list
 end
 
+-- One wind for everything: a long gust rolling across the map with a flutter on it.
+-- The shader below is the same sum, for the small plants.
+local function wind(x, y, time)
+    return math.sin(time * 1.5 - x * 0.011 - y * 0.005) * 0.75 + math.sin(time * 3.4 - x * 0.031 + y * 0.017) * 0.25
+end
+
+-- Bends each plant from its root: the higher the point, the further it moves
+local BEND = [[
+    extern number time;
+    vec4 position(mat4 projection, vec4 vertex) {
+        float gust = sin(time * 1.5 - vertex.x * 0.011 - vertex.y * 0.005) * 0.75
+                   + sin(time * 3.4 - vertex.x * 0.031 + vertex.y * 0.017) * 0.25;
+        float up = 1.0 - VertexTexCoord.y;
+        vertex.x += gust * up * up * 7.0;
+        return projection * vertex;
+    }
+]]
+
+local PLANT_W, PLANT_H, KINDS = 8, 12, 6        -- plants.png: 2 grasses, reeds, 3 flowers
+
+-- Strews the small plants: grass nearly everywhere, flowers in patches, reeds by the
+-- water, none on the paths, in the water or under the walls. Looks only.
+local function sow(image)
+    local rng = love.math.newRandomGenerator(33)
+    local batch = love.graphics.newSpriteBatch(image, 2000, "static")
+    local quads = {}
+    for i = 0, KINDS - 1 do
+        quads[i + 1] = love.graphics.newQuad(i * PLANT_W, 0, PLANT_W, PLANT_H, image:getDimensions())
+    end
+    local function bare(x, y, margin)
+        for _, name in ipairs({ "Walls", "Vines" }) do
+            for _, o in ipairs(objects(name)) do
+                if x > o.x - 6 and x < o.x + o.width + 6 and y > o.y - 6 and y < o.y + o.height + 10 then return false end
+            end
+        end
+        for _, o in ipairs(objects("Water")) do
+            local rx, ry = o.width / 2 + margin, o.height / 2 + margin
+            if ((x - o.x - o.width / 2) / rx) ^ 2 + ((y - o.y - o.height / 2) / ry) ^ 2 <= 1 then return false end
+        end
+        return true
+    end
+    local function path(x, y)       -- about where paintGround wears them
+        local across = 640 + 60 * x / Forest.width
+        return math.abs(y - across) < 62 or math.abs(x - 800) < 62 or ((x - 800) / 165) ^ 2 + ((y - 610) / 115) ^ 2 < 1
+    end
+    local list = {}
+    local function plant(kind, x, y) list[#list + 1] = { kind = kind, x = x, y = y } end
+    for _ = 1, 1100 do
+        local x, y = rng:random(8, Forest.width - 8), rng:random(24, Forest.height - 4)
+        if bare(x, y, 18) and not path(x, y) then plant(rng:random(1, 2), x, y) end
+    end
+    for _ = 1, 70 do                            -- patches of one kind of flower
+        local x, y, kind = rng:random(40, Forest.width - 40), rng:random(40, Forest.height - 30), rng:random(4, 6)
+        for _ = 1, rng:random(2, 5) do
+            local fx, fy = x + rng:random(-26, 26), y + rng:random(-16, 16)
+            if bare(fx, fy, 18) and not path(fx, fy) then plant(kind, fx, fy) end
+        end
+    end
+    for _, o in ipairs(objects("Water")) do     -- reeds round the rims
+        for _ = 1, 9 do
+            local a = rng:random() * 2 * math.pi
+            local x = o.x + o.width / 2 + math.cos(a) * (o.width / 2 + 9)
+            local y = o.y + o.height / 2 + math.sin(a) * (o.height / 2 + 9)
+            if bare(x, y, 2) and x > 8 and x < Forest.width - 8 and y > 24 then plant(3, x, y) end
+        end
+    end
+    table.sort(list, function(a, b) return a.y < b.y end)       -- nearer ones over farther
+    for _, p in ipairs(list) do batch:add(quads[p.kind], p.x, p.y, 0, 2, 2, PLANT_W / 2, PLANT_H) end
+    return batch
+end
+
 -- A wall's picture: its mossy top over the face you see from the front
 local function paintWall(w, h)
     return paint(w, h + RISE, function(rng)
@@ -244,7 +309,7 @@ end
 
 -- Throws away painted pictures, which a change of window can wipe
 function Forest.forget()
-    ground, water, wallArt = nil, nil, {}
+    ground, water, plants, wallArt = nil, nil, nil, {}
 end
 
 -- The still ground, then the moving water and what floats on it
@@ -271,6 +336,14 @@ function Forest.drawGround()
         rgb(60, 140, 66) love.graphics.ellipse("fill", x, y, 11, 6)
         rgb(110, 190, 90) love.graphics.rectangle("fill", x - 5, y - 3, 8, 3)
     end
+
+    plants = plants or sow(picture("plants"))
+    windShader = windShader or love.graphics.newShader(BEND)
+    windShader:send("time", time % 3600)
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.setShader(windShader)
+    love.graphics.draw(plants)
+    love.graphics.setShader()
 
     love.graphics.setColor(1, 1, 1, 1)
 end
@@ -321,12 +394,20 @@ local function hides(tree)
     return false
 end
 
+-- The trunk stands still; the crown leans with the wind from where it joins, and
+-- bobs a little as the gust passes
 local function drawTree(t)
-    local image = picture(t.kind)
+    local trunk, crown = picture(t.kind .. "_trunk"), picture(t.kind .. "_crown")
+    local time = love.timer.getTime()
+    local gust = wind(t.x, t.y, time)
+    local JOINT = 25                    -- art pixels from the foot up to where the crown leans from
     love.graphics.setColor(1, 1, 1, hides(t) and 0.5 or 1)      -- see-through while it covers anyone
-    Anim.crisp(image, function()
-        love.graphics.draw(image, t.x, t.y, 0, TREE_SCALE, TREE_SCALE, 24, 63)
-    end)
+    Anim.crisp(trunk, function() love.graphics.draw(trunk, t.x, t.y, 0, TREE_SCALE, TREE_SCALE, 24, 63) end)
+    love.graphics.push()
+    love.graphics.translate(t.x + gust * 1.5, t.y - JOINT * TREE_SCALE + math.sin(time * 2.3 + t.x * 0.05) * 0.8)
+    love.graphics.shear(-gust * 0.045, 0)
+    Anim.crisp(crown, function() love.graphics.draw(crown, 0, 0, 0, TREE_SCALE, TREE_SCALE, 24, 63 - JOINT) end)
+    love.graphics.pop()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
