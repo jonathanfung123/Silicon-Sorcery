@@ -217,6 +217,11 @@ Skills.list = {
       text = "The air hardens into a restless sentinel.",
       desc = "Summon a Wind Golem that shoots enemies from afar for physical damage. While it lives, you and your golems have +20% attack speed and +15% move speed." },
 
+    { id = "seeking_stones", weapon = "focus", name = "Seeking Stones", short = "Stones", pool = "Golemancer", type = "active",
+      cooldown = 3, tags = { "projectile", "magic", "area", "cooldown", "ranged" },
+      text = "Pebbles leap from the ground, hungry for a target.",
+      desc = "Summon 3 small rocks that seek the closest enemy and burst, dealing magic damage to enemies and healing golems caught in the burst." },
+
     -- Golemancer masteries (listed in classes.lua). Each also offers a new golem.
     { id = "elementalist", name = "Elementalist", pool = "Golemancer", type = "passive", icon = "both",
       tags = {},
@@ -226,6 +231,10 @@ Skills.list = {
       tags = {},
       text = "Your creations are built to last.",
       desc = "Your golems have 30% more health. Also choose a new golem." },
+    { id = "empowered_cores", name = "Empowered Cores", pool = "Golemancer", type = "passive", icon = "sword",
+      tags = {},
+      text = "Their hearts burn hotter than before.",
+      desc = "Your golems deal 50% more damage. Also choose a new golem." },
     { id = "volatile_golems", name = "Volatile Golems", pool = "Golemancer", type = "passive", icon = "burst",
       tags = {},
       text = "What your golems break, breaks loudly.",

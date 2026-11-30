@@ -88,7 +88,7 @@ Classes.byId = {
         skillGroups = { "Golemancer" },
         fillSkillChoices = true,
         -- each mastery also offers another golem (see skillEffects in main.lua)
-        masteries = { "elementalist", "rock_solid", "volatile_golems" },
+        masteries = { "elementalist", "rock_solid", "volatile_golems", "empowered_cores" },
     },
     warrior = {
         id = "warrior",

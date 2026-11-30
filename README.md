@@ -201,7 +201,7 @@ Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium 
 
 Focus only. Her skills each summon a golem. Only one of each kind can be out at once; casting the skill again brings that golem back beside her at full health.
 
-**Golems.** Each fights the enemies within 260 of it. A golem that gets more than 230 from her walks back until it is close again (and one left far behind simply appears beside her). They attack as often as she does (her attack speed, plus the Wind Golem's bonus) and have no armor of their own, except the melee golems (Stone and Fire), which have 50. Their power, for physical and magic alike, is her magic power: a melee golem hits for 1x of it, a ranged golem's bolt for 0.8x (range 280), both scaled by relics matching the skill's tags. Max HP is 60 plus 6 per point of her magic power. Each has a health bar under it. Monsters punch golems they reach when she is not in reach, and shots and boulders hit them too. At the start of each round living golems come along, healed.
+**Golems.** Each fights the enemies within 300 of it. Ranged golems back away from enemies that come within 120, edging toward her and still shooting. A golem that gets more than 380 from her walks back until it is close again (and one left far behind simply appears beside her). They attack as often as she does (her attack speed, plus the Wind Golem's bonus), use her crit chance, and ranged golems fire as many bolts as her basic attack has projectiles, in a fan (melee golems ignore projectile bonuses). Every golem out also gives her +5 magic power (Elementalist boosts it), which in turn powers the golems. and have no armor of their own, except the melee golems (Stone and Fire), which have 50. Their power, for physical and magic alike, is her magic power: a melee golem hits for 1x of it, a ranged golem's bolt for 0.8x (range 280), both scaled by relics matching the skill's tags. Max HP is 120 plus 6 per point of her magic power. Each has a health bar under it, and a copy on the left of the screen under the kill count. Monsters punch golems they reach when she is not in reach, and shots and boulders hit them too. At the start of each round living golems come along, healed.
 
 While a golem lives, its buff goes to her and every golem:
 
@@ -211,11 +211,13 @@ While a golem lives, its buff goes to her and every golem:
 | Fire Golem | Active | 8 | Melee, magic | +25% damage (magic and physical) |
 | Water Golem | Active | 8 | Ranged, magic | Regenerate 2% of max HP per second |
 | Wind Golem | Active | 8 | Ranged, physical | +20% attack speed and +15% move speed |
+| Seeking Stones | Active | 3 | - | Not a golem: 3 small rocks fly out, then seek the closest enemy and burst on it (or after 2.5 s), dealing 1.2x M (magic) within 60 and healing every golem in the burst for 15% of its max HP. Extra projectiles add rocks |
 | Elementalist | Mastery | - | - | Golem buffs are 10% stronger for each golem out. Then choose a new golem |
 | Rock Solid | Mastery | - | - | Golems have 30% more health. Then choose a new golem |
+| Empowered Cores | Mastery | - | - | Golems deal 50% more damage. Then choose a new golem |
 | Volatile Golems | Mastery | - | - | An enemy a golem kills has a 25% chance to explode, dealing 1.5x M (magic) to every enemy within 80. Explosion kills don't explode again. Then choose a new golem |
 
-The run starts with a choice of 3 of the 4 golems. Each mastery is followed straight away by a choice of the golems she doesn't have yet. The pause screen lists the golem buffs that are up.
+The run starts with a choice of 3 of her active skills (the four golems and Seeking Stones). Each mastery is followed straight away by a choice of the active skills she doesn't have yet. The pause screen lists the golem buffs that are up.
 
 ### Tags and augments
 

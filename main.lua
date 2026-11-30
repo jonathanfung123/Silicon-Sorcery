@@ -79,6 +79,7 @@ end
 local function getPower(stat)
     if stat == "magic" then
         local bonus = #player.soulTimers * C.SOUL_SIPHON_POWER    -- Soul Siphon
+            + Golems.magicPowerBonus()                            -- golems out
         return (player.magicPower + bonus) * player.magicMult
     end
     return basePhysicalPower() * player.attackMult
@@ -934,6 +935,7 @@ local casts = {
     fire_golem = function() return Golems.summon("fire_golem") end,
     water_golem = function() return Golems.summon("water_golem") end,
     wind_golem = function() return Golems.summon("wind_golem") end,
+    seeking_stones = Golems.castRocks,
 }
  
 local function castSlot(slot)
@@ -1066,7 +1068,7 @@ local upgradePool = {
           -- never for the Wizard (mana upgrades instead), and only with something it speeds up
           if Skills.usesMana(player) then return false end
           for _, id in ipairs({ "celestial_cloak", "arcane_orbit", "portal_jump",
-                                "stone_golem", "fire_golem", "water_golem", "wind_golem" }) do
+                                "stone_golem", "fire_golem", "water_golem", "wind_golem", "seeking_stones" }) do
               if Skills.find(player, id) then return true end
           end
           return false
@@ -1139,6 +1141,7 @@ local skillEffects = {
     elementalist = function() table.insert(pendingRewards, 1, "boss_active") end,
     rock_solid = function() table.insert(pendingRewards, 1, "boss_active") end,
     volatile_golems = function() table.insert(pendingRewards, 1, "boss_active") end,
+    empowered_cores = function() table.insert(pendingRewards, 1, "boss_active") end,
     juggernaut = function()
         -- part of armor counts as physical power
         player.armorPowerPct = math.max(player.armorPowerPct, C.JUGGERNAUT_ARMOR_POWER_PCT)
@@ -2930,7 +2933,7 @@ function drawPauseMenu()
         "",
         "Damage",
         "    Physical power: " .. fmt(basePhysicalPower()),
-        "    Magic power: " .. fmt(player.magicPower + #player.soulTimers * C.SOUL_SIPHON_POWER),
+        "    Magic power: " .. fmt(player.magicPower + #player.soulTimers * C.SOUL_SIPHON_POWER + Golems.magicPowerBonus()),
         "    Physical multiplier: " .. pct(player.attackMult),
         "    Magic multiplier: " .. pct(player.magicMult),
         "    Attack speed: " .. pct(player.attackSpeed + Warrior.carnageAttackSpeed() + Golems.attackSpeedBonus()),
@@ -3417,8 +3420,10 @@ local function drawScreen()
         love.graphics.setFont(hudFont)
     end
     hudText("Kills: " .. score, 42, "left")
+    local golemRows = Golems.drawHud(defaultFont, 10, 76)    -- each golem's health, under the kills
+    love.graphics.setFont(hudFont)
     for i, entry in ipairs(Levels.describe(player.status)) do
-        local y = 74 + (i - 1) * 28
+        local y = 74 + golemRows + (golemRows > 0 and 6 or 0) + (i - 1) * 28
         love.graphics.setColor(0, 0, 0, 0.75)
         love.graphics.rectangle("fill", 6, y, hudFont:getWidth(entry.text) + 10, hudFont:getHeight(), 4, 4)
         love.graphics.setColor(entry.color)
