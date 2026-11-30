@@ -64,6 +64,8 @@ The main menu has **Start**, **Tutorial**, **Accomplishments**, **Skins**, **Rep
 
 The pause screen's skill tree tab lists your class's active skills on the left and shows its mastery tree on the right, gold where taken. Hover over a skill or a mastery to read what it does, its cooldown and tags, and for a locked mastery what it needs first.
 
+The pause screen's Controls tab sets which button casts each active skill: click a skill, then click the button you want (or press its key). A skill already there swaps places with it, and empty buttons can be used too. The choice lasts for the run.
+
 The first pause screen lists the relics you have found under your skills, each with its icon; hover over one to read its effect.
 
 Going to the main menu from the pause screen keeps your run: the menu then offers **Resume** and **New game**. The run is held only while the game is open; quitting, or starting a new run, discards it.
@@ -93,7 +95,8 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Rage (Warrior), when charged | Shift |
 | Cast active skills 1 and 2 | Left and right click, or 1 and 2 |
 | Cast active skills 3, 4 and 5 | Q, R and F, or 3, 4 and 5 |
-| Pause and view stats and skill tree | Escape or E |
+| Pause and view stats, skill tree and controls | Escape or E |
+| Move a skill to another button while paused | Controls tab: click the skill, then the button |
 | Switch pause screens | Tab, Left / Right, A / D, or click the tabs |
 | Resume, restart or go to the main menu while paused | Click the button, or W / S then Enter |
 | Mute music | M |
@@ -121,7 +124,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mos
 - **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by cooldown relics. **Every class except the Wizard recharges in half the time shown**, including the dash, Iron Skin and Reactive Plating. **Active skills then take 1.5 times as long** (so a non-Wizard's active recharges in 0.75 of the time shown). The Wizard pays mana for actives instead (see above, which names the exceptions); their short spell cooldown is 0.75 s.
 - **Type:** *Active* is cast by the player, *Passive* is always on. A **mastery** is only offered after boss rounds.
 - Distances are in pixels.
-- **Where the code is:** names, tags and cooldowns are in `skills.lua` (the source of truth if this page falls behind), class lists and starting stats in `classes.lua`. Effects are in `main.lua` (Wizard, Ranger and most Gunslinger skills), `cyber.lua`, `warrior.lua`, `brawler.lua` and `golems.lua` (the Golemancer's golems).
+- **Where the code is:** names, tags and cooldowns are in `skills.lua` (the source of truth if this page falls behind), class lists and starting stats in `classes.lua`. Effects are in `main.lua` (Wizard, Ranger and most Gunslinger skills), `cyber.lua`, `warrior.lua`, `brawler.lua`, `golems.lua` (the Golemancer's golems) and `priest.lua`.
 
 ### Basic attacks (automatic, toward the cursor)
 
@@ -133,6 +136,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mos
 | Warrior | A swing every 0.7 s (AS), 2.5x P, reach 80, 120° arc, with knockback |
 | Ranger | An arrow every 0.5 s (AS), 1x P. Arrows fly faster than bullets |
 | Golemancer | A magic orb every 0.5 s (AS), 1x M |
+| Priest | Not aimed: a holy beam to the closest enemy within 320 hits it every 1 s (AS) for 1x M. Each extra projectile adds a beam to the next closest enemy |
 
 Tanks and bosses are never knocked back.
 
@@ -180,16 +184,14 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 | EMP Blast | Active | 9.5 (AS) | Radius 140: 1.5x P, stuns for 1.5 s (bosses half) and destroys enemy shots |
 | Rail Laser | Active | 4.9 (AS) | A wide beam to the screen edge, 8x P to everything in line |
 | Pulse Cannon | Passive | - | 25% less damage. Bullets split into 2 fireballs on hit |
-| Rapid-fire Boots | Mastery | dash | Dash cooldown is divided by attack speed; each dash fires 2 bullets at the closest enemy |
 | Ricochet | Mastery | - | Bullets bounce to up to 2 more enemies at half damage |
 | Gunsmith | Mastery | - | Both weapons reload 25% faster |
 | Machine Gun | Mastery | - | After Gunsmith. Upgrades the gun; closes Siege Launcher |
 | Siege Launcher | Mastery | - | After Gunsmith. Upgrades the grenade launcher; closes Machine Gun |
 | Turret Upgrade | Mastery | - | Needs Auto Turret. The turret has 50% more health and fires every 0.3 s |
 | Grenade Turret | Mastery | - | After Turret Upgrade. A second turret lobs a shell every 2.5 s at the most marked monster (5 marks needed on tanks and bosses) |
-| Reinforced Bullets | Mastery | - | +60 armor, and a quarter of your armor counts as physical power |
-| Titanium Bioskeleton | Mastery | - | +30% damage reduction, +50 max HP, and 10 physical power for every skill you have when you take it, counting this one but not your starting skill |
-| Overclocked Servos | Mastery | - | +100% attack speed and +100% move speed |
+| Marksman | Mastery | - | Detonated marks deal 50% more damage, and each detonation has a 30% chance to leave the marks in place |
+| Smoke Bomb | Mastery | - | Once per round, dropping below 50% health cleanses your status effects and makes you untargetable for 2 s: monsters hold their attacks and touching you does no harm |
 
 ### Brawler (190 HP, 40 armor)
 
@@ -202,8 +204,8 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 | Shockwave Combo | Passive | - | Every third punch also hits radius 80 for 1.5x P |
 | Hydraulic Arms | Mastery | - | Punches reach 35% farther and knock back twice as far |
 | Reactive Plating | Mastery | - | When hit, bursts radius 90 for 2x P, at most once a second |
-| Titanium Bioskeleton | Mastery | - | As for the Gunslinger |
-| Overclocked Servos | Mastery | - | As for the Gunslinger |
+| Titanium Bioskeleton | Mastery | - | +30% damage reduction, +50 max HP, and 10 physical power for every skill you have when you take it, counting this one but not your starting skill |
+| Overclocked Servos | Mastery | - | +100% attack speed and +100% move speed |
 
 ### Warrior (220 HP, 50 armor)
 
@@ -211,20 +213,20 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 | --- | --- | --- | --- |
 | Whirlwind | Active | 6.5 (AS) | Spin for 2 s while moving, hitting radius 75 every 0.25 s for 1x P |
 | Ground Slam | Active | 8 (AS) | Radius 130: 4x P and a 60% slow for 3 s |
-| War Cry | Active | 12 (AS) | 5 s of 30% damage reduction and +30% swing speed |
+| War Cry | Active | 12 (AS) | 5 s of 30% damage reduction and +30% swing speed. Goes out with a roar and a shockwave (for show, it hits nothing), and embers rise while it lasts |
 | Deflect | Passive | - | Swings and Whirlwind destroy enemy shots in their area |
 | Whirling Backswing | Passive | - | Every third swing is a full circle |
 | Bloodthirst | Passive | - | Heal 2 per kill |
 | Juggernaut | Passive | - | +40 armor, and 10% of your armor counts as physical power |
 | Celestial Cloak, Portal Jump | Passive | - | As for the Wizard (offered to the Warrior as ordinary skills) |
-| Titanium Bioskeleton, Overclocked Servos | Passive | - | As for the Gunslinger (offered as ordinary skills) |
+| Titanium Bioskeleton, Overclocked Servos | Passive | - | As for the Brawler (offered as ordinary skills) |
 | Executioner | Mastery | - | Double damage to enemies below 30% health |
 | Iron Skin | Mastery | 8 (fixed) | Blocks one hit completely, including its monster effect. Not sped up by attack or cast speed; ready at each new round |
-| Last Stand | Mastery | - | Below 35% health: 30% damage reduction and +30% swing speed |
-| Cleaving Wave | Mastery | - | Every fourth swing sends a wave 260 long and 70 wide for 2x P |
+| Last Stand | Mastery | - | After Carnage. Below 35% health: 30% damage reduction and 30% more damage |
+| Cleaving Wave | Mastery | - | Every fourth swing sends a wave 260 long and 70 wide for 2x P, destroying enemy shots in its path |
 | Berserk | Mastery | - | While Rage builds, each point on the meter gives 1% more damage and 0.5% damage reduction (see Rage below) |
 | Undying Rage | Mastery | - | Needs Berserk. Rage lasts 15 s instead of 7 |
-| Vampirism | Mastery | - | 2% lifesteal (see Lifesteal below) |
+| Vampirism | Mastery | - | 3% lifesteal (see Lifesteal below) |
 | Carnage | Mastery | - | For every 10 health you are missing: +1% attack speed and +1 physical power |
 
 ### Ranger (150 HP, 5% critical strike chance)
@@ -270,6 +272,23 @@ While a golem lives, its buff goes to her and every golem:
 | Volatile Golems | Mastery | - | - | An enemy a golem kills has a 25% chance to explode, dealing 1.5x M (magic) to every enemy within 80. Explosion kills don't explode again. |
 
 The run starts with a choice of 3 of the 5 golems. More come from boss rounds that pass over the mastery tree, and from the shop. The pause screen lists the golem buffs that are up.
+
+### Priest (160 HP)
+
+Scepter only. The scepter's beam needs no aiming (see Basic attacks). The Priest also learns the Wizard's **Immolate**. "Allies" means the Priest: angels can't be hurt.
+
+| Skill | Type | Cooldown | Effect |
+| --- | --- | --- | --- |
+| Smite | Active | 6 | After 0.35 s, a holy blast at the cursor hits everything within 70 for 4x M |
+| Summon Angel | Active | 30 | 2 angels drift around you, 80 to 150 away, for the rest of the run (they carry over between rounds), each beaming the enemy closest to it (range 280) every 1 s (AS) for 0.6x M. Extra projectiles add angels; casting again replaces them |
+| Cleanse | Active | 16 | Removes every status effect from you and heals 5x M (damage bonuses raise the heal) |
+| Holy Blessing | Active | 12 | 30% damage reduction, fading to nothing over 2 s |
+| Immolate | Passive | - | As for the Wizard |
+| Divinity | Mastery | - | An aura (radius 150 around you) gives allies inside 20% damage reduction |
+| Transcendence | Mastery | - | An aura gives allies inside +10 physical and +10 magic power |
+| Sanctity | Mastery | - | An aura gives allies inside health regen of 0.5x M per second and +20% move speed |
+| Repentance | Mastery | - | After any aura. Enemies in Divinity take 20% more damage, enemies in Transcendence deal 20% less (punches, shots and boulders), and enemies in Sanctity take 0.5x M per second and are 20% slower |
+| Pious | Mastery | - | After any aura. Aura buffs and debuffs are 25% stronger |
 
 ### Tags and augments
 
@@ -381,7 +400,7 @@ Portals appear only when the map changes. Once you have chosen your rewards afte
 
 Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building up their time like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
 
-Each run starts in the castle's great hall, where all six characters stand: **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage) and **Golemancer** (focus, magic damage). Walk with **WASD** or the arrows, stand by one and press **Enter** to read about it, change its skin and confirm. **Masteries** (or **Tab**) in that popup shows the character's whole mastery tree; hover over a mastery to read what it does and what it needs first. A short scene then summons it onto the battlefield; **Enter** or a click skips it. **Back** or **Escape** returns to the main menu. Walk out of the doorway on the left to the **Hall of Glory**, where clicking the golden statue (or pressing **Enter** in front of it) shows your Accomplishments; walk back through the doorway or press **Escape** to return. From the Hall of Glory, walk down the stairs at the foot of the carpet to the **Hall of the Fallen**: its altar opens a record of every monster, greyed out until you have met it. Pick one to see how many you have seen and killed, how often it has ended a run, and its bronze, silver and gold medals (10, 100 and 500 kills; 1, 5 and 25 for bosses). Dev-tool runs aren't recorded. The opening story plays before the hall only the first time. To see the story again, choose **Replay story** on the main menu.
+Each run starts in the castle's great hall, where all seven characters stand: **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage), **Golemancer** (focus, magic damage) and **Priest** (scepter, magic damage, 160 HP). Walk with **WASD** or the arrows, stand by one and press **Enter** to read about it, change its skin and confirm. **Masteries** (or **Tab**) in that popup shows the character's whole mastery tree; hover over a mastery to read what it does and what it needs first. A short scene then summons it onto the battlefield; **Enter** or a click skips it. **Back** or **Escape** returns to the main menu. Walk out of the doorway on the left to the **Hall of Glory**, where clicking the golden statue (or pressing **Enter** in front of it) shows your Accomplishments; walk back through the doorway or press **Escape** to return. From the Hall of Glory, walk down the stairs at the foot of the carpet to the **Hall of the Fallen**: its altar opens a record of every monster, greyed out until you have met it. Pick one to see how many you have seen and killed, how often it has ended a run, and its bronze, silver and gold medals (10, 100 and 500 kills; 1, 5 and 25 for bosses). Each monster's card also says what it does and tells a little of its story (the text is in lore.lua). Dev-tool runs aren't recorded. The opening story plays before the hall only the first time. To see the story again, choose **Replay story** on the main menu.
 
 **Rage** (Warrior)
 
@@ -389,8 +408,10 @@ Every Warrior has it from the start. Each hit dealt or taken, including poison a
 
 - move twice as fast
 - 50% more attack speed
-- 30% damage reduction
+- can't drop below 1 health
 - double damage
+
+When Rage ends, the Warrior restores 1% of max health for each monster killed during it.
 
 Flame erupts around the Warrior, whose eyes glow red, and fire surrounds them until it ends. Afterwards the Warrior is exhausted for 5 seconds and the meter can't fill. A round that ends during Rage empties the meter, with no wait.
 

@@ -33,6 +33,7 @@ local Online = require 'online'
 local sim = { accumulator = 0, wait = 0 }   -- the fixed steps, and replay's pacing
 local Sorcery = require 'sorcery'
 local Golems = require 'golems'
+local Priest = require 'priest'
 local Gold = require 'gold'
 local Shop = require 'shop'
 local Melee = require 'melee'
@@ -43,6 +44,7 @@ local Dev = require 'devtools'
 local RelicPanel = require 'relicpanel'
 local RewardPick = require 'rewardpick'
 local MasteryTree = require 'masterytree'
+local Loadout = require 'loadout'
  
 local function loadSheet(path, frameTime)
     local image = love.graphics.newImage(path)
@@ -84,12 +86,14 @@ end
 local function basePhysicalPower()
     return player.attackPower + player.defense * player.armorPowerPct
         + Warrior.carnageSteps() * C.CARNAGE_POWER
+        + Priest.powerBonus()                                   -- Transcendence
 end
 
 -- Power stat * its own multiplier
 local function getPower(stat)
     if stat == "magic" then
         local bonus = #player.soulTimers * C.SOUL_SIPHON_POWER    -- Soul Siphon
+            + Priest.powerBonus()                                   -- Transcendence
         return (player.magicPower + bonus) * player.magicMult
     end
     return basePhysicalPower() * player.attackMult
@@ -143,6 +147,7 @@ local function damageEnemy(index, amount, stat, raw)
         amount = amount * Levels.damageMult(player.status)     -- weaker while burning or shocked
         amount = amount * Warrior.damageMult(e)                 -- Executioner and Rage
         amount = amount * (1 + Golems.damageBonus())            -- Fire Golem
+        amount = amount * Priest.damageTakenMult(e)             -- Repentance in Divinity
     end
     -- critical strike: a chance for extra damage (chance past 100% does nothing)
     local crit = not raw and math.random() < player.critChance + Golems.critBonus()   -- Gold Golem
@@ -174,6 +179,7 @@ local function damageEnemy(index, amount, stat, raw)
         score = score + 1
         Records.addKill(player.class.id)
         Records.monster(e.kind, e.level, "killed")
+        Warrior.onKill()                -- counted while raging
         -- Bloodthirst
         if player.killHeal > 0 and player.hp > 0 then
             player.hp = math.min(player.maxHp, player.hp + player.killHeal)
@@ -207,7 +213,8 @@ local function getDamageReduction()
     if player.cloakActive then r = r + C.CLOAK_REDUCTION end
     if player.portalBuffTimer > 0 then r = r + C.PORTAL_REDUCTION end
     if player.warCryTimer > 0 then r = r + Warrior.WARCRY_REDUCTION end
-    r = r + Warrior.damageReduction()       -- Last Stand
+    r = r + Warrior.damageReduction()       -- Last Stand and Berserk
+    r = r + Priest.damageReduction()        -- Divinity and Holy Blessing
     r = r + player.relicBonus.damageReduction
     return math.min(0.95, r)
 end
@@ -229,8 +236,40 @@ local function loseHealth(damage)
         player.mana = player.mana - fromMana
         damage = damage - fromMana
     end
+    damage = Warrior.capDamage(damage)      -- Rage: never below 1 health
     player.hp = player.hp - damage
     return damage
+end
+
+-- Smoke Bomb: true while monsters can't find the player
+local function untargetable()
+    return player.smokeTimer > 0
+end
+
+-- Smoke Bomb: grey puffs drifting around the player, thinning as it wears off
+local function drawSmoke()
+    if not untargetable() then return end
+    local t, fade = love.timer.getTime(), math.min(1, player.smokeTimer / 0.5)
+    for i = 1, 7 do
+        local a = i * 0.9 + t * 0.6
+        local d = 14 + 6 * math.sin(t * 1.7 + i)
+        love.graphics.setColor(0.65, 0.65, 0.7, 0.35 * fade)
+        love.graphics.circle("fill", player.x + math.cos(a) * d, player.y + math.sin(a) * d, 16 + 3 * math.sin(t * 2 + i * 1.3))
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+-- Smoke Bomb: once a round, the first drop below half health vanishes the player
+local function checkSmokeBomb()
+    if player.smokeUsed or player.hp <= 0 or player.hp >= player.maxHp * C.SMOKE_BOMB_BELOW
+        or not Skills.on(player, "smoke_bomb") then return end
+    player.smokeUsed = true
+    player.smokeTimer = C.SMOKE_BOMB_TIME
+    player.status = Levels.newStatus()      -- cleanses every effect
+    for _, e in ipairs(enemies) do e.melee = nil end    -- punches already winding up miss
+    table.insert(blasts, { x = player.x, y = player.y, radius = 70,
+                           timer = 0.25, color = { 0.7, 0.7, 0.75 } })
+    Sfx.play("explosion", 1.6)
 end
 
 -- The number, red flash and grunt that go with any health lost
@@ -280,6 +319,8 @@ local function updateStatus(dt)
         showPlayerDamage(damage)
         Warrior.addRage()
         Vampire.onPlayerDamaged(damage)
+        checkSmokeBomb()
+        if untargetable() then break end    -- the smoke cleansed the rest
     end
     if Levels.frozen(player.status) then player.dashing = false end
 end
@@ -288,13 +329,16 @@ end
 -- `attacker` is the enemy that touched the player, if one did. `source` is the kind and
 -- level of whatever sent a shot, rock or blast, for the record of what killed you.
 local function hurtPlayer(amount, level, attacker, source)
-    if player.invulnTimer > 0 then return end
+    if player.invulnTimer > 0 or untargetable() then return end
     if Sorcery.counter(amount) then return end      -- Stillwater Counter
     if Warrior.blocks() then        -- Iron Skin: no damage and no monster effect
         player.invulnTimer = C.PLAYER_INVULN_TIME
         return
     end
  
+    -- Repentance in Transcendence: the monster behind the hit, if known, deals less
+    local from = attacker or (source and (source.from or (source.enemy_hp and source)))
+    amount = amount * Priest.enemyDamageMult(from)
     -- armor and percent reduction both scale the hit down (minimum 1)
     local damage = math.max(1, amount * armorMult() * (1 - getDamageReduction())
         * Levels.takenMult(player.status))     -- harder while poisoned or burning
@@ -312,6 +356,7 @@ local function hurtPlayer(amount, level, attacker, source)
     if attacker then Vampire.onHit(attacker) end
     Vampire.onPlayerDamaged(damage)
     if player.class.id == "brawler" then Brawler.onHurt() end
+    checkSmokeBomb()
  
     -- The hit that breaks the cloak is still reduced; the cloak fades 1 second later
     if player.cloakActive and not player.cloakExpiring then
@@ -818,11 +863,24 @@ local function castLabels()
     return leftShoots() and C.BOW_CAST_LABELS or C.CAST_LABELS
 end
 
+-- The active skills in button order. `slot` is a skill's button, which the pause screen
+-- can change; a newly learned one takes the first free button.
 local function activeSkills()
-    local list = {}
+    local list, taken = {}, {}
     for _, s in ipairs(player.skills) do
-        if Skills.byId[s.id].type == "active" then table.insert(list, s) end
+        if Skills.byId[s.id].type == "active" then
+            table.insert(list, s)
+            if s.slot then taken[s.slot] = true end
+        end
     end
+    for _, s in ipairs(list) do
+        if not s.slot then
+            local slot = 1
+            while taken[slot] do slot = slot + 1 end
+            s.slot, taken[slot] = slot, true
+        end
+    end
+    table.sort(list, function(a, b) return a.slot < b.slot end)
     return list
 end
  
@@ -887,6 +945,10 @@ local casts = {
     water_golem = function() return Golems.summon("water_golem") end,
     wind_golem = function() return Golems.summon("wind_golem") end,
     gold_golem = function() return Golems.summon("gold_golem") end,
+    smite = Priest.castSmite,
+    summon_angel = Priest.castAngels,
+    cleanse = Priest.castCleanse,
+    holy_blessing = Priest.castBlessing,
 }
  
 -- Whether a key or mouse button that casts this slot is down right now. Only for
@@ -902,14 +964,49 @@ end
 -- Serenity Siphon lasts only while its button is held, and a freeze breaks it
 local function checkSiphon()
     if not Sorcery.siphoning() then return end
-    for slot, s in ipairs(activeSkills()) do
-        if s.id == "serenity_siphon" and Controls.down("slot" .. slot) and not Levels.frozen(player.status) then return end
+    for _, s in ipairs(activeSkills()) do
+        if s.id == "serenity_siphon" and Controls.down("slot" .. s.slot) and not Levels.frozen(player.status) then return end
     end
     Sorcery.stopSiphon()
 end
 
+-- Which button each active skill is on, as one number: a digit for each, in the
+-- order learned
+function sim.slotCode()
+    activeSkills()                  -- gives new skills their buttons
+    local code = 0
+    for _, s in ipairs(player.skills) do
+        if s.slot then code = code * 10 + s.slot end
+    end
+    return code
+end
+
+-- The pause screen moves skills between buttons at once. The new arrangement is also
+-- noted with the controls, so a replay or a watching partner moves them too.
+function sim.changeSlots(change)
+    local before = sim.slotCode()
+    change()
+    local after = sim.slotCode()
+    if after ~= before then Controls.press("slots", after) end
+end
+
+function sim.setSlots(code)
+    activeSkills()
+    local digits = tostring(code)
+    local i = 0
+    for _, s in ipairs(player.skills) do
+        if s.slot then
+            i = i + 1
+            s.slot = tonumber(digits:sub(i, i)) or s.slot
+        end
+    end
+end
+
 local function castSlot(slot)
-    local s = activeSkills()[slot]
+    local s
+    for _, entry in ipairs(activeSkills()) do
+        if entry.slot == slot then s = entry end
+    end
     if not s or s.charge < 1 or player.hp <= 0 or Brawler.charging() then return end
     -- frozen or holding still, only a skill that says so gets through
     if (Levels.frozen(player.status) or Sorcery.rooted()) and not Skills.byId[s.id].whileFrozen then return end
@@ -1093,9 +1190,6 @@ local skillEffects = {
     soul_siphon = function()
         player.regen = 0
         addDamageMult(C.SOUL_SIPHON_DAMAGE_MULT)
-    end,
-    ricochet = function()
-        player.weapon = "gun" -- basic attack becomes bullets
     end,
     bloodthirst = function()
         player.killHeal = 2
@@ -1380,6 +1474,7 @@ local function damageTypes()
         [Classes.weapons[player.weapon].damageType] = true,
     }
     types.projectile = Classes.weapons[player.weapon].projectile ~= nil
+        or player.weapon == "scepter"       -- extra projectiles are extra beams
     return types
 end
  
@@ -1562,6 +1657,7 @@ local function startRound()
     end
     player.status = Levels.newStatus()      -- effects don't carry into the next round
     player.lastHurtBy = nil
+    player.smokeUsed, player.smokeTimer = false, 0     -- Smoke Bomb is ready again
     bossSlain = false
     toSpawn = waveSize
     BossEntrance.reset()
@@ -1587,6 +1683,7 @@ local function startRound()
     arrowPatches = {}
     Effects.reset()
     Golems.startRound()
+    Priest.startRound()
     Gold.reset()
     enemyShots = {}
     boulders = {}
@@ -2149,14 +2246,20 @@ function love.keypressed(key)
             love.update = love.paused
             pauseTab = "stats"
             pauseSelected = 1
+            Loadout.reset()
         elseif love.update == love.paused then
             love.update = love.gameplay
         end
         return
     end
     if love.update == love.paused then
-        if key == "tab" or key == "left" or key == "right" or key == "a" or key == "d" then
-            switchPauseTab()
+        local castKeys = leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS
+        if key == "tab" or key == "right" or key == "d" then
+            switchPauseTab(1)
+        elseif key == "left" or key == "a" then
+            switchPauseTab(-1)
+        elseif pauseTab == "controls" and castKeys[key] then
+            sim.changeSlots(function() Loadout.key(activeSkills(), castKeys[key]) end)
         else
             runPauseAction(pauseButtonKey(key))
         end
@@ -2257,6 +2360,9 @@ function love.mousepressed(x, y, button)
     elseif love.update == love.paused then
         if button == 1 then
             clickPauseTab(x, y)
+            if pauseTab == "controls" then
+                sim.changeSlots(function() Loadout.click(activeSkills(), x, y) end)
+            end
             runPauseAction(pauseButtonAt(x, y))
         end
     elseif love.update == love.gameplay then
@@ -2352,6 +2458,7 @@ function love.load(args)
     Gun.setup({ damageEnemy = damageEnemy, getPower = getPower, shoot = gunShot })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
     Golems.setup({ damageEnemy = damageEnemy, getDistance = getDistance, getPower = getPower })
+    Priest.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder, room = Enemies.room })
     Desert.setup({ hurtPlayer = hurtPlayer })
     Vampire.setup({ spawnEnemy = Enemies.spawn, showHeal = function(x, y, amount)
@@ -2464,6 +2571,10 @@ function resetGame()
         rageCharge = 0,         -- Warrior's Rage (see warrior.lua)
         rageTime = 0,
         rageDuration = 0,
+        rageKills = 0,          -- monsters killed during this Rage
+        smokeTimer = 0,         -- Smoke Bomb: seconds left untargetable
+        smokeUsed = false,      -- ...set off already this round
+        blessingTimer = 0,      -- Priest's Holy Blessing: seconds left
         rageLockout = 0,
         rageAge = 0,
  
@@ -2495,6 +2606,7 @@ function resetGame()
     boulders = {}
     Effects.reset()
     Golems.reset()
+    Priest.reset()
     Gold.reset()
     Cyber.reset()
     Gun.reset()
@@ -2673,7 +2785,9 @@ function sim.checksum()
 end
 
 function sim.applyEvent(name, number)
-    if name == "cancel" then            -- pausing lets go of a drawn string or held trigger
+    if name == "slots" then
+        sim.setSlots(number)
+    elseif name == "cancel" then            -- pausing lets go of a drawn string or held trigger
         Bow.cancel()
         Gun.cancel()
     elseif name == "resume" then
@@ -2808,6 +2922,7 @@ function sim.stepGame(dt)
     if player.invulnTimer > 0 then
         player.invulnTimer = player.invulnTimer - dt
     end
+    if player.smokeTimer > 0 then player.smokeTimer = math.max(0, player.smokeTimer - dt) end
  
     Arenas.update(dt, player)
     sim.updateSkillEffects(dt)
@@ -2823,6 +2938,9 @@ function sim.stepGame(dt)
     end
     if Golems.regenPct() > 0 and not Portal.isOpen() and player.hp > 0 then     -- Water Golem
         player.hp = math.min(player.maxHp, player.hp + player.maxHp * Golems.regenPct() * dt)
+    end
+    if Priest.regen() > 0 and not Portal.isOpen() and player.hp > 0 then         -- Sanctity
+        player.hp = math.min(player.maxHp, player.hp + Priest.regen() * dt)
     end
  
     -- Keep track of player rotation based on mouse position
@@ -2846,6 +2964,7 @@ function sim.stepGame(dt)
     -- the map can slow the walk (quicksand) or make it slide (ice)
     local moveSpeed = Levels.moveSpeed(player.status, player.speed) * Warrior.speedMult() * Bow.speedMult()
         * (1 + Golems.moveSpeedBonus())        -- Wind Golem
+        * (1 + Priest.moveSpeedBonus())        -- Sanctity
     local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed, dt)
     -- rooted while Final Smash builds, or holding Stillwater Counter
     if Brawler.charging() or Sorcery.rooted() then velocityX, velocityY = 0, 0 end
@@ -3009,6 +3128,7 @@ function sim.stepGame(dt)
     Desert.update(dt)
     Enemies.updateBoulders(dt)
     Golems.update(dt)
+    Priest.update(dt)                      -- the scepter does its own attacking
     Gold.update(dt)
  
     -- Automatic attack toward the mouse: a punch, a sword swing, or a shot
@@ -3020,7 +3140,7 @@ function sim.stepGame(dt)
     Bow.update(dt, looseArrows)            -- the bow does its own shooting
     Gun.update(dt, mouseX, mouseY)         -- ...and so do the Gunslinger's weapons
     if not leftShoots() and shootTimer >= interval and not Levels.frozen(player.status)
-        and not Brawler.charging() and not Sorcery.rooted() then
+        and not Brawler.charging() and not Sorcery.rooted() and player.weapon ~= "scepter" then
         shootTimer = 0
  
         local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
@@ -3320,8 +3440,14 @@ local function drawTutorial()
     love.graphics.setColor(1, 1, 1, 1)
 end
  
-function switchPauseTab()
-    pauseTab = pauseTab == "stats" and "tree" or "stats"
+-- The next pause screen along, or the one before with -1
+function switchPauseTab(step)
+    for i, tab in ipairs(C.PAUSE_TABS) do
+        if tab.id == pauseTab then
+            pauseTab = C.PAUSE_TABS[(i - 1 + step) % #C.PAUSE_TABS + 1].id
+            return
+        end
+    end
 end
  
 function clickPauseTab(x, y)
@@ -3394,7 +3520,7 @@ function drawSkillBar()
         love.graphics.rectangle("line", x, y, w, h, 4, 4)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.printf(Skills.byId[s.id].short, x, y + 3, w, "center")
-        love.graphics.printf(castLabels()[i], x, y + 19, w, "center")
+        love.graphics.printf(castLabels()[s.slot], x, y + 19, w, "center")
  
         if not Skills.weaponOk(player, s.id) then
             -- wrong weapon: darkened and crossed out
@@ -3612,6 +3738,12 @@ function drawPauseMenu()
         return
     end
  
+    if pauseTab == "controls" then
+        Loadout.draw(activeSkills(), castLabels(), boxX, boxY + 60, boxW)
+        love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
+        return
+    end
+
     local function pct(x) return fmt(x * 100) .. "%" end
  
     local stats = {
@@ -3619,7 +3751,7 @@ function drawPauseMenu()
         string.format("Health regen: %.1f HP/s", player.regen),
         "Mana: " .. math.floor(player.mana) .. " / " .. fmt(player.maxMana),
         string.format("Mana regen: %.1f per second", player.manaRegen),
-        "Speed: " .. pct(player.speed / C.BASE_SPEED * (1 + Golems.moveSpeedBonus())),
+        "Speed: " .. pct(player.speed / C.BASE_SPEED * (1 + Golems.moveSpeedBonus()) * (1 + Priest.moveSpeedBonus())),
         "",
         "Defense",
         "    Armor: " .. fmt(player.defense + Golems.armorBonus()) .. " (hits deal " .. pct(armorMult()) .. ")",
@@ -3685,13 +3817,13 @@ function drawPauseMenu()
         love.graphics.print(title, x, y)
         y = y + 16
         love.graphics.setColor(1, 1, 1, 1)
-        local slot, count = 0, 0
-        for _, s in ipairs(player.skills) do
+        local count = 0
+        for _, s in ipairs(kind == "active" and activeSkills() or player.skills) do
             local def = Skills.byId[s.id]
             if def.type == kind then
-                slot, count = slot + 1, count + 1
+                count = count + 1
                 local line = def.name
-                if kind == "active" then line = castLabels()[slot] .. "  " .. line end
+                if kind == "active" then line = castLabels()[s.slot] .. "  " .. line end
                 love.graphics.print(line, x, y)
                 love.graphics.setColor(0.65, 0.65, 0.7, 1)
                 love.graphics.printf(table.concat(def.tags, ", "), x, y, width, "right")
@@ -3854,6 +3986,7 @@ local function drawScreen()
  
     Golems.draw()
     Warrior.drawAura()      -- Rage, under the sprite
+    Priest.drawAuras()      -- the Priest's auras and Holy Blessing, under the sprite too
 
     -- Draw player (light blue while the cloak is active, red flash on top when hit)
     local flash = player.hitFlashTimer / C.HIT_FLASH_TIME
@@ -3869,7 +4002,8 @@ local function drawScreen()
     elseif status.shock > 0 then tr, tg, tb = 1, 0.95, 0.35
     elseif status.poison > 0 then tr, tg, tb = 0.5, 1, 0.45
     elseif status.slow > 0 then tr, tg, tb = 0.7, 0.85, 1 end
-    love.graphics.setColor(tr, tg * (1 - 0.8 * flash), tb * (1 - 0.8 * flash), 1)
+    -- Smoke Bomb: faded out while hidden
+    love.graphics.setColor(tr, tg * (1 - 0.8 * flash), tb * (1 - 0.8 * flash), untargetable() and 0.35 or 1)
     local sprite = playerSprites[player.spriteKey]
     -- the Gunslinger's sheet shows whichever weapon is in hand
     local look = Gun.equipped() and Gun.look()
@@ -3878,6 +4012,7 @@ local function drawScreen()
     Anim.draw(player, sprite.image, 1.5, Warrior.armPose() or Brawler.armPose(sprite.image))
     love.graphics.setColor(1, 1, 1, 1)
     Warrior.drawEyes()                  -- red while raging
+    drawSmoke()
     Anim.drawWeapon(Bow.equipped() and Bow.pull() or 0, Gun.equipped() and { Gun.muzzle() } or nil)
     Bow.draw()
     Bow.drawRain()
@@ -3885,6 +4020,7 @@ local function drawScreen()
     Brawler.draw()
     Cyber.draw()
     Gun.draw()
+    Priest.draw()           -- beams, angels and Smite
  
     -- Arcane Orbit orbs (giant fireball sprite as a placeholder)
     if Skills.on(player, "arcane_orbit") then

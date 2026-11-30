@@ -29,6 +29,8 @@ local SLAM_SLOW_MULT = 0.4          -- 60% slower
 local SLAM_SLOW_DURATION = 3
 local WARCRY_TIME = 5
 local WARCRY_ATTACK_SPEED = 0.3
+local CRY_BURST_TIME = 0.6          -- the shockwave as War Cry goes out
+local CRY_BURST_RADIUS = 170        -- how far it travels (for show: it hits nothing)
 local BLAST_TIME = 0.25             -- matches the blast fade in main.lua
 
 local EXECUTE_BELOW = 0.3           -- Executioner: share of an enemy's health
@@ -36,7 +38,7 @@ local EXECUTE_MULT = 2
 local IRON_SKIN_COOLDOWN = 8
 local LAST_STAND_BELOW = 0.35       -- share of the player's health
 local LAST_STAND_REDUCTION = 0.3
-local LAST_STAND_ATTACK_SPEED = 0.3
+local LAST_STAND_DAMAGE = 0.3
 local CLEAVE_EVERY = 4              -- Cleaving Wave: every fourth swing
 local CLEAVE_LENGTH = 260
 local CLEAVE_WIDTH = 70
@@ -49,7 +51,7 @@ local UNDYING_RAGE_DURATION = 15    -- with Undying Rage
 local RAGE_LOCKOUT = 5              -- seconds after Rage before the meter fills again
 local RAGE_SPEED_MULT = 2           -- move speed while raging
 local RAGE_ATTACK_SPEED = 0.5
-local RAGE_REDUCTION = 0.3          -- damage reduction while raging
+local RAGE_KILL_HEAL_PCT = 0.01     -- max health restored for each kill once Rage ends
 local RAGE_DAMAGE_MULT = 2
 local BERSERK_REDUCTION_PCT = 0.005 -- Berserk: per point on the meter while building
 local BERSERK_DAMAGE_PCT = 0.01
@@ -72,6 +74,7 @@ local damageEnemy, getPower         -- from main.lua
 local swordImage
 local swing = nil                   -- the swing being shown: angle, arc, reach, timer
 local wave = nil                    -- the Cleaving Wave being shown
+local cryAge = nil                  -- seconds since War Cry went out, while its shockwave shows
 local rageFont
 
 function Warrior.setup(deps)
@@ -81,17 +84,27 @@ function Warrior.setup(deps)
     rageFont = love.graphics.newFont(96)
 end
 
+-- Rage is over: heal for what it killed
+local function endRage()
+    player.rageTime, player.rageCharge = 0, 0
+    if player.hp > 0 and player.rageKills > 0 then
+        player.hp = math.min(player.maxHp, player.hp + player.maxHp * RAGE_KILL_HEAL_PCT * player.rageKills)
+    end
+    player.rageKills = 0
+end
+
 -- Clears anything still going when a round starts
 function Warrior.reset()
     swing = nil
     wave = nil
+    cryAge = nil
     player.ironSkinTimer = 0        -- ready again each round
     player.cleaveCount = 0
     player.whirlwindTimer = 0
     player.whirlwindTick = 0
     player.warCryTimer = 0
     -- the meter carries over, but a Rage still running ends with the round
-    if player.rageTime > 0 then player.rageTime, player.rageCharge = 0, 0 end
+    if player.rageTime > 0 then endRage() end
     player.rageAge = 0              -- seconds since Rage began, for its animations
 end
 
@@ -131,7 +144,19 @@ function Warrior.activateRage()
     player.rageDuration = Skills.find(player, "undying_rage") and UNDYING_RAGE_DURATION or RAGE_DURATION
     player.rageTime = player.rageDuration
     player.rageAge = 0
+    player.rageKills = 0
     Sfx.play("explosion", 0.6)
+end
+
+-- A monster died: counted toward the heal when Rage ends
+function Warrior.onKill()
+    if Warrior.raging() then player.rageKills = player.rageKills + 1 end
+end
+
+-- Rage: the most health a hit can take, since the Warrior can't drop below 1
+function Warrior.capDamage(damage)
+    if not Warrior.raging() then return damage end
+    return math.max(0, math.min(damage, player.hp - 1))
 end
 
 function Warrior.speedMult()
@@ -148,7 +173,7 @@ local function updateRage(dt)
         player.rageAge = player.rageAge + dt
         player.rageTime = player.rageTime - dt
         if player.rageTime <= 1e-6 then
-            player.rageTime, player.rageCharge = 0, 0
+            endRage()
             player.rageLockout = RAGE_LOCKOUT
         else
             player.rageCharge = RAGE_MAX * player.rageTime / player.rageDuration
@@ -358,15 +383,15 @@ local function lastStanding()
     return Skills.on(player, "last_stand") and player.hp < player.maxHp * LAST_STAND_BELOW
 end
 
--- Last Stand's, Rage's and Berserk's share of damage ignored right now
+-- Last Stand's and Berserk's share of damage ignored right now
 function Warrior.damageReduction()
-    local rage = Warrior.raging() and RAGE_REDUCTION or berserkPoints() * BERSERK_REDUCTION_PCT
-    return (lastStanding() and LAST_STAND_REDUCTION or 0) + rage
+    return (lastStanding() and LAST_STAND_REDUCTION or 0) + berserkPoints() * BERSERK_REDUCTION_PCT
 end
 
--- Executioner, Rage and Berserk: how much harder to hit this enemy
+-- Executioner, Last Stand, Rage and Berserk: how much harder to hit this enemy
 function Warrior.damageMult(e)
     local mult = Warrior.raging() and RAGE_DAMAGE_MULT or 1 + berserkPoints() * BERSERK_DAMAGE_PCT
+    if lastStanding() then mult = mult * (1 + LAST_STAND_DAMAGE) end
     if e.maxHp and e.enemy_hp < e.maxHp * EXECUTE_BELOW and Skills.on(player, "executioner") then
         mult = mult * EXECUTE_MULT
     end
@@ -397,6 +422,15 @@ local function cleave(angle)
             damageEnemy(i, damage, "physical")
         end
     end
+    -- the wave cuts down enemy shots in its path too
+    for i = #enemyShots, 1, -1 do
+        local shot = enemyShots[i]
+        local along = (shot.x - player.x) * dx + (shot.y - player.y) * dy
+        local across = math.abs((shot.x - player.x) * dy - (shot.y - player.y) * dx)
+        if along > 0 and along < CLEAVE_LENGTH + C.ENEMY_SHOT_RADIUS and across < width / 2 + C.ENEMY_SHOT_RADIUS then
+            table.remove(enemyShots, i)
+        end
+    end
     wave = { x = player.x, y = player.y, angle = angle, width = width, timer = CLEAVE_SHOW_TIME }
 end
 
@@ -413,7 +447,6 @@ end
 function Warrior.attackInterval()
     local speed = player.attackSpeed + Warrior.carnageAttackSpeed()
         + (player.warCryTimer > 0 and WARCRY_ATTACK_SPEED or 0)
-        + (lastStanding() and LAST_STAND_ATTACK_SPEED or 0)
         + (Warrior.raging() and RAGE_ATTACK_SPEED or 0)
     return SWING_TIME / speed
 end
@@ -463,8 +496,56 @@ end
 
 function Warrior.castWarCry()
     player.warCryTimer = WARCRY_TIME
-    table.insert(blasts, { x = player.x, y = player.y, radius = 60,
-                           timer = BLAST_TIME, color = { 1, 0.35, 0.2 } })
+    cryAge = 0
+    Sfx.play("roar", 1.5)       -- the boss's roar, pitched up to a man's
+end
+
+-- A jagged ring, so the shout reads as noise and not as a blast
+local function shoutRing(radius, turn)
+    local points = {}
+    for i = 0, 47 do
+        local a = turn + i / 48 * 2 * math.pi
+        local r = radius * (i % 2 == 0 and 1.08 or 0.92)
+        table.insert(points, player.x + math.cos(a) * r)
+        table.insert(points, player.y + math.sin(a) * r)
+    end
+    love.graphics.polygon("line", points)
+end
+
+-- The shockwave as it goes out, then embers rising for as long as it lasts
+local function drawWarCry()
+    local width = love.graphics.getLineWidth()
+    if cryAge then
+        local t = cryAge / CRY_BURST_TIME
+        love.graphics.setColor(1, 0.5, 0.15, 0.3 * math.max(0, 1 - t * 3))
+        love.graphics.circle("fill", player.x, player.y, 30 + 60 * t)
+        for i = 0, 2 do                 -- three rings, one after another
+            local p = (t - i * 0.18) / (1 - i * 0.18)
+            if p > 0 then
+                local out = 1 - (1 - p)^2           -- fast at first
+                love.graphics.setColor(1, 0.75 - 0.2 * i, 0.25, 1 - p)
+                love.graphics.setLineWidth(6 * (1 - p) + 1)
+                shoutRing(20 + (CRY_BURST_RADIUS - 20) * out, i * 0.07)
+            end
+        end
+    end
+    if player.warCryTimer > 0 then
+        local time = love.timer.getTime()
+        local fade = math.min(1, player.warCryTimer)        -- dies down over the last second
+        local pulse = 0.5 + 0.5 * math.sin(time * 9)
+        love.graphics.setColor(1, 0.35, 0.2, (0.6 + 0.35 * pulse) * fade)
+        love.graphics.setLineWidth(2)
+        love.graphics.circle("line", player.x, player.y, 24 + 3 * pulse)
+        for i = 1, 18 do
+            local phase = (time * 1.1 + i * 0.618) % 1
+            local x = player.x + math.sin(i * 2.4) * 30
+            local y = player.y + 22 - phase * 64
+            love.graphics.setColor(1, 0.6 - 0.5 * phase, 0.05, math.min(1, (1 - phase) * 1.6) * fade)
+            love.graphics.rectangle("fill", x - 2.5, y - 4, 5, 8)
+        end
+    end
+    love.graphics.setLineWidth(width)
+    love.graphics.setColor(1, 1, 1, 1)
 end
 
 local function whirlwindReach()
@@ -479,6 +560,10 @@ function Warrior.update(dt)
         if wave.timer <= 0 then wave = nil end
     end
     if player.warCryTimer > 0 then player.warCryTimer = player.warCryTimer - dt end
+    if cryAge then
+        cryAge = cryAge + dt
+        if cryAge >= CRY_BURST_TIME then cryAge = nil end
+    end
 
     -- a freeze holds the spin where it is; it carries on afterwards
     if player.whirlwindTimer > 0 and not Levels.frozen(player.status) then
@@ -555,12 +640,7 @@ function Warrior.draw()
         love.graphics.setColor(1, 0.2, 0.15, 0.5 + 0.4 * math.sin(love.timer.getTime() * 8))
         love.graphics.circle("line", player.x, player.y, 28)
     end
-    if player.warCryTimer > 0 then
-        love.graphics.setColor(1, 0.35, 0.2, 0.9)
-        love.graphics.setLineWidth(2)
-        love.graphics.circle("line", player.x, player.y, 24)
-        love.graphics.setLineWidth(1)
-    end
+    drawWarCry()
 
     if player.whirlwindTimer > 0 then
         local reach = whirlwindReach()

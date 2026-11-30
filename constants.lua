@@ -50,6 +50,10 @@ C.GUNSMITH_RELOAD = 0.75        -- reload time with Gunsmith
 -- grenades kill an ordinary monster, or one if it is marked.
 C.MARK_MAX = 10
 C.MARK_TIME = 4                 -- seconds the marks last after the latest hit
+C.MARKSMAN_MARK_DAMAGE = 0.5    -- Marksman: more damage from detonated marks
+C.MARKSMAN_KEEP_CHANCE = 0.3    -- ...chance a detonation leaves the marks in place
+C.SMOKE_BOMB_BELOW = 0.5        -- Smoke Bomb: share of max health that sets it off
+C.SMOKE_BOMB_TIME = 2           -- ...seconds untargetable
 C.GRENADE_RANGE = 300
 C.GRENADE_FLIGHT = 0.55         -- seconds in the air
 C.GRENADE_ARC = 70              -- how high it is lobbed (pixels)
@@ -197,7 +201,7 @@ C.LEECH_TOTAL_RATE_PCT = 0.20      -- all leech together: at most 20% of max HP 
 C.CRIT_BONUS = 0.5                 -- extra damage on a critical strike
 C.PRECISION_CRIT_CHANCE = 0.5      -- Precision (Ranger mastery)
 C.PRECISION_CRIT_BONUS = 0.75      -- critical strikes with Precision
-C.VAMPIRISM_LIFESTEAL = 0.02       -- share of damage dealt leeched as health
+C.VAMPIRISM_LIFESTEAL = 0.03       -- share of damage dealt leeched as health
 C.VAMPIRISM_AUGMENT = 0.01         -- more from each Vampirism augment
 C.SOUL_SIPHON_POWER = 1.5          -- magic power per kill
 C.SOUL_SIPHON_DURATION = 10        -- seconds each bonus lasts
@@ -418,17 +422,45 @@ C.ICE_PATCH_SLOW_MULT = 0.7        -- 30% slower while on it
 C.SIM_STEP = 1 / 60
 C.SIM_MAX_STEPS = 5                -- per frame, so a stall doesn't turn into a long catch-up
 
+-- The Priest (see priest.lua)
+C.SCEPTER_RANGE = 320               -- the beam reaches enemies this close (center to edge)
+C.SCEPTER_PCT = 1.0                 -- each beam tick, times magic power
+C.BEAM_INTERVAL = 1.0               -- seconds between beam ticks (scepter and angels), divided by attack speed
+C.SMITE_DELAY = 0.35                -- seconds from the cast to the blast
+C.SMITE_RADIUS = 70
+C.SMITE_PCT = 4.0
+C.ANGEL_COUNT = 2
+C.ANGEL_PCT = 0.6                   -- each angel's beam tick, times magic power
+C.ANGEL_RANGE = 280
+C.ANGEL_ORBIT = 115                 -- how far from the Priest they hover, on average
+C.ANGEL_DRIFT = 35                  -- ...drifting this much nearer and farther
+C.CLEANSE_RADIUS = 110
+C.CLEANSE_HEAL_PCT = 5.0            -- health restored, times magic power
+C.BLESSING_REDUCTION = 0.30         -- Holy Blessing: damage reduction at the start
+C.BLESSING_TIME = 2                 -- ...fading to nothing over this many seconds
+C.AURA_RADIUS = 150                 -- every aura mastery, around the Priest
+C.DIVINITY_REDUCTION = 0.20         -- Divinity: damage reduction for allies
+C.TRANSCENDENCE_POWER = 10          -- Transcendence: physical and magic power for allies
+C.SANCTITY_REGEN_PCT = 0.5          -- Sanctity: health per second, times magic power
+C.SANCTITY_SPEED = 0.20             -- ...and more move speed
+C.REPENTANCE_TAKEN = 0.20           -- Repentance: more damage taken in the Divinity aura
+C.REPENTANCE_DEALT = 0.20           -- ...less damage dealt in the Transcendence aura
+C.REPENTANCE_BURN_PCT = 0.5         -- ...damage per second in the Sanctity aura, times magic power
+C.REPENTANCE_SLOW = 0.20            -- ...and slower there
+C.PIOUS_STRENGTH = 0.25             -- Pious: auras are this much stronger, buffs and debuffs alike
+
 -- Written to LÖVE's save folder once the opening story has been finished
 C.INTRO_SEEN_FILE = "intro_seen"
  
--- The two pause screens and where their tab buttons sit
+-- The pause screens and where their tab buttons sit
 C.PAUSE_TABS = {
     { id = "stats", name = "Stats", x = 36, w = 80 },
     { id = "tree", name = "Skill tree", x = 122, w = 100 },
+    { id = "controls", name = "Controls", x = 228, w = 90 },
 }
 C.PAUSE_TAB_Y, C.PAUSE_TAB_H = 20, 24
  
--- The buttons at the top right of both pause screens
+-- The buttons at the top right of every pause screen
 C.PAUSE_BUTTONS = {
     { id = "resume",   name = "Resume",    x = 492, w = 80 },
     { id = "restart",  name = "Restart",   x = 578, w = 80 },

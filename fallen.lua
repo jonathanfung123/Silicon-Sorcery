@@ -8,12 +8,14 @@ local Monsters = require 'monsters'
 local Vampire = require 'vampire'
 local Desert = require 'desert'
 local Bestiary = require 'bestiary'
+local Lore = require 'lore'
 
 local Fallen = {}
 
 local TILE_W, TILE_H, GAP = 130, 74, 5
 local GRID_X, GRID_Y = 108, 62
-local PANEL = { x = 180, y = 70, w = 440, h = 462 }
+local PANEL = { x = 30, y = 70, w = 740, h = 462 }
+local STATS_W = 440         -- the left of the panel: portrait, counts and medals; the rest is lore
 
 local MEDAL_COLORS = { { 0.8, 0.5, 0.25 }, { 0.78, 0.82, 0.9 }, { 1, 0.8, 0.2 } }
 -- how big each kind is drawn: art scale for the sprite designs, size for the rest
@@ -184,11 +186,32 @@ local function drawTile(r, c, entry)
     if tier > 0 then medal(tier, x + w - 14, y + 20, 8) end
 end
 
+-- The right of the panel: what the monster does, then its story
+local function drawLore(entry, x, y, w, h)
+    local lore = Lore[entry.id]
+    love.graphics.setColor(0.35, 0.42, 0.45, 1)
+    love.graphics.line(x, y + 54, x, y + h - 32)
+
+    local tx, tw, ty = x + 20, w - 40, y + 60
+    love.graphics.setFont(fonts.text)
+    local function section(title, body, r, g, b)
+        love.graphics.setColor(1, 0.88, 0.5, 1)
+        love.graphics.print(title, tx, ty)
+        ty = ty + 24
+        love.graphics.setColor(r, g, b, 1)
+        love.graphics.printf(body, tx, ty, tw, "left")
+        local _, lines = fonts.text:getWrap(body, tw)
+        ty = ty + #lines * fonts.text:getHeight() + 22
+    end
+    section("What it does", lore.does, 0.88, 0.9, 0.95)
+    section("Lore", lore.story, 0.65, 0.9, 0.82)
+end
+
 local function drawDetails(entry)
-    local x, y, w, h = PANEL.x, PANEL.y, PANEL.w, PANEL.h
+    local x, y, w, h = PANEL.x, PANEL.y, STATS_W, PANEL.h
     love.graphics.setColor(0, 0, 0, 0.75)
     love.graphics.rectangle("fill", 0, 0, 800, 600)
-    box(x, y, w, h, true)
+    box(x, y, PANEL.w, h, true)
     text(fonts.name, entry.full, x, y + 14, w, 0.9, 1, 0.96)
     portrait(entry, x + w / 2, y + 138, 2.4, true)
 
@@ -221,7 +244,8 @@ local function drawDetails(entry)
     else
         text(fonts.text, "Every medal earned", x, y + 406, w, 1, 0.85, 0.4)
     end
-    text(fonts.small, "Press Escape or click to return", x, y + h - 20, w, 1, 1, 1, 0.55)
+    drawLore(entry, x + w, y, PANEL.w - w, h)
+    text(fonts.small, "Press Escape or click to return", x, y + h - 20, PANEL.w, 1, 1, 1, 0.55)
 end
 
 -- Draws the whole screen, background included
