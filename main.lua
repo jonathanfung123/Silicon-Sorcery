@@ -2249,7 +2249,7 @@ function love.introDialogue(dt)
  
     -- with no story to read first, go straight to the tiles
     if skipStory and not pickingClass and narrator:choiceState() then openClassTiles() end
-    if pickingClass then Castle.update(dt) end
+    if pickingClass then pickClass(Castle.update(dt)) end    -- the summoning ends by itself
 end
  
 -- The screen between rounds
@@ -3074,10 +3074,6 @@ local function drawScreen()
         Records.draw()
         return
     end
-    if love.update == love.introDialogue and pickingClass then
-        Castle.draw()
-        return
-    end
     -- draw tutorial if in tutorial state
     if love.update == love.tutorial then
         drawTutorial()
@@ -3091,6 +3087,10 @@ local function drawScreen()
             gameMap:drawLayer(gameMap.layers["Ground"])
             gameMap:drawLayer(gameMap.layers["Trees"])
         cam:detach()
+    end
+    if love.update == love.introDialogue and pickingClass then
+        Castle.draw(function() Arenas.draw(1, meadow) end)     -- round 1's map, for the summoning
+        return
     end
     if love.update == love.transition then
         Portal.drawTravel(menuFont, meadow)

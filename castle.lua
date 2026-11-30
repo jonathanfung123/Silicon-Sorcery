@@ -1,5 +1,5 @@
 -- The castle hall where a run's character is chosen: you walk up to one of them,
--- read about it in a popup and confirm. It only says which was picked; the order of
+-- read about it in a popup and confirm, and a short scene summons it to the battlefield. It only says which was picked; the order of
 -- CHARACTERS matches the choices in scripts/intro.ink, which decide what follows.
 -- A doorway on the left leads to the achievements room, where a golden statue
 -- shows the Accomplishments screen.
@@ -62,6 +62,11 @@ local WALK_SPEED = 230
 local TALK_RANGE = 78
 local BLOCK_RADIUS = 34                 -- the pedestal you can't walk through
 local INPUT_DELAY = 0.4                 -- so skipping through the story doesn't open anything
+local SKIP_DELAY = 0.25         -- ...and so confirming doesn't skip the summoning at once
+
+-- The summoning scene: when each part starts, in seconds
+local RISE, SHOW, LEAVE, ARRIVE, LAND, DONE = 0.9, 2.2, 3.1, 3.7, 4.2, 5.2
+local CIRCLE_X, CIRCLE_Y = 400, 400
 local SCALE = 2.2                       -- characters in the hall
 
 local DOOR_Y, DOOR_HALF = 320, 52       -- the doorway between the two rooms
@@ -83,6 +88,7 @@ local overStatue        -- the mouse is on it
 local viewing           -- the Accomplishments screen is up
 local popup             -- the character whose popup is open, or nil
 local hover             -- the button the mouse is over
+local summon            -- { who, t, cue } while the summoning scene plays
 local openedAt, clock = 0, 0
 local fonts, shots, travellerImage, swordImage
 
@@ -117,7 +123,7 @@ end
 function Castle.open()
     load()
     walker = { x = START_X, y = START_Y, radius = 16 }
-    near, popup, hover = nil, nil, nil
+    near, popup, hover, summon = nil, nil, nil, nil
     room, atStatue, overStatue, viewing = "hall", false, false, false
     openedAt = love.timer.getTime()
 end
@@ -200,8 +206,38 @@ local function walk(dt)
     end
 end
 
+-- The character being summoned, as its number, or nil
+function Castle.summoning()
+    return summon and summon.who
+end
+
+local function startSummon(i)
+    popup, hover = nil, nil
+    summon = { who = i, t = 0, cue = 0 }
+    Sfx.play("swoosh", 0.6)
+end
+
+-- The scene's sounds, each played as its moment passes
+local CUES = { { RISE, "emp", 1.3 }, { SHOW, "swoosh", 1.2 }, { LEAVE, "laser", 0.7 }, { LAND, "explosion", 0.9 } }
+
+local function updateSummon(dt)
+    summon.t = summon.t + dt
+    local nextCue = CUES[summon.cue + 1]
+    if nextCue and summon.t >= nextCue[1] then
+        Sfx.play(nextCue[2], nextCue[3])
+        summon.cue = summon.cue + 1
+    end
+    if summon.t >= DONE then
+        local who = summon.who
+        summon = nil
+        return who
+    end
+end
+
+-- Returns the chosen character's number once its summoning has played out
 function Castle.update(dt)
     clock = clock + dt
+    if summon then return updateSummon(dt) end
     if popup or viewing then return end
     walk(dt)
     if room == "hall" then
@@ -229,7 +265,19 @@ local function changeSkin(direction)
     Skins.step(CHARACTERS[popup].skin, direction)
 end
 
+-- Any of the confirming keys, or a click, ends the scene early
+local function skipSummon()
+    if summon.t < SKIP_DELAY then return end
+    local who = summon.who
+    summon = nil
+    return who
+end
+
 function Castle.keypressed(key)
+    if summon then
+        if key == "return" or key == "kpenter" or key == "space" or key == "escape" then return skipSummon() end
+        return
+    end
     local confirm = key == "return" or key == "kpenter" or key == "space"
     if viewing then
         if confirm or key == "escape" or key == "backspace" then viewing = false end
@@ -251,7 +299,7 @@ function Castle.keypressed(key)
         elseif key == "d" or key == "right" then
             changeSkin(1)
         elseif (key == "return" or key == "kpenter" or key == "space") and ready() then
-            return popup
+            startSummon(popup)
         end
         return
     end
@@ -272,6 +320,7 @@ end
 
 function Castle.mousemoved(x, y)
     hover = nil
+    if summon then return end
     local buttons = popup and { CONFIRM, CANCEL, PREV, NEXT } or { BACK }
     for _, button in ipairs(buttons) do
         if inside(x, y, button) then hover = button end
@@ -281,6 +330,7 @@ end
 
 function Castle.mousepressed(x, y, button)
     if button ~= 1 or not ready() then return end
+    if summon then return skipSummon() end
     if viewing then
         viewing = false
         return
@@ -291,8 +341,8 @@ function Castle.mousepressed(x, y, button)
         return
     end
     if popup then
-        if inside(x, y, CONFIRM) then return popup end
-        if inside(x, y, CANCEL) then popup = nil
+        if inside(x, y, CONFIRM) then startSummon(popup)
+        elseif inside(x, y, CANCEL) then popup = nil
         elseif inside(x, y, PREV) then changeSkin(-1)
         elseif inside(x, y, NEXT) then changeSkin(1) end
         return
@@ -628,6 +678,169 @@ local function drawPopup()
     button(CANCEL, "Cancel  (Esc)")
 end
 
+--
+-- The summoning scene
+--
+
+local function progress(from, to)
+    return math.max(0, math.min(1, (summon.t - from) / (to - from)))
+end
+
+-- A turning magic circle seen at an angle, `size` from 0 to 1
+local function magicCircle(tint, size, alpha)
+    if size <= 0 or alpha <= 0 then return end
+    love.graphics.push()
+    love.graphics.translate(CIRCLE_X, CIRCLE_Y + 50)
+    love.graphics.scale(size, size * 0.38)
+    love.graphics.setColor(tint[1], tint[2], tint[3], 0.18 * alpha)
+    love.graphics.circle("fill", 0, 0, 170)
+    love.graphics.setColor(tint[1], tint[2], tint[3], alpha)
+    love.graphics.setLineWidth(6)
+    love.graphics.circle("line", 0, 0, 170)
+    love.graphics.setLineWidth(3)
+    love.graphics.circle("line", 0, 0, 142)
+    -- two triangles make the star, turning slowly
+    for turn = 0, 1 do
+        local points = {}
+        for k = 0, 2 do
+            local a = clock * 0.8 + turn * math.pi / 3 + k * 2 * math.pi / 3
+            points[#points + 1] = math.cos(a) * 142
+            points[#points + 1] = math.sin(a) * 142
+        end
+        love.graphics.polygon("line", points)
+    end
+    for k = 0, 11 do        -- runes going round the other way
+        local a = -clock * 1.4 + k * math.pi / 6
+        love.graphics.rectangle("fill", math.cos(a) * 156 - 6, math.sin(a) * 156 - 6, 12, 12)
+    end
+    love.graphics.setLineWidth(1)
+    love.graphics.pop()
+end
+
+local function lightPillar(tint, width, alpha)
+    if width <= 0 then return end
+    for layer = 3, 1, -1 do
+        local w = width * layer / 3
+        love.graphics.setColor(tint[1], tint[2], tint[3], alpha * 0.16)
+        love.graphics.rectangle("fill", CIRCLE_X - w / 2, 0, w, CIRCLE_Y + 55)
+    end
+    love.graphics.setColor(1, 1, 1, alpha * 0.28)
+    love.graphics.rectangle("fill", CIRCLE_X - width / 12, 0, width / 6, CIRCLE_Y + 55)
+end
+
+-- Sparks rising from the circle
+local function sparks(tint, alpha)
+    for i = 1, 36 do
+        local run = (clock * (0.5 + (i % 5) * 0.12) + i * 0.618) % 1
+        local x = CIRCLE_X + math.sin(i * 12.9) * 150 * (1 - run * 0.5)
+        local y = CIRCLE_Y + 55 - run * 300
+        love.graphics.setColor(tint[1], tint[2], tint[3], alpha * (1 - run))
+        local size = 3 + i % 4
+        love.graphics.rectangle("fill", x, y, size, size)
+    end
+end
+
+local function caption(text, y, tint, alpha)
+    love.graphics.setFont(fonts.title)
+    love.graphics.setColor(0, 0, 0, 0.8 * alpha)
+    love.graphics.printf(text, 2, y + 2, 800, "center")
+    love.graphics.setColor(tint[1], tint[2], tint[3], alpha)
+    love.graphics.printf(text, 0, y, 800, "center")
+end
+
+local function white(alpha)
+    if alpha <= 0 then return end
+    love.graphics.setColor(1, 1, 1, alpha)
+    love.graphics.rectangle("fill", 0, 0, 800, 600)
+end
+
+-- In the hall: the circle, the character appearing in it, then leaving as a streak
+local function drawSummoning(c)
+    local t = summon.t
+    drawRoom()
+    for i = 1, 6 do drawStation(i) end
+    love.graphics.setColor(0, 0, 0, 0.75 * progress(0, 0.6))
+    love.graphics.rectangle("fill", 0, 0, 800, 600)
+
+    local leaving = progress(LEAVE, ARRIVE)
+    magicCircle(c.color, 1 - (1 - progress(0, RISE))^3, 1 - leaving * 0.5)
+    lightPillar(c.color, 220 * progress(RISE * 0.7, RISE + 0.3) * (1 - leaving * 0.7), 1)
+    sparks(c.color, progress(0.2, RISE))
+
+    if t >= RISE and leaving < 1 then
+        local up = progress(RISE, SHOW)
+        love.graphics.push()
+        -- on leaving it thins, stretches and shoots upward
+        love.graphics.translate(CIRCLE_X, CIRCLE_Y - 20 - 520 * leaving^2)
+        love.graphics.scale(1 - 0.85 * leaving, 1 + 1.6 * leaving)
+        love.graphics.translate(-CIRCLE_X, -(CIRCLE_Y - 20))
+        if up < 1 then      -- it materializes from the feet up
+            love.graphics.setScissor(CIRCLE_X - 200, CIRCLE_Y + 60 - 200 * up, 400, 200 * up + 1)
+        end
+        drawCharacter(summon.who, CIRCLE_X, CIRCLE_Y - 20, 4.4, t >= SHOW)
+        love.graphics.setScissor()
+        love.graphics.pop()
+        if up < 1 then      -- the bright edge it appears along
+            love.graphics.setColor(1, 1, 1, 0.9)
+            love.graphics.rectangle("fill", CIRCLE_X - 70, CIRCLE_Y + 60 - 200 * up, 140, 4)
+        end
+    end
+
+    caption("The " .. c.name .. " answers the summons", 110, c.color, progress(SHOW, SHOW + 0.3) * (1 - leaving))
+    white(progress(LEAVE + 0.3, ARRIVE))
+end
+
+-- On the battlefield: it drops out of the sky onto the spot the run starts from
+local function drawArrival(c, battlefield)
+    local fall = progress(ARRIVE, LAND)
+    local landed = progress(LAND, LAND + 0.5)
+    local x, y = player.x, player.y
+    local shake = summon.t >= LAND and (1 - landed) * 7 or 0
+
+    love.graphics.push()
+    love.graphics.translate((love.math.random() - 0.5) * shake, (love.math.random() - 0.5) * shake)
+    love.graphics.setColor(1, 1, 1, 1)
+    battlefield()
+
+    love.graphics.setColor(0, 0, 0, 0.35 * fall)
+    love.graphics.ellipse("fill", x, y + 22, 8 + 10 * fall, 3 + 3 * fall)
+    local height = (y + 80) * (1 - fall^2)
+    if fall < 1 then
+        love.graphics.setColor(c.color[1], c.color[2], c.color[3], 0.6)
+        love.graphics.rectangle("fill", x - 5, y - height - 90, 10, 90)
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+    drawCharacter(summon.who, x, y - height, 1.5, false)
+
+    if summon.t >= LAND and landed < 1 then     -- the shockwave and dust of landing
+        love.graphics.setColor(c.color[1], c.color[2], c.color[3], 1 - landed)
+        love.graphics.setLineWidth(5 * (1 - landed) + 1)
+        love.graphics.ellipse("line", x, y + 18, 20 + 130 * landed, 8 + 50 * landed)
+        love.graphics.setLineWidth(1)
+        love.graphics.setColor(0.86, 0.78, 0.6, 1 - landed)
+        for i = 0, 9 do
+            local a = i * math.pi / 5
+            love.graphics.circle("fill", x + math.cos(a) * (18 + 55 * landed),
+                y + 20 + math.sin(a) * (7 + 20 * landed), 6 * (1 - landed) + 2)
+        end
+    end
+    love.graphics.pop()
+
+    caption("To battle!", 150, c.color, progress(LAND, LAND + 0.2))
+    white(1 - progress(ARRIVE, ARRIVE + 0.3))
+end
+
+local function drawScene(battlefield)
+    local c = CHARACTERS[summon.who]
+    if summon.t < ARRIVE then drawSummoning(c) else drawArrival(c, battlefield) end
+    love.graphics.setFont(fonts.text)
+    love.graphics.setColor(0, 0, 0, 0.7)
+    love.graphics.printf("Enter or click to skip", 1, 575, 794, "right")
+    love.graphics.setColor(1, 1, 1, 0.8)
+    love.graphics.printf("Enter or click to skip", 0, 574, 794, "right")
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
 local function drawYou()
     color(0, 0, 0, 0.3)
     love.graphics.ellipse("fill", walker.x, walker.y + 22, 16, 5)
@@ -667,7 +880,9 @@ local function drawAchievements()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
-function Castle.draw()
+-- `battlefield` draws the first map, for the end of the summoning
+function Castle.draw(battlefield)
+    if summon then return drawScene(battlefield) end
     if room == "achievements" then return drawAchievements() end
     drawRoom()
 
