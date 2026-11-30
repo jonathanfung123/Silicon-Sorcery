@@ -47,6 +47,10 @@ C.SMASH_HITSTOP = 0.14              -- everything holds still as it lands
 C.SMASH_SHOW_TIME = 1.4             -- how long the explosion is drawn
 
 C.BOSS_HEAL_PCT = 0.5             -- share of max HP restored for clearing a boss round
+C.HEALTH_GLOBE_X = 54             -- the health globe, tucked into the bottom left corner
+C.HEALTH_GLOBE_BOTTOM = 54        -- its centre, up from the bottom of the screen
+C.HEALTH_GLOBE_RADIUS = 42
+C.ACTIVE_COOLDOWN_MULT = 2      -- every active skill's cooldown, now that a run gathers several
 C.NON_WIZARD_COOLDOWN_MULT = 0.5  -- every class but the Wizard recharges in this share of the time
 C.DOUBLE_UPGRADE_CHANCE = 0.05   -- chance per offered minor upgrade to be doubled
  

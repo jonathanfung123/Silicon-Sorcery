@@ -877,10 +877,11 @@ end
 local function cooldownTime(id)
     local def = Skills.byId[id]
     -- the Wizard pays mana for actives, so only a short cooldown stops spamming them
-    if Skills.paysMana(player, id) then return C.WIZARD_SPELL_COOLDOWN / player.castSpeed end
+    local activeMult = def.type == "active" and C.ACTIVE_COOLDOWN_MULT or 1
+    if Skills.paysMana(player, id) then return C.WIZARD_SPELL_COOLDOWN * activeMult / player.castSpeed end
     local speed = player[def.speedStat or "castSpeed"]
     if def.speedStat == "attackSpeed" then speed = speed + Warrior.carnageAttackSpeed() end
-    return def.cooldown * Skills.mods(player, id).cooldown * Skills.classCooldownMult(player) / speed
+    return def.cooldown * Skills.mods(player, id).cooldown * Skills.classCooldownMult(player) * activeMult / speed
 end
  
 local function updateCharges(dt)
@@ -3150,6 +3151,168 @@ function drawSkillBar()
     love.graphics.setColor(1, 1, 1, 1)
 end
  
+-- The liquid's colors: deep, core and surface. A monster effect on the player tints it,
+-- the most pressing one winning, as it does the player's sprite.
+local GLOBE_LIQUIDS = {
+    normal = { { 0.55, 0.03, 0.05 }, { 0.85, 0.1, 0.1 }, { 1, 0.35, 0.3 } },
+    poison = { { 0.08, 0.42, 0.08 }, { 0.3, 0.85, 0.2 }, { 0.65, 1, 0.45 } },
+    freeze = { { 0.3, 0.55, 0.82 }, { 0.68, 0.88, 1 }, { 0.95, 1, 1 } },
+    burn   = { { 0.7, 0.2, 0.02 }, { 1, 0.5, 0.08 }, { 1, 0.85, 0.3 } },
+    shock  = { { 0.65, 0.55, 0.04 }, { 1, 0.88, 0.15 }, { 1, 1, 0.6 } },
+}
+
+local function globeStatus()
+    local status = player.status
+    if status.freeze > 0 then return "freeze" end
+    if status.burn > 0 then return "burn" end
+    if status.shock > 0 then return "shock" end
+    if status.poison > 0 then return "poison" end
+    return "normal"
+end
+
+-- Something moving in the liquid for each effect: bubbles, flames, ice, sparks.
+-- `level` is the surface; nothing is drawn above it.
+local function globeEffect(kind, cx, cy, r, level, t)
+    local bottom = cy + r * 0.62           -- kept clear of the curved sides
+    if level >= bottom - 2 then return end
+    if kind == "poison" then                -- bubbles rising
+        for i = 1, 6 do
+            local p = (t * 0.45 + i * 0.37) % 1
+            local y = bottom - 6 - p * (bottom - level - 6)
+            local x = cx + math.sin(i * 2.1 + t * 1.5) * r * 0.45
+            love.graphics.setColor(0.75, 1, 0.55, 0.55 * (1 - p))
+            love.graphics.circle("line", x, y, 2 + (i % 3))
+        end
+    elseif kind == "burn" then              -- flames licking up from the bottom
+        for i = 1, 7 do
+            local x = cx + (i - 4) * r * 0.2
+            local flick = 0.6 + 0.4 * math.sin(t * 9 + i * 1.7)
+            local top = math.max(level + 2, bottom - r * 0.8 * flick)
+            love.graphics.setColor(1, 0.85, 0.2, 0.55)
+            love.graphics.polygon("fill", x - 5, bottom, x + 5, bottom, x + math.sin(t * 7 + i) * 3, top)
+        end
+        for i = 1, 4 do                     -- embers
+            local p = (t * 0.8 + i * 0.29) % 1
+            local y = bottom - p * (bottom - level)
+            love.graphics.setColor(1, 0.95, 0.6, 0.8 * (1 - p))
+            love.graphics.circle("fill", cx + math.sin(i * 3 + t * 2) * r * 0.5, y, 1.5)
+        end
+    elseif kind == "freeze" then            -- shards of ice
+        love.graphics.setColor(1, 1, 1, 0.65)
+        love.graphics.setLineWidth(1.5)
+        for i = 1, 5 do
+            local a = i * 1.25
+            local x = cx + math.cos(a) * r * 0.45
+            local y = math.max(level + 6, cy + math.sin(a) * r * 0.45 + r * 0.2)
+            local s = 4 + (i % 2) * 2
+            love.graphics.line(x - s, y, x + s, y)
+            love.graphics.line(x - s * 0.5, y - s * 0.87, x + s * 0.5, y + s * 0.87)
+            love.graphics.line(x - s * 0.5, y + s * 0.87, x + s * 0.5, y - s * 0.87)
+        end
+        love.graphics.setLineWidth(1)
+    elseif kind == "shock" then             -- crackling arcs, a new one every moment
+        local seed = math.floor(t * 12)
+        love.graphics.setLineWidth(1.5)
+        for arc = 1, 2 do
+            local rng = love.math.newRandomGenerator(seed * 7 + arc)
+            local x, y = cx - r * 0.7, level + 4 + rng:random() * math.max(1, bottom - level - 10)
+            local points = { x, y }
+            for _ = 1, 6 do
+                x = x + r * 0.24
+                y = math.max(level + 2, math.min(bottom - 3, y + (rng:random() - 0.5) * 14))
+                points[#points + 1], points[#points + 2] = x, y
+            end
+            love.graphics.setColor(1, 1, 0.8, 0.85)
+            love.graphics.line(points)
+        end
+        love.graphics.setLineWidth(1)
+    end
+end
+
+-- The player's health: a glass globe filled to the share of health left (red, or the
+-- color of a monster effect on them), with a moving surface, a glint, and a pulse when
+-- health is critical
+function drawHealthGlobe(cx, cy, r)
+    local hp = math.max(0, player.hp)
+    local share = math.min(1, hp / player.maxHp)
+    local t = love.timer.getTime()
+    local critical = share <= C.CRITICAL_HP_PCT and share > 0
+    local kind = globeStatus()
+    local deep, core, surface = unpack(GLOBE_LIQUIDS[kind])
+
+    -- dark glass behind the liquid
+    love.graphics.setColor(0, 0, 0, 0.45)
+    love.graphics.circle("fill", cx + 2, cy + 3, r + 4)
+    love.graphics.setColor(0.08, 0.04, 0.06, 0.92)
+    love.graphics.circle("fill", cx, cy, r)
+
+    -- the liquid: the part of the circle below the level, a circular segment
+    if share > 0 then
+        local wobble = math.sin(t * 2.2) * 1.5
+        local level = cy + r - 2 * r * share + wobble
+        local glow = critical and (0.75 + 0.25 * math.sin(t * 8)) or 1
+        local points
+        if level <= cy - r then
+            points = nil        -- full: the whole circle
+        else
+            local dy = level - cy
+            local hw = math.sqrt(math.max(0, r * r - dy * dy))
+            local a1 = math.atan2(dy, hw)
+            local a2 = math.pi - a1
+            points = {}
+            local steps = 28
+            for i = 0, steps do
+                local a = a1 + (a2 - a1) * i / steps
+                points[#points + 1] = cx + math.cos(a) * r
+                points[#points + 1] = cy + math.sin(a) * r
+            end
+        end
+        love.graphics.setColor(deep[1] * glow, deep[2] * glow, deep[3] * glow, 1)
+        if points then
+            if #points >= 6 then love.graphics.polygon("fill", points) end
+        else
+            love.graphics.circle("fill", cx, cy, r)
+        end
+        -- a brighter core, then the lit surface
+        love.graphics.setColor(core[1] * glow, core[2] * glow, core[3] * glow, 0.55)
+        love.graphics.circle("fill", cx - r * 0.15, cy + r * 0.25, r * 0.55 * math.min(1, share * 1.6))
+        globeEffect(kind, cx, cy, r, math.max(level, cy - r), t)
+        if points then
+            local dy = level - cy
+            local hw = math.sqrt(math.max(0, r * r - dy * dy))
+            love.graphics.setColor(surface[1], surface[2], surface[3], 0.7)
+            love.graphics.ellipse("fill", cx, level, hw * 0.95, math.max(1.5, r * 0.07))
+        end
+    end
+
+    -- glass: a soft shine across the top and a sharp glint
+    love.graphics.setColor(1, 1, 1, 0.12)
+    love.graphics.ellipse("fill", cx - r * 0.1, cy - r * 0.45, r * 0.7, r * 0.35)
+    love.graphics.setColor(1, 1, 1, 0.55)
+    love.graphics.ellipse("fill", cx - r * 0.42, cy - r * 0.42, r * 0.14, r * 0.22)
+    love.graphics.setColor(1, 1, 1, 0.25)
+    love.graphics.setLineWidth(2)
+    love.graphics.arc("line", "open", cx, cy, r * 0.82, math.pi * 0.15, math.pi * 0.55)
+
+    -- a metal rim
+    love.graphics.setLineWidth(4)
+    love.graphics.setColor(0.45, 0.38, 0.28, 1)
+    love.graphics.circle("line", cx, cy, r + 1)
+    love.graphics.setLineWidth(1.5)
+    love.graphics.setColor(0.85, 0.75, 0.5, 0.9)
+    love.graphics.circle("line", cx, cy, r + 3)
+    love.graphics.setLineWidth(1)
+
+    -- the numbers, across the middle
+    love.graphics.setFont(defaultFont)
+    local text = math.floor(hp) .. " / " .. fmt(player.maxHp)
+    local ty = cy - defaultFont:getHeight() / 2
+    love.graphics.setColor(0, 0, 0, 0.9)
+    love.graphics.printf(text, cx - r - 20 + 1, ty + 1, 2 * r + 40, "center")
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.printf(text, cx - r - 20, ty, 2 * r + 40, "center")
+end
+
 function drawPauseMenu()
     -- Dim the frozen game underneath
     love.graphics.setColor(0, 0, 0, 0.6)
@@ -3668,35 +3831,13 @@ local function drawScreen()
         end
         love.graphics.printf(text, 10, y, screenWidth - 20, align)
     end
-    -- the player's health bar: green, then yellow, then red once it is critical.
-    -- Kept short of the dev tools' panel.
-    do
-        local x, y, w, h = 10, 12, 164, 22
-        local hp = math.max(0, player.hp)
-        local share = math.min(1, hp / player.maxHp)
-        love.graphics.setColor(0, 0, 0, 0.7)
-        love.graphics.rectangle("fill", x, y, w, h, 4, 4)
-        if share > 0.6 then love.graphics.setColor(0.2, 0.7, 0.25)
-        elseif share > C.CRITICAL_HP_PCT then love.graphics.setColor(0.85, 0.65, 0.1)
-        else love.graphics.setColor(0.85, 0.15, 0.12) end
-        love.graphics.rectangle("fill", x, y, w * share, h, 4, 4)
-        love.graphics.setColor(1, 1, 1, 0.85)
-        love.graphics.rectangle("line", x, y, w, h, 4, 4)
-
-        local text = "HP " .. math.floor(hp) .. " / " .. fmt(player.maxHp)
-        local textY = y + (h - defaultFont:getHeight()) / 2
-        love.graphics.setFont(defaultFont)
-        love.graphics.setColor(0, 0, 0, 1)
-        love.graphics.printf(text, x + 1, textY + 1, w, "center")
-        love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.printf(text, x, textY, w, "center")
-        love.graphics.setFont(hudFont)
-    end
-    hudText("Kills: " .. score, 42, "left")
-    local golemRows = Golems.drawHud(defaultFont, 10, 76)    -- each golem's health, under the kills
+    drawHealthGlobe(C.HEALTH_GLOBE_X, screenHeight - C.HEALTH_GLOBE_BOTTOM, C.HEALTH_GLOBE_RADIUS)
+    love.graphics.setFont(hudFont)
+    hudText("Kills: " .. score, 10, "left")
+    local golemRows = Golems.drawHud(defaultFont, 10, 44)    -- each golem's health, under the kills
     love.graphics.setFont(statusFont)
     for i, entry in ipairs(Levels.describe(player.status)) do
-        local y = 74 + golemRows + (golemRows > 0 and 6 or 0) + (i - 1) * 22
+        local y = 42 + golemRows + (golemRows > 0 and 6 or 0) + (i - 1) * 22
         love.graphics.setColor(0, 0, 0, 0.75)
         love.graphics.rectangle("fill", 6, y, statusFont:getWidth(entry.text) + 10, statusFont:getHeight(), 4, 4)
         love.graphics.setColor(entry.color)
@@ -3724,8 +3865,8 @@ local function drawScreen()
  
     -- Round progress bar along the bottom of the screen (fills as the wave is defeated)
     do
-        local barX, barH = 10, 18
-        local barW = screenWidth - 20
+        local barX, barH = C.HEALTH_GLOBE_X + C.HEALTH_GLOBE_RADIUS + 14, 18     -- right of the health globe
+        local barW = screenWidth - 10 - barX
         local barY = screenHeight - barH - 10
  
         local frac = (waveSize > 0) and (waveSize - toSpawn - #enemies - Desert.pending()) / waveSize or 0
