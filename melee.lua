@@ -42,7 +42,7 @@ function Melee.update(dt, hurt)
                 if g then e.melee = { phase = "windup", time = C.ENEMY_WINDUP, golem = g } end
             end
         else
-            m.time = m.time - dt
+            m.time = m.time - dt * (e.attackRate or 1)
             if m.time <= 0 then
                 if m.phase == "windup" then
                     m.phase, m.time = "recover", C.ENEMY_RECOVER

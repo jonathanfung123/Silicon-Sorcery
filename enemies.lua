@@ -161,7 +161,7 @@ function Enemies.updateShooter(e, dt, speed)
     e.y = e.y + math.sin(angle) * speed * dt
 
     if not e.entered or e.kind ~= "shooter" then return end
-    e.fireTimer = e.fireTimer - dt
+    e.fireTimer = e.fireTimer - dt * (e.attackRate or 1)
     if e.fireTimer <= 0 then
         e.fireTimer = C.SHOOTER_FIRE_INTERVAL
         local aim = math.atan2(target.y - e.y, target.x - e.x)
@@ -254,7 +254,7 @@ function Enemies.spawn(kind, x, y, level)
         summonsLeft = C.TANK_MAX_SUMMONS,
         throwTimer = C.TANK_THROW_INTERVAL_MIN / 2,
 
-        slowTimer = 0,                          -- time left on the frostbite slow
+        slowTimer = 0,                          -- time left on a slow
         hitFlash = 0,                           -- Time left for hit flash effect
         animation = cyborgAnimation:clone()     -- each enemy gets its own animation clock
     }
@@ -314,14 +314,14 @@ function Enemies.updateTanks(dt)
         if e.kind == "tank" and (e.stunTimer or 0) <= 0 then
             e.onScreen = e.onScreen or (e.x >= 0 and e.x <= screenWidth and e.y >= 0 and e.y <= screenHeight)
             if e.onScreen then
-                e.throwTimer = e.throwTimer - dt
+                e.throwTimer = e.throwTimer - dt * (e.attackRate or 1)
                 if e.throwTimer <= 0 then
                     e.throwTimer = C.TANK_THROW_INTERVAL_MIN
                         + math.random() * (C.TANK_THROW_INTERVAL_MAX - C.TANK_THROW_INTERVAL_MIN)
                     Enemies.throwBoulder(e)
                 end
 
-                e.summonTimer = e.summonTimer - dt
+                e.summonTimer = e.summonTimer - dt * (e.attackRate or 1)
                 if e.summonTimer <= 0 and e.summonsLeft > 0 then
                     e.summonTimer = C.TANK_SUMMON_INTERVAL
                     table.insert(summoners, e)

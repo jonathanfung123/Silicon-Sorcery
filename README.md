@@ -102,12 +102,12 @@ Boons, relics, skills and augments are offered as tiles. A light blue shimmer ma
 
 Every new run begins by choosing a starting skill. Only active skills are offered: three of them, drawn at random from your class's actives. After that, each of the first four boss rounds opens the **mastery tree**: your class's masteries as nodes on a round board, branching out from a start node. Glowing nodes can be taken; a node further along a branch unlocks once the one before it is taken. Click a node, or use **A** / **D** then **Enter**. The **Learn an active skill instead** button passes over the tree and offers 3 new active skills. The branches are set in `classes.lua` (`masteryParents`). Each class learns only from its own list. Active skills take the cast buttons in the order you learn them, up to five. Every ability, including the dash, is ready again at the start of each round.
 
-Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard ignores it: their actives cost 4 mana per second of cooldown instead (Giant Fireball 20, Frostbite Staff 10, Spreading Plague 24) and only have a short 0.75 s cooldown each, divided by cast speed, so they can't be spammed. Mana regenerates over time and nothing reserves any of it. The Wizard never finds cooldown relics or the cast speed boon; instead only classes with mana are offered the Deep Reserves (about +20 max mana) and Flowing Thoughts (about +1.5 mana per second) boons and the max mana and mana regen relics. The other classes have no mana and are limited by cooldowns alone, so any of them could share these skills.
+Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mostly ignores it: Giant Fireball costs 4 mana per second of cooldown (20) and Stillwater Counter a flat 20, and each only has a short 0.75 s cooldown, divided by cast speed, so they can't be spammed. Mana Detonation (all your mana, at least 1) makes the Wizard wait out its cooldown too, and Serenity Siphon drains 10 mana a second while held. Mana regenerates over time and nothing reserves any of it. The Wizard never finds cooldown relics or the cast speed boon; instead only classes with mana are offered the Deep Reserves (about +20 max mana) and Flowing Thoughts (about +1.5 mana per second) boons and the max mana and mana regen relics. The other classes have no mana and are limited by cooldowns alone, so any of them could share these skills.
 
 ### How to read the skill reference
 
 - **P** and **M** are your physical and magic power (both start at 10). "2x M" means twice your magic power, before relics.
-- **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by cooldown relics. **Every class except the Wizard recharges in half the time shown**, including the dash, Iron Skin and Reactive Plating. **Active skills then take 1.5 times as long** (so a non-Wizard's active recharges in 0.75 of the time shown). The Wizard ignores active skill cooldowns and pays mana instead (see above); their short spell cooldown is 0.75 s.
+- **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by cooldown relics. **Every class except the Wizard recharges in half the time shown**, including the dash, Iron Skin and Reactive Plating. **Active skills then take 1.5 times as long** (so a non-Wizard's active recharges in 0.75 of the time shown). The Wizard pays mana for actives instead (see above, which names the exceptions); their short spell cooldown is 0.75 s.
 - **Type:** *Active* is cast by the player, *Passive* is always on. A **mastery** is only offered after boss rounds.
 - Distances are in pixels.
 - **Where the code is:** names, tags and cooldowns are in `skills.lua` (the source of truth if this page falls behind), class lists and starting stats in `classes.lua`. Effects are in `main.lua` (Wizard, Ranger and most Gunslinger skills), `cyber.lua`, `warrior.lua`, `brawler.lua` and `golems.lua` (the Golemancer's golems).
@@ -130,8 +130,9 @@ Tanks and bosses are never knocked back.
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
 | Giant Fireball | Active | 5 | A large fireball (2x M) that pierces enemies and travels to the aimed point, where it bursts into 8 fireballs |
-| Frostbite Staff | Active | 2.5 | A 60° cone of 7 icicles (1.5x M each) that slow by 30% for 2 s |
-| Spreading Plague | Active | 6 | Lobs 3 poison vials in a fan toward the cursor. They fly over enemies as far as the cursor was when cast, then shatter, poisoning every enemy within 70 pixels. Each takes 0.3x M plus 0.3x P every second (sooner with cast speed) until it dies. When its host dies, the poison jumps to the closest unpoisoned enemy within 150 pixels, or is lost if there is none |
+| Mana Detonation | Active | 10 (Wizard too), all mana | Burns all mana: 4 s of invulnerability, cleanses every ailment, and hits within 200 pixels for 0.08x M per point of mana burned. Works while frozen |
+| Serenity Siphon | Active | 0.5, 10 mana a second | Held: tethers the enemy at the cursor and up to 2 beside it, deals 0.4x M to each every 0.5 s, heals you for the damage dealt and halves their attack speed (bats, worms and mummies excepted). Drains 1 mana every 0.1 s. No mana regeneration while held |
+| Stillwater Counter | Active | 2.5, 20 mana | A 1.25 s stance: no moving, dashing, attacking or other casts (but Mana Detonation). The first hit is negated and sends out a wave (radius 160) of 4x the blocked hit, more with magic power. Poison and burn ticks aren't hits |
 | Arcane Orbit | Passive | - | 3 orbs circle you (radius 120), 2x M on touch, at most every 0.5 s per enemy. Spin speed follows cast speed |
 | Immolate | Passive | - | +25 max HP. Burns nearby enemies every second for 0.5x M plus 10% of your max HP. Radius grows with max HP, from 80 up to 260 |
 | Celestial Cloak | Mastery | 10 | Forms by itself: 50% damage reduction and 1.5x M per second within 90. Fades 1 s after you are hit, then recharges |
@@ -142,8 +143,7 @@ Tanks and bosses are never knocked back.
 | Mana Barrier | Mastery | - | After Tranquility; closes Backlash. 80% of damage comes from mana, and after 3 s unharmed mana regenerates twice as fast |
 | Backlash | Mastery | - | After Tranquility; closes Mana Barrier. Every 100 mana lost to damage bursts out: radius 170, 4x M, and destroys enemy shots there |
 | Meteor / Cluster Bomb | Mastery | - | Needs Giant Fireball; take one. Meteor falls on the cursor (radius 100, 5x a fireball hit, about what a whole cast does to one target) and leaves ground burning for 4 s. Cluster Bomb adds 3 bombs to each burst |
-| Deep Freeze / Shatter | Mastery | - | Needs Frostbite Staff; take one. Deep Freeze: 3 quick icicle hits freeze a monster for 1.5 s. Shatter: chilled monsters burst into 6 shards when they die |
-| Epidemic / Corrosion | Mastery | - | Needs Spreading Plague; take one. Epidemic spreads to 3 monsters on death. Corrosion: poisoned monsters take 30% more damage |
+| Tranquil Draw | Mastery | - | Needs Serenity Siphon. The siphon drains no mana and restores 8 a second (+3 per extra enemy) and normal mana regeneration continues, but it deals half damage and no longer heals |
 
 ### Gunslinger (150 HP)
 

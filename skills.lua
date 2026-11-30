@@ -15,6 +15,9 @@ local MULTI_SHOT_PROJECTILES = 2    -- Multi-shot: added to every projectile ski
 --   weapon:   the weapon ("wand", "gun", "bow", "sword", "fists" or "focus") that must be equipped to use the skill
 --   cooldown: seconds to recharge. A class that uses mana (the Wizard) pays mana for active
 --             skills instead, MANA_PER_COOLDOWN for each second, with only a short cooldown
+--             ownCooldown makes the Wizard wait out the cooldown as well as paying
+--   mana:     what an active costs instead of the usual amount: a number, or "all" of it
+--   whileFrozen: can be cast while frozen
 --   autocast: a passive with a cooldown that triggers by itself whenever it is ready
 --   icon:     the icon on its tile and mastery node, if not the one its tags suggest
 -- Tags "melee" (strikes up close) and "ranged" (hits from afar) only decide which relics boost a
@@ -32,19 +35,24 @@ Skills.list = {
       cooldown = 5, tags = { "projectile", "magic", "area", "cooldown", "ranged" },
       text = "Your flames swell beyond reason.",
       desc = "Cast a giant fireball that pierces enemies and bursts into a ring of fireballs." },
-    { id = "frostbite", weapon = "wand", name = "Frostbite Staff", short = "Frost", pool = "Wizard", type = "active",
-      cooldown = 2.5, tags = { "projectile", "magic", "area", "cooldown", "ranged" },
-      text = "Cold creeps along your staff.",
-      desc = "Cast a cone of icicles that damage and slow enemies." },
+    { id = "mana_detonation", weapon = "wand", name = "Mana Detonation", short = "Purge", pool = "Wizard", type = "active",
+      cooldown = 10, ownCooldown = true, mana = "all", whileFrozen = true, icon = "burst",
+      tags = { "magic", "area", "cooldown" },
+      text = "Everything you hold, let go at once.",
+      desc = "Burn all your mana. For 4 seconds nothing can hurt you, every ailment is cleansed, and a blast hits enemies around you, stronger the more mana you burned. Works while frozen." },
+    { id = "serenity_siphon", weapon = "wand", name = "Serenity Siphon", short = "Siphon", pool = "Wizard", type = "active",
+      cooldown = 0.5, mana = 1, icon = "regen", tags = { "magic", "area", "ranged" },
+      text = "Their frenzy drains into your calm.",
+      desc = "Hold the button to tether the enemy at the cursor and up to 2 beside it. They take damage and attack half as fast, and you heal for the damage dealt. Drains 10 mana a second, and mana does not regenerate while you hold it." },
     { id = "celestial_cloak", shared = true, autocast = true,
       name = "Celestial Cloak", short = "Cloak", pool = "Wizard", type = "passive",
       cooldown = 10, tags = { "magic", "area", "cooldown" },
       text = "Starlight settles over your shoulders.",
       desc = "A cloak reduces the damage you take and burns nearby enemies. It fades shortly after you are hit, then forms again once its cooldown is over." },
-    { id = "spreading_plague", weapon = "wand", name = "Spreading Plague", short = "Plague", pool = "Wizard", type = "active",
-      cooldown = 6, tags = { "projectile", "magic", "physical", "area", "cooldown", "ranged" },
-      text = "A sickly green mist clings to your hands.",
-      desc = "Lob 3 vials of poison toward the cursor. Each flies as far as the cursor is, then shatters, poisoning every enemy around it. The poison hurts them every second, and spreads when a poisoned enemy dies." },
+    { id = "stillwater_counter", weapon = "wand", name = "Stillwater Counter", short = "Still", pool = "Wizard", type = "active",
+      cooldown = 2.5, mana = 20, icon = "shield", tags = { "magic", "area", "cooldown" },
+      text = "Be still, and let the blow come to you.",
+      desc = "Hold perfectly still for 1.25 seconds. The first hit against you does nothing and releases a wave as strong as the blow. The mana is spent either way." },
     { id = "arcane_orbit", weapon = "wand", name = "Arcane Orbit", pool = "Wizard", type = "passive",
       tags = { "projectile", "magic", "area" },
       text = "Orbs of power circle you.",
@@ -73,22 +81,10 @@ Skills.list = {
       tags = {},
       text = "One fire, many children.",
       desc = "When a Giant Fireball bursts it also throws out 3 bombs that explode again." },
-    { id = "deep_freeze", name = "Deep Freeze", pool = "Wizard", type = "passive", icon = "aegis",
+    { id = "tranquil_draw", name = "Tranquil Draw", pool = "Wizard", type = "passive", icon = "regen",
       tags = {},
-      text = "The cold stops asking and takes hold.",
-      desc = "A monster hit by 3 icicles in quick succession freezes solid. Bosses thaw twice as fast." },
-    { id = "shatter", name = "Shatter", pool = "Wizard", type = "passive", icon = "arrows",
-      tags = {},
-      text = "What you chill becomes brittle.",
-      desc = "Monsters that die while chilled by your icicles burst into a ring of ice shards." },
-    { id = "epidemic", name = "Epidemic", pool = "Wizard", type = "passive", icon = "both",
-      tags = {},
-      text = "It was never going to stop at one.",
-      desc = "When a poisoned monster dies, the poison jumps to 3 others instead of 1." },
-    { id = "corrosion", name = "Corrosion", pool = "Wizard", type = "passive", icon = "sword",
-      tags = {},
-      text = "The sickness eats through plate.",
-      desc = "Poisoned monsters take 30% more damage from everything." },
+      text = "You stop taking their life and take their power.",
+      desc = "Serenity Siphon drains no mana, restores it and lets your mana regenerate, but deals half damage and no longer heals you." },
     { id = "mana_barrier", name = "Mana Barrier", pool = "Wizard", type = "passive", icon = "aegis",
       tags = {},
       text = "The calm hardens into a wall.",
@@ -453,16 +449,21 @@ end
 -- cooldown relics also cut. Free for classes without mana.
 function Skills.manaCost(player, id)
     if not Skills.paysMana(player, id) then return 0 end
-    local cooldown = Skills.byId[id].cooldown * Skills.mods(player, id).cooldown
-    return math.ceil(cooldown * MANA_PER_COOLDOWN)
+    local def = Skills.byId[id]
+    if id == "serenity_siphon" and Skills.find(player, "tranquil_draw") then return 0 end
+    if def.mana == "all" then return math.max(1, player.mana) end      -- needs at least 1
+    local mult = Skills.mods(player, id).cooldown
+    if def.mana then return math.ceil(def.mana * mult) end
+    return math.ceil(def.cooldown * mult * MANA_PER_COOLDOWN)
 end
 
 -- Mana regeneration, and the timers on Soul Siphon's magic power bonuses
-function Skills.update(player, dt)
+function Skills.update(player, dt, regenOff)
     -- Mana Barrier: left alone for a while, mana floods back
     player.calm = (player.calm or 0) + dt
     local regen = player.manaRegen
     if player.calm >= C.MANA_BARRIER_CALM and Skills.find(player, "mana_barrier") then regen = regen * C.MANA_BARRIER_REGEN end
+    if regenOff then regen = 0 end      -- Serenity Siphon held, without Tranquil Draw
     player.mana = math.min(player.maxMana, player.mana + regen * dt)
     for i = #player.soulTimers, 1, -1 do
         player.soulTimers[i] = player.soulTimers[i] - dt

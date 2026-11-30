@@ -102,6 +102,31 @@ C.JUGGERNAUT_ARMOR_POWER_PCT = 0.10 -- the same for Juggernaut
 C.CARNAGE_HEALTH_STEP = 10         -- Carnage: missing health per step
 C.CARNAGE_ATTACK_SPEED = 0.01      -- ...attack speed per step
 C.CARNAGE_POWER = 1                -- ...physical power per step
+-- Mana Detonation
+C.DETONATION_SAFE_TIME = 4          -- seconds nothing can hurt you
+C.DETONATION_RADIUS = 200
+C.DETONATION_PCT_PER_MANA = 0.08    -- x magic power, for each point of mana burned
+-- Serenity Siphon
+C.SIPHON_RANGE = 300                -- how far the first tethers can reach
+C.SIPHON_BREAK_RANGE = 380          -- ...and where they snap
+C.SIPHON_AIM = 90                   -- how near the cursor the first enemy must be
+C.SIPHON_CLUSTER_RADIUS = 100
+C.SIPHON_TARGETS = 3
+C.SIPHON_DRAIN_INTERVAL = 0.1       -- seconds for each 1 mana drained while held
+C.SIPHON_HEAL_PCT = 1.0             -- share of the damage dealt that heals you
+C.SIPHON_TICK = 0.5                 -- seconds between damage ticks
+C.SIPHON_PCT = 0.4                  -- x magic power, each tick on each enemy
+C.TRANQUIL_DRAW_DAMAGE = 0.5        -- Tranquil Draw: share of the usual damage
+C.SIPHON_MANA = 8                   -- Tranquil Draw: mana per second from one enemy
+C.SIPHON_MANA_EXTRA = 3             -- ...and from each further one
+C.SIPHON_ATTACK_RATE = 0.5          -- tethered enemies attack this fast
+-- Stillwater Counter
+C.STILLWATER_TIME = 1.25
+C.STILLWATER_SAFE_TIME = 0.6        -- seconds nothing can hurt you after a counter
+C.STILLWATER_RADIUS = 160
+C.STILLWATER_DAMAGE_MULT = 4        -- x the blocked hit, before armor
+C.STILLWATER_BASE_POWER = 10        -- magic power at which that is exact; more scales it up
+
 C.WIZARD_SPELL_COOLDOWN = 0.5     -- the Wizard's short cooldown on each active, divided by cast speed
 C.PORTAL_MANA_PCT = 0.10          -- Portal Jump for the Wizard: share of max mana per teleport
 C.TRANQUILITY_SHARE = 0.5         -- Tranquility: share of damage taken from mana first
@@ -126,13 +151,6 @@ C.CLUSTER_REACH = 95
 C.CLUSTER_FUSE = 0.4
 C.CLUSTER_RADIUS = 55
 C.CLUSTER_DAMAGE = 2.0          -- x fireball, each bomb
-C.DEEP_FREEZE_HITS = 3          -- icicles on one monster, each within the window of the last
-C.DEEP_FREEZE_WINDOW = 1.5
-C.DEEP_FREEZE_TIME = 1.5        -- seconds frozen; bosses half
-C.SHATTER_SHARDS = 6
-C.SHATTER_RANGE = 130
-C.EPIDEMIC_SPREAD = 3           -- monsters the poison jumps to when its host dies
-C.CORROSION_MULT = 1.3          -- damage taken by poisoned monsters
 C.SOUL_SIPHON_MANA = 5            -- mana restored per kill by Soul Siphon
 C.MANA_SIPHON_MAX_MANA = 50        -- extra max mana from Mana Siphon
 C.MANA_SIPHON_REGEN = 5            -- extra mana per second from Mana Siphon
@@ -153,13 +171,6 @@ C.ORBIT_ORB_RADIUS = 24        -- hitbox size of each orb
 C.ORBIT_SPRITE_SCALE = 1.5    -- placeholder sprite scale
 C.ORBIT_DAMAGE_PCT = 2.0       -- 2x magic damage
 C.ORBIT_HIT_COOLDOWN = 0.5     -- seconds before the same orb can hit the same enemy again
-C.ICICLE_COUNT = 7
-C.ICICLE_CONE = math.rad(60)   -- total width of the cone
-C.ICICLE_SPEED = 450
-C.ICICLE_SCALE = 0.8
-C.ICICLE_RADIUS = 12           -- hitbox
-C.FROST_SLOW_MULT = 0.7        -- 30% slower
-C.FROST_SLOW_DURATION = 2      -- seconds
 C.ORBITAL_STRIKE_COUNT = 3     -- strikes per cast
 C.ORBITAL_FALL_TIME = 1.0      -- seconds from cast to impact
 C.ORBITAL_RADIUS = 75          -- blast radius (pixels)
@@ -167,14 +178,6 @@ C.ORBITAL_SPREAD = 0.9           -- how far each strike is from the cursor, as a
 C.ORBITAL_DAMAGE_PCT = 3.0     -- 3x attack power
 C.ORBITAL_SPRITE_SCALE = 2     -- sprite scale
 C.ORBITAL_BLAST_TIME = 0.2     -- how long the blast flash stays on screen
-C.PLAGUE_VIAL_COUNT = 3       -- vials thrown per cast
-C.PLAGUE_VIAL_SPREAD = 15     -- degrees between the vials
-C.PLAGUE_VIAL_SPEED = 420     -- pixels per second
-C.PLAGUE_VIAL_MIN_DISTANCE = 40  -- how far a vial flies when the cursor is right on the player
-C.PLAGUE_VIAL_ARC = 55        -- how high the lob rises (pixels)
-C.PLAGUE_PCT = 0.3            -- per second, as a fraction of magic power and of physical power
-C.PLAGUE_SPLASH_RADIUS = 70   -- enemies this close to a shattering vial are poisoned
-C.PLAGUE_SPREAD_RANGE = 150   -- how far the poison can jump when its host dies (center to center)
 C.PORTAL_RADIUS = 100         -- blast radius at the landing spot
 C.PORTAL_DAMAGE_PCT = 1.5     -- 1.5x magic power
 C.PORTAL_REDUCTION = 0.2      -- extra damage reduction after teleporting
@@ -325,7 +328,6 @@ C.PROJECTILES = {
     bullet   = { stat = "attack", pct = 1.0 },
  
     giant_fireball = { stat = "magic", pct = 2.0},
-    icicle = { stat = "magic", pct = 1.5 },
     piercing_round = { stat = "attack", pct = 0.5 },
 
     arrow = { stat = "attack", pct = 1.0 },             -- the Ranger's bow
