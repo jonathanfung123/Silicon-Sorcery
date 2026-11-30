@@ -8,6 +8,7 @@ local C = require 'constants'
 local Skins = require 'skins'
 local Desert = require 'desert'
 local Anim = require 'anim'
+local CharSheet = require 'charsheet'
 
 local Warrior = {}
 
@@ -74,19 +75,8 @@ local GRIP = 15                     -- pixels from the middle of the sword image
 
 local EYES = { { 14.5, 9.5 }, { 17.5, 9.5 } }
 
--- The Original skin is drawn from sprites/warrior_sheet.png (made by tools/warrior_sheet.py),
--- sword and all: a row for each way it faces, a 64x64 cell for each frame
-local SHEET = "sprites/warrior_sheet.png"
-local SHEET_FOR = "sprites/warrior.png"     -- the skin it replaces
-local SHEET_CELL = 64
-local SHEET_ORIGIN_X, SHEET_ORIGIN_Y = 32, 36       -- the cell pixel at the Warrior's position
-local SHEET_ROWS = { S = 0, SE = 1, E = 2, NE = 3, N = 4 }
-local SHEET_FRAMES = { "idle", "walk1", "walk2", "swing1a", "swing1b", "swing1c",
-                       "swing2a", "swing2b", "swing2c", "swing3a", "swing3b", "swing3c", "swing3d" }
--- The eight ways to face, clockwise from east: the row drawn, and 1 or -1 to mirror it
-local OCTANTS = { { "E", 1 }, { "SE", 1 }, { "S", 1 }, { "SE", -1 },
-                  { "E", -1 }, { "NE", -1 }, { "N", 1 }, { "NE", 1 } }
--- Where the eyes are in a cell, for each row that shows the face
+-- The skins with a sheet (made by tools/warrior_sheet.py, drawn by charsheet.lua) hold the
+-- sword in the art. Where the eyes are in a sheet's cell, for each row that shows the face:
 local SHEET_EYES = { S = { { 29.5, 31.5 }, { 34.5, 31.5 } }, SE = { { 31.5, 31.5 }, { 36.5, 31.5 } },
                      E = { { 35.5, 31.5 } } }
 local WINDUP_SHOW = 0.1             -- seconds before a swing that it is drawn winding up
@@ -97,8 +87,6 @@ Warrior.WARCRY_REDUCTION = 0.3
 
 local damageEnemy, getPower         -- from main.lua
 local swordImage
-local sheet, sheetQuads             -- the Original skin's sheet, and its quads by row and frame
-local drewSheet = false             -- whether the hero being drawn came from the sheet
 local swing = nil                   -- the swing being shown: angle, arc, reach, timer
 local wave = nil                    -- the Cleaving Wave being shown
 local cryAge = nil                  -- seconds since War Cry went out, while its shockwave shows
@@ -108,19 +96,7 @@ function Warrior.setup(deps)
     damageEnemy, getPower = deps.damageEnemy, deps.getPower
     swordImage = love.graphics.newImage("sprites/sword.png")
     swordImage:setFilter("nearest", "nearest")
-    if love.filesystem.getInfo(SHEET) then
-        sheet = love.graphics.newImage(SHEET)
-        sheet:setFilter("linear", "linear")         -- sharpened by Anim.crisp
-        local w, h = sheet:getDimensions()
-        sheetQuads = {}
-        for row, r in pairs(SHEET_ROWS) do
-            sheetQuads[row] = {}
-            for i, name in ipairs(SHEET_FRAMES) do
-                sheetQuads[row][name] = love.graphics.newQuad((i - 1) * SHEET_CELL, r * SHEET_CELL,
-                    SHEET_CELL, SHEET_CELL, w, h)
-            end
-        end
-    end
+    CharSheet.pose("sword", Warrior.sheetPose)
     rageFont = love.graphics.newFont(96)
 end
 
@@ -305,18 +281,11 @@ function Warrior.drawEyes()
     local skin = Skins.equipped("Warrior")
     local glow = 0.8 + 0.2 * math.sin(love.timer.getTime() * 11)
     local eyes, inSpace = skin and SKIN_EYES[skin.id] or EYES, Anim.inSpriteSpace
-    if drewSheet then
-        local row, mirror = Warrior.sheetFacing()
+    local fromSheet, row = CharSheet.drewHero()
+    if fromSheet then
         eyes = SHEET_EYES[row]
         if not eyes then return end         -- facing away
-        inSpace = function(_, scale, draw)
-            love.graphics.push()
-            love.graphics.translate(player.x, player.y)
-            love.graphics.scale(mirror * scale, scale)
-            love.graphics.translate(-SHEET_ORIGIN_X, -SHEET_ORIGIN_Y)
-            draw()
-            love.graphics.pop()
-        end
+        inSpace = function(_, _, draw) CharSheet.inCell(draw) end
     end
 
     inSpace(player, 1.5, function()
@@ -693,29 +662,19 @@ local function hand(angle, face)
 end
 
 --
--- The Original skin, from its sheet
+-- Drawn from a sheet (see charsheet.lua)
 --
 
--- The row of the sheet to draw and 1 or -1 to mirror it: toward the swing while one
--- is shown (round with it, for Whirling Backswing), else toward the cursor
-function Warrior.sheetFacing()
-    local angle = player.rotation or 0
-    if swing and swing.step then
-        angle = swing.angle
-        if swing.spin then angle = angle + 2 * math.pi * (1 - swing.timer / swing.show) end
-    end
-    local i = math.floor((angle % (2 * math.pi)) / (math.pi / 4) + 0.5) % 8 + 1
-    return OCTANTS[i][1], OCTANTS[i][2]
-end
-
--- The frame for now: the swing being shown, the wind-up just before the next, or
--- standing and walking
-local function sheetFrame()
+-- The frame and facing for the sheet: the swing being shown (turning with it for
+-- Whirling Backswing), the wind-up just before the next, or standing and walking.
+-- False while Whirlwind spins, which draws the sword itself.
+function Warrior.sheetPose()
+    if player.whirlwindTimer > 0 then return false end
     if swing and swing.step then
         local through = 1 - swing.timer / swing.show
-        if swing.spin then return "swing1c" end
-        if swing.step == COMBO then return through < 0.35 and "swing3c" or "swing3d" end
-        return (through < 0.45 and "swing%db" or "swing%dc"):format(swing.step)
+        if swing.spin then return "swing1c", swing.angle + 2 * math.pi * through end
+        if swing.step == COMBO then return through < 0.35 and "swing3c" or "swing3d", swing.angle end
+        return (through < 0.45 and "swing%db" or "swing%dc"):format(swing.step), swing.angle
     end
     local interval = Warrior.attackInterval()
     local left = interval - player.swingIdle
@@ -726,24 +685,7 @@ local function sheetFrame()
         if heavy then return left < lead / 2 and "swing3b" or "swing3a" end
         return nextStep == COMBO and "swing1a" or "swing" .. nextStep .. "a"
     end
-    local step = Anim.pose(player)
-    if step > 0.35 then return "walk1" elseif step < -0.35 then return "walk2" end
-    return "idle"
-end
-
--- Draws the hero from the sheet if it is the Original Warrior with the sword in hand,
--- in the current color. False if it should be drawn the usual way instead.
-function Warrior.drawSprite(sprite)
-    drewSheet = sheet ~= nil and sprite.path == SHEET_FOR and player.weapon == "sword"
-        and player.whirlwindTimer <= 0
-    if not drewSheet then return false end
-    local row, mirror = Warrior.sheetFacing()
-    local quad = sheetQuads[row][sheetFrame()]
-    Anim.crisp(sheet, function()
-        love.graphics.draw(sheet, quad, player.x, player.y, 0, 1.5 * mirror, 1.5,
-            SHEET_ORIGIN_X, SHEET_ORIGIN_Y)
-    end)
-    return true
+    return nil      -- standing or walking, toward the cursor
 end
 
 function Warrior.draw()
@@ -794,7 +736,7 @@ function Warrior.draw()
             love.graphics.setLineWidth(1)
             love.graphics.setColor(1, 1, 1, 1)
         end
-        if drewSheet then return end        -- the sheet has the blade and its streak
+        if CharSheet.drewHero() then return end     -- the sheet has the blade and its streak
         local at = bladeAngle()
         -- the bright edge trailing the blade
         love.graphics.setColor(1, 1, 1, 0.85 * fade)
@@ -808,7 +750,7 @@ function Warrior.draw()
         local size = swing.reach / 68
         love.graphics.draw(swordImage, hx + math.cos(at) * GRIP * size, hy + math.sin(at) * GRIP * size,
             at + math.rad(45), size, size, 16, 16)
-    elseif player.weapon == "sword" and not drewSheet then
+    elseif player.weapon == "sword" and not CharSheet.drewHero() then
         -- at rest in the hand, tipped up and outward
         local _, face = Anim.pose(player)
         local hx, hy = hand(ARM_REST, face)

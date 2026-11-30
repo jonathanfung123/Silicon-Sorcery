@@ -24,6 +24,7 @@ local Vampire = require 'vampire'
 local Desert = require 'desert'
 local Foes = require 'foes'
 local Anim = require 'anim'
+local CharSheet = require 'charsheet'
 local Monsters = require 'monsters'
 local Screen = require 'screen'
 local Bow = require 'bow'
@@ -4126,8 +4127,9 @@ function sim.drawHero()
     -- the Gunslinger's sheet shows whichever weapon is in hand
     local look = Gun.equipped() and Gun.look()
     if look then sprite = playerSprites[player.spriteKey .. "_" .. look] or sprite end
-    -- the Warrior's sheet has the sword in hand; otherwise a swing or punch moves the sprite's own arm
-    if not Warrior.drawSprite(sprite) then
+    -- a skin with a sheet is drawn from it, in every direction; otherwise a swing or punch
+    -- moves the sprite's own arm
+    if not CharSheet.drawHero(sprite) then
         Anim.draw(player, sprite.image, 1.5, Warrior.armPose() or Brawler.armPose(sprite.image))
     end
     love.graphics.setColor(1, 1, 1, 1)
