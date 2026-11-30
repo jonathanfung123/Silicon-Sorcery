@@ -186,6 +186,16 @@ local function choose(i)
     return "equipped"
 end
 
+-- Moves a class on to its next or previous skin, and remembers it
+function Skins.step(className, direction)
+    for _, class in ipairs(CLASSES) do
+        if class.name == className then
+            class.equipped = (class.equipped - 1 + direction) % #class.skins + 1
+            save()
+        end
+    end
+end
+
 -- Returns "equipped", "back" or nil
 function Skins.keypressed(key)
     local count = #CLASSES[tab].skins + 1

@@ -7,7 +7,7 @@ local Progression = require 'progression'
 local Music = require 'music'
 local Menu = require 'menu'
 local Records = require 'records'
-local ClassPick = require 'classpick'
+local Castle = require 'castle'
 local Classes = require 'classes'
 local Warrior = require 'warrior'
 local Brawler = require 'brawler'
@@ -1751,16 +1751,13 @@ local function finishIntro()
     nextReward()
 end
  
+-- Into the castle hall, to walk up to a character
 local function openClassTiles()
     pickingClass = true
-    for _, name in ipairs({ "Wizard", "Cybernetic", "Warrior", "Ranger", "Golemancer" }) do
-        ClassPick.setSprite(name, Skins.tilePath(name))
-    end
-    ClassPick.setSprite("Brawler", Skins.tilePath("Brawler"), Skins.equipped("Brawler").shot)
-    ClassPick.open()
+    Castle.open()
 end
- 
--- The tile numbers match the order of the choices in the intro script
+
+-- The characters' numbers match the order of the choices in the intro script
 local function pickClass(i)
     if not i then return end
     pickingClass = false
@@ -1768,6 +1765,7 @@ local function pickClass(i)
         openMenu()
         return
     end
+    playerSprites = Skins.sprites()     -- the skin may have been changed in the hall
     narrator:choose(i)
     if not narrator:isOpen() then finishIntro() end
 end
@@ -1835,9 +1833,9 @@ function love.keypressed(key)
         return
     end
  
-    -- Back out of the class tiles. Checked before pausing, which takes Escape too.
-    if love.update == love.introDialogue and pickingClass and (key == "escape" or key == "backspace") then
-        pickClass("back")
+    -- The castle hall takes every key. Checked before pausing, which takes Escape and E too.
+    if love.update == love.introDialogue and pickingClass then
+        pickClass(Castle.keypressed(key))
         return
     end
 
@@ -1884,10 +1882,7 @@ function love.keypressed(key)
     end
 
     if love.update == love.introDialogue then
-        if pickingClass then
-            pickClass(ClassPick.keypressed(key))
-            return
-        elseif storyAwaitsClass() then
+        if storyAwaitsClass() then
             if key == "space" or key == "return" then openClassTiles() end
             return
         end
@@ -1919,7 +1914,7 @@ function love.mousemoved(x, y)
     if love.update == love.devmenu then Dev.mousemoved(x, y) end
     if love.update == love.skins then Skins.mousemoved(x, y) end
     if love.update == love.paused then pauseButtonHover(x, y) end
-    if love.update == love.introDialogue and pickingClass then ClassPick.mousemoved(x, y) end
+    if love.update == love.introDialogue and pickingClass then Castle.mousemoved(x, y) end
     if love.update == love.upgrade and pickingReward then rewardPicker.mousemoved(x, y) end
 end
  
@@ -1935,7 +1930,7 @@ function love.mousepressed(x, y, button)
     elseif love.update == love.records then
         if button == 1 then love.update = love.menu end
     elseif love.update == love.introDialogue and pickingClass then
-        pickClass(ClassPick.mousepressed(x, y, button))
+        pickClass(Castle.mousepressed(x, y, button))
     elseif love.update == love.upgrade and pickingReward then
         pickReward(rewardPicker.mousepressed(x, y, button))
     elseif storyAwaitsClass() then
@@ -2242,7 +2237,7 @@ function love.introDialogue(dt)
  
     -- with no story to read first, go straight to the tiles
     if skipStory and not pickingClass and narrator:choiceState() then openClassTiles() end
-    if pickingClass then ClassPick.update(dt) end
+    if pickingClass then Castle.update(dt) end
 end
  
 -- The screen between rounds
@@ -2764,7 +2759,7 @@ local function drawTutorial()
     entry("Dash", "Space dashes to your cursor. Shift: Brawler's Final Smash or Warrior's Rage.")
     entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana, no cooldowns.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
-    entry("Choices", "Click a class or reward tile, or use A and D then Enter.")
+    entry("Choices", "Walk up to a character to pick it. Click a reward tile, or use A and D then Enter.")
     entry("Music", "M mutes. The - and = keys change the volume.")
  
     y = y + 8
@@ -3072,13 +3067,7 @@ local function drawScreen()
         return
     end
     if love.update == love.introDialogue and pickingClass then
-        love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.draw(background, 0, 0, 0,
-            screenWidth / background:getWidth(),
-            screenHeight / background:getHeight())
-        love.graphics.setColor(0, 0, 0, 0.7)
-        love.graphics.rectangle("fill", 0, 0, screenWidth, screenHeight)
-        ClassPick.draw()
+        Castle.draw()
         return
     end
     -- draw tutorial if in tutorial state

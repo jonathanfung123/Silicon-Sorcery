@@ -81,7 +81,8 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Mute music | M |
 | Music volume down / up | - and = |
 | Continue dialogue / confirm a choice | Space, Enter or left click |
-| Pick a class or reward tile | Click it, or A / D then Enter or Space |
+| Pick a reward tile | Click it, or A / D then Enter or Space |
+| Pick a character in the castle hall | Walk up with WASD, then Enter |
 | Move the selection in menus | W (up) / S (down) |
 
 The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. Clearing a boss round restores half of your max health. Otherwise there is no automatic healing between rounds, and health regen stops while a portal is waiting for you: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. The board holds at most 20 monsters (tanks and vampires count as 2, bats don't count). When it is full, the rest of the wave waits until there is room for 5, then rushes in together; grunts summoned by tanks and bosses follow the same limit. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. Killing the boss ends the round, even with other enemies still standing, and after the first four boss rounds you also take a node on your class's mastery tree, or a new active skill instead. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
@@ -322,7 +323,7 @@ Portals appear only when the map changes. Once you have chosen your rewards afte
 
 Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building and stacking like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
 
-Each run starts on the class screen, with a tile each for **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage) and **Golemancer** (focus, magic damage, summons golems). Click a tile, or use **A** / **D** then **Enter**; **Back** or **Escape** returns to the main menu. The opening story plays before it only the first time. To see the story again, choose **Replay story** on the main menu.
+Each run starts in the castle's great hall, where all six characters stand: **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage) and **Golemancer** (focus, magic damage). Walk with **WASD** or the arrows, stand by one and press **Enter** to read about it, change its skin and confirm. **Back** or **Escape** returns to the main menu. The opening story plays before the hall only the first time. To see the story again, choose **Replay story** on the main menu.
 
 **Rage** (Warrior)
 
