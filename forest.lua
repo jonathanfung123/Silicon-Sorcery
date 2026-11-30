@@ -22,6 +22,7 @@ local RISE = 22                 -- how far a wall stands above its footprint
 
 local trees, walls, vines = {}, {}, {}
 local images, ground, wallArt = {}, nil, {}
+local water, waterShader, pads          -- the water's shape, how it moves, and lily pads
 
 local function objects(name)
     for _, layer in ipairs(data.layers) do
@@ -140,26 +141,74 @@ local function paintGround(rng)
         block(x, y, 4, 4) block(x - 4, y + 4, 4, 4) block(x + 4, y + 4, 4, 4) block(x, y + 8, 4, 4)
         rgb(250, 240, 150) block(x, y + 4, 4, 4)
     end
-    -- water: a muddy bank, then shallows, then the deep, all drawn in passes so
-    -- that pools touching one another run together
-    local pools = objects("Water")
-    for pass, ring in ipairs({ { 10, 92, 84, 56 }, { 4, 140, 190, 190 }, { 0, 58, 132, 176 }, { -18, 42, 104, 158 } }) do
-        rgb(ring[2], ring[3], ring[4])
-        for _, o in ipairs(pools) do
+    -- the muddy bank round the water, which is drawn live over it (see paintWater)
+    rgb(92, 84, 56)
+    for _, o in ipairs(objects("Water")) do
+        blob(o.x + o.width / 2, o.y + o.height / 2, o.width / 2 + 10, o.height / 2 + 10)
+    end
+end
+
+-- Where the water lies, as colors the shader reads: red is how deep (the rim, the
+-- shallows, the middle) and green marks the stream, which runs. Drawn in passes, so
+-- pools touching one another run together.
+local function paintWater()
+    for _, ring in ipairs({ { 4, 0 }, { -2, 0.5 }, { -20, 1 } }) do
+        for _, o in ipairs(objects("Water")) do
             local rx, ry = o.width / 2 + ring[1], o.height / 2 + ring[1]
+            local stream = o.x > data.width * data.tilewidth * 0.75
+            love.graphics.setColor(ring[2], stream and 1 or 0, 0, 1)
             if rx > 4 and ry > 4 then blob(o.x + o.width / 2, o.y + o.height / 2, rx, ry) end
         end
     end
-    for _, o in ipairs(pools) do                -- lily pads
+end
+
+-- Calm water: soft depth, a faint net of light drifting over it and a thin bright
+-- shore. Everything changes smoothly.
+local WATER = [[
+    extern number time;
+    extern vec2 size;
+    vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+        vec4 here = Texel(tex, uv);
+        if (here.a < 0.5) return vec4(0.0);
+        vec2 p = floor(uv * size / 2.0) * 2.0;          // in step with the art's pixels
+        float t = time;
+        float stream = step(0.5, here.g);
+        float depth = here.r;
+
+        vec2 q = p;
+        q.y -= t * 16.0 * stream;                       // the stream drifts downward
+        q += vec2(sin(q.y * 0.035 + t * 0.7), cos(q.x * 0.030 + t * 0.6)) * 7.0;
+
+        vec3 shallow = vec3(0.30, 0.55, 0.75), deep = vec3(0.23, 0.45, 0.68);
+        vec3 c = mix(shallow, deep, smoothstep(0.35, 0.95, depth));
+
+        // the net of light: thin lines where slow waves cancel
+        float net = sin(q.x * 0.085 + t * 0.5) + sin(q.y * 0.095 - t * 0.4)
+                  + sin((q.x + q.y) * 0.055 + t * 0.3);
+        float line = 1.0 - smoothstep(0.0, 0.55, abs(net));
+        c += vec3(0.07, 0.09, 0.10) * line;
+
+        // the shore, swelling very gently
+        if (depth < 0.25) {
+            float lap = 0.5 + 0.5 * sin(p.x * 0.045 + p.y * 0.055 + t * 1.1);
+            c = mix(vec3(0.45, 0.69, 0.80), vec3(0.62, 0.81, 0.87), lap);
+        }
+        return vec4(c, 1.0) * color;
+    }
+]]
+
+-- Lily pads on the wider pools, which ride the water
+local function floatPads()
+    local rng, list = love.math.newRandomGenerator(8), {}
+    for _, o in ipairs(objects("Water")) do
         if o.width > 150 then
             for _ = 1, 4 do
-                local x = o.x + o.width * (0.25 + rng:random() * 0.5)
-                local y = o.y + o.height * (0.25 + rng:random() * 0.5)
-                rgb(60, 140, 66) blob(x, y, 10, 6)
-                rgb(110, 190, 90) block(x - 4, y - 4, 8, 4)
+                list[#list + 1] = { x = o.x + o.width * (0.25 + rng:random() * 0.5),
+                                    y = o.y + o.height * (0.25 + rng:random() * 0.5), phase = rng:random() * 6.3 }
             end
         end
     end
+    return list
 end
 
 -- A wall's picture: its mossy top over the face you see from the front
@@ -195,24 +244,34 @@ end
 
 -- Throws away painted pictures, which a change of window can wipe
 function Forest.forget()
-    ground, wallArt = nil, {}
+    ground, water, wallArt = nil, nil, {}
 end
 
--- The still ground and water, with glints moving on the water
+-- The still ground, then the moving water and what floats on it
 function Forest.drawGround()
     ground = ground or paint(Forest.width, Forest.height, paintGround)
+    water = water or paint(Forest.width, Forest.height, paintWater)
+    waterShader = waterShader or love.graphics.newShader(WATER)
+    pads = pads or floatPads()
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.draw(ground, 0, 0)
+
     local time = love.timer.getTime()
-    for n, o in ipairs(objects("Water")) do
-        for i = 1, 4 do
-            local p = (time * 0.25 + i * 0.27 + n * 0.19) % 1
-            local x = o.x + o.width * (0.5 + 0.32 * math.cos(i * 2.4 + n))
-            local y = o.y + o.height * (0.5 + 0.3 * math.sin(i * 2.4 + n))
-            love.graphics.setColor(0.8, 0.93, 1, math.sin(p * math.pi) * 0.7)
-            love.graphics.rectangle("fill", x + p * 12, y, 12, 4)
-        end
+    waterShader:send("time", time % 3600)
+    waterShader:send("size", { Forest.width, Forest.height })
+    love.graphics.setShader(waterShader)
+    love.graphics.draw(water, 0, 0)
+    love.graphics.setShader()
+
+    for _, pad in ipairs(pads) do
+        local x = pad.x + math.sin(time * 0.5 + pad.phase) * 3
+        local y = pad.y + math.sin(time * 0.8 + pad.phase * 2) * 1.5
+        love.graphics.setColor(0.1, 0.24, 0.36, 0.45)
+        love.graphics.ellipse("fill", x, y + 4, 11, 6)
+        rgb(60, 140, 66) love.graphics.ellipse("fill", x, y, 11, 6)
+        rgb(110, 190, 90) love.graphics.rectangle("fill", x - 5, y - 3, 8, 3)
     end
+
     love.graphics.setColor(1, 1, 1, 1)
 end
 

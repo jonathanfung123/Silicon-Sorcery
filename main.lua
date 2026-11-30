@@ -25,6 +25,7 @@ local Desert = require 'desert'
 local Foes = require 'foes'
 local World = require 'world'
 local Depth = require 'depth'
+local Wading = require 'wading'
 local Anim = require 'anim'
 local Monsters = require 'monsters'
 local Screen = require 'screen'
@@ -4146,13 +4147,21 @@ function sim.drawHero()
     -- the Gunslinger's sheet shows whichever weapon is in hand
     local look = Gun.equipped() and Gun.look()
     if look then sprite = playerSprites[player.spriteKey .. "_" .. look] or sprite end
-    -- a swing or punch moves the sprite's own arm
-    Anim.draw(player, sprite.image, 1.5, Warrior.armPose() or Brawler.armPose(sprite.image))
-    love.graphics.setColor(1, 1, 1, 1)
-    Warrior.drawEyes()                  -- red while raging
-    drawSmoke()
-    if not player.down then
-        Anim.drawWeapon(Bow.equipped() and Bow.pull() or 0, Gun.equipped() and { Gun.muzzle() } or nil)
+    local function figure()
+        -- a swing or punch moves the sprite's own arm
+        Anim.draw(player, sprite.image, 1.5, Warrior.armPose() or Brawler.armPose(sprite.image))
+        love.graphics.setColor(1, 1, 1, 1)
+        Warrior.drawEyes()                  -- red while raging
+        drawSmoke()
+        if not player.down then
+            Anim.drawWeapon(Bow.equipped() and Bow.pull() or 0, Gun.equipped() and { Gun.muzzle() } or nil)
+        end
+    end
+    -- wading, unless leaping across
+    if not player.dashing and Wading.at(player.x, player.y, World.heroRadius(player)) then
+        Wading.draw(player.x, player.y, 12, 17, 0, figure)
+    else
+        figure()
     end
     Bow.draw()
     Bow.drawRain()
@@ -4176,8 +4185,19 @@ function sim.drawHero()
     drawArrowPatches()       -- on the ground, under the enemies
 end
 
--- One monster's picture, tinted by what has been done to it
+-- One monster's picture, wading if it stands in water (bats fly over it)
 function sim.drawEnemy(e)
+    if e.kind ~= "bat" and Wading.at(e.x, e.y, World.footprint(e)) then
+        Wading.draw(e.x, e.y, e.radius * 0.7, e.radius * 1.05, e.x * 0.05 + (e.maxHp or 0), function()
+            sim.drawBody(e)
+        end)
+    else
+        sim.drawBody(e)
+    end
+end
+
+-- The picture itself, tinted by what has been done to it
+function sim.drawBody(e)
     local flash = e.hitFlash / C.ENEMY_HIT_FLASH_TIME
     local r, g, b = 1, 1, 1
     if e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                    -- slowed: blue
