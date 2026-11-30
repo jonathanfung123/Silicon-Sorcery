@@ -405,11 +405,8 @@ local function drawNode(n, time)
         love.graphics.circle("fill", x, y, r - 4 * size)
     end
 
-    local iconColor = n.card.iconColor or WHITE
-    if s == "locked" then
-        iconColor = { iconColor[1] * 0.4, iconColor[2] * 0.4, iconColor[3] * 0.45 }
-    end
-    RewardPick.drawIcon(n.card.icon, iconColor, x, y, 0.42 * size)
+    RewardPick.drawCardIcon(n.card, x, y, 1.75 * size, 0.42 * size,
+        s == "locked" and { 0.4, 0.4, 0.45 })
 
     setColor(ring)                                      -- double frame
     love.graphics.setLineWidth(s == "locked" and 2 or 4)

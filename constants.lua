@@ -340,10 +340,13 @@ C.RAIN_DELAY = 0.5                 -- seconds for the arrows to go up and start 
 C.RAIN_TICK = 0.5                  -- seconds between hits
 C.RAIN_TICKS = 6                   -- hits, plus one for each extra projectile
 C.RAIN_DAMAGE_PCT = 0.8            -- physical power per hit
-C.FIRE_ARROW_RADIUS = 60           -- everything this close to the enemy hit catches fire
+C.FIRE_ARROW_RADIUS = 110          -- the burst around the enemy hit, and the ring of fire it leaves
+C.FIRE_ARROW_BURST_PCT = 1.5       -- physical power to everything in the burst
+C.FIRE_RING_TIME = 6               -- seconds the ring stays, setting alight whatever is in it
 C.FIRE_ARROW_BURN_PCT = 0.6        -- physical power dealt each second of burning
 C.FIRE_ARROW_BURN_TIME = 4         -- seconds; another hit starts it again, without stacking
-C.ICE_PATCH_RADIUS = 80
+C.ICE_PATCH_RADIUS = 110           -- the burst around the enemy hit, and the ice it leaves
+C.ICE_ARROW_BURST_PCT = 1.5        -- physical power to everything in the burst
 C.ICE_PATCH_TIME = 10              -- seconds the ice stays
 C.ICE_PATCH_SLOW_MULT = 0.7        -- 30% slower while on it
  

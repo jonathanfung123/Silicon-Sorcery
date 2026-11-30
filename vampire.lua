@@ -6,6 +6,7 @@
 local C = require 'constants'
 local Levels = require 'levels'
 local Anim = require 'anim'
+local Monsters = require 'monsters'
 
 local Vampire = {}
 
@@ -206,41 +207,11 @@ local function drawBat(e, r, g, b)
     love.graphics.circle("fill", x + s * 0.22, y - s * 0.1, 1.5)
 end
 
+-- Its design for its level (see monsters.lua), scaled to its size
 local function drawVampire(e, r, g, b)
-    local x, y, s = e.x, e.y, e.radius
-    local function color(cr, cg, cb) love.graphics.setColor(cr * r, cg * g, cb * b, 1) end
-
-    -- cape, in two halves so the shape stays convex
-    color(0.12, 0.05, 0.12)
-    love.graphics.polygon("fill", x, y - s * 0.4, x - s * 1.2, y + s * 1.2, x, y + s * 0.8)
-    love.graphics.polygon("fill", x, y - s * 0.4, x + s * 1.2, y + s * 1.2, x, y + s * 0.8)
-    -- high collar
-    color(0.65, 0.05, 0.12)
-    love.graphics.polygon("fill", x, y + s * 0.2, x - s * 0.9, y - s * 0.9, x - s * 0.2, y - s * 0.3)
-    love.graphics.polygon("fill", x, y + s * 0.2, x + s * 0.9, y - s * 0.9, x + s * 0.2, y - s * 0.3)
-    -- the arm on the side it faces: hangs by the cape, and swings down to strike
-    local _, face = Anim.pose(e)
-    local swing = Anim.armAngle(e) or 1.25
-    local sx, sy = x + face * s * 0.45, y + s * 0.15
-    local hx, hy = sx + face * math.cos(swing) * s, sy + math.sin(swing) * s
-    color(0.3, 0.08, 0.22)
-    love.graphics.setLineWidth(s * 0.3)
-    love.graphics.line(sx, sy, hx, hy)
-    love.graphics.setLineWidth(1)
-    color(0.88, 0.86, 0.9)
-    love.graphics.circle("fill", hx, hy, s * 0.22)
-    -- face and hair
-    color(0.88, 0.86, 0.9)
-    love.graphics.circle("fill", x, y - s * 0.35, s * 0.5)
-    color(0.08, 0.04, 0.08)
-    love.graphics.arc("fill", x, y - s * 0.45, s * 0.52, math.pi, 2 * math.pi)
-    -- eyes and fangs
-    love.graphics.setColor(1, 0.1, 0.1, 1)
-    love.graphics.circle("fill", x - s * 0.18, y - s * 0.35, 2.5)
-    love.graphics.circle("fill", x + s * 0.18, y - s * 0.35, 2.5)
+    love.graphics.setColor(r, g, b, 1)
+    Anim.draw(e, Monsters.image(e), 1.5 * e.radius / C.ENEMY_TYPES.grunt.radius)
     love.graphics.setColor(1, 1, 1, 1)
-    love.graphics.polygon("fill", x - s * 0.18, y - s * 0.1, x - s * 0.06, y - s * 0.1, x - s * 0.12, y + s * 0.08)
-    love.graphics.polygon("fill", x + s * 0.18, y - s * 0.1, x + s * 0.06, y - s * 0.1, x + s * 0.12, y + s * 0.08)
 end
 
 -- (r, g, b) carries the poison, slow and stun tints; `flash` runs 1 to 0 after a hit
