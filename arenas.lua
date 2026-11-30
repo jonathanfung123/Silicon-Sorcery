@@ -1,8 +1,12 @@
 -- The arenas: a map for each monster level and a final steel one, with the hazards
 -- on them. Hazards only affect the player, and a dash crosses them safely.
--- The first map is maps/testMap.lua; the others are painted here, once, into a canvas.
+-- The first map is a walled forest bigger than the screen (see forest.lua and world.lua);
+-- the others are one screen each, painted here, once, into a canvas.
 
 local Levels = require 'levels'
+local World = require 'world'
+local Forest = require 'forest'
+local Depth = require 'depth'
 
 local Arenas = {}
 
@@ -27,7 +31,7 @@ local function pool(x, y, rx, ry) return { x = x, y = y, rx = rx, ry = ry } end
 local function plate(x, y) return { x = x, y = y, w = 96, h = 96 } end
 
 Arenas.themes = {
-    { name = "Meadow", hazards = {} },
+    { name = "Forest", hazards = {}, dark = true, source = Forest },
     { name = "Desert",
       warning = "Don't step in the quicksand - it halves your speed. Beware sand worms and mummies!",
       hazard = "quicksand",
@@ -68,6 +72,7 @@ local holes = {}                    -- left by sand worms; they slow like quicks
 -- Call as each round starts
 function Arenas.reset(round)
     theme = Arenas.themes[Arenas.forRound(round)]
+    World.load(theme.source)            -- walls and vines are fresh each round
     clock, cooldown = 0, 0
     slideX, slideY = 0, 0
     holes = {}
@@ -427,17 +432,31 @@ local function animate(t)
     end
 end
 
--- Draws the map for a round. meadow draws the first map, which is a tiled one.
 -- Throws away the painted maps, which a change of window can wipe; they repaint when next drawn
 function Arenas.forget()
     canvases = {}
+    Forest.forget()
 end
 
-function Arenas.draw(round, meadow)
+-- Draws the map for a round. In a fight (`inWorld`) it is drawn in map coordinates,
+-- under the camera; elsewhere, as a backdrop, a walled map shows its middle.
+function Arenas.draw(round, inWorld)
     local index = Arenas.forRound(round)
+    local source = Arenas.themes[index].source
     love.graphics.setColor(1, 1, 1, 1)
-    if index == 1 then
-        meadow()
+    if source then
+        if inWorld then
+            source.drawGround()
+            return
+        end
+        local left, top = (source.width - WIDTH) / 2, (source.height - HEIGHT) / 2
+        love.graphics.push()
+        love.graphics.translate(-left, -top)
+        source.drawGround()
+        local list = {}
+        source.standing(list, left, top, WIDTH, HEIGHT)
+        Depth.draw(list)
+        love.graphics.pop()
         return
     end
     canvases[index] = canvases[index] or paint(index)

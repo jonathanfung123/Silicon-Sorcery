@@ -3,6 +3,7 @@
 -- from main.lua.
 
 local C = require 'constants'
+local World = require 'world'
 local Controls = require 'controls'
 local Skills = require 'skills'
 local Skins = require 'skins'
@@ -83,6 +84,8 @@ end
 
 -- Damages every enemy in the area, running `each` on it first. Returns how many.
 local function hitEnemies(damage, angle, arc, reach, each)
+    local ahead = arc >= 2 * math.pi and 0 or reach / 2
+    World.cut(player.x + math.cos(angle) * ahead, player.y + math.sin(angle) * ahead, reach - ahead)
     local hits = 0
     -- backwards, since a kill removes the enemy
     for i = #enemies, 1, -1 do
@@ -183,8 +186,7 @@ function Brawler.castPistonLunge(aimX, aimY)
     local dist = math.sqrt(dx * dx + dy * dy)
     if dist > 1 then
         local travel = math.min(dist, LUNGE_RANGE)
-        player.x = math.max(0, math.min(player.x + dx / dist * travel, screenWidth - player.radius))
-        player.y = math.max(0, math.min(player.y + dy / dist * travel, screenHeight - player.radius))
+        player.x, player.y = World.clamp(player.x + dx / dist * travel, player.y + dy / dist * travel, player.radius)
     end
     player.dashing = false
     player.invulnTimer = math.max(player.invulnTimer, 0.3)
@@ -364,7 +366,8 @@ function Brawler.drawGround()
     if smash.phase == "charge" then
         local p = smash.age / C.SMASH_CHARGE_TIME
         love.graphics.setColor(0, 0, 0.05, 0.6 * math.min(1, p * 2))
-        love.graphics.rectangle("fill", -40, -40, screenWidth + 80, screenHeight + 80)
+        local left, top = World.camera()
+        love.graphics.rectangle("fill", left - 40, top - 40, screenWidth + 80, screenHeight + 80)
         -- the cone it will hit, filling as the punch builds
         local from, to = player.rotation - C.SMASH_ARC / 2, player.rotation + C.SMASH_ARC / 2
         love.graphics.setColor(0.4, 0.75, 1, 0.14)

@@ -6,6 +6,7 @@
 -- upgrades and relics are never offered to the Dwarf (see `fixedAttackSpeed` in classes.lua).
 
 local C = require 'constants'
+local World = require 'world'
 local Skills = require 'skills'
 local Levels = require 'levels'
 local Anim = require 'anim'
@@ -76,6 +77,7 @@ end
 
 -- Hits every enemy for which `inside` is true, choosing them first since kills shorten the list
 local function hitWhere(inside, amount, each)
+    World.cut(player.x, player.y, 90)
     local struck = {}
     for _, e in ipairs(enemies) do
         if inside(e) then table.insert(struck, e) end

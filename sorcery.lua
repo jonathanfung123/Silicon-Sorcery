@@ -7,6 +7,7 @@ local Skills = require 'skills'
 local Sfx = require 'sfx'
 local Controls = require 'controls'
 local Wave = require 'wave'
+local World = require 'world'
 
 local Sorcery = {}
 
@@ -38,6 +39,7 @@ local function fireballDamage()
 end
 
 local function hitCircle(x, y, radius, damage)
+    World.cut(x, y, radius)
     -- backwards, since a kill removes the enemy
     for i = #enemies, 1, -1 do
         local e = enemies[i]

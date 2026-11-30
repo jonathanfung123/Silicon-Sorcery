@@ -5,6 +5,8 @@
 
 local Heroes = require 'heroes'
 local Controls = require 'controls'
+local World = require 'world'
+local Nav = require 'nav'
 
 local Bot = {}
 
@@ -29,7 +31,11 @@ function Bot.frame(n)
     local target, distance = closest(me.x, me.y)
 
     local goX, goY = partner.x - me.x, partner.y - me.y     -- stay with the partner
-    if math.sqrt(goX * goX + goY * goY) < 130 then goX, goY = screenWidth / 2 - me.x, screenHeight / 2 - me.y end
+    if math.sqrt(goX * goX + goY * goY) < 130 then goX, goY = World.width / 2 - me.x, World.height / 2 - me.y end
+    if World.big and not Nav.clear(me.x, me.y, partner.x, partner.y, 12) then
+        local dx, dy = Nav.direction(me.x, me.y, 12)        -- round the wall between them
+        if dx then goX, goY = dx * 100, dy * 100 end
+    end
     local melee = me.weapon == "sword" or me.weapon == "fists"
     if target then
         local keep = melee and 40 or 190
@@ -39,8 +45,8 @@ function Bot.frame(n)
     if goX > 20 then frame.right = true elseif goX < -20 then frame.left = true end
     if goY > 20 then frame.down = true elseif goY < -20 then frame.up = true end
 
-    frame.aimX = math.floor(target and target.x or screenWidth / 2)
-    frame.aimY = math.floor(target and target.y or screenHeight / 2)
+    frame.aimX = math.floor(target and target.x or World.width / 2)
+    frame.aimY = math.floor(target and target.y or World.height / 2)
     -- bows and guns shoot with the left button: hold it, letting go now and then
     frame.fire = target ~= nil and steps % 40 < 30
     if target and steps % 40 == 1 then table.insert(frame.events, { "click", 1 }) end

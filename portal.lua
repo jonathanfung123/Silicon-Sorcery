@@ -3,6 +3,7 @@
 -- a boss a gold portal to the shop opens beside it.
 
 local Arenas = require 'arenas'
+local World = require 'world'
 
 local Portal = {}
 
@@ -25,10 +26,21 @@ function Portal.leadsToNewMap(round)
     return round > 0 and Arenas.forRound(round + 1) ~= Arenas.forRound(round)
 end
 
+-- On a walled map the spots are on open ground round the hero
+local function spots(player)
+    if not World.big then return SPOTS end
+    local list = {}
+    for _, off in ipairs({ { 0, -180 }, { -220, 40 }, { 220, 40 } }) do
+        local x, y = World.open(player.x + off[1], player.y + off[2], Portal.RADIUS + 12)
+        list[#list + 1] = { x, y }
+    end
+    return list
+end
+
 -- Opens the portal on the spot farthest from the player, so they have to walk to it
 function Portal.open(player)
     local far = -1
-    for _, s in ipairs(SPOTS) do
+    for _, s in ipairs(spots(player)) do
         local d = (player.x - s[1]) ^ 2 + (player.y - s[2]) ^ 2
         if d > far then spot, far = { x = s[1], y = s[2] }, d end
     end
@@ -41,7 +53,7 @@ end
 -- The gold portal to the shop, on another of the spots: the farther one from the player
 function Portal.openShop(player)
     local far = -1
-    for _, s in ipairs(SPOTS) do
+    for _, s in ipairs(spots(player)) do
         if not (spot and spot.x == s[1] and spot.y == s[2]) then
             local d = (player.x - s[1]) ^ 2 + (player.y - s[2]) ^ 2
             if d > far then shopSpot, far = { x = s[1], y = s[2] }, d end
@@ -59,7 +71,7 @@ end
 
 -- Where to put the player on leaving the shop: just below its portal
 function Portal.shopExit()
-    return shopSpot.x, shopSpot.y + Portal.RADIUS + 34
+    return World.open(shopSpot.x, shopSpot.y + Portal.RADIUS + 34, 16)
 end
 
 function Portal.position()
@@ -121,11 +133,17 @@ local function shadowed(text, y, color)
     love.graphics.printf(text, 40, y, width - 80, "center")
 end
 
--- The portal standing in the arena, and what to do about it
-function Portal.draw(font)
+-- The portal standing in the arena
+function Portal.draw()
     if not spot then return end
     swirl(spot.x, spot.y, Portal.RADIUS + 6)
     if shopSpot then swirl(shopSpot.x, shopSpot.y, Portal.RADIUS + 6, true) end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+-- ...and what to do about it, on the screen
+function Portal.drawText(font)
+    if not spot then return end
     local previous = love.graphics.getFont()
     love.graphics.setFont(font)
     if shopSpot then
@@ -137,11 +155,11 @@ function Portal.draw(font)
     love.graphics.setColor(1, 1, 1, 1)
 end
 
--- The screen between maps, over a view of the map ahead. meadow draws the first map.
-function Portal.drawTravel(font, meadow)
+-- The screen between maps, over a view of the map ahead. 
+function Portal.drawTravel(font)
     local width, height = love.graphics.getDimensions()
     local theme = Arenas.themes[Arenas.forRound(travel.round)]
-    Arenas.draw(travel.round, meadow)
+    Arenas.draw(travel.round)
     love.graphics.setColor(0, 0, 0, 0.6)
     love.graphics.rectangle("fill", 0, 0, width, height)
 

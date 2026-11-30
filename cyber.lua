@@ -7,6 +7,8 @@ local C = require 'constants'
 local Skills = require 'skills'
 local Sfx = require 'sfx'
 
+local World = require 'world'
+
 local Cyber = {}
 
 local ROCKET_COUNT = 3
@@ -96,11 +98,13 @@ local function distance(x1, y1, x2, y2)
 end
 
 local function offScreen(thing)
-    return thing.x < 0 or thing.x > screenWidth or thing.y < 0 or thing.y > screenHeight
+    return thing.x < 0 or thing.x > World.width or thing.y < 0 or thing.y > World.height
+        or World.shotStopped(thing.x, thing.y)
 end
 
 -- Damages every enemy within `radius` of a point, running `each` on it first
 local function hitCircle(x, y, radius, damage, each)
+    World.cut(x, y, radius)
     -- backwards, since a kill removes the enemy
     for i = #enemies, 1, -1 do
         local e = enemies[i]
@@ -164,7 +168,7 @@ function Cyber.castRailLaser(aimX, aimY)
     local angle = math.atan2(aimY - player.y, aimX - player.x)
     local dx, dy = math.cos(angle), math.sin(angle)
     local width = LASER_WIDTH * mods.area
-    local length = distance(0, 0, screenWidth, screenHeight)    -- always reaches the edge
+    local length = distance(0, 0, World.width, World.height)    -- always reaches the edge
     local damage = getPower("attack") * LASER_DAMAGE_PCT * mods.damage
 
     for i = #enemies, 1, -1 do

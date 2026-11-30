@@ -16,6 +16,7 @@ local Anim = require 'anim'
 local Monsters = require 'monsters'
 local Effects = require 'effects'
 local Wave = require 'wave'
+local World = require 'world'
 
 local Foes = {}
 
@@ -68,7 +69,7 @@ function Foes.onDeath(e)
 end
 
 local function onScreen(e)
-    return e.x >= 0 and e.x <= screenWidth and e.y >= 0 and e.y <= screenHeight
+    return World.seen(e.x, e.y)
 end
 
 --

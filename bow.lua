@@ -7,6 +7,7 @@
 -- `screenHeight`.
 
 local C = require 'constants'
+local World = require 'world'
 local Controls = require 'controls'
 local Levels = require 'levels'
 local Skills = require 'skills'
@@ -112,6 +113,7 @@ function Bow.updateRain(dt)
         rain.age = rain.age + dt
         if rain.ticksLeft > 0 and rain.age >= rain.nextTick - 1e-6 then
             rain.nextTick = rain.nextTick + C.RAIN_TICK
+            World.cut(rain.x, rain.y, rain.radius)
             rain.ticksLeft = rain.ticksLeft - 1
             -- backwards, since a kill removes the enemy
             for i = #enemies, 1, -1 do

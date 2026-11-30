@@ -4,6 +4,7 @@
 local Skills = require 'skills'
 local Levels = require 'levels'
 local Sfx = require 'sfx'
+local World = require 'world'
 local C = require 'constants'
 local Skins = require 'skins'
 local Desert = require 'desert'
@@ -351,6 +352,8 @@ end
 
 -- Damages every enemy in the area, running `each` on it first
 local function hitEnemies(damage, angle, arc, reach, each)
+    local ahead = arc >= 2 * math.pi and 0 or reach / 2
+    World.cut(player.x + math.cos(angle) * ahead, player.y + math.sin(angle) * ahead, reach - ahead)
     -- backwards, since a kill removes the enemy
     for i = #enemies, 1, -1 do
         local e = enemies[i]

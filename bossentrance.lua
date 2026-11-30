@@ -12,6 +12,8 @@ local Sfx = require 'sfx'
 
 local Heroes = require 'heroes'
 
+local World = require 'world'
+
 local BossEntrance = {}
 
 -- When each part starts, in seconds
@@ -52,6 +54,11 @@ function BossEntrance.active()
 end
 
 local function landingSpot()
+    local left, top = World.camera()
+    if World.big then                   -- on open ground in view, away from the hero
+        local above = player.y - top > 300 and -200 or 200
+        return World.open(player.x, player.y + above, radius())
+    end
     local x, y = screenWidth / 2, TOP_SPOT
     local function near() return (player.x - x)^2 + (player.y - y)^2 < CLEAR^2 end
     if near() then y = LOW_SPOT end
@@ -95,8 +102,7 @@ local function pushClear()
     local reach = radius() + player.radius + 6
     if d >= reach then return end
     if d < 1 then dx, dy, d = 0, 1, 1 end
-    player.x = math.max(player.radius, math.min(screenWidth - player.radius, scene.x + dx / d * reach))
-    player.y = math.max(player.radius, math.min(screenHeight - player.radius, scene.y + dy / d * reach))
+    player.x, player.y = World.clamp(scene.x + dx / d * reach, scene.y + dy / d * reach, player.radius)
 end
 
 local CUES = { { IMPACT, "smash" }, { ROAR, "roar" } }
@@ -158,7 +164,8 @@ function BossEntrance.drawGround()
     if not scene.done then
         local dark = math.min(1, scene.t / 0.5) * (1 - progress(LENGTH - 0.4, LENGTH))
         love.graphics.setColor(0.02, 0, 0.04, 0.58 * dark)
-        love.graphics.rectangle("fill", -40, -40, screenWidth + 80, screenHeight + 80)
+        local left, top = World.camera()
+        love.graphics.rectangle("fill", left - 40, top - 40, screenWidth + 80, screenHeight + 80)
     end
 
     if not scene.hit and not scene.done then

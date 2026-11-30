@@ -4,6 +4,7 @@
 -- `screenHeight` from main.lua.
 
 local C = require 'constants'
+local World = require 'world'
 local Heroes = require 'heroes'
 local Wave = require 'wave'
 local Levels = require 'levels'
@@ -98,8 +99,7 @@ function Vampire.moveBat(bat, dt, speed)
     end
 
     -- always on screen, so they can be seen and hit
-    bat.x = math.max(bat.radius, math.min(screenWidth - bat.radius, bat.x))
-    bat.y = math.max(bat.radius, math.min(screenHeight - bat.radius, bat.y))
+    bat.x, bat.y = World.clamp(bat.x, bat.y, bat.radius)
 end
 
 -- Sends the whole swarm in once it has had its time circling
@@ -146,7 +146,7 @@ function Vampire.update(dt)
 
     for _, v in ipairs(vampires) do
         Heroes.target(v.x, v.y)
-        v.onScreen = v.onScreen or (v.x >= 0 and v.x <= screenWidth and v.y >= 0 and v.y <= screenHeight)
+        v.onScreen = v.onScreen or World.seen(v.x, v.y)
         if v.onScreen and (v.stunTimer or 0) <= 0 then
             v.summonTimer = v.summonTimer - dt * (v.attackRate or 1)
             if v.summonTimer <= 0 and v.summonsLeft > 0 then

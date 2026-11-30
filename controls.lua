@@ -7,6 +7,8 @@
 -- and what was pressed since the last step.
 -- An event is { name, number }, the number being a skill slot or mouse button.
 
+local World = require 'world'
+
 local Controls = {}
 
 -- new names go at the end, so older recordings still read
@@ -29,6 +31,8 @@ end
 function Controls.sample(slotHeld)
     local down = love.keyboard.isDown
     local x, y = love.mouse.getPosition()
+    local left, top = World.camera()        -- the aim is a point on the map, not the screen
+    x, y = x + left, y + top
     local sampled = {
         up = down("w", "up"), down = down("s", "down"),
         left = down("a", "left"), right = down("d", "right"),

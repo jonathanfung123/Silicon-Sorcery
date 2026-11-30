@@ -1,0 +1,232 @@
+-- The size of the map being fought on, the camera over it and what follows from the two.
+-- Most maps are one screen. A walled map (the forest) is bigger: the camera follows the
+-- first hero, walkers are stopped by its solids and monsters find their way round them.
+--
+-- Nothing in the fight may depend on the camera. "Seen" means near enough to some
+-- hero to be on their screen, worked out from where the heroes are.
+-- Uses the globals `player`, `enemies`, `screenWidth` and `screenHeight` from main.lua.
+
+local Collide = require 'collide'
+local Nav = require 'nav'
+local Heroes = require 'heroes'
+
+local World = {}
+
+local VIEW_W, VIEW_H = 800, 600
+local WATER_MULT = 0.5          -- how fast you wade
+local JUMP = 60                 -- a move longer than this in one step is a teleport
+
+World.width, World.height = VIEW_W, VIEW_H
+World.big = false
+
+local map                       -- the walled map loaded, or nil
+local golems                    -- from main.lua: the list of the current hero's golems
+
+function World.setup(deps)
+    golems = deps.golems
+end
+
+-- `source` is a walled map's module (see forest.lua), or nil for a one screen map
+function World.load(source)
+    Collide.clear()
+    map = source
+    World.big = source ~= nil
+    World.width, World.height = VIEW_W, VIEW_H
+    if source then
+        World.width, World.height = source.width, source.height
+        source.build()
+        Nav.load(World.width, World.height)
+    end
+end
+
+function World.map()
+    return map
+end
+
+-- Where a run's heroes stand as this map begins
+function World.start()
+    return World.width / 2, World.height / 2
+end
+
+-- The top left corner of what is on screen: centred on the first hero still standing
+function World.camera()
+    if not World.big then return 0, 0 end
+    local hero = Heroes.get(1) or player
+    if hero.down and Heroes.get(2) and not Heroes.get(2).down then hero = Heroes.get(2) end
+    local x = math.max(0, math.min(World.width - VIEW_W, hero.x - VIEW_W / 2))
+    local y = math.max(0, math.min(World.height - VIEW_H, hero.y - VIEW_H / 2))
+    return math.floor(x + 0.5), math.floor(y + 0.5)
+end
+
+-- The screen's corner when it is centred on this hero
+local function viewOf(hero)
+    return math.max(0, math.min(World.width - VIEW_W, hero.x - VIEW_W / 2)),
+           math.max(0, math.min(World.height - VIEW_H, hero.y - VIEW_H / 2))
+end
+
+-- Moves the drawing so that map coordinates land where the camera has them
+function World.attach()
+    local x, y = World.camera()
+    love.graphics.translate(-x, -y)
+end
+
+-- Whether (x, y) is on some hero's screen, at least `inset` pixels in from its edges
+-- (a negative inset reaches beyond them)
+function World.seen(x, y, inset)
+    inset = inset or 0
+    if not World.big then
+        return x >= inset and x <= VIEW_W - inset and y >= inset and y <= VIEW_H - inset
+    end
+    for n = 1, Heroes.count() do
+        local left, top = viewOf(Heroes.get(n))
+        if x >= left + inset and x <= left + VIEW_W - inset and y >= top + inset and y <= top + VIEW_H - inset then
+            return true
+        end
+    end
+    return false
+end
+
+-- Kept on the map
+function World.clamp(x, y, radius)
+    radius = radius or 0
+    return math.max(radius, math.min(World.width - radius, x)),
+           math.max(radius, math.min(World.height - radius, y))
+end
+
+-- A spot on open ground as near (x, y) as can be
+function World.open(x, y, radius)
+    x, y = World.clamp(x, y, radius)
+    if not World.big then return x, y end
+    x, y = Collide.push(x, y, radius)
+    if Collide.free(x, y, radius - 0.5) then return World.clamp(x, y, radius) end
+    for ring = 1, 20 do
+        for i = 0, 15 do
+            local a = i * math.pi / 8
+            local tx, ty = World.clamp(x + math.cos(a) * ring * 24, y + math.sin(a) * ring * 24, radius)
+            if Collide.free(tx, ty, radius) then return tx, ty end
+        end
+    end
+    return x, y
+end
+
+-- Where a monster of this radius comes into a walled map: open ground just off a
+-- hero's screen, from which that hero can be reached
+function World.spawnPoint(radius)
+    local standing = {}
+    for n = 1, Heroes.count() do
+        if not Heroes.get(n).down then standing[#standing + 1] = Heroes.get(n) end
+    end
+    local hero = standing[math.random(#standing)] or player
+    for attempt = 1, 60 do
+        local left, top = viewOf(hero)
+        local margin = radius + 14 + (attempt > 30 and math.random(0, 300) or 0)
+        local side, x, y = math.random(1, 4), nil, nil
+        if side == 1 then x, y = left + math.random(0, VIEW_W), top - margin
+        elseif side == 2 then x, y = left + math.random(0, VIEW_W), top + VIEW_H + margin
+        elseif side == 3 then x, y = left - margin, top + math.random(0, VIEW_H)
+        else x, y = left + VIEW_W + margin, top + math.random(0, VIEW_H) end
+        if x >= radius and x <= World.width - radius and y >= radius and y <= World.height - radius
+            and Collide.free(x, y, radius) and Nav.reachable(x, y, radius) and not World.seen(x, y, -radius) then
+            return x, y
+        end
+    end
+    -- nowhere off screen would do: the open corner farthest from the hero
+    local best, bx, by = -1, World.start()
+    for _, corner in ipairs({ { 90, 90 }, { World.width - 90, 90 }, { 90, World.height - 90 },
+                              { World.width - 90, World.height - 90 } }) do
+        local x, y = World.open(corner[1], corner[2], radius)
+        local d = (x - hero.x) ^ 2 + (y - hero.y) ^ 2
+        if d > best and Nav.reachable(x, y, radius) then best, bx, by = d, x, y end
+    end
+    return bx, by
+end
+
+-- Moves a walker from where it last settled to where it now wants to be, stopped by
+-- walls and slowed by water
+local function settle(a, radius, wade)
+    local fromX, fromY = a.settledX, a.settledY
+    if not fromX or (a.x - fromX) ^ 2 + (a.y - fromY) ^ 2 > JUMP * JUMP then
+        a.x, a.y = World.open(a.x, a.y, radius)             -- new, or it jumped there
+    else
+        local tx, ty = a.x, a.y
+        if wade and Collide.inWater(fromX, fromY + radius * 0.5) then
+            tx, ty = fromX + (tx - fromX) * WATER_MULT, fromY + (ty - fromY) * WATER_MULT
+        end
+        a.x, a.y = World.clamp(Collide.move(fromX, fromY, tx, ty, radius))
+    end
+    a.settledX, a.settledY = a.x, a.y
+end
+
+-- A hero's footprint is smaller than their picture
+function World.heroRadius(hero)
+    return math.min(14, hero.radius or 14)
+end
+
+-- The ground a monster takes up: a little less than its picture, and no wider than
+-- the gaps in a map allow
+function World.footprint(e)
+    return math.min(e.radius * 0.85, 38)
+end
+
+-- After anything has moved heroes, monsters or golems: put them where the map allows
+function World.settle()
+    if not World.big then return end
+    Heroes.each(function()
+        settle(player, World.heroRadius(player), not player.dashing)
+        for _, g in ipairs(golems()) do settle(g, g.radius * 0.7, true) end
+    end)
+    for _, e in ipairs(enemies) do
+        if e.kind ~= "bat" then settle(e, World.footprint(e), true) end
+    end
+end
+
+-- Forgets where things were, as a new map begins
+function World.unsettle()
+    Heroes.each(function()
+        player.settledX, player.settledY = nil, nil
+        for _, g in ipairs(golems()) do g.settledX, g.settledY = nil, nil end
+    end)
+end
+
+-- Once a fight step, before monsters move
+function World.step()
+    if not World.big then return end
+    local targets = {}
+    for n = 1, Heroes.count() do
+        local hero = Heroes.get(n)
+        if not hero.down then targets[#targets + 1] = { hero.x, hero.y } end
+    end
+    Nav.update(targets)
+end
+
+-- A monster that can't see its target takes the way round. True if it did the moving.
+function World.chase(e, target, speed, dt)
+    if not World.big or e.kind == "bat" or Nav.clear(e.x, e.y, target.x, target.y, e.radius * 0.7) then
+        return false
+    end
+    local dx, dy = Nav.direction(e.x, e.y, e.radius)
+    if not dx then return false end
+    e.x, e.y = e.x + dx * speed * dt, e.y + dy * speed * dt
+    return true
+end
+
+-- Whether a shot at (x, y) has struck something. A vine it hits is damaged.
+function World.shotStopped(x, y)
+    if not World.big then return false end
+    local solid = Collide.at(x, y, 3)
+    if not solid then return false end
+    Collide.strike(solid)
+    return true
+end
+
+-- True if nothing solid stands between the two
+function World.sight(x1, y1, x2, y2)
+    return not World.big or Collide.ray(x1, y1, x2, y2) == nil
+end
+
+-- A swing or blast reaching this far also strikes the vines there
+function World.cut(x, y, radius)
+    if World.big then Collide.strikeArea(x, y, radius) end
+end
+
+return World

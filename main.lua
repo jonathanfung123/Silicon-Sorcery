@@ -23,6 +23,8 @@ local Portal = require 'portal'
 local Vampire = require 'vampire'
 local Desert = require 'desert'
 local Foes = require 'foes'
+local World = require 'world'
+local Depth = require 'depth'
 local Anim = require 'anim'
 local Monsters = require 'monsters'
 local Screen = require 'screen'
@@ -591,6 +593,7 @@ local function updateStrikes(dt)
                 -- Impact: damage everything in the blast radius
                 s.landed = true
                 s.blastTimer = C.ORBITAL_BLAST_TIME
+                World.cut(s.x, s.y, s.radius)
                 local damage = getPower("attack") * C.ORBITAL_DAMAGE_PCT * s.damageMult
                 for e_idx = #enemies, 1, -1 do
                     local e = enemies[e_idx]
@@ -611,6 +614,7 @@ local function portalBlast()
     local mods = Skills.mods(player, "portal_jump")
     local radius = C.PORTAL_RADIUS * mods.area
     local damage = getPower("magic") * C.PORTAL_DAMAGE_PCT * mods.damage
+    World.cut(player.x, player.y, radius)
     for i = #enemies, 1, -1 do
         local e = enemies[i]
         if getDistance(player.x, player.y, e.x, e.y) < radius + e.radius then
@@ -736,6 +740,7 @@ end
 
 -- What an arrow skill does where it hits, on top of the arrow's own damage
 local function arrowImpact(b)
+    World.cut(b.x, b.y, b.blastRadius or 30)
     local function damage(pct) return getPower("attack") * pct * b.blastDamageMult end
     if b.kind == "explosive_arrow" then
         arrowBurst(b.x, b.y, b.blastRadius, damage(C.EXPLOSIVE_ARROW_DAMAGE_PCT), { 1, 0.55, 0.2 })
@@ -1689,7 +1694,18 @@ local function startRound()
     bossSlain = false
     toSpawn = waveSize
     BossEntrance.reset()
+    local lastMap = World.map()
     Arenas.reset(round)           -- this round's map and its hazards
+    local newMap = round == 1 or World.map() ~= lastMap
+    Heroes.each(function()
+        if newMap and World.big then
+            local x, y = World.start()
+            player.x, player.y = x + (Heroes.current() - 1) * 60, y
+        elseif newMap and lastMap then
+            player.x, player.y = screenWidth / 2 + (Heroes.current() - 1) * 60, screenHeight / 2
+        end
+    end)
+    World.unsettle()
     local footing = Arenas.export()
     Heroes.each(function() Arenas.import(footing) end)
     Portal.reset()
@@ -2452,9 +2468,7 @@ end
 
 function love.load(args)
     Screen.setup()     -- first, so everything after sees an 800x600 screen
-    sti = require 'libraries/sti'
     narrator = require 'libraries/narrator'
-    camera = require 'libraries/camera'
  
     math.randomseed(os.time())
  
@@ -2463,14 +2477,10 @@ function love.load(args)
     Music.load()
     Records.load()
  
-    cam = camera()
  
     -- Get the screen dimensions so we know where to spawn things
     screenWidth = love.graphics.getWidth()
     screenHeight = love.graphics.getHeight()
- 
-    gameMap = sti('maps/testMap.lua')
-    gameMap:resize(love.graphics.getWidth() * 2, love.graphics.getHeight())
  
     -- Set custom cursor
     local customCursor = love.mouse.newCursor("sprites/cursor.png", 16, 16)
@@ -2514,6 +2524,7 @@ function love.load(args)
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder, room = Enemies.room })
     Desert.setup({ hurtPlayer = hurtPlayer })
     Foes.setup({ hurtPlayer = hurtPlayer })
+    World.setup({ golems = Golems.list })
     Vampire.setup({ spawnEnemy = Enemies.spawn, showHeal = function(x, y, amount)
         table.insert(damageNumbers, { x = x, y = y, text = "+" .. math.floor(amount), stat = "heal", timer = 0 })
     end })
@@ -2702,6 +2713,8 @@ function resetGame()
     -- Set up the player
     player = sim.newPlayer()
     Heroes.setup(player)
+    enemies = {}
+    Arenas.reset(1)         -- the forest stands ready, for the screens before round 1
     if sim.recordsWere ~= nil then      -- a run with a partner didn't count
         Records.disabled, sim.recordsWere = sim.recordsWere, nil
     end
@@ -2953,8 +2966,7 @@ local function walkDuringEntrance(dt)
     if length > 0 then moveX, moveY = moveX / length, moveY / length end
     local speed = Levels.moveSpeed(player.status, player.speed) * (1 + Golems.moveSpeedBonus())
     local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, speed, dt)
-    player.x = math.max(0, math.min(player.x + velocityX * dt, screenWidth - player.radius))
-    player.y = math.max(0, math.min(player.y + velocityY * dt, screenHeight - player.radius))
+    player.x, player.y = World.clamp(player.x + velocityX * dt, player.y + velocityY * dt, player.radius)
 
     local mouseX, mouseY = Controls.aim()
     player.rotation = math.atan2(mouseY - player.y, mouseX - player.x)
@@ -2963,6 +2975,7 @@ end
 
 local function watchEntrance(dt)
     Heroes.standing(function() walkDuringEntrance(dt) end)
+    World.settle()
     updateBlasts(dt)
     updateDamageNumbers(dt)
 
@@ -3089,8 +3102,8 @@ function sim.heroMove(dt)
                 -- teleport straight to the cursor (or the max distance toward it)
                 player.mana = player.mana - portalCost
                 ignoreDash = true       -- no cooldown, but each teleport needs its own press
-                player.x = math.max(0, math.min(player.x + dx / dist * travel, screenWidth - player.radius))
-                player.y = math.max(0, math.min(player.y + dy / dist * travel, screenHeight - player.radius))
+                player.x, player.y = World.clamp(player.x + dx / dist * travel, player.y + dy / dist * travel, player.radius)
+                World.cut(player.x, player.y, 40)
                 player.dashCooldown = Skills.dashCooldown(player)
                 portalBlast()
                 if hasSkill("rapid_boots") then fireBulletVolley() end
@@ -3121,9 +3134,8 @@ function sim.heroMove(dt)
         end
     end
  
-    -- Keep player on screen
-    player.x = math.max(0, math.min(player.x, screenWidth - player.radius))
-    player.y = math.max(0, math.min(player.y, screenHeight - player.radius))
+    -- Keep player on the map
+    player.x, player.y = World.clamp(player.x, player.y, player.radius)
 
     -- how they are walking, for grunts that cut them off
     player.walkX, player.walkY = moveX * moveSpeed, moveY * moveSpeed
@@ -3220,6 +3232,8 @@ function sim.stepGame(dt, frames)
     Effects.update(dt)
     updateDamageNumbers(dt)
     Heroes.standing(function() sim.heroMove(dt) end)
+    World.settle()
+    World.step()
 
     Pickups.update(dt)
  
@@ -3237,7 +3251,9 @@ function sim.stepGame(dt, frames)
         local enemyType = C.ENEMY_TYPES[kind]
         local margin = 14 + enemyType.radius   -- far enough out that big enemies don't pop into view
  
-        if side == 1 then       -- Top (a boss never comes this way: see bossentrance.lua)
+        if World.big then       -- on open ground just out of sight
+            spawnX, spawnY = World.spawnPoint(enemyType.radius)
+        elseif side == 1 then   -- Top (a boss never comes this way: see bossentrance.lua)
             spawnX = math.random(0, screenWidth)
             spawnY = -margin
         elseif side == 2 then   -- Bottom
@@ -3281,6 +3297,8 @@ function sim.stepGame(dt, frames)
             -- rooted where it came up
         elseif Melee.holds(e) then
             -- planted while it winds up a punch
+        elseif World.chase(e, e.lure or player, e.speed * speedMult, dt) then
+            -- going round a wall
         elseif e.kind == "shooter" or e.kind == "vampire" or e.kind == "darkmage" or e.kind == "mechamage" then
             Enemies.updateShooter(e, dt, e.speed * speedMult)
         elseif e.kind == "bat" then
@@ -3299,8 +3317,8 @@ function sim.stepGame(dt, frames)
                 / (C.ENEMY_FLANK_DIST - C.ENEMY_COMMIT_DIST)
             spread = math.max(0, math.min(1, spread))
  
-            local targetX = math.max(0, math.min(screenWidth, player.x + playerVX * e.lead * spread))
-            local targetY = math.max(0, math.min(screenHeight, player.y + playerVY * e.lead * spread))
+            local targetX, targetY = World.clamp(player.x + playerVX * e.lead * spread,
+                                                 player.y + playerVY * e.lead * spread)
             local angle = math.atan2(targetY - e.y, targetX - e.x) + e.flank * spread
             e.x = e.x + math.cos(angle) * e.speed * speedMult * dt
             e.y = e.y + math.sin(angle) * e.speed * speedMult * dt
@@ -3309,6 +3327,7 @@ function sim.stepGame(dt, frames)
  
     Heroes.use(1)
     Enemies.separate()
+    World.settle()
  
     -- Punches, and bats touching
     Melee.update(dt, hurtPlayer)
@@ -3334,6 +3353,7 @@ function sim.stepGame(dt, frames)
     for b_idx = #bullets, 1, -1 do
         local b = bullets[b_idx]
         Heroes.use(b.owner)
+        local walled = World.shotStopped(b.x, b.y)      -- a wall, a trunk or a vine
  
         if b.kind == "giant_fireball" then
             -- Move, but never past the point the mouse was at
@@ -3353,10 +3373,10 @@ function sim.stepGame(dt, frames)
             end
  
             -- Burst when it reaches the target point or the edge of the screen
-            local atEdge = b.x <= 0 or b.x >= screenWidth or b.y <= 0 or b.y >= screenHeight
-            if b.travelRemaining <= 0 or atEdge then
-                b.x = math.max(0, math.min(screenWidth, b.x))   -- keep the ring on screen
-                b.y = math.max(0, math.min(screenHeight, b.y))
+            local atEdge = b.x <= 0 or b.x >= World.width or b.y <= 0 or b.y >= World.height
+            if walled then b.x, b.y = b.x - b.dx * 16, b.y - b.dy * 16 end    -- burst this side of it
+            if b.travelRemaining <= 0 or atEdge or walled then
+                b.x, b.y = World.clamp(b.x, b.y)                -- keep the ring on the map
                 spawnFireballRing(b, nil)
                 if Skills.find(player, "cluster_bomb") then Sorcery.cluster(b.x, b.y) end
                 table.remove(bullets, b_idx)
@@ -3378,8 +3398,8 @@ function sim.stepGame(dt, frames)
                 end
             end
  
-            local offScreen = b.x < 0 or b.x > screenWidth or b.y < 0 or b.y > screenHeight
-            if b.travelRemaining <= 0 or offScreen then
+            local offScreen = b.x < 0 or b.x > World.width or b.y < 0 or b.y > World.height
+            if b.travelRemaining <= 0 or offScreen or walled then
                 table.remove(bullets, b_idx)
             end
         else
@@ -3388,13 +3408,13 @@ function sim.stepGame(dt, frames)
             if b.travelRemaining then b.travelRemaining = b.travelRemaining - b.speed * dt end
  
             -- Remove bullet if it goes off screen, or has flown its range
-            if b.x < 0 or b.x > screenWidth or b.y < 0 or b.y > screenHeight
+            if b.x < 0 or b.x > World.width or b.y < 0 or b.y > World.height or walled
                 or (b.travelRemaining and b.travelRemaining <= 0) then
                 -- a Fire or Ice Arrow that missed everything still goes off, at the edge it
                 -- reached (a chained one has already gone off where it hit)
                 if (b.kind == "fire_arrow" or b.kind == "ice_arrow") and b.chainsLeft == nil then
-                    b.x = math.max(0, math.min(screenWidth, b.x))
-                    b.y = math.max(0, math.min(screenHeight, b.y))
+                    if walled then b.x, b.y = b.x - b.dx * 16, b.y - b.dy * 16 end
+                    b.x, b.y = World.clamp(b.x, b.y)
                     arrowImpact(b)
                 end
                 table.remove(bullets, b_idx)
@@ -3473,6 +3493,7 @@ function sim.stepGame(dt, frames)
     end
  
     Heroes.use(mine)
+    World.settle()      -- nobody is left inside a wall by a knockback or a blast
 
     -- Killing the boss ends the fight, whatever is left of its escorts
     if bossSlain and Heroes.anyStanding() then dismissEscorts() end
@@ -3609,7 +3630,7 @@ local function drawTutorial()
     entry("Skills", "Choose a first skill as you start. Bosses reward a mastery or an active. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
     entry("Monster levels", "Each new map is tougher: yellow (shock), green (poison), red (burn) and ice (freeze). Vampires leech: damage heals them. Mages heal or buff; Sludges spill pools.")
-    entry("Maps", "After a boss, walk into the portal. New maps have hazards: dash to cross them.")
+    entry("Maps", "The forest has walls, water that slows and vines to cut. Later maps have hazards.")
  
     y = y + 8
     heading("STATS")
@@ -4155,6 +4176,81 @@ function sim.drawHero()
     drawArrowPatches()       -- on the ground, under the enemies
 end
 
+-- One monster's picture, tinted by what has been done to it
+function sim.drawEnemy(e)
+    local flash = e.hitFlash / C.ENEMY_HIT_FLASH_TIME
+    local r, g, b = 1, 1, 1
+    if e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                    -- slowed: blue
+    if e.burnTime then r, g, b = 1, 0.55, 0.25 end                        -- on fire: orange
+    if (e.stunTimer or 0) > 0 then r, g, b = 0.45, 0.9, 1 end             -- stunned: electric blue
+    if e.kind == "vampire" or e.kind == "bat" then
+        Vampire.drawEnemy(e, r, g, b, flash)
+    elseif e.kind == "worm" or e.kind == "mummy" then
+        Desert.drawEnemy(e, r, g, b, flash)
+    elseif e.kind == "darkmage" or e.kind == "mechamage" or e.kind == "sludge" then
+        Foes.drawEnemy(e, r, g, b, flash)
+    else
+        local enemyType = C.ENEMY_TYPES[e.kind]
+        -- the boss's designs have their own colors; shooters and tanks tint the grunt's
+        local tint = e.kind == "boss" and { 1, 1, 1 } or enemyType.tint
+        local scale = 1.5 * enemyType.radius / C.ENEMY_TYPES.grunt.radius
+        local image = Monsters.image(e)     -- a design for each monster level
+        local sheen = Levels.list[e.level].color
+        local pulse = 0.5 + 0.5 * math.sin(love.timer.getTime() * 5)
+        if sheen then       -- glow around it, in the level's color
+            love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.3 + 0.15 * pulse)
+            love.graphics.circle("fill", e.x, e.y, e.radius * C.HALO_SCALE)
+            love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.9)
+            love.graphics.circle("line", e.x, e.y, e.radius * C.HALO_SCALE)
+        end
+        love.graphics.setColor(r * tint[1], g * tint[2], b * tint[3], 1)
+        Anim.draw(e, image, scale)
+        Effects.drawHitPulse(flash, function() Anim.draw(e, image, scale) end)
+    end
+end
+
+-- On a walled map everyone and everything upright is drawn in order of their feet
+function sim.drawStanding()
+    local left, top = World.camera()
+    local list = {}
+    World.map().standing(list, left, top, screenWidth, screenHeight)
+    for n = 1, Heroes.count() do
+        local hero = Heroes.get(n)
+        list[#list + 1] = { y = hero.y + 18, what = n, draw = function(which)
+            local was = Heroes.current()
+            Heroes.use(which)
+            sim.drawHero()
+            Heroes.use(was)
+        end }
+    end
+    for _, e in ipairs(enemies) do
+        list[#list + 1] = { y = e.y + e.radius, what = e, draw = sim.drawEnemy }
+    end
+    Depth.draw(list)
+end
+
+-- Small arrows at the edge of the screen toward monsters out of view
+function sim.drawBeyond()
+    if not World.big or love.update ~= love.gameplay then return end
+    local left, top = World.camera()
+    local cx, cy = screenWidth / 2, screenHeight / 2
+    for _, e in ipairs(enemies) do
+        local x, y = e.x - left, e.y - top
+        if x < -e.radius or x > screenWidth + e.radius or y < -e.radius or y > screenHeight + e.radius then
+            local a = math.atan2(y - cy, x - cx)
+            local reach = math.min((cx - 14) / math.max(1e-6, math.abs(math.cos(a))),
+                                   (cy - 14) / math.max(1e-6, math.abs(math.sin(a))))
+            local ax, ay = cx + math.cos(a) * reach, cy + math.sin(a) * reach
+            local size = e.kind == "boss" and 15 or 8
+            love.graphics.setColor(e.kind == "boss" and 1 or 0.95, e.kind == "boss" and 0.75 or 0.25, 0.15, 0.9)
+            love.graphics.polygon("fill", ax + math.cos(a) * size, ay + math.sin(a) * size,
+                ax + math.cos(a + 2.4) * size, ay + math.sin(a + 2.4) * size,
+                ax + math.cos(a - 2.4) * size, ay + math.sin(a - 2.4) * size)
+        end
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
 function sim.drawStrikes()
     -- Orbital Strike: falling sprite, then the blast flash
     for _, s in ipairs(strikes) do
@@ -4243,25 +4339,25 @@ local function drawScreen()
  
     love.graphics.setColor(1, 1, 1, 1)
  
-    local function meadow()
-        cam:attach()
-            gameMap:drawLayer(gameMap.layers["Ground"])
-            gameMap:drawLayer(gameMap.layers["Trees"])
-        cam:detach()
-    end
     if love.update == love.introDialogue and pickingClass then
-        Castle.draw(function() Arenas.draw(1, meadow) end)     -- round 1's map, for the summoning
+        Castle.draw(function() Arenas.draw(1) end)     -- round 1's map, for the summoning
         return
     end
     if love.update == love.transition then
-        Portal.drawTravel(menuFont, meadow)
+        Portal.drawTravel(menuFont)
         return
     end
-    if Brawler.smashing() or BossEntrance.active() then Arenas.draw(round, meadow) end   -- no blank edges while shaking
+    if Brawler.smashing() or BossEntrance.active() then    -- no blank edges while shaking
+        love.graphics.push()
+        World.attach()
+        Arenas.draw(round, true)
+        love.graphics.pop()
+    end
     love.graphics.push()
     love.graphics.translate(Brawler.shake())     -- Final Smash jolts the world, not the HUD
     love.graphics.translate(BossEntrance.shake())
-    Arenas.draw(round, meadow)
+    World.attach()
+    Arenas.draw(round, true)
     Arenas.drawHoles()
     Portal.draw(menuFont)
     BossEntrance.drawGround()
@@ -4284,43 +4380,19 @@ local function drawScreen()
     Heroes.each(sim.drawUnderHero)
     Pickups.draw()
  
-    Heroes.each(sim.drawHero)
-    Desert.drawGround()
-    Desert.drawBombs()
-    Foes.drawGround()
-
-    -- Draw enemies (light blue while slowed, red pulse when hit)
-    for _, e in ipairs(enemies) do
-        local flash = e.hitFlash / C.ENEMY_HIT_FLASH_TIME
-        local r, g, b = 1, 1, 1
-        if e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                    -- slowed: blue
-        if e.burnTime then r, g, b = 1, 0.55, 0.25 end                        -- on fire: orange
-        if (e.stunTimer or 0) > 0 then r, g, b = 0.45, 0.9, 1 end             -- stunned: electric blue
-        if e.kind == "vampire" or e.kind == "bat" then
-            Vampire.drawEnemy(e, r, g, b, flash)
-        elseif e.kind == "worm" or e.kind == "mummy" then
-            Desert.drawEnemy(e, r, g, b, flash)
-        elseif e.kind == "darkmage" or e.kind == "mechamage" or e.kind == "sludge" then
-            Foes.drawEnemy(e, r, g, b, flash)
-        else
-            local enemyType = C.ENEMY_TYPES[e.kind]
-            -- the boss's designs have their own colors; shooters and tanks tint the grunt's
-            local tint = e.kind == "boss" and { 1, 1, 1 } or enemyType.tint
-            local scale = 1.5 * enemyType.radius / C.ENEMY_TYPES.grunt.radius
-            local image = Monsters.image(e)     -- a design for each monster level
-            local sheen = Levels.list[e.level].color
-            local pulse = 0.5 + 0.5 * math.sin(love.timer.getTime() * 5)
-            if sheen then       -- glow around it, in the level's color
-                love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.3 + 0.15 * pulse)
-                love.graphics.circle("fill", e.x, e.y, e.radius * C.HALO_SCALE)
-                love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.9)
-                love.graphics.circle("line", e.x, e.y, e.radius * C.HALO_SCALE)
-            end
-            love.graphics.setColor(r * tint[1], g * tint[2], b * tint[3], 1)
-            Anim.draw(e, image, scale)
-            Effects.drawHitPulse(flash, function() Anim.draw(e, image, scale) end)
-        end
+    if World.big then
+        Desert.drawGround()
+        Desert.drawBombs()
+        Foes.drawGround()
+        sim.drawStanding()      -- heroes, monsters, walls and trees, farther ones first
+    else
+        Heroes.each(sim.drawHero)
+        Desert.drawGround()
+        Desert.drawBombs()
+        Foes.drawGround()
+        for _, e in ipairs(enemies) do sim.drawEnemy(e) end
     end
+
     -- little flames on anything burning
     for _, e in ipairs(enemies) do
         if e.burnTime then
@@ -4374,6 +4446,8 @@ local function drawScreen()
     BossEntrance.drawBoss()
     love.graphics.pop()
     Brawler.drawShout(menuFont)
+    love.graphics.push()
+    World.attach()          -- shots, blasts and numbers are on the map too
  
     -- Draw bullets (yellow)
     love.graphics.setColor(1, 1, 1, 1)
@@ -4432,6 +4506,9 @@ local function drawScreen()
     end
     love.graphics.setFont(defaultFont)
     love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.pop()
+    Portal.drawText(menuFont)
+    sim.drawBeyond()        -- arrows toward monsters off the screen
  
     -- Red flash when hit, stronger at critical health (under the HUD, so HP stays readable)
     if player.screenFlashTimer > 0 and love.update == love.gameplay then
@@ -4453,6 +4530,8 @@ local function drawScreen()
  
     -- Damage taken and healing: large, outlined, and drawn over the flash
     love.graphics.setFont(playerDamageFont)
+    love.graphics.push()
+    World.attach()
     for _, n in ipairs(damageNumbers) do
         if n.stat == "player" or n.stat == "heal" then
             local color = n.stat == "heal" and C.HEAL_NUMBER_COLOR or C.PLAYER_NUMBER_COLOR
@@ -4469,6 +4548,7 @@ local function drawScreen()
             love.graphics.printf(n.text, x, y, 100, "center")
         end
     end
+    love.graphics.pop()
  
     -- Draw UI/text: black, or white with a shadow on the dark maps
     love.graphics.setFont(hudFont)
