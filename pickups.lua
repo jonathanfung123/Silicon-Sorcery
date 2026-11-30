@@ -6,10 +6,14 @@ local C = require 'constants'
 
 local Pickups = {}
 
-local image
+local images = {}       -- sprite name -> image
 
 function Pickups.load()
-    image = love.graphics.newImage("sprites/potion.png")
+    for _, kind in ipairs(C.HEALTH_DROPS) do
+        local image = love.graphics.newImage("sprites/" .. kind.image .. ".png")
+        image:setFilter("nearest", "nearest")      -- crisp pixels, like the rest of the game
+        images[kind.image] = image
+    end
 end
 
 -- Maybe leaves a potion where an enemy died, kept on screen and above the bottom bar
@@ -67,27 +71,28 @@ function Pickups.draw()
         local left = C.HEALTH_DROP_LIFETIME - (drop.age or 0)
         local visible = left > C.HEALTH_DROP_WARNING or math.floor(left * 8) % 2 == 0
         if visible then
+            local size = kind.scale * C.HEALTH_DROP_ART_SCALE
+            local bob = math.floor(math.sin(time * 3 + drop.x) * 1.5 + 0.5)
+
+            love.graphics.setColor(0, 0, 0, 0.25)          -- its shadow on the ground
+            love.graphics.ellipse("fill", drop.x, drop.y + 10 * size, 7 * size, 2.5 * size)
             if kind.glow then
                 local r, g, b = kind.glow[1], kind.glow[2], kind.glow[3]
-                local radius = 13 * kind.scale * (1 + 0.15 * math.sin(time * 5))
-                if kind.rays then
-                    love.graphics.setColor(r, g, b, 0.9)
-                    love.graphics.setLineWidth(3)
-                    for i = 0, 7 do
-                        local a = time + i * math.pi / 4
-                        love.graphics.line(drop.x + math.cos(a) * radius, drop.y + math.sin(a) * radius,
-                            drop.x + math.cos(a) * radius * 1.6, drop.y + math.sin(a) * radius * 1.6)
+                local radius = 12 * size * (1 + 0.12 * math.sin(time * 5))
+                love.graphics.setColor(r, g, b, 0.42)
+                love.graphics.circle("fill", drop.x, drop.y, radius)
+                if kind.rays then       -- square glints turning round it
+                    love.graphics.setColor(r, g, b, 1)
+                    for i = 0, 5 do
+                        local a = time + i * math.pi / 3
+                        local px = i % 2 == 0 and 4 or 3
+                        love.graphics.rectangle("fill", drop.x + math.cos(a) * radius * 1.25 - px / 2,
+                            drop.y + math.sin(a) * radius * 1.25 - px / 2, px, px)
                     end
                 end
-                love.graphics.setColor(r, g, b, 0.45)
-                love.graphics.circle("fill", drop.x, drop.y, radius)
-                love.graphics.setColor(r, g, b, 1)
-                love.graphics.setLineWidth(2)
-                love.graphics.circle("line", drop.x, drop.y, radius)
-                love.graphics.setLineWidth(1)
             end
             love.graphics.setColor(1, 1, 1, 1)
-            love.graphics.draw(image, drop.x, drop.y, 0, kind.scale, kind.scale, 16, 16)
+            love.graphics.draw(images[kind.image], drop.x, drop.y + bob, 0, size, size, 16, 16)
         end
     end
 end

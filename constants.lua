@@ -11,13 +11,14 @@ C.DEATH_EFFECT_TIME = 0.4       -- seconds the burst of a dying enemy lasts
 C.PLAYER_INVULN_TIME = 0.5      -- seconds of invulnerability after being hit
 C.PLAYER_NUMBER_COLOR = { 0.9, 0, 0 }   -- damage taken by the player
 -- Health potions: a killed enemy leaves at most one. heal is a share of max HP,
--- chance is per kill in a wave of HEALTH_DROP_WAVE enemies (bigger waves lower it), scale is the sprite size, glow is the halo color. Listed rarest first.
+-- chance is per kill in a wave of HEALTH_DROP_WAVE enemies (bigger waves lower it), scale is the size, image the sprite, glow is the halo color. Listed rarest first.
 C.HEALTH_DROPS = {
-    { heal = 1.00, chance = 0.002, scale = 2.0, glow = { 1, 0.8, 0.1 }, rays = true },
-    { heal = 0.50, chance = 0.006, scale = 1.5, glow = { 0.2, 0.5, 1 } },
-    { heal = 0.25, chance = 0.02,  scale = 1.0 },
+    { heal = 1.00, chance = 0.002, scale = 1.4, image = "potion_gold", glow = { 1, 0.8, 0.1 }, rays = true },
+    { heal = 0.50, chance = 0.006, scale = 1.2, image = "potion_blue", glow = { 0, 0.4, 1 } },
+    { heal = 0.25, chance = 0.02,  scale = 1.0, image = "potion" },
 }
 C.HEALTH_DROP_WAVE = 20         -- wave size the chances above are written for
+C.HEALTH_DROP_ART_SCALE = 1.25   -- the pixel art is drawn this much larger, on top of each kind's scale
 C.HEALTH_DROP_RADIUS = 14       -- pickup size at scale 1
 C.HEALTH_DROP_LIFETIME = 15     -- seconds of combat before a potion disappears
 C.HEALTH_DROP_WARNING = 4       -- it blinks for this long before going
