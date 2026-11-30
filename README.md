@@ -108,7 +108,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard ign
 - **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by cooldown relics. **Every class except the Wizard recharges in half the time shown**, including the dash, Iron Skin and Reactive Plating. **Active skills then take 1.5 times as long** (so a non-Wizard's active recharges in 0.75 of the time shown). The Wizard ignores active skill cooldowns and pays mana instead (see above); their short spell cooldown is 0.75 s.
 - **Type:** *Active* is cast by the player, *Passive* is always on. A **mastery** is only offered after boss rounds.
 - Distances are in pixels.
-- **Where the code is:** names, tags and cooldowns are in `skills.lua` (the source of truth if this page falls behind), class lists and starting stats in `classes.lua`. Effects are in `main.lua` (Wizard, Ranger and most Gunslinger skills), `cyber.lua`, `warrior.lua`, `brawler.lua` and `golems.lua` (the Golemancer's golems).
+- **Where the code is:** names, tags and cooldowns are in `skills.lua` (the source of truth if this page falls behind), class lists and starting stats in `classes.lua`. Effects are in `main.lua` (Wizard, Ranger and most Gunslinger skills), `cyber.lua`, `warrior.lua`, `brawler.lua`, `golems.lua` (the Golemancer's golems) and `priest.lua`.
 
 ### Basic attacks (automatic, toward the cursor)
 
@@ -120,6 +120,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard ign
 | Warrior | A swing every 0.7 s (AS), 2.5x P, reach 80, 120° arc, with knockback |
 | Ranger | An arrow every 0.5 s (AS), 1x P. Arrows fly faster than bullets |
 | Golemancer | A magic orb every 0.5 s (AS), 1x M |
+| Priest | Not aimed: a holy beam to the closest enemy within 320 hits it every 1 s (AS) for 1x M. Each extra projectile adds a beam to the next closest enemy |
 
 Tanks and bosses are never knocked back.
 
@@ -251,6 +252,23 @@ While a golem lives, its buff goes to her and every golem:
 
 The run starts with a choice of 3 of the 5 golems. More come from boss rounds that pass over the mastery tree, and from the shop. The pause screen lists the golem buffs that are up.
 
+### Priest (160 HP)
+
+Scepter only. The scepter's beam needs no aiming (see Basic attacks). The Priest also learns the Wizard's **Immolate**. "Allies" means the Priest: angels can't be hurt.
+
+| Skill | Type | Cooldown | Effect |
+| --- | --- | --- | --- |
+| Smite | Active | 6 | After 0.35 s, a holy blast at the cursor hits everything within 70 for 4x M |
+| Summon Angel | Active | 30 | 2 angels drift around you, 80 to 150 away, for the rest of the run (they carry over between rounds), each beaming the enemy closest to it (range 280) every 1 s (AS) for 0.6x M. Extra projectiles add angels; casting again replaces them |
+| Cleanse | Active | 16 | Removes every status effect from you and heals 5x M (damage bonuses raise the heal) |
+| Holy Blessing | Active | 12 | 30% damage reduction, fading to nothing over 2 s |
+| Immolate | Passive | - | As for the Wizard |
+| Divinity | Mastery | - | An aura (radius 150 around you) gives allies inside 20% damage reduction |
+| Transcendence | Mastery | - | An aura gives allies inside +10 physical and +10 magic power |
+| Sanctity | Mastery | - | An aura gives allies inside health regen of 0.5x M per second and +20% move speed |
+| Repentance | Mastery | - | After any aura. Enemies in Divinity take 20% more damage, enemies in Transcendence deal 20% less (punches, shots and boulders), and enemies in Sanctity take 0.5x M per second and are 20% slower |
+| Pious | Mastery | - | After any aura. Aura buffs and debuffs are 25% stronger |
+
 ### Tags and augments
 
 Each skill has tags (projectile, magic, physical, area, cooldown, stat, melee, ranged). Relics boost every skill with a matching tag, including the basic attack. **Melee** marks strikes up close (sword and fist attacks, EMP Blast); **ranged** marks skills that hit from afar (the wand and gun, and their shots, beams and strikes). Melee and ranged only decide which relics apply. The code for augmenting a skill (+1 projectile, area of effect, cooldown, damage or a stronger stat bonus) still exists, but no reward currently offers augments.
@@ -361,7 +379,7 @@ Portals appear only when the map changes. Once you have chosen your rewards afte
 
 Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building and stacking like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
 
-Each run starts in the castle's great hall, where all six characters stand: **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage) and **Golemancer** (focus, magic damage). Walk with **WASD** or the arrows, stand by one and press **Enter** to read about it, change its skin and confirm. **Masteries** (or **Tab**) in that popup shows the character's whole mastery tree; hover over a mastery to read what it does and what it needs first. A short scene then summons it onto the battlefield; **Enter** or a click skips it. **Back** or **Escape** returns to the main menu. Walk out of the doorway on the left to the **Hall of Glory**, where clicking the golden statue (or pressing **Enter** in front of it) shows your Accomplishments; walk back through the doorway or press **Escape** to return. From the Hall of Glory, walk down the stairs at the foot of the carpet to the **Hall of the Fallen**: its altar opens a record of every monster, greyed out until you have met it. Pick one to see how many you have seen and killed, how often it has ended a run, and its bronze, silver and gold medals (10, 100 and 500 kills; 1, 5 and 25 for bosses). Dev-tool runs aren't recorded. The opening story plays before the hall only the first time. To see the story again, choose **Replay story** on the main menu.
+Each run starts in the castle's great hall, where all seven characters stand: **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage), **Golemancer** (focus, magic damage) and **Priest** (scepter, magic damage, 160 HP). Walk with **WASD** or the arrows, stand by one and press **Enter** to read about it, change its skin and confirm. **Masteries** (or **Tab**) in that popup shows the character's whole mastery tree; hover over a mastery to read what it does and what it needs first. A short scene then summons it onto the battlefield; **Enter** or a click skips it. **Back** or **Escape** returns to the main menu. Walk out of the doorway on the left to the **Hall of Glory**, where clicking the golden statue (or pressing **Enter** in front of it) shows your Accomplishments; walk back through the doorway or press **Escape** to return. From the Hall of Glory, walk down the stairs at the foot of the carpet to the **Hall of the Fallen**: its altar opens a record of every monster, greyed out until you have met it. Pick one to see how many you have seen and killed, how often it has ended a run, and its bronze, silver and gold medals (10, 100 and 500 kills; 1, 5 and 25 for bosses). Dev-tool runs aren't recorded. The opening story plays before the hall only the first time. To see the story again, choose **Replay story** on the main menu.
 
 **Rage** (Warrior)
 

@@ -27,6 +27,7 @@ local Screen = require 'screen'
 local Bow = require 'bow'
 local Gun = require 'gun'
 local Golems = require 'golems'
+local Priest = require 'priest'
 local Gold = require 'gold'
 local Shop = require 'shop'
 local Melee = require 'melee'
@@ -78,12 +79,14 @@ end
 local function basePhysicalPower()
     return player.attackPower + player.defense * player.armorPowerPct
         + Warrior.carnageSteps() * C.CARNAGE_POWER
+        + Priest.powerBonus()                                   -- Transcendence
 end
 
 -- Power stat * its own multiplier
 local function getPower(stat)
     if stat == "magic" then
         local bonus = #player.soulTimers * C.SOUL_SIPHON_POWER    -- Soul Siphon
+            + Priest.powerBonus()                                   -- Transcendence
         return (player.magicPower + bonus) * player.magicMult
     end
     return basePhysicalPower() * player.attackMult
@@ -161,6 +164,7 @@ local function damageEnemy(index, amount, stat, raw)
         amount = amount * Levels.damageMult(player.status)     -- weaker while burning or shocked
         amount = amount * Warrior.damageMult(e)                 -- Executioner and Rage
         amount = amount * (1 + Golems.damageBonus())            -- Fire Golem
+        amount = amount * Priest.damageTakenMult(e)             -- Repentance in Divinity
     end
     -- critical strike: a chance for extra damage (chance past 100% does nothing)
     local crit = not raw and math.random() < player.critChance + Golems.critBonus()   -- Gold Golem
@@ -229,6 +233,7 @@ local function getDamageReduction()
     if player.portalBuffTimer > 0 then r = r + C.PORTAL_REDUCTION end
     if player.warCryTimer > 0 then r = r + Warrior.WARCRY_REDUCTION end
     r = r + Warrior.damageReduction()       -- Last Stand and Berserk
+    r = r + Priest.damageReduction()        -- Divinity and Holy Blessing
     r = r + player.relicBonus.damageReduction
     return math.min(0.95, r)
 end
@@ -323,6 +328,9 @@ local function hurtPlayer(amount, level, attacker, source)
         return
     end
  
+    -- Repentance in Transcendence: the monster behind the hit, if known, deals less
+    local from = attacker or (source and (source.from or (source.enemy_hp and source)))
+    amount = amount * Priest.enemyDamageMult(from)
     -- armor and percent reduction both scale the hit down (minimum 1)
     local damage = math.max(1, amount * armorMult() * (1 - getDamageReduction())
         * Levels.takenMult(player.status))     -- harder while poisoned or burning
@@ -1025,6 +1033,10 @@ local casts = {
     water_golem = function() return Golems.summon("water_golem") end,
     wind_golem = function() return Golems.summon("wind_golem") end,
     gold_golem = function() return Golems.summon("gold_golem") end,
+    smite = Priest.castSmite,
+    summon_angel = Priest.castAngels,
+    cleanse = Priest.castCleanse,
+    holy_blessing = Priest.castBlessing,
 }
  
 local function castSlot(slot)
@@ -1498,6 +1510,7 @@ local function damageTypes()
         [Classes.weapons[player.weapon].damageType] = true,
     }
     types.projectile = Classes.weapons[player.weapon].projectile ~= nil
+        or player.weapon == "scepter"       -- extra projectiles are extra beams
     return types
 end
  
@@ -1704,6 +1717,7 @@ local function startRound()
     arrowPatches = {}
     Effects.reset()
     Golems.startRound()
+    Priest.startRound()
     Gold.reset()
     enemyShots = {}
     boulders = {}
@@ -2389,6 +2403,7 @@ function love.load(args)
     Gun.setup({ damageEnemy = damageEnemy, getPower = getPower, shoot = gunShot })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
     Golems.setup({ damageEnemy = damageEnemy, getDistance = getDistance, getPower = getPower })
+    Priest.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder, room = Enemies.room })
     Desert.setup({ hurtPlayer = hurtPlayer })
     Vampire.setup({ spawnEnemy = Enemies.spawn, showHeal = function(x, y, amount)
@@ -2495,6 +2510,7 @@ function resetGame()
         rageKills = 0,          -- monsters killed during this Rage
         smokeTimer = 0,         -- Smoke Bomb: seconds left untargetable
         smokeUsed = false,      -- ...set off already this round
+        blessingTimer = 0,      -- Priest's Holy Blessing: seconds left
         rageLockout = 0,
         rageAge = 0,
  
@@ -2527,6 +2543,7 @@ function resetGame()
     boulders = {}
     Effects.reset()
     Golems.reset()
+    Priest.reset()
     Gold.reset()
     Cyber.reset()
     Gun.reset()
@@ -2739,6 +2756,9 @@ function love.gameplay(dt)
     if Golems.regenPct() > 0 and not Portal.isOpen() and player.hp > 0 then     -- Water Golem
         player.hp = math.min(player.maxHp, player.hp + player.maxHp * Golems.regenPct() * dt)
     end
+    if Priest.regen() > 0 and not Portal.isOpen() and player.hp > 0 then         -- Sanctity
+        player.hp = math.min(player.maxHp, player.hp + Priest.regen() * dt)
+    end
  
     -- Keep track of player rotation based on mouse position
     local mouseX, mouseY = love.mouse.getPosition()
@@ -2761,6 +2781,7 @@ function love.gameplay(dt)
     -- the map can slow the walk (quicksand) or make it slide (ice)
     local moveSpeed = Levels.moveSpeed(player.status, player.speed) * Warrior.speedMult() * Bow.speedMult()
         * (1 + Golems.moveSpeedBonus())        -- Wind Golem
+        * (1 + Priest.moveSpeedBonus())        -- Sanctity
     local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed, dt)
     if Brawler.charging() then velocityX, velocityY = 0, 0 end     -- rooted while Final Smash builds
     player.x = player.x + velocityX * dt
@@ -2926,6 +2947,7 @@ function love.gameplay(dt)
     Desert.update(dt)
     Enemies.updateBoulders(dt)
     Golems.update(dt)
+    Priest.update(dt)                      -- the scepter does its own attacking
     Gold.update(dt)
  
     -- Automatic attack toward the mouse: a punch, a sword swing, or a shot
@@ -2937,7 +2959,7 @@ function love.gameplay(dt)
     Bow.update(dt, looseArrows)            -- the bow does its own shooting
     Gun.update(dt, mouseX, mouseY)         -- ...and so do the Gunslinger's weapons
     if not leftShoots() and shootTimer >= interval and not Levels.frozen(player.status)
-        and not Brawler.charging() then
+        and not Brawler.charging() and player.weapon ~= "scepter" then
         shootTimer = 0
  
         local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
@@ -3505,7 +3527,7 @@ function drawPauseMenu()
         string.format("Health regen: %.1f HP/s", player.regen),
         "Mana: " .. math.floor(player.mana) .. " / " .. fmt(player.maxMana),
         string.format("Mana regen: %.1f per second", player.manaRegen),
-        "Speed: " .. pct(player.speed / C.BASE_SPEED * (1 + Golems.moveSpeedBonus())),
+        "Speed: " .. pct(player.speed / C.BASE_SPEED * (1 + Golems.moveSpeedBonus()) * (1 + Priest.moveSpeedBonus())),
         "",
         "Defense",
         "    Armor: " .. fmt(player.defense + Golems.armorBonus()) .. " (hits deal " .. pct(armorMult()) .. ")",
@@ -3730,6 +3752,7 @@ local function drawScreen()
  
     Golems.draw()
     Warrior.drawAura()      -- Rage, under the sprite
+    Priest.drawAuras()      -- the Priest's auras and Holy Blessing, under the sprite too
 
     -- Draw player (light blue while the cloak is active, red flash on top when hit)
     local flash = player.hitFlashTimer / C.HIT_FLASH_TIME
@@ -3763,6 +3786,7 @@ local function drawScreen()
     Brawler.draw()
     Cyber.draw()
     Gun.draw()
+    Priest.draw()           -- beams, angels and Smite
  
     -- Arcane Orbit orbs (giant fireball sprite as a placeholder)
     if Skills.on(player, "arcane_orbit") then

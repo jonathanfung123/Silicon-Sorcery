@@ -177,6 +177,7 @@ function Enemies.updateShooter(e, dt, speed)
                 damage = e.damage,
                 level = e.level,
                 kind = e.kind,
+                from = e,                       -- who fired it (for Repentance)
             })
         end
     end
@@ -282,6 +283,7 @@ function Enemies.throwBoulder(tank, x, y)
         damage = tank.damage * C.BOULDER_DAMAGE_MULT,
         level = tank.level,
         kind = tank.kind,
+        from = tank,                -- who threw it (for Repentance)
         timer = 0,
     })
 end

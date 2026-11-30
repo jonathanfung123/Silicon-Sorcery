@@ -387,6 +387,33 @@ C.ICE_ARROW_BURST_PCT = 1.5        -- physical power to everything in the burst
 C.ICE_PATCH_TIME = 10              -- seconds the ice stays
 C.ICE_PATCH_SLOW_MULT = 0.7        -- 30% slower while on it
  
+-- The Priest (see priest.lua)
+C.SCEPTER_RANGE = 320               -- the beam reaches enemies this close (center to edge)
+C.SCEPTER_PCT = 1.0                 -- each beam tick, times magic power
+C.BEAM_INTERVAL = 1.0               -- seconds between beam ticks (scepter and angels), divided by attack speed
+C.SMITE_DELAY = 0.35                -- seconds from the cast to the blast
+C.SMITE_RADIUS = 70
+C.SMITE_PCT = 4.0
+C.ANGEL_COUNT = 2
+C.ANGEL_PCT = 0.6                   -- each angel's beam tick, times magic power
+C.ANGEL_RANGE = 280
+C.ANGEL_ORBIT = 115                 -- how far from the Priest they hover, on average
+C.ANGEL_DRIFT = 35                  -- ...drifting this much nearer and farther
+C.CLEANSE_RADIUS = 110
+C.CLEANSE_HEAL_PCT = 5.0            -- health restored, times magic power
+C.BLESSING_REDUCTION = 0.30         -- Holy Blessing: damage reduction at the start
+C.BLESSING_TIME = 2                 -- ...fading to nothing over this many seconds
+C.AURA_RADIUS = 150                 -- every aura mastery, around the Priest
+C.DIVINITY_REDUCTION = 0.20         -- Divinity: damage reduction for allies
+C.TRANSCENDENCE_POWER = 10          -- Transcendence: physical and magic power for allies
+C.SANCTITY_REGEN_PCT = 0.5          -- Sanctity: health per second, times magic power
+C.SANCTITY_SPEED = 0.20             -- ...and more move speed
+C.REPENTANCE_TAKEN = 0.20           -- Repentance: more damage taken in the Divinity aura
+C.REPENTANCE_DEALT = 0.20           -- ...less damage dealt in the Transcendence aura
+C.REPENTANCE_BURN_PCT = 0.5         -- ...damage per second in the Sanctity aura, times magic power
+C.REPENTANCE_SLOW = 0.20            -- ...and slower there
+C.PIOUS_STRENGTH = 0.25             -- Pious: auras are this much stronger, buffs and debuffs alike
+
 -- Written to LÖVE's save folder once the opening story has been finished
 C.INTRO_SEEN_FILE = "intro_seen"
  

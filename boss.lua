@@ -61,6 +61,7 @@ local function shoot(e, angle)
         damage = e.damage / Boss.TYPE.damage,    -- one grunt hit
         level = e.level,
         kind = e.kind,
+        from = e,                                -- who fired it (for Repentance)
     })
 end
 

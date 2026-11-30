@@ -12,7 +12,8 @@ local MIN_COOLDOWN_MULT = 0.40      -- cooldowns never drop below this share of 
 local MULTI_SHOT_PROJECTILES = 2    -- Multi-shot: added to every projectile skill and the basic attack
 
 -- Fields that only some skills have:
---   weapon:   the weapon ("wand", "gun", "bow", "sword", "fists" or "focus") that must be equipped to use the skill
+--   weapon:   the weapon ("wand", "gun", "bow", "sword", "fists", "focus" or "scepter") that must be equipped to use the skill
+--   priest:   also offered to the Priest, whatever its pool (see Skills.inGroup)
 --   cooldown: seconds to recharge. A class that uses mana (the Wizard) pays mana for active
 --             skills instead, MANA_PER_COOLDOWN for each second, with only a short cooldown
 --   autocast: a passive with a cooldown that triggers by itself whenever it is ready
@@ -57,7 +58,7 @@ Skills.list = {
       tags = { "stat" }, statAugment = "+10 max mana",
       text = "The magic around you begins to flow into you.",
       desc = "+50 max mana and +5 mana regen." },
-    { id = "immolate", weapon = "wand", name = "Immolate", pool = "Wizard", type = "passive",
+    { id = "immolate", priest = true, name = "Immolate", pool = "Wizard", type = "passive",
       tags = { "magic", "area" },
       text = "Your blood runs hot, and the air around you ignites.",
       desc = "Gain max health and burn nearby enemies every second. Damage and size increase with max health." },
@@ -279,6 +280,46 @@ Skills.list = {
       text = "You stop aiming at enemies and start aiming at their weak points.",
       desc = "+50% critical strike chance, and your critical strikes deal 75% extra damage instead of 50%." },
 
+    -- Priest (scepter only). The Priest also learns Immolate.
+    { id = "smite", weapon = "scepter", name = "Smite", short = "Smite", pool = "Priest", type = "active", icon = "burst",
+      cooldown = 6, tags = { "magic", "area", "cooldown", "ranged" },
+      text = "The heavens answer with fire.",
+      desc = "Call down a holy blast on the cursor, dealing magic damage to every enemy in the area." },
+    { id = "summon_angel", weapon = "scepter", name = "Summon Angel", short = "Angels", pool = "Priest", type = "active",
+      cooldown = 30, tags = { "projectile", "magic", "cooldown", "ranged" },
+      text = "Wings of light unfold beside you.",
+      desc = "Summon 2 angels that stay with you for the rest of the run. Each fires your scepter's beam at the enemy closest to it. Extra projectiles bring more angels. Casting again replaces them." },
+    { id = "cleanse", weapon = "scepter", name = "Cleanse", short = "Cleanse", pool = "Priest", type = "active", icon = "regen",
+      cooldown = 16, tags = { "magic", "area", "cooldown" },
+      text = "A clear light washes over you.",
+      desc = "Remove every status effect from you and heal allies around you for 5x magic power." },
+    { id = "holy_blessing", weapon = "scepter", name = "Holy Blessing", short = "Blessing", pool = "Priest", type = "active",
+      icon = "aegis", cooldown = 12, tags = { "cooldown" },
+      text = "A gentle hand rests on your shoulder.",
+      desc = "Nearby allies gain 30% damage reduction, fading away over 2 seconds." },
+
+    -- Priest masteries (listed in classes.lua). Each aura surrounds the Priest.
+    { id = "divinity", name = "Divinity", pool = "Priest", type = "passive", icon = "shield",
+      tags = {},
+      text = "A golden ring of protection settles around you.",
+      desc = "An aura around you gives allies inside it 20% damage reduction." },
+    { id = "transcendence", name = "Transcendence", pool = "Priest", type = "passive", icon = "both",
+      tags = {},
+      text = "Power flows through everyone near you.",
+      desc = "An aura around you gives allies inside it 10 physical and 10 magic power." },
+    { id = "sanctity", name = "Sanctity", pool = "Priest", type = "passive", icon = "regen",
+      tags = {},
+      text = "The ground around you becomes holy.",
+      desc = "An aura around you gives allies inside it health regen of 0.5x magic power a second and 20% more move speed." },
+    { id = "repentance", name = "Repentance", pool = "Priest", type = "passive", icon = "burst",
+      tags = {},
+      text = "Your light judges those who stand in it.",
+      desc = "Your auras turn on enemies too. In Divinity they take 20% more damage, in Transcendence they deal 20% less damage, and in Sanctity they burn for 0.5x magic power a second and are 20% slower." },
+    { id = "pious", name = "Pious", pool = "Priest", type = "passive", icon = "up",
+      tags = {},
+      text = "Your faith makes every blessing stronger.",
+      desc = "Your auras' buffs and debuffs are 25% stronger." },
+
     -- Warrior masteries (listed in classes.lua)
     { id = "executioner", weapon = "sword", name = "Executioner", pool = "Warrior", type = "passive",
       tags = { "melee" },
@@ -339,6 +380,8 @@ Skills.basic = {
     sword = { tags = { "physical", "area", "melee" } },
     fists = { tags = { "physical", "area", "melee" } },
     focus = { tags = { "projectile", "magic", "ranged" } },
+    -- extra projectiles are extra beams, each to the next closest enemy
+    scepter = { tags = { "projectile", "magic", "ranged" } },
 }
 
 local function tagSet(tags)
@@ -369,6 +412,7 @@ end
 function Skills.inGroup(def, group)
     if group == "Shared" then return def.shared == true end
     if group == "Brawler" then return def.pool == "Brawler" or def.brawler == true end
+    if group == "Priest" then return def.pool == "Priest" or def.priest == true end
     return def.pool == group
 end
 

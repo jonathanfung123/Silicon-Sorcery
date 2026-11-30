@@ -56,10 +56,18 @@ local CHARACTERS = {
         weaponText = "Magic orbs toward your cursor. Magic damage.",
         classText = "Summons golems that fight beside her and buff allies.",
     },
+    {
+        id = "priest", name = "Priest", skin = "Priest", color = { 1, 0.85, 0.45 },
+        weapon = "Scepter",
+        weaponText = "A holy beam locks onto the closest enemy, hitting it once a second. Magic damage.",
+        classText = "Smites, heals and angels. Masteries add auras that bless you and punish enemies.",
+    },
 }
 
--- Where each stands: two rows of three
-local SPOTS = { { 150, 230 }, { 400, 230 }, { 650, 230 }, { 150, 410 }, { 400, 410 }, { 650, 410 } }
+-- Where each stands: four along the back, three in front
+local SPOTS = { { 125, 230 }, { 300, 230 }, { 500, 230 }, { 675, 230 },
+                { 150, 410 }, { 400, 410 }, { 650, 410 } }
+local BACK_ROW = 4                      -- the first this many SPOTS are the back row
 local START_X, START_Y = 400, 535       -- just inside the entrance
 local WALL = 150                        -- the back wall ends here
 local WALK_SPEED = 230
@@ -630,6 +638,21 @@ local function drawCharacter(i, x, y, scale, showing)
             rect(gx - 4 * k, gy - h - 6 * k, 3 * k, 3 * k, 255, 220, 120)
             rect(gx + 1 * k, gy - h - 6 * k, 3 * k, 3 * k, 255, 220, 120)
         end
+    elseif c.id == "priest" then
+        -- the beam reaching out from the scepter's tip, brightest as it hits
+        local tx, ty = x + 9 * scale, y - 4 * scale
+        local reach = 70 * k * math.min(1, t * 4)
+        local glow = t < 0.5 and 1 - t * 2 or 0
+        love.graphics.setBlendMode("add")
+        love.graphics.setColor(1, 0.8, 0.3, 0.3 + 0.4 * glow)
+        love.graphics.setLineWidth((6 + 4 * glow) * k)
+        love.graphics.line(tx, ty, tx + reach, ty + 10 * k)
+        love.graphics.setColor(1, 0.95, 0.7, 0.9)
+        love.graphics.setLineWidth(2 * k)
+        love.graphics.line(tx, ty, tx + reach, ty + 10 * k)
+        love.graphics.circle("fill", tx + reach, ty + 10 * k, (3 + 4 * glow) * k)
+        love.graphics.setBlendMode("alpha")
+        love.graphics.setLineWidth(1)
     end
     love.graphics.setColor(1, 1, 1, 1)
 end
@@ -857,7 +880,7 @@ end
 local function drawSummoning(c)
     local t = summon.t
     drawRoom()
-    for i = 1, 6 do drawStation(i) end
+    for i = 1, #SPOTS do drawStation(i) end
     love.graphics.setColor(0, 0, 0, 0.75 * progress(0, 0.6))
     love.graphics.rectangle("fill", 0, 0, 800, 600)
 
@@ -1101,14 +1124,14 @@ function Castle.draw(battlefield)
     drawRoom()
 
     -- back to front, with you among them
-    for i = 1, 3 do drawStation(i) end
+    for i = 1, BACK_ROW do drawStation(i) end
     local drawn = false
     local function you()
         drawYou()
         drawn = true
     end
-    if walker.y < SPOTS[4][2] then you() end
-    for i = 4, 6 do drawStation(i) end
+    if walker.y < SPOTS[BACK_ROW + 1][2] then you() end
+    for i = BACK_ROW + 1, #SPOTS do drawStation(i) end
     if not drawn then you() end
 
     drawFooter(near and ("Press Enter to talk to the " .. CHARACTERS[near].name)

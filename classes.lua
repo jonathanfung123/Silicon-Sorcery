@@ -1,6 +1,6 @@
 -- What each class starts with. Keys match the `origin` values in scripts/intro.ink.
 --
--- weapon:    "wand", "gun", "bow", "sword", "fists" or "focus" (see Classes.weapons)
+-- weapon:    "wand", "gun", "bow", "sword", "fists", "focus" or "scepter" (see Classes.weapons)
 -- stats:     fields of the player table to overwrite at the start of the run
 -- masteries: skill ids only this class can activate, one at a time at the mastery rounds.
 --            The order sets where each branch sits on the mastery tree.
@@ -19,6 +19,7 @@ Classes.weapons = {
     sword = { damageType = "physical" },
     fists = { damageType = "physical" },
     focus = { projectile = "orb",      damageType = "magic" },
+    scepter = { damageType = "magic" },     -- a beam, not a projectile (see priest.lua)
 }
  
 Classes.byId = {
@@ -112,6 +113,22 @@ Classes.byId = {
         upgradeText = {
             fire_rate = { name = "Quick Hands", text = "Your blade feels lighter." },
             attack_power = { name = "Honed Edge", text = "Your blade bites deeper." },
+        },
+    },
+    priest = {
+        id = "priest",
+        name = "Priest",
+        weapon = "scepter",
+        sprite = "Priest",
+        skillGroups = { "Priest" },
+        fillSkillChoices = true,
+        stats = { maxHp = 160 },
+        -- the three auras open the tree; the last two need any one of them
+        masteries = { "divinity", "transcendence", "sanctity", "repentance", "pious" },
+        masteryParents = { repentance = { "divinity", "transcendence", "sanctity" },
+                           pious = { "divinity", "transcendence", "sanctity" } },
+        upgradeText = {
+            fire_rate = { name = "Swift Prayer", text = "Your scepter's light pulses faster." },
         },
     },
 }
