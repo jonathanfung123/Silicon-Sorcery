@@ -1,0 +1,53 @@
+-- A computer-played partner, for trying out two heroes on one computer (--partner). It
+-- only produces controls, which are recorded like anyone's, so it uses love.math and
+-- leaves the game's own random numbers alone.
+-- Uses the globals `enemies`, `screenWidth` and `screenHeight` from main.lua.
+
+local Heroes = require 'heroes'
+local Controls = require 'controls'
+
+local Bot = {}
+
+local steps = 0
+local random = love.math.random
+
+local function closest(x, y)
+    local best, bestD = nil, math.huge
+    for _, e in ipairs(enemies) do
+        local d = (e.x - x) ^ 2 + (e.y - y) ^ 2
+        if d < bestD then best, bestD = e, d end
+    end
+    return best, math.sqrt(bestD)
+end
+
+-- Hero `n`'s controls for this step: keep a little distance, aim at the nearest
+-- monster, and use skills now and then
+function Bot.frame(n)
+    steps = steps + 1
+    local me, partner = Heroes.get(n), Heroes.get(1)
+    local frame = Controls.idle()
+    local target, distance = closest(me.x, me.y)
+
+    local goX, goY = partner.x - me.x, partner.y - me.y     -- stay with the partner
+    if math.sqrt(goX * goX + goY * goY) < 130 then goX, goY = screenWidth / 2 - me.x, screenHeight / 2 - me.y end
+    local melee = me.weapon == "sword" or me.weapon == "fists"
+    if target then
+        local keep = melee and 40 or 190
+        if distance < keep then goX, goY = me.x - target.x, me.y - target.y
+        elseif melee then goX, goY = target.x - me.x, target.y - me.y end
+    end
+    if goX > 20 then frame.right = true elseif goX < -20 then frame.left = true end
+    if goY > 20 then frame.down = true elseif goY < -20 then frame.up = true end
+
+    frame.aimX = math.floor(target and target.x or screenWidth / 2)
+    frame.aimY = math.floor(target and target.y or screenHeight / 2)
+    -- bows and guns shoot with the left button: hold it, letting go now and then
+    frame.fire = target ~= nil and steps % 40 < 30
+    if target and steps % 40 == 1 then table.insert(frame.events, { "click", 1 }) end
+    if target and random() < 0.03 then table.insert(frame.events, { "cast", random(1, 4) }) end
+    if random() < 0.002 then table.insert(frame.events, { "shift" }) end
+    frame.dash = target ~= nil and distance < 50 and random() < 0.04
+    return frame
+end
+
+return Bot

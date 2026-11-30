@@ -32,6 +32,7 @@ local Controls = require 'controls'
 local Replay = require 'replay'
 local Online = require 'online'
 local Heroes = require 'heroes'
+local Bot = require 'bot'
 local sim = { accumulator = 0, wait = 0 }   -- the fixed steps, and replay's pacing
 local Sorcery = require 'sorcery'
 local Golems = require 'golems'
@@ -333,6 +334,7 @@ end
 -- `attacker` is the enemy that touched the player, if one did. `source` is the kind and
 -- level of whatever sent a shot, rock or blast, for the record of what killed you.
 local function hurtPlayer(amount, level, attacker, source)
+    if player.down then return end
     if player.invulnTimer > 0 or untargetable() then return end
     if Sorcery.counter(amount) then return end      -- Stillwater Counter
     if Warrior.blocks() then        -- Iron Skin: no damage and no monster effect
@@ -687,6 +689,7 @@ end
 
 -- Fire Arrow's burn: damage once a second until it runs out
 local function updateBurns(dt)
+    if Heroes.current() ~= Heroes.first() then return end      -- once a step, not once a hero
     local due = {}      -- collected first, since a death removes from `enemies`
     for _, e in ipairs(enemies) do
         if e.burnTime then
@@ -702,7 +705,10 @@ local function updateBurns(dt)
     for _, hit in ipairs(due) do
         for i, e in ipairs(enemies) do
             if e == hit.enemy then
+                local was = Heroes.current()
+                Heroes.use(e.burnOwner or was)
                 damageEnemy(i, hit.damage, "attack")
+                Heroes.use(was)
                 break
             end
         end
@@ -712,7 +718,7 @@ end
 -- Sets an enemy alight; being lit again restarts the time without stacking
 local function ignite(e, damage)
     if not e.burnTime then e.burnTick = 0 end       -- relighting can't delay damage
-    e.burnTime, e.burnDamage = C.FIRE_ARROW_BURN_TIME, damage
+    e.burnTime, e.burnDamage, e.burnOwner = C.FIRE_ARROW_BURN_TIME, damage, Heroes.current()
 end
 
 -- Damages everything within the radius, with a flash to show how far it reached
@@ -1648,7 +1654,13 @@ end
 local function startRound()
     round = round + 1
     if round == 1 then Records.startRun(player.class.id) end
-    waveSize = math.floor((C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)) * C.WAVE_SCALE + 0.5)
+    -- the fallen get back up, and more monsters come when there are two to fight them
+    for n = 1, Heroes.count() do
+        local hero = Heroes.get(n)
+        if hero.down then hero.down, hero.hp = false, hero.maxHp * C.COOP_REVIVE_PCT end
+    end
+    local crowd = Heroes.count() > 1 and C.COOP_WAVE or 1
+    waveSize = math.floor((C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)) * C.WAVE_SCALE * crowd + 0.5)
     if Boss.isBossRound(round) then
         local escorts = math.floor(waveSize * Boss.ESCORT_SHARE)
         spawnQueue = Enemies.buildSpawnQueue(escorts)
@@ -1660,41 +1672,50 @@ local function startRound()
         spawnQueue = Enemies.buildSpawnQueue(waveSize)
         levelQueue = Levels.queue(round, waveSize)
     end
-    player.status = Levels.newStatus()      -- effects don't carry into the next round
-    player.lastHurtBy = nil
-    player.smokeUsed, player.smokeTimer = false, 0     -- Smoke Bomb is ready again
+    Heroes.each(function()
+        player.status = Levels.newStatus()      -- effects don't carry into the next round
+        player.lastHurtBy = nil
+        player.smokeUsed, player.smokeTimer = false, 0     -- Smoke Bomb is ready again
+    end)
     bossSlain = false
     toSpawn = waveSize
     BossEntrance.reset()
     Arenas.reset(round)           -- this round's map and its hazards
+    local footing = Arenas.export()
+    Heroes.each(function() Arenas.import(footing) end)
     Portal.reset()
     Desert.reset()
-    Foes.reset()
+    Heroes.each(function() Foes.reset() end)
     enemySpawnTimer = math.huge   -- the first enemy appears right away
     Enemies.resetCrowd()
-    shootTimer = 0
-    Warrior.reset()
-    Brawler.reset()
-    Bow.reset()
-    Gun.reset()
-    Sorcery.reset()
-    Cyber.startRound()
-    -- every round starts with all abilities ready
-    for _, s in ipairs(player.skills) do s.charge = 1 end
-    player.dashCooldown = 0
+    Heroes.each(function()
+        shootTimer = 0
+        Warrior.reset()
+        Brawler.reset()
+        Bow.reset()
+        Gun.reset()
+        Sorcery.reset()
+        Cyber.startRound()
+        -- every round starts with all abilities ready
+        for _, s in ipairs(player.skills) do s.charge = 1 end
+        player.dashCooldown = 0
+    end)
 
     bullets = {}
-    strikes = {}
     blasts = {}
-    arrowPatches = {}
+    Heroes.each(function() strikes, arrowPatches = {}, {} end)
     Effects.reset()
-    Golems.startRound()
-    Priest.startRound()
+    Heroes.each(function()
+        Golems.startRound()
+        Priest.startRound()
+    end)
     Gold.reset()
     enemyShots = {}
     boulders = {}
-    player.dashing = false
-    player.screenFlashTimer = 0
+    Heroes.each(function()
+        player.dashing = false
+        player.screenFlashTimer = 0
+    end)
     Dev.afterStartRound()
 end
  
@@ -2013,6 +2034,7 @@ local function finishRound()
         table.insert(pendingRewards, "mastery")
     end
     damageNumbers = {}
+    sim.partnerRewards(pendingRewards)
     nextReward()
 end
  
@@ -2109,7 +2131,16 @@ local function finishIntro()
     math.randomseed(seed)
     Controls.clear()
     sim.accumulator = 0
-    Replay.begin(seed, player.class.id, Skins.choices())
+    local partner = sim.partnerClass
+    if partner == "any" then
+        local classes = { "wizard", "cyber", "brawler", "warrior", "ranger", "golemancer", "priest" }
+        partner = classes[love.math.random(#classes)]
+    end
+    Replay.begin(seed, player.class.id, Skins.choices(), partner)
+    if partner then
+        sim.addHero(partner)
+        sim.partnerRewards({ "start_skill" })
+    end
     table.insert(pendingRewards, "start_skill")    -- the starting skill comes before round 1
     nextReward()
 end
@@ -2384,25 +2415,29 @@ end
 --
  
 -- Sets up the run that a recording, or a partner online, is about to feed in
-function sim.startRun(seed, classId, skins)
+function sim.startRun(seed, classId, skins, partner)
     resetGame()
     Classes.apply(player, classId)
     playerSprites = Skins.sprites(skins)
     math.randomseed(seed)
     runPaused, pickingClass, ignoreDash, sim.wait = false, false, true, 0
+    if partner then
+        sim.addHero(partner)
+        sim.partnerRewards({ "start_skill" })
+    end
     table.insert(pendingRewards, "start_skill")
     nextReward()
 end
 
 function sim.startReplay()
-    local seed, classId, skins = Replay.load()
+    local seed, classId, skins, partner = Replay.load()
     if not seed then
         Replay.playing = false
         print("There is no recorded run. Start with --record and play one first.")
         return
     end
     Records.disabled = true
-    sim.startRun(seed, classId, skins)
+    sim.startRun(seed, classId, skins, partner)
 end
 
 function love.load(args)
@@ -2496,6 +2531,13 @@ function love.load(args)
         show = function() love.update = love.online end,
     })
 
+    -- --partner [class]: a computer-played second hero joins every run, to try out co-op
+    for i, a in ipairs(args or {}) do
+        if a == "--partner" then
+            sim.partnerClass = args[i + 1] and Classes.get(args[i + 1]) and args[i + 1] or "any"
+        end
+    end
+
     -- started with --record or --replay (see replay.lua)
     Replay.setup(args)
     if Replay.playing then sim.startReplay() end
@@ -2507,17 +2549,46 @@ for _, part in ipairs({ Warrior, Brawler, Bow, Gun, Cyber, Golems, Sorcery, Prie
     Heroes.register(part)
 end
 Heroes.register({
-    export = function() return { arrowPatches, shootTimer, ignoreDash, strikes } end,
-    import = function(s) arrowPatches, shootTimer, ignoreDash, strikes = s[1], s[2], s[3], s[4] end,
-    fresh = function() return { {}, 0, false, {} } end,
+    export = function() return { arrowPatches, shootTimer, ignoreDash, strikes, playerSprites } end,
+    import = function(s) arrowPatches, shootTimer, ignoreDash, strikes, playerSprites = s[1], s[2], s[3], s[4], s[5] end,
+    fresh = function() return { {}, 0, false, {}, playerSprites } end,
 })
+Heroes.register(Controls)
 
-function resetGame()
-    Replay.finish()
-    Controls.clear()
-    sim.accumulator = 0
-    -- Set up the player
-    player = {
+-- A second hero, of this class
+function sim.addHero(classId, skins)
+    local n = Heroes.add(sim.newPlayer())
+    Heroes.use(n)
+    playerSprites = Skins.sprites(skins)
+    Classes.apply(player, classId)
+    player.x = player.x + 60
+    Heroes.use(1)
+    if sim.recordsWere == nil then
+        sim.recordsWere, Records.disabled = Records.disabled, true    -- records are for playing alone
+    end
+end
+
+-- Until both choose at once (Part D), a partner's rewards are picked for them
+function sim.partnerRewards(rewards)
+    local function any(choices)
+        if #choices > 0 then choices[math.random(#choices)].apply() end
+    end
+    for n = 2, Heroes.count() do
+        Heroes.use(n)
+        for _, reward in ipairs(rewards) do
+            if reward == "start_skill" then any(pickStartingSkills())
+            elseif reward == "minor" then any(pickUpgrades(3))
+            elseif reward == "relic" then Relics.grant(player, Relics.rollRandom(player))
+            elseif reward == "mastery" then any(pickMasteries())
+            end
+        end
+        Heroes.use(1)
+    end
+end
+
+-- A hero as they are before choosing a class
+function sim.newPlayer()
+    return {
         x = screenWidth / 2,
         y = screenHeight / 2,
         rotation = 0,
@@ -2611,7 +2682,18 @@ function resetGame()
         status = Levels.newStatus(),  -- poison, burn, shock, freeze and slow
         class = Classes.byId.wizard,  -- replaced by the intro choice
     }
+end
+
+function resetGame()
+    Replay.finish()
+    Controls.clear()
+    sim.accumulator = 0
+    -- Set up the player
+    player = sim.newPlayer()
     Heroes.setup(player)
+    if sim.recordsWere ~= nil then      -- a run with a partner didn't count
+        Records.disabled, sim.recordsWere = sim.recordsWere, nil
+    end
  
     -- Lists to keep track of all active objects on screen
     enemies = {}
@@ -2802,6 +2884,10 @@ function sim.checksum()
         #bullets, #enemyShots, #boulders, #healthDrops, shootTimer)
     for _, e in ipairs(enemies) do add(e.kind, e.x, e.y, e.enemy_hp) end
     for _, golem in ipairs(Golems.list()) do add(golem.x, golem.y, golem.hp) end
+    for n = 2, Heroes.count() do
+        local hero = Heroes.get(n)
+        add(hero.x, hero.y, hero.hp, hero.mana, hero.gold, hero.down)
+    end
     return love.data.encode("string", "hex", love.data.hash("md5", table.concat(parts, " ")))
 end
 
@@ -2840,7 +2926,7 @@ end
 
 -- While a boss is arriving the fight waits: the player can walk, and nothing else
 -- moves, attacks or counts down
-local function watchEntrance(dt)
+local function walkDuringEntrance(dt)
     playerSprites[player.spriteKey].animation:update(dt)
     player.invulnTimer = math.max(player.invulnTimer, 0.5)
     player.screenFlashTimer, player.hitFlashTimer = 0, 0
@@ -2862,6 +2948,10 @@ local function watchEntrance(dt)
     local mouseX, mouseY = Controls.aim()
     player.rotation = math.atan2(mouseY - player.y, mouseX - player.x)
     Anim.update(player, dt, mouseX)
+end
+
+local function watchEntrance(dt)
+    Heroes.standing(function() walkDuringEntrance(dt) end)
     updateBlasts(dt)
     updateDamageNumbers(dt)
 
@@ -3058,10 +3148,29 @@ function sim.heroAttacks(dt)
 end
 
 -- One step of a fight
-function sim.stepGame(dt)
-    for _, event in ipairs(Controls.events()) do sim.applyEvent(event[1], event[2]) end
-    if player.hp <= 0 and player.extraLife then useExtraLife() end
-    if player.hp <= 0 then
+function sim.stepGame(dt, frames)
+    for n = 1, Heroes.count() do        -- each hero's controls, and what they pressed
+        Heroes.use(n)
+        Controls.use(frames[n] or Controls.idle())
+        if not player.down then
+            for _, event in ipairs(Controls.events()) do sim.applyEvent(event[1], event[2]) end
+        end
+    end
+    Heroes.use(1)
+
+    -- anyone out of health: an Extra Life, or with a partner, down until the round ends
+    for n = 1, Heroes.count() do
+        Heroes.use(n)
+        if not player.down and player.hp <= 0 then
+            if player.extraLife then useExtraLife()
+            elseif Heroes.count() > 1 then
+                player.down, player.hp, player.dashing = true, 0, false
+                player.status = Levels.newStatus()
+            end
+        end
+    end
+    Heroes.use(1)
+    if Heroes.count() > 1 and not Heroes.anyStanding() or Heroes.count() == 1 and player.hp <= 0 then
         local by = player.lastHurtBy
         if by then Records.monster(by.kind, by.level, "deaths") end
         Records.save()
@@ -3069,11 +3178,13 @@ function sim.stepGame(dt)
         love.update = love.gameover
         return
     end
-    if Brawler.holdFrame(dt) then return end    -- Final Smash: everything stops as it lands
+    local held = false                          -- Final Smash: everything stops as it lands
+    Heroes.standing(function() held = Brawler.holdFrame(dt) or held end)
+    if held then return end
     -- a boss next in line makes an entrance first
     if toSpawn > 0 and spawnQueue[#spawnQueue] == "boss" and not BossEntrance.active() then
         BossEntrance.start(levelQueue[#levelQueue])
-        Bow.cancel()
+        Heroes.standing(function() Bow.cancel() end)
     end
     if BossEntrance.active() then
         watchEntrance(dt)
@@ -3087,11 +3198,12 @@ function sim.stepGame(dt)
     giantFireballAnimation:update(dt)
     bigHurtyAnimation:update(dt)
  
-    Heroes.each(function() sim.heroTimers(dt) end)
+    Arenas.tick(dt)
+    Heroes.standing(function() sim.heroTimers(dt) end)
     updateBlasts(dt)
     Effects.update(dt)
     updateDamageNumbers(dt)
-    Heroes.each(function() sim.heroMove(dt) end)
+    Heroes.standing(function() sim.heroMove(dt) end)
 
     Pickups.update(dt)
  
@@ -3127,9 +3239,11 @@ function sim.stepGame(dt)
     end
  
     -- Enemy movement
-    local playerVX, playerVY = player.walkX, player.walkY
     for i = #enemies, 1, -1 do
         local e = enemies[i]
+        local anchor = e.kind == "bat" and e.owner or e
+        Heroes.target(anchor.x, anchor.y)
+        local playerVX, playerVY = player.walkX or 0, player.walkY or 0
         e.animation:update(dt)
  
         -- Update the hit flash timer
@@ -3177,12 +3291,17 @@ function sim.stepGame(dt)
         end
     end
  
+    Heroes.use(1)
     Enemies.separate()
  
     -- Punches, and bats touching
     Melee.update(dt, hurtPlayer)
-    for _, e in ipairs(enemies) do Anim.update(e, dt, e.lure and e.lure.x or player.x) end
-    Heroes.each(function() Anim.update(player, dt, (Controls.aim())) end)
+    for _, e in ipairs(enemies) do
+        Heroes.target(e.x, e.y)
+        Anim.update(e, dt, e.lure and e.lure.x or player.x)
+    end
+    Heroes.use(1)
+    Heroes.standing(function() Anim.update(player, dt, (Controls.aim())) end)
 
     Enemies.updateShots(dt)
     Enemies.updateTanks(dt)
@@ -3192,7 +3311,7 @@ function sim.stepGame(dt)
     Foes.update(dt)
     Enemies.updateBoulders(dt)
     Gold.update(dt)
-    Heroes.each(function() sim.heroAttacks(dt) end)
+    Heroes.standing(function() sim.heroAttacks(dt) end)
 
     -- Movement of bullets + enemy collision
     local mine = Heroes.current()
@@ -3340,26 +3459,33 @@ function sim.stepGame(dt)
     Heroes.use(mine)
 
     -- Killing the boss ends the fight, whatever is left of its escorts
-    if bossSlain and player.hp > 0 then dismissEscorts() end
+    if bossSlain and Heroes.anyStanding() then dismissEscorts() end
 
     -- Wave cleared (a player who died on this frame gets the game over screen instead)
-    if player.hp > 0 and toSpawn == 0 and #enemies == 0 and Desert.pending() == 0 then
+    if Heroes.anyStanding() and toSpawn == 0 and #enemies == 0 and Desert.pending() == 0 then
+        local smashing, travel = false, false
+        Heroes.standing(function() smashing = smashing or Brawler.smashing() end)
+        local function cleanse() Heroes.standing(function() player.status = Levels.newStatus() end) end
         if Portal.isOpen() then
             -- walking to the portal after a boss: nothing can hurt on the way
             enemyShots = {}
             boulders = {}
-            player.status = Levels.newStatus()
-            if Portal.enteredShop(player) then
+            cleanse()
+            -- the shop is for the hero at this computer; either can lead the way onward
+            if Portal.enteredShop(player) and not player.down then
                 openShop()
-            elseif Portal.entered(player) then
-                Portal.travel(round + 1)
-                love.update = love.transition
+            else
+                Heroes.standing(function() travel = travel or Portal.entered(player) end)
+                if travel then
+                    Portal.travel(round + 1)
+                    love.update = love.transition
+                end
             end
-        elseif Effects.busy() or Brawler.smashing() then
+        elseif Effects.busy() or smashing then
             -- let the last death play out; nothing left over can hurt the winner meanwhile
             enemyShots = {}
             boulders = {}
-            player.status = Levels.newStatus()
+            cleanse()
         else
             finishRound()
         end
@@ -3389,10 +3515,10 @@ function love.gameplay(dt)
                 sim.accumulator, sim.hurried = sim.accumulator + C.SIM_STEP, true
             end
         else
-            frame = Controls.sample(sim.slotHeld)
+            frame = { Controls.sample(sim.slotHeld) }
+            for n = 2, Heroes.count() do frame[n] = Bot.frame(n) end
         end
-        Controls.use(frame)
-        sim.stepGame(C.SIM_STEP)
+        sim.stepGame(C.SIM_STEP, frame)
         Replay.step(frame, sim.checksum)
         if love.update ~= love.gameplay then    -- the round ended, or you did
             sim.accumulator = 0
@@ -3907,6 +4033,144 @@ function drawPauseMenu()
     drawRelicTip()
 end
  
+-- Circles on the ground belonging to the hero whose turn it is
+function sim.drawUnderHero()
+    -- Orbital Strike warning circles
+    for _, s in ipairs(strikes) do
+        if not s.landed then
+            local p = s.timer / C.ORBITAL_FALL_TIME
+            love.graphics.setColor(0, 0, 0, 0.25 + 0.3 * p)   -- gets darker as the strike nears
+            love.graphics.circle("fill", s.x, s.y, s.radius)
+            love.graphics.setColor(0, 0, 0, 0.8)
+            love.graphics.circle("line", s.x, s.y, s.radius)
+        end
+    end
+ 
+    -- Celestial Cloak damage radius
+    if player.cloakActive then
+        local radius = C.CLOAK_RADIUS * Skills.mods(player, "celestial_cloak").area
+        love.graphics.setColor(C.CLOAK_TINT[1], C.CLOAK_TINT[2], C.CLOAK_TINT[3], 0.15)
+        love.graphics.circle("fill", player.x, player.y, radius)
+        love.graphics.setColor(C.CLOAK_TINT[1], C.CLOAK_TINT[2], C.CLOAK_TINT[3], 0.6)
+        love.graphics.circle("line", player.x, player.y, radius)
+    end
+    -- Immolate radius
+    if Skills.on(player, "immolate") then
+        local r = getImmolateRadius()
+        love.graphics.setColor(C.IMMOLATE_COLOR[1], C.IMMOLATE_COLOR[2], C.IMMOLATE_COLOR[3], 0.12)
+        love.graphics.circle("fill", player.x, player.y, r)
+        love.graphics.setColor(C.IMMOLATE_COLOR[1], C.IMMOLATE_COLOR[2], C.IMMOLATE_COLOR[3], 0.6)
+        love.graphics.circle("line", player.x, player.y, r)
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+function sim.drawNameTag()
+    if Heroes.count() > 1 then      -- who is who
+        local name = player.down and "DOWN" or Heroes.current() == 1 and "You" or "Partner"
+        love.graphics.setFont(defaultFont)
+        love.graphics.setColor(0, 0, 0, 0.8)
+        love.graphics.printf(name, player.x - 39, player.y - 41, 80, "center")
+        if player.down then love.graphics.setColor(1, 0.45, 0.4, 1)
+        elseif Heroes.current() == 1 then love.graphics.setColor(1, 0.9, 0.5, 1)
+        else love.graphics.setColor(0.6, 0.85, 1, 1) end
+        love.graphics.printf(name, player.x - 40, player.y - 42, 80, "center")
+        love.graphics.setColor(1, 1, 1, 1)
+    end
+end
+
+-- The hero whose turn it is, with their golems, weapon and effects
+function sim.drawHero()
+    Golems.draw()
+    Warrior.drawAura()      -- Rage, under the sprite
+    Priest.drawAuras()      -- the Priest's auras and Holy Blessing, under the sprite too
+
+    -- Draw player (light blue while the cloak is active, red flash on top when hit)
+    local flash = player.hitFlashTimer / C.HIT_FLASH_TIME
+    local tr, tg, tb = 1, 1, 1
+    if player.cloakActive then tr, tg, tb = C.CLOAK_TINT[1], C.CLOAK_TINT[2], C.CLOAK_TINT[3] end
+    -- monster effects show on the player, the most pressing one winning
+    local status = player.status
+    if status.freeze > 0 then
+        tr, tg, tb = 0.45, 0.75, 1
+        love.graphics.setColor(0.6, 0.9, 1, 0.45)
+        love.graphics.circle("fill", player.x, player.y, 28, 6)
+    elseif status.burn > 0 then tr, tg, tb = 1, 0.55, 0.3
+    elseif status.shock > 0 then tr, tg, tb = 1, 0.95, 0.35
+    elseif status.poison > 0 then tr, tg, tb = 0.5, 1, 0.45
+    elseif status.slow > 0 then tr, tg, tb = 0.7, 0.85, 1 end
+    -- Smoke Bomb: faded out while hidden
+    love.graphics.setColor(tr, tg * (1 - 0.8 * flash), tb * (1 - 0.8 * flash), untargetable() and 0.35 or 1)
+    if player.down then love.graphics.setColor(0.35, 0.35, 0.4, 0.6) end     -- fallen
+    local sprite = playerSprites[player.spriteKey]
+    -- the Gunslinger's sheet shows whichever weapon is in hand
+    local look = Gun.equipped() and Gun.look()
+    if look then sprite = playerSprites[player.spriteKey .. "_" .. look] or sprite end
+    -- a swing or punch moves the sprite's own arm
+    Anim.draw(player, sprite.image, 1.5, Warrior.armPose() or Brawler.armPose(sprite.image))
+    love.graphics.setColor(1, 1, 1, 1)
+    Warrior.drawEyes()                  -- red while raging
+    drawSmoke()
+    if not player.down then
+        Anim.drawWeapon(Bow.equipped() and Bow.pull() or 0, Gun.equipped() and { Gun.muzzle() } or nil)
+    end
+    Bow.draw()
+    Bow.drawRain()
+    Warrior.draw()
+    Brawler.draw()
+    Cyber.draw()
+    Gun.draw()
+    Priest.draw()           -- beams, angels and Smite
+ 
+    -- Arcane Orbit orbs (giant fireball sprite as a placeholder)
+    if Skills.on(player, "arcane_orbit") then
+        love.graphics.setColor(1, 1, 1, 1)
+        local orbScale = C.ORBIT_SPRITE_SCALE * Skills.mods(player, "arcane_orbit").area
+        for _, orb in ipairs(getOrbPositions()) do
+            giantFireballAnimation:draw(giantFireballImage, orb.x, orb.y, 0,
+                orbScale, orbScale, giantFireballW / 2, giantFireballH / 2)
+        end
+    end
+
+    drawArrowPatches()       -- on the ground, under the enemies
+end
+
+function sim.drawStrikes()
+    -- Orbital Strike: falling sprite, then the blast flash
+    for _, s in ipairs(strikes) do
+        if s.landed then
+            local a = s.blastTimer / C.ORBITAL_BLAST_TIME
+            love.graphics.setColor(1, 0.7, 0.2, 0.6 * a)
+            love.graphics.circle("fill", s.x, s.y, s.radius)
+        else
+            local p = s.timer / C.ORBITAL_FALL_TIME
+            local startY = -bigHurtyW * C.ORBITAL_SPRITE_SCALE   -- once rotated, its width is the vertical length
+            local y = startY + (s.y - startY) * p * p
+            love.graphics.setColor(1, 1, 1, 1)
+            bigHurtyAnimation:draw(bigHurtyImage, s.x, y, math.pi / 2, C.ORBITAL_SPRITE_SCALE, C.ORBITAL_SPRITE_SCALE, bigHurtyW / 2, bigHurtyH / 2)
+        end
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+function sim.drawPartnerBar()
+    local partner = Heroes.get(2)
+    local x, y, w = 12, screenHeight - 150, 175
+    love.graphics.setFont(defaultFont)
+    love.graphics.setColor(0, 0, 0, 0.65)
+    love.graphics.rectangle("fill", x - 4, y - 18, w + 8, 34, 4, 4)
+    love.graphics.setColor(0.6, 0.85, 1, 1)
+    love.graphics.print("Partner: " .. partner.class.name .. (partner.down and " (down)" or ""), x, y - 16)
+    love.graphics.setColor(0.25, 0.1, 0.1, 1)
+    love.graphics.rectangle("fill", x, y + 2, w, 9, 3, 3)
+    love.graphics.setColor(0.9, 0.25, 0.28, 1)
+    if partner.hp > 0 then
+        love.graphics.rectangle("fill", x, y + 2, w * math.min(1, partner.hp / partner.maxHp), 9, 3, 3)
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
 local function drawScreen()
     love.graphics.setFont(defaultFont)
  
@@ -3981,9 +4245,11 @@ local function drawScreen()
     Arenas.draw(round, meadow)
     Arenas.drawHoles()
     Portal.draw(menuFont)
-    Brawler.drawGround()
     BossEntrance.drawGround()
-    Sorcery.drawGround()
+    Heroes.each(function()
+        Brawler.drawGround()
+        Sorcery.drawGround()
+    end)
  
     -- Boulder landing spots, filling in as the rock comes down
     for _, rock in ipairs(boulders) do
@@ -3996,87 +4262,10 @@ local function drawScreen()
         love.graphics.circle("line", rock.x, rock.y, C.BOULDER_BLAST_RADIUS)
     end
  
-    -- Orbital Strike warning circles
-    for _, s in ipairs(strikes) do
-        if not s.landed then
-            local p = s.timer / C.ORBITAL_FALL_TIME
-            love.graphics.setColor(0, 0, 0, 0.25 + 0.3 * p)   -- gets darker as the strike nears
-            love.graphics.circle("fill", s.x, s.y, s.radius)
-            love.graphics.setColor(0, 0, 0, 0.8)
-            love.graphics.circle("line", s.x, s.y, s.radius)
-        end
-    end
- 
-    -- Celestial Cloak damage radius
-    if player.cloakActive then
-        local radius = C.CLOAK_RADIUS * Skills.mods(player, "celestial_cloak").area
-        love.graphics.setColor(C.CLOAK_TINT[1], C.CLOAK_TINT[2], C.CLOAK_TINT[3], 0.15)
-        love.graphics.circle("fill", player.x, player.y, radius)
-        love.graphics.setColor(C.CLOAK_TINT[1], C.CLOAK_TINT[2], C.CLOAK_TINT[3], 0.6)
-        love.graphics.circle("line", player.x, player.y, radius)
-    end
- 
+    Heroes.each(sim.drawUnderHero)
     Pickups.draw()
  
-    -- Immolate radius
-    if Skills.on(player, "immolate") then
-        local r = getImmolateRadius()
-        love.graphics.setColor(C.IMMOLATE_COLOR[1], C.IMMOLATE_COLOR[2], C.IMMOLATE_COLOR[3], 0.12)
-        love.graphics.circle("fill", player.x, player.y, r)
-        love.graphics.setColor(C.IMMOLATE_COLOR[1], C.IMMOLATE_COLOR[2], C.IMMOLATE_COLOR[3], 0.6)
-        love.graphics.circle("line", player.x, player.y, r)
-    end
-    love.graphics.setColor(1, 1, 1, 1)
- 
-    Golems.draw()
-    Warrior.drawAura()      -- Rage, under the sprite
-    Priest.drawAuras()      -- the Priest's auras and Holy Blessing, under the sprite too
-
-    -- Draw player (light blue while the cloak is active, red flash on top when hit)
-    local flash = player.hitFlashTimer / C.HIT_FLASH_TIME
-    local tr, tg, tb = 1, 1, 1
-    if player.cloakActive then tr, tg, tb = C.CLOAK_TINT[1], C.CLOAK_TINT[2], C.CLOAK_TINT[3] end
-    -- monster effects show on the player, the most pressing one winning
-    local status = player.status
-    if status.freeze > 0 then
-        tr, tg, tb = 0.45, 0.75, 1
-        love.graphics.setColor(0.6, 0.9, 1, 0.45)
-        love.graphics.circle("fill", player.x, player.y, 28, 6)
-    elseif status.burn > 0 then tr, tg, tb = 1, 0.55, 0.3
-    elseif status.shock > 0 then tr, tg, tb = 1, 0.95, 0.35
-    elseif status.poison > 0 then tr, tg, tb = 0.5, 1, 0.45
-    elseif status.slow > 0 then tr, tg, tb = 0.7, 0.85, 1 end
-    -- Smoke Bomb: faded out while hidden
-    love.graphics.setColor(tr, tg * (1 - 0.8 * flash), tb * (1 - 0.8 * flash), untargetable() and 0.35 or 1)
-    local sprite = playerSprites[player.spriteKey]
-    -- the Gunslinger's sheet shows whichever weapon is in hand
-    local look = Gun.equipped() and Gun.look()
-    if look then sprite = playerSprites[player.spriteKey .. "_" .. look] or sprite end
-    -- a swing or punch moves the sprite's own arm
-    Anim.draw(player, sprite.image, 1.5, Warrior.armPose() or Brawler.armPose(sprite.image))
-    love.graphics.setColor(1, 1, 1, 1)
-    Warrior.drawEyes()                  -- red while raging
-    drawSmoke()
-    Anim.drawWeapon(Bow.equipped() and Bow.pull() or 0, Gun.equipped() and { Gun.muzzle() } or nil)
-    Bow.draw()
-    Bow.drawRain()
-    Warrior.draw()
-    Brawler.draw()
-    Cyber.draw()
-    Gun.draw()
-    Priest.draw()           -- beams, angels and Smite
- 
-    -- Arcane Orbit orbs (giant fireball sprite as a placeholder)
-    if Skills.on(player, "arcane_orbit") then
-        love.graphics.setColor(1, 1, 1, 1)
-        local orbScale = C.ORBIT_SPRITE_SCALE * Skills.mods(player, "arcane_orbit").area
-        for _, orb in ipairs(getOrbPositions()) do
-            giantFireballAnimation:draw(giantFireballImage, orb.x, orb.y, 0,
-                orbScale, orbScale, giantFireballW / 2, giantFireballH / 2)
-        end
-    end
-
-    drawArrowPatches()       -- on the ground, under the enemies
+    Heroes.each(sim.drawHero)
     Desert.drawGround()
     Desert.drawBombs()
     Foes.drawGround()
@@ -4131,11 +4320,12 @@ local function drawScreen()
         Anim.drawWarnings(e, Monsters.image(e))
     end
     Vampire.drawOverlay(defaultFont)
-    Gun.drawMarks()
+    Heroes.each(function() Gun.drawMarks() end)
     Foes.draw()
-    Sorcery.draw()
+    Heroes.each(function() Sorcery.draw() end)
     Effects.draw()
     Gold.draw()
+    Heroes.each(sim.drawNameTag)
     love.graphics.setColor(1, 1, 1, 1)
  
     -- Enemy shots: red orbs with a pale core
@@ -4161,7 +4351,7 @@ local function drawScreen()
         love.graphics.setColor(0, 0, 0, 1)
         love.graphics.circle("line", x, y, 18, 7)
     end
-    Brawler.drawSmash()
+    Heroes.each(function() Brawler.drawSmash() end)
     BossEntrance.drawBoss()
     love.graphics.pop()
     Brawler.drawShout(menuFont)
@@ -4197,22 +4387,7 @@ local function drawScreen()
         end
     end
  
-    -- Orbital Strike: falling sprite, then the blast flash
-    for _, s in ipairs(strikes) do
-        if s.landed then
-            local a = s.blastTimer / C.ORBITAL_BLAST_TIME
-            love.graphics.setColor(1, 0.7, 0.2, 0.6 * a)
-            love.graphics.circle("fill", s.x, s.y, s.radius)
-        else
-            local p = s.timer / C.ORBITAL_FALL_TIME
-            local startY = -bigHurtyW * C.ORBITAL_SPRITE_SCALE   -- once rotated, its width is the vertical length
-            local y = startY + (s.y - startY) * p * p
-            love.graphics.setColor(1, 1, 1, 1)
-            bigHurtyAnimation:draw(bigHurtyImage, s.x, y, math.pi / 2, C.ORBITAL_SPRITE_SCALE, C.ORBITAL_SPRITE_SCALE, bigHurtyW / 2, bigHurtyH / 2)
-        end
-    end
-    love.graphics.setColor(1, 1, 1, 1)
- 
+    Heroes.each(sim.drawStrikes)
 
     for _, bl in ipairs(blasts) do
         local a = bl.timer / C.PORTAL_BLAST_TIME
@@ -4297,6 +4472,7 @@ local function drawScreen()
             screenHeight - C.HEALTH_GLOBE_BOTTOM - C.HEALTH_GLOBE_RADIUS - 18, 0, 1.5, 1.5,
             art:getWidth() / 2, art:getHeight() / 2)
     end
+    if Heroes.count() > 1 then sim.drawPartnerBar() end
     love.graphics.setFont(hudFont)
     hudText("Kills: " .. score, 10, "left")
     local golemRows = Golems.drawHud(defaultFont, 10, 44)    -- each golem's health, under the kills

@@ -3,6 +3,7 @@
 -- `screenWidth` and `screenHeight` from main.lua.
 
 local C = require 'constants'
+local Heroes = require 'heroes'
 
 local Pickups = {}
 
@@ -44,22 +45,25 @@ function Pickups.update(dt)
     for i = #healthDrops, 1, -1 do
         local drop = healthDrops[i]
         drop.age = drop.age + dt
-        local reach = player.radius + C.HEALTH_DROP_RADIUS * drop.kind.scale
-        local dx, dy = drop.x - player.x, drop.y - player.y
-        if player.hp < player.maxHp and dx * dx + dy * dy < reach * reach then
-            local healed = math.min(player.maxHp - player.hp, player.maxHp * drop.kind.heal)
-            player.hp = player.hp + healed
-            table.insert(damageNumbers, {
-                x = player.x,
-                y = player.y - 50,
-                text = "+" .. math.ceil(healed),
-                stat = "heal",
-                timer = 0,
-            })
-            table.remove(healthDrops, i)
-        elseif drop.age >= C.HEALTH_DROP_LIFETIME then
-            table.remove(healthDrops, i)
-        end
+        local drunk = false
+        Heroes.standing(function()
+            local reach = player.radius + C.HEALTH_DROP_RADIUS * drop.kind.scale
+            local dx, dy = drop.x - player.x, drop.y - player.y
+            if player.hp < player.maxHp and dx * dx + dy * dy < reach * reach then
+                local healed = math.min(player.maxHp - player.hp, player.maxHp * drop.kind.heal)
+                player.hp = player.hp + healed
+                table.insert(damageNumbers, {
+                    x = player.x,
+                    y = player.y - 50,
+                    text = "+" .. math.ceil(healed),
+                    stat = "heal",
+                    timer = 0,
+                })
+                drunk = true
+                return true
+            end
+        end)
+        if drunk or drop.age >= C.HEALTH_DROP_LIFETIME then table.remove(healthDrops, i) end
     end
 end
 

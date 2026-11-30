@@ -6,6 +6,7 @@
 -- from main.lua.
 
 local C = require 'constants'
+local Heroes = require 'heroes'
 local Levels = require 'levels'
 local Arenas = require 'arenas'
 local Desert = require 'desert'
@@ -191,33 +192,40 @@ local function updateSludge(e, dt)
 
     -- it hurts to touch, unless stunned
     if (e.stunTimer or 0) > 0 then return end
-    if (player.x - e.x)^2 + (player.y - e.y)^2 < (player.radius + e.radius)^2 then
-        hurtPlayer(e.damage, e.level, e)
-    end
+    Heroes.standing(function()
+        if (player.x - e.x)^2 + (player.y - e.y)^2 < (player.radius + e.radius)^2 then
+            hurtPlayer(e.damage, e.level, e)
+        end
+    end)
     local golem = Golems.touching(e.x, e.y, e.radius)
     if golem then Golems.hurt(golem, e.damage) end
 end
 
 -- Standing in a puddle applies its effect, as the map's hazards do. A dash crosses safely.
 local function updateFloor(dt)
-    for level, left in pairs(cooldowns) do cooldowns[level] = left - dt end
     for i = #puddles, 1, -1 do
         local p = puddles[i]
         p.left = p.left - dt
-        if p.left <= 0 then
-            table.remove(puddles, i)
-        elseif not player.dashing and (cooldowns[p.level] or 0) <= 0
-            and (player.x - p.x)^2 + (player.y - p.y)^2 < (p.radius + player.radius / 2)^2 then
-            Levels.apply(player.status, p.level)
-            player.lastHurtBy = { kind = "sludge", level = p.level }
-            cooldowns[p.level] = Arenas.APPLY_EVERY
-        end
+        if p.left <= 0 then table.remove(puddles, i) end
     end
+    Heroes.standing(function()
+        for level, left in pairs(cooldowns) do cooldowns[level] = left - dt end
+        for i = #puddles, 1, -1 do
+            local p = puddles[i]
+            if not player.dashing and (cooldowns[p.level] or 0) <= 0
+                and (player.x - p.x)^2 + (player.y - p.y)^2 < (p.radius + player.radius / 2)^2 then
+                Levels.apply(player.status, p.level)
+                player.lastHurtBy = { kind = "sludge", level = p.level }
+                cooldowns[p.level] = Arenas.APPLY_EVERY
+            end
+        end
+    end)
 end
 
 function Foes.update(dt)
     updateAuras()
     for _, e in ipairs(enemies) do
+        Heroes.target(e.x, e.y)
         if e.kind == "sludge" then
             updateSludge(e, dt)
         elseif e.kind == "darkmage" and e.entered and (e.stunTimer or 0) <= 0 then
@@ -226,6 +234,7 @@ function Foes.update(dt)
             shootPlayer(e, dt * (e.attackRate or 1))
         end
     end
+    Heroes.use(1)
     for i = #blobs, 1, -1 do
         local b = blobs[i]
         b.age = b.age + dt

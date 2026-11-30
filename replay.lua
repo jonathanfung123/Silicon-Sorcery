@@ -54,12 +54,13 @@ end
 
 -- A run is starting: from here on the same input must give the same game. `skins` is
 -- Skins.choices(), so that it looks the same too.
-function Replay.begin(seed, classId, skins)
+function Replay.begin(seed, classId, skins, partnerClass)
     steps = 0
     if Replay.recording then lines = {} end
     if Replay.sink then Replay.sink("begin " .. seed .. " " .. classId .. " " .. skins) end
     if lines then
         lines[1], lines[2], lines[3] = "seed " .. seed, "class " .. classId, "skins " .. skins
+        if partnerClass then table.insert(lines, "partner " .. partnerClass) end
     end
 end
 
@@ -70,12 +71,19 @@ function Replay.finish()
     if Replay.sink then Replay.sink("end") end
 end
 
--- Call after each step with its frame; `checksum` returns a string for the game's state
-function Replay.step(frame, checksum)
+-- A step's controls as text: one frame for each hero
+local function encode(frames)
+    local parts = {}
+    for i, frame in ipairs(frames) do parts[i] = Controls.encode(frame) end
+    return table.concat(parts, " | ")
+end
+
+-- Call after each step with its frames; `checksum` returns a string for the game's state
+function Replay.step(frames, checksum)
     steps = steps + 1
     local check = steps % CHECK_EVERY == 0
     if lines or Replay.sink then
-        emit("s " .. Controls.encode(frame))
+        emit("s " .. encode(frames))
         if check then emit("h " .. checksum()) end
     elseif Replay.playing and entries and check then
         due = checksum()
@@ -120,7 +128,7 @@ function Replay.load()
     local seed = tonumber(text:match("seed (%d+)"))
     start()
     for line in text:gmatch("[^\n]+") do Replay.feed(line) end
-    return seed, text:match("class (%a+)"), text:match("skins ([%d,]+)")
+    return seed, text:match("class (%a+)"), text:match("skins ([%d,]+)"), text:match("partner (%a+)")
 end
 
 -- Follow a run that is arriving: feed it in as it comes
@@ -134,13 +142,15 @@ function Replay.stop()
     entries = nil
 end
 
--- The next step's frame, or nil if there is no step here
+-- The next step's frames, one for each hero, or nil if there is no step here
 function Replay.nextFrame()
     resolve()
     local entry = entries and entries[at]
     if entry and entry.kind == "s" then
         at, pending = at + 1, pending - 1
-        return Controls.decode(entry.text)
+        local frames = {}
+        for text in entry.text:gmatch("[^|]+") do table.insert(frames, Controls.decode(text)) end
+        return frames
     end
 end
 

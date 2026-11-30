@@ -4,6 +4,7 @@
 -- `screenHeight` from main.lua.
 
 local C = require 'constants'
+local Heroes = require 'heroes'
 local Wave = require 'wave'
 local Levels = require 'levels'
 local Anim = require 'anim'
@@ -144,6 +145,7 @@ function Vampire.update(dt)
     end
 
     for _, v in ipairs(vampires) do
+        Heroes.target(v.x, v.y)
         v.onScreen = v.onScreen or (v.x >= 0 and v.x <= screenWidth and v.y >= 0 and v.y <= screenHeight)
         if v.onScreen and (v.stunTimer or 0) <= 0 then
             v.summonTimer = v.summonTimer - dt * (v.attackRate or 1)
@@ -155,11 +157,14 @@ function Vampire.update(dt)
         end
     end
 
-    local leech = player.status.bloodLeech
-    if leech then
-        leech.time = leech.time - dt
-        if leech.time <= 0 or not alive(leech.vampire) then player.status.bloodLeech = nil end
-    end
+    Heroes.use(1)
+    Heroes.standing(function()
+        local leech = player.status.bloodLeech
+        if leech then
+            leech.time = leech.time - dt
+            if leech.time <= 0 or not alive(leech.vampire) then player.status.bloodLeech = nil end
+        end
+    end)
 end
 
 --
@@ -240,12 +245,14 @@ function Vampire.drawOverlay(font)
     local previous = love.graphics.getFont()
     love.graphics.setFont(font)
 
-    local leech = player.status.bloodLeech
-    if leech and alive(leech.vampire) then
-        -- blood drawn off, flowing from the player to the vampire
-        Wave.draw(player.x, player.y, leech.vampire.x, leech.vampire.y, Wave.COLORS.blood,
-                  { swell = 8, size = 2.5 })
-    end
+    Heroes.standing(function()
+        local leech = player.status.bloodLeech
+        if leech and alive(leech.vampire) then
+            -- blood drawn off, flowing from the player to the vampire
+            Wave.draw(player.x, player.y, leech.vampire.x, leech.vampire.y, Wave.COLORS.blood,
+                      { swell = 8, size = 2.5 })
+        end
+    end)
 
     for _, e in ipairs(enemies) do
         if e.kind == "vampire" then

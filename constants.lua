@@ -455,6 +455,11 @@ C.ICE_ARROW_BURST_PCT = 1.5        -- physical power to everything in the burst
 C.ICE_PATCH_TIME = 10              -- seconds the ice stays
 C.ICE_PATCH_SLOW_MULT = 0.7        -- 30% slower while on it
  
+-- Online with two heroes
+C.COOP_WAVE = 1.5                  -- times as many monsters
+C.COOP_BOSS_HP = 1.6               -- times the boss's health
+C.COOP_REVIVE_PCT = 0.4            -- health a fallen hero returns with next round
+
 -- A fight advances in steps of this length, whatever the frame rate, so that the same
 -- controls always give the same game (see replay.lua)
 C.SIM_STEP = 1 / 60

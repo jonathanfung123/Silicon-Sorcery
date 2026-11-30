@@ -11,6 +11,7 @@
 -- player.weapon stays "gun" whichever is in hand, so gun skills work with both.
 
 local C = require 'constants'
+local Heroes = require 'heroes'
 local Controls = require 'controls'
 local Anim = require 'anim'
 local Levels = require 'levels'
@@ -272,7 +273,7 @@ end
 
 -- Called every frame of a fight, with the cursor's position
 function Gun.update(dt, aimX, aimY)
-    updateMarks(dt)
+    if Heroes.current() == Heroes.first() then updateMarks(dt) end     -- once a step
     updateGrenades(dt)
     if not Gun.equipped() then return end
     updateMagazines(dt)

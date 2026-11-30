@@ -5,6 +5,7 @@
 -- Uses the global `player` from main.lua.
 
 local C = require 'constants'
+local Heroes = require 'heroes'
 
 local Gold = {}
 
@@ -32,7 +33,10 @@ end
 -- Adds the scrap and sends a few bits of it from (x, y) to the player
 function Gold.drop(x, y, amount)
     if amount <= 0 then return end
-    player.gold = player.gold + amount
+    for n = 1, Heroes.count() do        -- each hero gets all of it
+        local hero = Heroes.get(n)
+        hero.gold = hero.gold + amount
+    end
     for i = 1, math.min(8, 1 + math.floor(amount / 10)) do
         local a = math.random() * 2 * math.pi
         table.insert(coins, {

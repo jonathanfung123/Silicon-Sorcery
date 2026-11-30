@@ -4,6 +4,7 @@
 -- from main.lua.
 
 local C = require 'constants'
+local Heroes = require 'heroes'
 local Levels = require 'levels'
 local Arenas = require 'arenas'
 local Sfx = require 'sfx'
@@ -55,9 +56,11 @@ end
 
 local function explode(x, y, damage, level)
     local source = { kind = "mummy", level = level }
-    if distanceTo({ x = x, y = y }) < C.MUMMY_BLAST_RADIUS + player.radius / 2 then
-        hurtPlayer(damage, level, nil, source)
-    end
+    Heroes.standing(function()
+        if distanceTo({ x = x, y = y }) < C.MUMMY_BLAST_RADIUS + player.radius / 2 then
+            hurtPlayer(damage, level, nil, source)
+        end
+    end)
     table.insert(blasts, { x = x, y = y, radius = C.MUMMY_BLAST_RADIUS,
                            timer = C.PORTAL_BLAST_TIME, color = { 1, 0.45, 0.1 } })
     Sfx.play("explosion")
@@ -81,6 +84,7 @@ local function updateMummies(dt)
     for i = #enemies, 1, -1 do
         local e = enemies[i]
         if e.kind == "mummy" and (e.stunTimer or 0) <= 0 then     -- a stun holds the fuse too
+            Heroes.target(e.x, e.y)
             local onScreen = e.x > 0 and e.x < screenWidth and e.y > 0 and e.y < screenHeight
             if not e.fuse and onScreen and distanceTo(e) < C.MUMMY_FUSE_RANGE then
                 e.fuse = C.MUMMY_FUSE
@@ -95,6 +99,7 @@ local function updateMummies(dt)
         end
     end
 
+    Heroes.use(1)
     for i = #bombs, 1, -1 do
         local b = bombs[i]
         b.time = b.time - dt
@@ -110,9 +115,11 @@ local function emerge(worm)
     worm.state, worm.time = "up", 0
     table.insert(enemies, worm)
     Arenas.addHole(worm.x, worm.y)
-    if distanceTo(worm) < C.WORM_STRIKE_RADIUS + player.radius then
-        hurtPlayer(worm.damage, worm.level, nil, worm)
-    end
+    Heroes.standing(function()
+        if distanceTo(worm) < C.WORM_STRIKE_RADIUS + player.radius then
+            hurtPlayer(worm.damage, worm.level, nil, worm)
+        end
+    end)
     table.insert(blasts, { x = worm.x, y = worm.y, radius = C.WORM_STRIKE_RADIUS,
                            timer = C.PORTAL_BLAST_TIME, color = { 0.8, 0.65, 0.35 } })
     Sfx.play("explosion", 1.4)
@@ -124,7 +131,9 @@ local function updateWorms(dt)
         local e = enemies[i]
         if e.kind == "worm" and (e.stunTimer or 0) <= 0 then
             e.time = e.time + dt
-            if distanceTo(e) < e.radius + player.radius then hurtPlayer(e.damage, e.level, nil, e) end
+            Heroes.standing(function()
+                if distanceTo(e) < e.radius + player.radius then hurtPlayer(e.damage, e.level, nil, e) end
+            end)
             if e.time >= C.WORM_UP_TIME then
                 table.remove(enemies, i)
                 burrow(e)
@@ -135,6 +144,7 @@ local function updateWorms(dt)
     for i = #under, 1, -1 do
         local e = under[i]
         e.time = e.time + dt
+        Heroes.target(e.x, e.y)         -- it tunnels after whoever is nearest
         if e.state == "under" then
             local dx, dy = player.x - e.x, player.y - e.y
             local d = math.sqrt(dx * dx + dy * dy)
@@ -153,6 +163,7 @@ local function updateWorms(dt)
             emerge(e)
         end
     end
+    Heroes.use(1)
 end
 
 function Desert.update(dt)

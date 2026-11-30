@@ -101,12 +101,17 @@ function Arenas.hazardAt(player)
     end
 end
 
-function Arenas.update(dt, player)
+-- Once a step: the map's own clock and the holes worms leave
+function Arenas.tick(dt)
     clock = clock + dt
     for i = #holes, 1, -1 do
         holes[i].life = holes[i].life - dt
         if holes[i].life <= 0 then table.remove(holes, i) end
     end
+end
+
+-- Once a step for each hero: what the ground does to them
+function Arenas.update(dt, player)
     cooldown = math.max(0, cooldown - dt)
     local kind = Arenas.hazardAt(player)
     local level = EFFECT_LEVEL[kind]
