@@ -1,6 +1,8 @@
 -- The castle hall where a run's character is chosen: you walk up to one of them,
 -- read about it in a popup and confirm. It only says which was picked; the order of
 -- CHARACTERS matches the choices in scripts/intro.ink, which decide what follows.
+-- A doorway on the left leads to the achievements room, where a golden statue
+-- shows the Accomplishments screen.
 
 local Anim = require 'anim'
 local Classes = require 'classes'
@@ -8,6 +10,8 @@ local Skills = require 'skills'
 local Skins = require 'skins'
 local C = require 'constants'
 local Sfx = require 'sfx'
+local Statue = require 'statue'
+local Records = require 'records'
 
 local Castle = {}
 
@@ -60,6 +64,10 @@ local BLOCK_RADIUS = 34                 -- the pedestal you can't walk through
 local INPUT_DELAY = 0.4                 -- so skipping through the story doesn't open anything
 local SCALE = 2.2                       -- characters in the hall
 
+local DOOR_Y, DOOR_HALF = 320, 52       -- the doorway between the two rooms
+local STATUE_X, STATUE_Y = 400, 402     -- where the statue's feet are
+local PLINTH = { x = 276, y = 398, w = 248, h = 62 }
+
 local BACK = { x = 10, y = 10, w = 84, h = 30 }
 local PANEL = { x = 90, y = 60, w = 620, h = 480 }
 local CONFIRM = { x = 360, y = 488, w = 160, h = 38 }
@@ -69,6 +77,10 @@ local NEXT = { x = 292, y = 384, w = 32, h = 30 }
 
 local walker            -- you: { x, y, radius, anim }
 local near              -- the character within talking range, or nil
+local room              -- "hall" or "achievements"
+local atStatue          -- standing in front of it
+local overStatue        -- the mouse is on it
+local viewing           -- the Accomplishments screen is up
 local popup             -- the character whose popup is open, or nil
 local hover             -- the button the mouse is over
 local openedAt, clock = 0, 0
@@ -106,12 +118,22 @@ function Castle.open()
     load()
     walker = { x = START_X, y = START_Y, radius = 16 }
     near, popup, hover = nil, nil, nil
+    room, atStatue, overStatue, viewing = "hall", false, false, false
     openedAt = love.timer.getTime()
 end
 
 -- The popup that is open, as the character's number, or nil
 function Castle.popup()
     return popup
+end
+
+-- "hall" or "achievements"
+function Castle.room()
+    return room
+end
+
+function Castle.viewing()
+    return viewing
 end
 
 -- Where you are standing
@@ -142,24 +164,51 @@ local function walk(dt)
     end
 
     -- the pedestals push you back out, then the walls have the last word
-    for _, spot in ipairs(SPOTS) do
-        local dx, dy = walker.x - spot[1], walker.y - (spot[2] + 22)
-        local d = math.sqrt(dx * dx + dy * dy)
-        if d < BLOCK_RADIUS and d > 0 then
-            walker.x, walker.y = spot[1] + dx / d * BLOCK_RADIUS, spot[2] + 22 + dy / d * BLOCK_RADIUS
+    if room == "hall" then
+        for _, spot in ipairs(SPOTS) do
+            local dx, dy = walker.x - spot[1], walker.y - (spot[2] + 22)
+            local d = math.sqrt(dx * dx + dy * dy)
+            if d < BLOCK_RADIUS and d > 0 then
+                walker.x, walker.y = spot[1] + dx / d * BLOCK_RADIUS, spot[2] + 22 + dy / d * BLOCK_RADIUS
+            end
+        end
+    else
+        -- the statue's plinth stands against the back wall: out by the nearest side
+        local left, right = PLINTH.x - 14, PLINTH.x + PLINTH.w + 14
+        local bottom = PLINTH.y + PLINTH.h
+        if walker.x > left and walker.x < right and walker.y < bottom then
+            local toLeft, toRight, down = walker.x - left, right - walker.x, bottom - walker.y
+            if down <= toLeft and down <= toRight then walker.y = bottom
+            elseif toLeft < toRight then walker.x = left
+            else walker.x = right end
         end
     end
     walker.x = math.max(36, math.min(764, walker.x))
     walker.y = math.max(WALL + 24, math.min(566, walker.y))
 
     Anim.update(walker, dt, walker.x + x * 100)
+
+    -- walking on through the doorway takes you to the other room
+    if math.abs(walker.y - DOOR_Y) < DOOR_HALF then
+        if room == "hall" and x < 0 and walker.x <= 36 then
+            room, walker.x, near = "achievements", 740, nil
+            Sfx.play("swoosh", 1.2)
+        elseif room == "achievements" and x > 0 and walker.x >= 764 then
+            room, walker.x, atStatue, overStatue = "hall", 60, false, false
+            Sfx.play("swoosh", 1.2)
+        end
+    end
 end
 
 function Castle.update(dt)
     clock = clock + dt
-    if popup then return end
+    if popup or viewing then return end
     walk(dt)
-    near = findNear()
+    if room == "hall" then
+        near = findNear()
+    else
+        atStatue = math.abs(walker.x - STATUE_X) < 165 and walker.y < PLINTH.y + PLINTH.h + 45
+    end
 end
 
 --
@@ -171,11 +220,29 @@ local function openPopup(i)
     Sfx.play("swoosh", 1.6)
 end
 
+local function openRecords()
+    viewing, hover = true, nil
+    Sfx.play("swoosh", 1.6)
+end
+
 local function changeSkin(direction)
     Skins.step(CHARACTERS[popup].skin, direction)
 end
 
 function Castle.keypressed(key)
+    local confirm = key == "return" or key == "kpenter" or key == "space"
+    if viewing then
+        if confirm or key == "escape" or key == "backspace" then viewing = false end
+        return
+    end
+    if room == "achievements" then
+        if key == "escape" or key == "backspace" then
+            room, walker.x, walker.y, atStatue, overStatue = "hall", 60, DOOR_Y, false, false
+        elseif (confirm or key == "e") and atStatue and ready() then
+            openRecords()
+        end
+        return
+    end
     if popup then
         if key == "escape" or key == "backspace" then
             popup = nil
@@ -198,16 +265,31 @@ local function inside(x, y, r)
     return x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
 end
 
+local function onStatue(x, y)
+    local left, top, w, h = Statue.bounds(STATUE_X, STATUE_Y)
+    return inside(x, y, { x = left, y = top, w = w, h = h }) or inside(x, y, PLINTH)
+end
+
 function Castle.mousemoved(x, y)
     hover = nil
     local buttons = popup and { CONFIRM, CANCEL, PREV, NEXT } or { BACK }
     for _, button in ipairs(buttons) do
         if inside(x, y, button) then hover = button end
     end
+    overStatue = room == "achievements" and not viewing and onStatue(x, y)
 end
 
 function Castle.mousepressed(x, y, button)
     if button ~= 1 or not ready() then return end
+    if viewing then
+        viewing = false
+        return
+    end
+    if room == "achievements" then
+        if inside(x, y, BACK) then return "back" end
+        if onStatue(x, y) then openRecords() end
+        return
+    end
     if popup then
         if inside(x, y, CONFIRM) then return popup end
         if inside(x, y, CANCEL) then popup = nil
@@ -253,7 +335,8 @@ local function banner(x, tint)
     rect(x - 12, 52, 24, 8, 214, 176, 70)
 end
 
-local function drawRoom()
+-- The floor and back wall that both rooms share
+local function drawShell()
     -- floor: big flagstones in two shades
     for row = 0, 9 do
         for col = 0, 12 do
@@ -276,6 +359,35 @@ local function drawRoom()
     end
     rect(0, WALL - 8, 800, 8, 120, 104, 116)
     rect(0, WALL, 800, 6, 0, 0, 0, 0.3)
+end
+
+local function title(text, subtitle)
+    love.graphics.setFont(fonts.title)
+    color(0, 0, 0, 0.7)
+    love.graphics.printf(text, 2, 52, 800, "center")
+    color(240, 214, 140)
+    love.graphics.printf(text, 0, 50, 800, "center")
+    love.graphics.setFont(fonts.text)
+    color(255, 255, 255, 0.75)
+    love.graphics.printf(subtitle, 0, 92, 800, "center")
+end
+
+-- An arched way through the side wall. `side` is -1 for the left, 1 for the right.
+local function doorway(side)
+    local x = side < 0 and 0 or 800 - 30
+    local top, height = DOOR_Y - DOOR_HALF, DOOR_HALF * 2
+    local frame = side < 0 and x + 30 or x - 8
+    rect(x, top - 10, 30, height + 20, 14, 10, 20)
+    rect(frame, top - 14, 8, height + 28, 176, 168, 184)
+    rect(x, top - 18, 38, 10, 176, 168, 184)
+    rect(x, top + height + 8, 38, 10, 130, 122, 138)
+    for i = 0, 3 do         -- light spilling from the next room
+        rect(side < 0 and x + i * 7 or x + 23 - i * 7, top, 7, height, 255, 200, 90, 0.26 - i * 0.06)
+    end
+end
+
+local function drawRoom()
+    drawShell()
     -- red carpet from the entrance
     rect(358, WALL + 6, 84, 600 - WALL, 128, 28, 40)
     rect(364, WALL + 6, 4, 600 - WALL, 214, 176, 70)
@@ -288,14 +400,27 @@ local function drawRoom()
     torch(34, 96)
     torch(766, 96)
 
-    love.graphics.setFont(fonts.title)
-    color(0, 0, 0, 0.7)
-    love.graphics.printf("THE GREAT HALL", 2, 52, 800, "center")
-    color(240, 214, 140)
-    love.graphics.printf("THE GREAT HALL", 0, 50, 800, "center")
-    love.graphics.setFont(fonts.text)
-    color(255, 255, 255, 0.75)
-    love.graphics.printf("Who will you be?", 0, 92, 800, "center")
+    title("THE GREAT HALL", "Who will you be?")
+    doorway(-1)
+end
+
+local function drawTrophyRoom()
+    drawShell()
+    -- red carpet from the doorway to the statue
+    rect(STATUE_X - 42, DOOR_Y - 34, 842 - STATUE_X, 68, 128, 28, 40)
+    rect(STATUE_X - 42, DOOR_Y - 28, 842 - STATUE_X, 4, 214, 176, 70)
+    rect(STATUE_X - 42, DOOR_Y + 24, 842 - STATUE_X, 4, 214, 176, 70)
+    rect(STATUE_X - 60, DOOR_Y - 34, 120, 634 - DOOR_Y, 128, 28, 40)
+    rect(STATUE_X - 54, DOOR_Y - 34, 4, 634 - DOOR_Y, 214, 176, 70)
+    rect(STATUE_X + 50, DOOR_Y - 34, 4, 634 - DOOR_Y, 214, 176, 70)
+
+    banner(120, { 1, 0.8, 0.3 })
+    banner(680, { 1, 0.8, 0.3 })
+    torch(210, 96)
+    torch(590, 96)
+    torch(34, 96)
+    torch(766, 96)
+    doorway(1)
 end
 
 --
@@ -503,30 +628,62 @@ local function drawPopup()
     button(CANCEL, "Cancel  (Esc)")
 end
 
+local function drawYou()
+    color(0, 0, 0, 0.3)
+    love.graphics.ellipse("fill", walker.x, walker.y + 22, 16, 5)
+    love.graphics.setColor(1, 1, 1, 1)
+    Anim.draw(walker, travellerImage, 1.6)
+end
+
+local function drawFooter(hint)
+    button(BACK, "Back", fonts.text)
+    love.graphics.setFont(fonts.text)
+    rect(250, 574, 300, 22, 0, 0, 0, 0.6)
+    color(255, 255, 255)
+    love.graphics.printf(hint, 0, 577, 800, "center")
+end
+
+local function drawAchievements()
+    drawTrophyRoom()
+
+    -- marble plinth with a gold plate
+    color(0, 0, 0, 0.35)
+    love.graphics.ellipse("fill", STATUE_X, PLINTH.y + PLINTH.h, PLINTH.w / 2 + 20, 14)
+    rect(PLINTH.x, PLINTH.y, PLINTH.w, PLINTH.h, 150, 142, 160)
+    rect(PLINTH.x - 8, PLINTH.y - 6, PLINTH.w + 16, 14, 196, 188, 204)
+    rect(PLINTH.x - 8, PLINTH.y + PLINTH.h - 10, PLINTH.w + 16, 10, 110, 102, 122)
+    Statue.draw(STATUE_X, STATUE_Y - 4, overStatue or atStatue, clock)
+    rect(STATUE_X - 76, PLINTH.y + 8, 152, 26, 214, 176, 70)
+    rect(STATUE_X - 73, PLINTH.y + 11, 146, 20, 46, 32, 12)
+    love.graphics.setFont(fonts.plate)
+    color(255, 224, 130)
+    love.graphics.printf("ACHIEVEMENTS", STATUE_X - 76, PLINTH.y + 12, 152, "center")
+
+    -- the title goes over the statue's glow
+    title("HALL OF GLORY", "")
+    drawYou()
+    drawFooter((atStatue and "Press Enter or click the statue") or "Click the statue to see your deeds")
+    if viewing then Records.draw() end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
 function Castle.draw()
+    if room == "achievements" then return drawAchievements() end
     drawRoom()
 
     -- back to front, with you among them
     for i = 1, 3 do drawStation(i) end
     local drawn = false
     local function you()
-        color(0, 0, 0, 0.3)
-        love.graphics.ellipse("fill", walker.x, walker.y + 22, 16, 5)
-        love.graphics.setColor(1, 1, 1, 1)
-        Anim.draw(walker, travellerImage, 1.6)
+        drawYou()
         drawn = true
     end
     if walker.y < SPOTS[4][2] then you() end
     for i = 4, 6 do drawStation(i) end
     if not drawn then you() end
 
-    button(BACK, "Back", fonts.text)
-    love.graphics.setFont(fonts.text)
-    local hint = near and ("Press Enter to talk to the " .. CHARACTERS[near].name)
-        or "Walk with WASD or the arrows"
-    rect(250, 574, 300, 22, 0, 0, 0, 0.6)
-    color(255, 255, 255)
-    love.graphics.printf(hint, 0, 577, 800, "center")
+    drawFooter(near and ("Press Enter to talk to the " .. CHARACTERS[near].name)
+        or "Walk with WASD or the arrows")
 
     if popup then drawPopup() end
     love.graphics.setColor(1, 1, 1, 1)

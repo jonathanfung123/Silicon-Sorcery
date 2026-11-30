@@ -3071,11 +3071,7 @@ local function drawScreen()
         return
     end
     if love.update == love.records then
-        love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.draw(background, 0, 0, 0,
-            screenWidth / background:getWidth(),
-            screenHeight / background:getHeight())
-        Records.draw(menuFont, tutorialFont)
+        Records.draw()
         return
     end
     if love.update == love.introDialogue and pickingClass then

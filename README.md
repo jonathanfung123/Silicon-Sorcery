@@ -64,7 +64,7 @@ Going to the main menu from the pause screen keeps your run: the menu then offer
 
 Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** then **Enter** to choose; **Escape** goes back. Each class remembers its own skin, and skins change nothing but the look. Your class decides your look for the whole run, whichever list your skills come from.
 
-**Accomplishments** is a table with a column for all runs and one for each class: runs played, best run (most rounds cleared), most kills in a run, total kills and total rounds cleared. These are saved between launches. Runs and class columns only count games played since class tracking was added, so the **All** column can be higher than the classes add up to.
+**Accomplishments** is a trophy wall with plaques for your totals across all runs and a card for each character, crowning the one with your best run. It shows runs played, best run (most rounds cleared), most kills in a run, total kills and total rounds cleared. These are saved between launches. Runs and character cards only count games played since class tracking was added, so the overall totals can be higher than the cards add up to.
 
 | Action | Control |
 | --- | --- |
@@ -325,7 +325,7 @@ Portals appear only when the map changes. Once you have chosen your rewards afte
 
 Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building and stacking like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
 
-Each run starts in the castle's great hall, where all six characters stand: **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage) and **Golemancer** (focus, magic damage). Walk with **WASD** or the arrows, stand by one and press **Enter** to read about it, change its skin and confirm. **Back** or **Escape** returns to the main menu. The opening story plays before the hall only the first time. To see the story again, choose **Replay story** on the main menu.
+Each run starts in the castle's great hall, where all six characters stand: **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage) and **Golemancer** (focus, magic damage). Walk with **WASD** or the arrows, stand by one and press **Enter** to read about it, change its skin and confirm. **Back** or **Escape** returns to the main menu. Walk out of the doorway on the left to the **Hall of Glory**, where clicking the golden statue (or pressing **Enter** in front of it) shows your Accomplishments; walk back through the doorway or press **Escape** to return. The opening story plays before the hall only the first time. To see the story again, choose **Replay story** on the main menu.
 
 **Rage** (Warrior)
 
