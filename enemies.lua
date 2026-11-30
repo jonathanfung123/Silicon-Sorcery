@@ -3,6 +3,7 @@
 -- `waveSize`, `toSpawn`, `screenWidth`, `screenHeight` and `cyborgAnimation` from main.lua.
 
 local C = require 'constants'
+local Records = require 'records'
 local Boss = require 'boss'
 local Levels = require 'levels'
 local Vampire = require 'vampire'
@@ -174,6 +175,7 @@ function Enemies.updateShooter(e, dt, speed)
                 dy = math.sin(a),
                 damage = e.damage,
                 level = e.level,
+                kind = e.kind,
             })
         end
     end
@@ -187,7 +189,7 @@ function Enemies.updateShots(dt)
 
         local golem = Golems.touching(shot.x, shot.y, C.ENEMY_SHOT_RADIUS)
         if getDistance(player.x, player.y, shot.x, shot.y) < player.radius + C.ENEMY_SHOT_RADIUS then
-            hurtPlayer(shot.damage, shot.level)
+            hurtPlayer(shot.damage, shot.level, nil, shot)
             table.remove(enemyShots, i)
         elseif golem then               -- golems block shots too
             Golems.hurt(golem, shot.damage)
@@ -226,6 +228,7 @@ end
 function Enemies.spawn(kind, x, y, level)
     local enemyType = C.ENEMY_TYPES[kind]
     level = level or 1
+    Records.monster(kind, level, "seen")
     local power = Levels.list[level]
     local newEnemy = {
         kind = kind,
@@ -277,6 +280,7 @@ function Enemies.throwBoulder(tank, x, y)
         y = y or player.y,
         damage = tank.damage * C.BOULDER_DAMAGE_MULT,
         level = tank.level,
+        kind = tank.kind,
         timer = 0,
     })
 end
@@ -287,7 +291,7 @@ function Enemies.updateBoulders(dt)
         rock.timer = rock.timer + dt
         if rock.timer >= C.BOULDER_FLIGHT_TIME then
             if getDistance(player.x, player.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then
-                hurtPlayer(rock.damage, rock.level)
+                hurtPlayer(rock.damage, rock.level, nil, rock)
             end
             for _, g in ipairs(Golems.list()) do
                 if getDistance(g.x, g.y, rock.x, rock.y) < C.BOULDER_BLAST_RADIUS then Golems.hurt(g, rock.damage) end

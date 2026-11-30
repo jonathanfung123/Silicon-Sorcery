@@ -54,8 +54,9 @@ function Desert.initMummy(e)
 end
 
 local function explode(x, y, damage, level)
+    local source = { kind = "mummy", level = level }
     if distanceTo({ x = x, y = y }) < C.MUMMY_BLAST_RADIUS + player.radius / 2 then
-        hurtPlayer(damage, level)
+        hurtPlayer(damage, level, nil, source)
     end
     table.insert(blasts, { x = x, y = y, radius = C.MUMMY_BLAST_RADIUS,
                            timer = C.PORTAL_BLAST_TIME, color = { 1, 0.45, 0.1 } })
@@ -110,7 +111,7 @@ local function emerge(worm)
     table.insert(enemies, worm)
     Arenas.addHole(worm.x, worm.y)
     if distanceTo(worm) < C.WORM_STRIKE_RADIUS + player.radius then
-        hurtPlayer(worm.damage, worm.level)
+        hurtPlayer(worm.damage, worm.level, nil, worm)
     end
     table.insert(blasts, { x = worm.x, y = worm.y, radius = C.WORM_STRIKE_RADIUS,
                            timer = C.PORTAL_BLAST_TIME, color = { 0.8, 0.65, 0.35 } })
@@ -123,7 +124,7 @@ local function updateWorms(dt)
         local e = enemies[i]
         if e.kind == "worm" and (e.stunTimer or 0) <= 0 then
             e.time = e.time + dt
-            if distanceTo(e) < e.radius + player.radius then hurtPlayer(e.damage, e.level) end
+            if distanceTo(e) < e.radius + player.radius then hurtPlayer(e.damage, e.level, nil, e) end
             if e.time >= C.WORM_UP_TIME then
                 table.remove(enemies, i)
                 burrow(e)
