@@ -133,7 +133,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mos
 | Wizard | A fireball every 0.5 s (AS), 1x M |
 | Gunslinger | Not automatic: see Gunslinger weapons below |
 | Brawler | A punch every 0.25 s (AS), 0.9x P, reach 50, 80° arc. Every third punch does double damage and knocks back. The dash hits everything it passes for 2x P, and you can't be hit while charging |
-| Warrior | A swing every 0.7 s (AS), 2.5x P, reach 80, 120° arc, with knockback |
+| Warrior | A swing every 0.7 s (AS), 2.5x P, reach 80, 120° arc, with knockback, in a combo of three: a forehand, a backhand, then a heavy overhead slash for 1.6x the damage, reach 96 and a 70° arc that knocks back further. The combo starts over after 1.5 s without a swing and at the start of each round |
 | Ranger | An arrow every 0.5 s (AS), 1x P. Arrows fly faster than bullets |
 | Golemancer | A magic orb every 0.5 s (AS), 1x M |
 | Priest | Not aimed: a holy beam to the closest enemy within 320 hits it every 1 s (AS) for 1x M. Each extra projectile adds a beam to the next closest enemy |
@@ -216,7 +216,7 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 | Ground Slam | Active | 8 (AS) | Radius 130: 4x P and a 60% slow for 3 s |
 | War Cry | Active | 12 (AS) | 5 s of 30% damage reduction and +30% swing speed. Goes out with a roar and a shockwave (for show, it hits nothing), and embers rise while it lasts |
 | Deflect | Passive | - | Swings and Whirlwind destroy enemy shots in their area |
-| Whirling Backswing | Passive | - | Every third swing is a full circle |
+| Whirling Backswing | Passive | - | The third swing of the combo is a full circle instead of the heavy slash |
 | Bloodthirst | Passive | - | Heal 2 per kill |
 | Juggernaut | Passive | - | +40 armor, and 10% of your armor counts as physical power |
 | Celestial Cloak, Portal Jump | Passive | - | As for the Wizard (offered to the Warrior as ordinary skills) |

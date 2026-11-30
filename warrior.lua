@@ -17,7 +17,14 @@ local SWING_REACH = 80              -- from the player to an enemy's edge (pixel
 local SWING_ARC = math.rad(120)
 local KNOCKBACK = 25                -- pixels; tanks and bosses don't budge
 local SWING_SHOW_TIME = 0.22        -- how long a swing is drawn, and can deflect shots
-local BACKSWING_EVERY = 3           -- Whirling Backswing: every third swing is a full circle
+local COMBO = 3                     -- swings in the combo; the last is a heavy overhead slash
+local COMBO_RESET = 1.5             -- seconds without a swing before the combo starts over
+local HEAVY_DAMAGE_MULT = 1.6       -- the heavy slash, against an ordinary swing
+local HEAVY_ARC = math.rad(70)
+local HEAVY_REACH_MULT = 1.2
+local HEAVY_KNOCKBACK = 45
+local HEAVY_SHOW_TIME = 0.3
+-- Whirling Backswing: the combo's last swing is a full circle instead of the heavy slash
 
 local WHIRLWIND_TIME = 2
 local WHIRLWIND_TICK = 0.25         -- seconds between hits while spinning
@@ -66,12 +73,32 @@ local ARM_REST = math.rad(72)
 local GRIP = 15                     -- pixels from the middle of the sword image to the hand
 
 local EYES = { { 14.5, 9.5 }, { 17.5, 9.5 } }
+
+-- The Original skin is drawn from sprites/warrior_sheet.png (made by tools/warrior_sheet.py),
+-- sword and all: a row for each way it faces, a 64x64 cell for each frame
+local SHEET = "sprites/warrior_sheet.png"
+local SHEET_FOR = "sprites/warrior.png"     -- the skin it replaces
+local SHEET_CELL = 64
+local SHEET_ORIGIN_X, SHEET_ORIGIN_Y = 32, 36       -- the cell pixel at the Warrior's position
+local SHEET_ROWS = { S = 0, SE = 1, E = 2, NE = 3, N = 4 }
+local SHEET_FRAMES = { "idle", "walk1", "walk2", "swing1a", "swing1b", "swing1c",
+                       "swing2a", "swing2b", "swing2c", "swing3a", "swing3b", "swing3c", "swing3d" }
+-- The eight ways to face, clockwise from east: the row drawn, and 1 or -1 to mirror it
+local OCTANTS = { { "E", 1 }, { "SE", 1 }, { "S", 1 }, { "SE", -1 },
+                  { "E", -1 }, { "NE", -1 }, { "N", 1 }, { "NE", 1 } }
+-- Where the eyes are in a cell, for each row that shows the face
+local SHEET_EYES = { S = { { 29.5, 31.5 }, { 34.5, 31.5 } }, SE = { { 31.5, 31.5 }, { 36.5, 31.5 } },
+                     E = { { 35.5, 31.5 } } }
+local WINDUP_SHOW = 0.1             -- seconds before a swing that it is drawn winding up
+local HEAVY_WINDUP_SHOW = 0.25      -- the heavy slash raises the sword for longer
 local SKIN_EYES = { black_knight = { { 14, 10.5 }, { 18, 10.5 } } }
 
 Warrior.WARCRY_REDUCTION = 0.3
 
 local damageEnemy, getPower         -- from main.lua
 local swordImage
+local sheet, sheetQuads             -- the Original skin's sheet, and its quads by row and frame
+local drewSheet = false             -- whether the hero being drawn came from the sheet
 local swing = nil                   -- the swing being shown: angle, arc, reach, timer
 local wave = nil                    -- the Cleaving Wave being shown
 local cryAge = nil                  -- seconds since War Cry went out, while its shockwave shows
@@ -81,6 +108,19 @@ function Warrior.setup(deps)
     damageEnemy, getPower = deps.damageEnemy, deps.getPower
     swordImage = love.graphics.newImage("sprites/sword.png")
     swordImage:setFilter("nearest", "nearest")
+    if love.filesystem.getInfo(SHEET) then
+        sheet = love.graphics.newImage(SHEET)
+        sheet:setFilter("linear", "linear")         -- sharpened by Anim.crisp
+        local w, h = sheet:getDimensions()
+        sheetQuads = {}
+        for row, r in pairs(SHEET_ROWS) do
+            sheetQuads[row] = {}
+            for i, name in ipairs(SHEET_FRAMES) do
+                sheetQuads[row][name] = love.graphics.newQuad((i - 1) * SHEET_CELL, r * SHEET_CELL,
+                    SHEET_CELL, SHEET_CELL, w, h)
+            end
+        end
+    end
     rageFont = love.graphics.newFont(96)
 end
 
@@ -99,6 +139,8 @@ function Warrior.reset()
     wave = nil
     cryAge = nil
     player.ironSkinTimer = 0        -- ready again each round
+    player.swingCount = 0           -- the combo starts over
+    player.swingIdle = 0
     player.cleaveCount = 0
     player.whirlwindTimer = 0
     player.whirlwindTick = 0
@@ -262,9 +304,23 @@ function Warrior.drawEyes()
     if not Warrior.raging() then return end
     local skin = Skins.equipped("Warrior")
     local glow = 0.8 + 0.2 * math.sin(love.timer.getTime() * 11)
+    local eyes, inSpace = skin and SKIN_EYES[skin.id] or EYES, Anim.inSpriteSpace
+    if drewSheet then
+        local row, mirror = Warrior.sheetFacing()
+        eyes = SHEET_EYES[row]
+        if not eyes then return end         -- facing away
+        inSpace = function(_, scale, draw)
+            love.graphics.push()
+            love.graphics.translate(player.x, player.y)
+            love.graphics.scale(mirror * scale, scale)
+            love.graphics.translate(-SHEET_ORIGIN_X, -SHEET_ORIGIN_Y)
+            draw()
+            love.graphics.pop()
+        end
+    end
 
-    Anim.inSpriteSpace(player, 1.5, function()
-        for _, eye in ipairs(skin and SKIN_EYES[skin.id] or EYES) do
+    inSpace(player, 1.5, function()
+        for _, eye in ipairs(eyes) do
             local x, y = eye[1], eye[2]
             love.graphics.setBlendMode("add")
             love.graphics.setColor(1, 0, 0, 0.3 * glow)
@@ -361,13 +417,18 @@ local function hitEnemies(damage, angle, arc, reach, each)
     end
 end
 
-local function knockBack(e)
+local function knockBack(e, distance)
     if e.kind == "tank" or e.kind == "boss" then return end
     local d = distanceTo(e)
+    distance = distance or KNOCKBACK
     if d > 0 then
-        e.x = e.x + (e.x - player.x) / d * KNOCKBACK
-        e.y = e.y + (e.y - player.y) / d * KNOCKBACK
+        e.x = e.x + (e.x - player.x) / d * distance
+        e.y = e.y + (e.y - player.y) / d * distance
     end
+end
+
+local function heavyKnockBack(e)
+    knockBack(e, HEAVY_KNOCKBACK)
 end
 
 -- Deflect: destroys enemy shots inside the area
@@ -455,22 +516,30 @@ end
 function Warrior.swing(angle)
     if player.whirlwindTimer > 0 then return end    -- already spinning
 
-    Sfx.play("swing")
-    local mods = Skills.mods(player, "basic")
-    local arc = SWING_ARC
-    if Skills.find(player, "whirling_backswing") then
-        player.swingCount = player.swingCount + 1
-        if player.swingCount % BACKSWING_EVERY == 0 then
-            -- its own tags are the sword's, so relics still count once
-            mods = Skills.mods(player, "whirling_backswing")
-            arc = 2 * math.pi
-        end
-    end
+    -- which swing of the combo this is, 1 to COMBO
+    if player.swingIdle > COMBO_RESET then player.swingCount = 0 end
+    local step = player.swingCount % COMBO + 1
+    player.swingCount = player.swingCount + 1
+    player.swingIdle = 0
 
-    local reach = SWING_REACH * mods.area
-    hitEnemies(getPower("attack") * SWING_DAMAGE_PCT * mods.damage, angle, arc, reach, knockBack)
+    local mods = Skills.mods(player, "basic")
+    local arc, reachMult, damageMult, push, show = SWING_ARC, 1, 1, knockBack, SWING_SHOW_TIME
+    local spin = step == COMBO and Skills.find(player, "whirling_backswing")
+    if spin then
+        -- its own tags are the sword's, so relics still count once
+        mods = Skills.mods(player, "whirling_backswing")
+        arc = 2 * math.pi
+    elseif step == COMBO then      -- the heavy slash
+        arc, reachMult, damageMult = HEAVY_ARC, HEAVY_REACH_MULT, HEAVY_DAMAGE_MULT
+        push, show = heavyKnockBack, HEAVY_SHOW_TIME
+    end
+    Sfx.play("swing", step == COMBO and not spin and 0.8 or 1)
+
+    local reach = SWING_REACH * reachMult * mods.area
+    hitEnemies(getPower("attack") * SWING_DAMAGE_PCT * damageMult * mods.damage, angle, arc, reach, push)
     deflectShots(angle, arc, reach)
-    swing = { angle = angle, arc = arc, reach = reach, timer = SWING_SHOW_TIME }
+    swing = { angle = angle, arc = arc, reach = reach, timer = show, show = show, step = step,
+              spin = spin or nil }
 
     if Skills.on(player, "cleaving_wave") then
         player.cleaveCount = player.cleaveCount + 1
@@ -554,6 +623,7 @@ end
 
 function Warrior.update(dt)
     updateRage(dt)
+    player.swingIdle = player.swingIdle + dt
     if player.ironSkinTimer > 0 then player.ironSkinTimer = player.ironSkinTimer - dt end
     if wave then
         wave.timer = wave.timer - dt
@@ -596,7 +666,7 @@ end
 
 -- The angle of the blade partway through the swing being shown
 local function bladeAngle()
-    return swing.angle - swing.arc / 2 + swing.arc * (1 - swing.timer / SWING_SHOW_TIME)
+    return swing.angle - swing.arc / 2 + swing.arc * (1 - swing.timer / swing.show)
 end
 
 -- `angle` as the sprite sees it, which may be mirrored
@@ -620,6 +690,60 @@ end
 local function hand(angle, face)
     return player.x + face * (SHOULDER_X + math.cos(angle) * HAND_LENGTH - 16) * 1.5,
            player.y + (SHOULDER_Y + math.sin(angle) * HAND_LENGTH - 16) * 1.5
+end
+
+--
+-- The Original skin, from its sheet
+--
+
+-- The row of the sheet to draw and 1 or -1 to mirror it: toward the swing while one
+-- is shown (round with it, for Whirling Backswing), else toward the cursor
+function Warrior.sheetFacing()
+    local angle = player.rotation or 0
+    if swing and swing.step then
+        angle = swing.angle
+        if swing.spin then angle = angle + 2 * math.pi * (1 - swing.timer / swing.show) end
+    end
+    local i = math.floor((angle % (2 * math.pi)) / (math.pi / 4) + 0.5) % 8 + 1
+    return OCTANTS[i][1], OCTANTS[i][2]
+end
+
+-- The frame for now: the swing being shown, the wind-up just before the next, or
+-- standing and walking
+local function sheetFrame()
+    if swing and swing.step then
+        local through = 1 - swing.timer / swing.show
+        if swing.spin then return "swing1c" end
+        if swing.step == COMBO then return through < 0.35 and "swing3c" or "swing3d" end
+        return (through < 0.45 and "swing%db" or "swing%dc"):format(swing.step)
+    end
+    local interval = Warrior.attackInterval()
+    local left = interval - player.swingIdle
+    local nextStep = player.swingIdle > COMBO_RESET and 1 or player.swingCount % COMBO + 1
+    local heavy = nextStep == COMBO and not Skills.find(player, "whirling_backswing")
+    local lead = math.min(heavy and HEAVY_WINDUP_SHOW or WINDUP_SHOW, interval * 0.4)
+    if left < lead and left > -0.05 and not Levels.frozen(player.status) then
+        if heavy then return left < lead / 2 and "swing3b" or "swing3a" end
+        return nextStep == COMBO and "swing1a" or "swing" .. nextStep .. "a"
+    end
+    local step = Anim.pose(player)
+    if step > 0.35 then return "walk1" elseif step < -0.35 then return "walk2" end
+    return "idle"
+end
+
+-- Draws the hero from the sheet if it is the Original Warrior with the sword in hand,
+-- in the current color. False if it should be drawn the usual way instead.
+function Warrior.drawSprite(sprite)
+    drewSheet = sheet ~= nil and sprite.path == SHEET_FOR and player.weapon == "sword"
+        and player.whirlwindTimer <= 0
+    if not drewSheet then return false end
+    local row, mirror = Warrior.sheetFacing()
+    local quad = sheetQuads[row][sheetFrame()]
+    Anim.crisp(sheet, function()
+        love.graphics.draw(sheet, quad, player.x, player.y, 0, 1.5 * mirror, 1.5,
+            SHEET_ORIGIN_X, SHEET_ORIGIN_Y)
+    end)
+    return true
 end
 
 function Warrior.draw()
@@ -651,7 +775,7 @@ function Warrior.draw()
         drawSword(spin, reach)
         drawSword(spin + math.pi, reach)
     elseif swing then
-        local fade = swing.timer / SWING_SHOW_TIME
+        local fade = swing.timer / swing.show
         love.graphics.setColor(0.9, 0.95, 1, 0.4 * fade)
         if swing.arc >= 2 * math.pi then
             love.graphics.circle("fill", player.x, player.y, swing.reach)
@@ -660,6 +784,17 @@ function Warrior.draw()
                 swing.angle - swing.arc / 2, swing.angle + swing.arc / 2)
         end
         love.graphics.setColor(1, 1, 1, 1)
+        if swing.step == COMBO and not swing.spin then      -- the heavy slash lands
+            local t = 1 - fade
+            local d = swing.reach * 0.7
+            love.graphics.setColor(1, 0.95, 0.85, 0.8 * fade)
+            love.graphics.setLineWidth(3)
+            love.graphics.circle("line", player.x + math.cos(swing.angle) * d,
+                player.y + math.sin(swing.angle) * d, 8 + 26 * t)
+            love.graphics.setLineWidth(1)
+            love.graphics.setColor(1, 1, 1, 1)
+        end
+        if drewSheet then return end        -- the sheet has the blade and its streak
         local at = bladeAngle()
         -- the bright edge trailing the blade
         love.graphics.setColor(1, 1, 1, 0.85 * fade)
@@ -673,7 +808,7 @@ function Warrior.draw()
         local size = swing.reach / 68
         love.graphics.draw(swordImage, hx + math.cos(at) * GRIP * size, hy + math.sin(at) * GRIP * size,
             at + math.rad(45), size, size, 16, 16)
-    elseif player.weapon == "sword" then
+    elseif player.weapon == "sword" and not drewSheet then
         -- at rest in the hand, tipped up and outward
         local _, face = Anim.pose(player)
         local hx, hy = hand(ARM_REST, face)

@@ -98,7 +98,7 @@ local function sprite(path, nearest)
     image:setFilter(nearest and "nearest" or "linear", nearest and "nearest" or "linear")
     local grid = anim8.newGrid(32, 32, image:getDimensions())
     Anim.register(image, path)
-    return { image = image, animation = anim8.newAnimation(grid('1-2', 1, '1-2', 2), 0.2) }
+    return { image = image, path = path, animation = anim8.newAnimation(grid('1-2', 1, '1-2', 2), 0.2) }
 end
 
 -- Call after the save folder has been named

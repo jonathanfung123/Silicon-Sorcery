@@ -2653,7 +2653,8 @@ function sim.newPlayer()
         warCryTimer = 0,
         whirlwindTimer = 0,
         whirlwindTick = 0,
-        swingCount = 0,         -- for Whirling Backswing
+        swingCount = 0,         -- swings in the sword combo so far
+        swingIdle = 0,          -- seconds since the last swing
         ironSkinTimer = 0,      -- time until Iron Skin can block again
         cleaveCount = 0,        -- for Cleaving Wave
         -- Brawler
@@ -4125,8 +4126,10 @@ function sim.drawHero()
     -- the Gunslinger's sheet shows whichever weapon is in hand
     local look = Gun.equipped() and Gun.look()
     if look then sprite = playerSprites[player.spriteKey .. "_" .. look] or sprite end
-    -- a swing or punch moves the sprite's own arm
-    Anim.draw(player, sprite.image, 1.5, Warrior.armPose() or Brawler.armPose(sprite.image))
+    -- the Warrior's sheet has the sword in hand; otherwise a swing or punch moves the sprite's own arm
+    if not Warrior.drawSprite(sprite) then
+        Anim.draw(player, sprite.image, 1.5, Warrior.armPose() or Brawler.armPose(sprite.image))
+    end
     love.graphics.setColor(1, 1, 1, 1)
     Warrior.drawEyes()                  -- red while raging
     drawSmoke()
