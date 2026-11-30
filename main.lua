@@ -192,6 +192,7 @@ local function damageEnemy(index, amount, stat, raw)
         score = score + 1
         Records.addKill(player.class.id)
         Records.monster(e.kind, e.level, "killed")
+        Warrior.onKill()                -- counted while raging
         -- Bloodthirst
         if player.killHeal > 0 and player.hp > 0 then
             player.hp = math.min(player.maxHp, player.hp + player.killHeal)
@@ -227,7 +228,7 @@ local function getDamageReduction()
     if player.cloakActive then r = r + C.CLOAK_REDUCTION end
     if player.portalBuffTimer > 0 then r = r + C.PORTAL_REDUCTION end
     if player.warCryTimer > 0 then r = r + Warrior.WARCRY_REDUCTION end
-    r = r + Warrior.damageReduction()       -- Last Stand
+    r = r + Warrior.damageReduction()       -- Last Stand and Berserk
     r = r + player.relicBonus.damageReduction
     return math.min(0.95, r)
 end
@@ -246,8 +247,40 @@ local function loseHealth(damage)
         player.mana = player.mana - fromMana
         damage = damage - fromMana
     end
+    damage = Warrior.capDamage(damage)      -- Rage: never below 1 health
     player.hp = player.hp - damage
     return damage
+end
+
+-- Smoke Bomb: true while monsters can't find the player
+local function untargetable()
+    return player.smokeTimer > 0
+end
+
+-- Smoke Bomb: grey puffs drifting around the player, thinning as it wears off
+local function drawSmoke()
+    if not untargetable() then return end
+    local t, fade = love.timer.getTime(), math.min(1, player.smokeTimer / 0.5)
+    for i = 1, 7 do
+        local a = i * 0.9 + t * 0.6
+        local d = 14 + 6 * math.sin(t * 1.7 + i)
+        love.graphics.setColor(0.65, 0.65, 0.7, 0.35 * fade)
+        love.graphics.circle("fill", player.x + math.cos(a) * d, player.y + math.sin(a) * d, 16 + 3 * math.sin(t * 2 + i * 1.3))
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+-- Smoke Bomb: once a round, the first drop below half health vanishes the player
+local function checkSmokeBomb()
+    if player.smokeUsed or player.hp <= 0 or player.hp >= player.maxHp * C.SMOKE_BOMB_BELOW
+        or not Skills.on(player, "smoke_bomb") then return end
+    player.smokeUsed = true
+    player.smokeTimer = C.SMOKE_BOMB_TIME
+    player.status = Levels.newStatus()      -- cleanses every effect
+    for _, e in ipairs(enemies) do e.melee = nil end    -- punches already winding up miss
+    table.insert(blasts, { x = player.x, y = player.y, radius = 70,
+                           timer = 0.25, color = { 0.7, 0.7, 0.75 } })
+    Sfx.play("explosion", 1.6)
 end
 
 -- The number, red flash and grunt that go with any health lost
@@ -274,6 +307,8 @@ local function updateStatus(dt)
         showPlayerDamage(damage)
         Warrior.addRage()
         Vampire.onPlayerDamaged(damage)
+        checkSmokeBomb()
+        if untargetable() then break end    -- the smoke cleansed the rest
     end
     if Levels.frozen(player.status) then player.dashing = false end
 end
@@ -282,7 +317,7 @@ end
 -- `attacker` is the enemy that touched the player, if one did. `source` is the kind and
 -- level of whatever sent a shot, rock or blast, for the record of what killed you.
 local function hurtPlayer(amount, level, attacker, source)
-    if player.invulnTimer > 0 then return end
+    if player.invulnTimer > 0 or untargetable() then return end
     if Warrior.blocks() then        -- Iron Skin: no damage and no monster effect
         player.invulnTimer = C.PLAYER_INVULN_TIME
         return
@@ -305,6 +340,7 @@ local function hurtPlayer(amount, level, attacker, source)
     if attacker then Vampire.onHit(attacker) end
     Vampire.onPlayerDamaged(damage)
     if player.class.id == "brawler" then Brawler.onHurt() end
+    checkSmokeBomb()
  
     -- The hit that breaks the cloak is still reduced; the cloak fades 1 second later
     if player.cloakActive and not player.cloakExpiring then
@@ -1179,9 +1215,6 @@ local skillEffects = {
         player.regen = 0
         addDamageMult(C.SOUL_SIPHON_DAMAGE_MULT)
     end,
-    ricochet = function()
-        player.weapon = "gun" -- basic attack becomes bullets
-    end,
     bloodthirst = function()
         player.killHeal = 2
     end,
@@ -1645,6 +1678,7 @@ local function startRound()
     end
     player.status = Levels.newStatus()      -- effects don't carry into the next round
     player.lastHurtBy = nil
+    player.smokeUsed, player.smokeTimer = false, 0     -- Smoke Bomb is ready again
     bossSlain = false
     toSpawn = waveSize
     Boss.startRound(round)
@@ -2458,6 +2492,9 @@ function resetGame()
         rageCharge = 0,         -- Warrior's Rage (see warrior.lua)
         rageTime = 0,
         rageDuration = 0,
+        rageKills = 0,          -- monsters killed during this Rage
+        smokeTimer = 0,         -- Smoke Bomb: seconds left untargetable
+        smokeUsed = false,      -- ...set off already this round
         rageLockout = 0,
         rageAge = 0,
  
@@ -2670,6 +2707,7 @@ function love.gameplay(dt)
     if player.invulnTimer > 0 then
         player.invulnTimer = player.invulnTimer - dt
     end
+    if player.smokeTimer > 0 then player.smokeTimer = math.max(0, player.smokeTimer - dt) end
  
     Arenas.update(dt, player)
     updateStatus(dt)
@@ -3707,7 +3745,8 @@ local function drawScreen()
     elseif status.shock > 0 then tr, tg, tb = 1, 0.95, 0.35
     elseif status.poison > 0 then tr, tg, tb = 0.5, 1, 0.45
     elseif status.slow > 0 then tr, tg, tb = 0.7, 0.85, 1 end
-    love.graphics.setColor(tr, tg * (1 - 0.8 * flash), tb * (1 - 0.8 * flash), 1)
+    -- Smoke Bomb: faded out while hidden
+    love.graphics.setColor(tr, tg * (1 - 0.8 * flash), tb * (1 - 0.8 * flash), untargetable() and 0.35 or 1)
     local sprite = playerSprites[player.spriteKey]
     -- the Gunslinger's sheet shows whichever weapon is in hand
     local look = Gun.equipped() and Gun.look()
@@ -3716,6 +3755,7 @@ local function drawScreen()
     Anim.draw(player, sprite.image, 1.5, Warrior.armPose() or Brawler.armPose(sprite.image))
     love.graphics.setColor(1, 1, 1, 1)
     Warrior.drawEyes()                  -- red while raging
+    drawSmoke()
     Anim.drawWeapon(Bow.equipped() and Bow.pull() or 0, Gun.equipped() and { Gun.muzzle() } or nil)
     Bow.draw()
     Bow.drawRain()

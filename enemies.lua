@@ -162,7 +162,8 @@ function Enemies.updateShooter(e, dt, speed)
 
     if not e.entered or e.kind ~= "shooter" then return end
     e.fireTimer = e.fireTimer - dt
-    if e.fireTimer <= 0 then
+    -- Smoke Bomb: it holds fire while it can't see the player
+    if e.fireTimer <= 0 and not (target == player and player.smokeTimer > 0) then
         e.fireTimer = C.SHOOTER_FIRE_INTERVAL
         local aim = math.atan2(target.y - e.y, target.x - e.x)
         for i = 1, Enemies.shotCount(round) do
@@ -315,7 +316,7 @@ function Enemies.updateTanks(dt)
             e.onScreen = e.onScreen or (e.x >= 0 and e.x <= screenWidth and e.y >= 0 and e.y <= screenHeight)
             if e.onScreen then
                 e.throwTimer = e.throwTimer - dt
-                if e.throwTimer <= 0 then
+                if e.throwTimer <= 0 and player.smokeTimer <= 0 then     -- not into Smoke Bomb
                     e.throwTimer = C.TANK_THROW_INTERVAL_MIN
                         + math.random() * (C.TANK_THROW_INTERVAL_MAX - C.TANK_THROW_INTERVAL_MIN)
                     Enemies.throwBoulder(e)

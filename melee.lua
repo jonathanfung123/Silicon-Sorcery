@@ -35,7 +35,8 @@ function Melee.update(dt, hurt)
         elseif (e.stunTimer or 0) > 0 then
             e.melee = nil               -- a stun breaks the wind-up
         elseif not m then
-            if within(e, C.ENEMY_PUNCH_START) then
+            -- Smoke Bomb: no wind-up at a player it can't see
+            if within(e, C.ENEMY_PUNCH_START) and player.smokeTimer <= 0 then
                 e.melee = { phase = "windup", time = C.ENEMY_WINDUP }
             else
                 local g = golemNear(e, C.ENEMY_PUNCH_START)

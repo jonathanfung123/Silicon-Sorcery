@@ -197,12 +197,18 @@ local function explode(g)
         local reach = g.radius + e.radius
         if (e.x - g.x)^2 + (e.y - g.y)^2 < reach * reach then
             local marks = e.marks or 0
+            local perMark = g.perMark
             if marks > 0 then
-                e.marks, e.markTime = nil, nil
+                -- Marksman: harder detonations, and a chance the marks stay
+                local marksman = Skills.find(player, "marksman")
+                if marksman then perMark = perMark * (1 + C.MARKSMAN_MARK_DAMAGE) end
+                if not (marksman and math.random() < C.MARKSMAN_KEEP_CHANCE) then
+                    e.marks, e.markTime = nil, nil
+                end
                 table.insert(pops, { x = e.x, y = e.y, radius = e.radius, marks = marks, age = 0 })
                 detonated = true
             end
-            damageEnemy(i, g.damage + marks * g.perMark, "physical")
+            damageEnemy(i, g.damage + marks * perMark, "physical")
         end
     end
     if detonated then Sfx.play("emp", 1.8) end

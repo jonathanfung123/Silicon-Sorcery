@@ -162,16 +162,14 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 | EMP Blast | Active | 9.5 (AS) | Radius 140: 1.5x P, stuns for 1.5 s (bosses half) and destroys enemy shots |
 | Rail Laser | Active | 4.9 (AS) | A wide beam to the screen edge, 8x P to everything in line |
 | Pulse Cannon | Passive | - | 25% less damage. Bullets split into 2 fireballs on hit |
-| Rapid-fire Boots | Mastery | dash | Dash cooldown is divided by attack speed; each dash fires 2 bullets at the closest enemy |
 | Ricochet | Mastery | - | Bullets bounce to up to 2 more enemies at half damage |
 | Gunsmith | Mastery | - | Both weapons reload 25% faster |
 | Machine Gun | Mastery | - | After Gunsmith. Upgrades the gun; closes Siege Launcher |
 | Siege Launcher | Mastery | - | After Gunsmith. Upgrades the grenade launcher; closes Machine Gun |
 | Turret Upgrade | Mastery | - | Needs Auto Turret. The turret has 50% more health and fires every 0.3 s |
 | Grenade Turret | Mastery | - | After Turret Upgrade. A second turret lobs a shell every 2.5 s at the most marked monster (5 marks needed on tanks and bosses) |
-| Reinforced Bullets | Mastery | - | +60 armor, and a quarter of your armor counts as physical power |
-| Titanium Bioskeleton | Mastery | - | +30% damage reduction, +50 max HP, and 10 physical power for every skill you have when you take it, counting this one but not your starting skill |
-| Overclocked Servos | Mastery | - | +100% attack speed and +100% move speed |
+| Marksman | Mastery | - | Detonated marks deal 50% more damage, and each detonation has a 30% chance to leave the marks in place |
+| Smoke Bomb | Mastery | - | Once per round, dropping below 50% health cleanses your status effects and makes you untargetable for 2 s: monsters hold their attacks and touching you does no harm |
 
 ### Brawler (190 HP, 40 armor)
 
@@ -184,8 +182,8 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 | Shockwave Combo | Passive | - | Every third punch also hits radius 80 for 1.5x P |
 | Hydraulic Arms | Mastery | - | Punches reach 35% farther and knock back twice as far |
 | Reactive Plating | Mastery | - | When hit, bursts radius 90 for 2x P, at most once a second |
-| Titanium Bioskeleton | Mastery | - | As for the Gunslinger |
-| Overclocked Servos | Mastery | - | As for the Gunslinger |
+| Titanium Bioskeleton | Mastery | - | +30% damage reduction, +50 max HP, and 10 physical power for every skill you have when you take it, counting this one but not your starting skill |
+| Overclocked Servos | Mastery | - | +100% attack speed and +100% move speed |
 
 ### Warrior (220 HP, 50 armor)
 
@@ -199,14 +197,14 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 | Bloodthirst | Passive | - | Heal 2 per kill |
 | Juggernaut | Passive | - | +40 armor, and 10% of your armor counts as physical power |
 | Celestial Cloak, Portal Jump | Passive | - | As for the Wizard (offered to the Warrior as ordinary skills) |
-| Titanium Bioskeleton, Overclocked Servos | Passive | - | As for the Gunslinger (offered as ordinary skills) |
+| Titanium Bioskeleton, Overclocked Servos | Passive | - | As for the Brawler (offered as ordinary skills) |
 | Executioner | Mastery | - | Double damage to enemies below 30% health |
 | Iron Skin | Mastery | 8 (fixed) | Blocks one hit completely, including its monster effect. Not sped up by attack or cast speed; ready at each new round |
-| Last Stand | Mastery | - | Below 35% health: 30% damage reduction and +30% swing speed |
-| Cleaving Wave | Mastery | - | Every fourth swing sends a wave 260 long and 70 wide for 2x P |
+| Last Stand | Mastery | - | After Carnage. Below 35% health: 30% damage reduction and 30% more damage |
+| Cleaving Wave | Mastery | - | Every fourth swing sends a wave 260 long and 70 wide for 2x P, destroying enemy shots in its path |
 | Berserk | Mastery | - | While Rage builds, each point on the meter gives 1% more damage and 0.5% damage reduction (see Rage below) |
 | Undying Rage | Mastery | - | Needs Berserk. Rage lasts 15 s instead of 7 |
-| Vampirism | Mastery | - | 2% lifesteal (see Lifesteal below) |
+| Vampirism | Mastery | - | 3% lifesteal (see Lifesteal below) |
 | Carnage | Mastery | - | For every 10 health you are missing: +1% attack speed and +1 physical power |
 
 ### Ranger (150 HP, 5% critical strike chance)
@@ -371,8 +369,10 @@ Every Warrior has it from the start. Each hit dealt or taken, including poison a
 
 - move twice as fast
 - 50% more attack speed
-- 30% damage reduction
+- can't drop below 1 health
 - double damage
+
+When Rage ends, the Warrior restores 1% of max health for each monster killed during it.
 
 Flame erupts around the Warrior, whose eyes glow red, and fire surrounds them until it ends. Afterwards the Warrior is exhausted for 5 seconds and the meter can't fill. A round that ends during Rage empties the meter, with no wait.
 

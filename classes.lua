@@ -42,10 +42,9 @@ Classes.byId = {
         sprite = "Cybernetic",
         skillGroups = { "Cybernetic" },
         fillSkillChoices = true,    -- offer 2 skills from the one group
-        masteries = { "rapid_boots", "overclocked_servos", "ricochet", "reinforced_bullets", "titanium_bio",
+        masteries = { "ricochet", "marksman", "smoke_bomb",
                       "gunsmith", "machine_gun", "siege_launcher", "turret_upgrade", "grenade_turret" },
-        masteryParents = { overclocked_servos = "rapid_boots", titanium_bio = "reinforced_bullets",
-                           machine_gun = "gunsmith", siege_launcher = "gunsmith",
+        masteryParents = { machine_gun = "gunsmith", siege_launcher = "gunsmith",
                            grenade_turret = "turret_upgrade" },
         -- the turret path only opens once the Auto Turret skill is learned
         masteryRequires = { turret_upgrade = "auto_turret" },
@@ -102,7 +101,7 @@ Classes.byId = {
         name = "Warrior",
         weapon = "sword",
         masteries = { "cleaving_wave", "executioner", "iron_skin", "last_stand", "berserk", "undying_rage", "vampirism", "carnage" },
-        masteryParents = { executioner = "cleaving_wave", last_stand = "iron_skin", undying_rage = "berserk" },
+        masteryParents = { executioner = "cleaving_wave", last_stand = "carnage", undying_rage = "berserk" },
         sprite = "Warrior",
         -- "Shared" is the skills from other pools that don't shoot (see skills.lua)
         skillGroups = { "Warrior", "Shared" },
