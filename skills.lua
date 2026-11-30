@@ -102,7 +102,7 @@ Skills.list = {
     { id = "auto_turret", weapon = "gun", name = "Auto Turret", short = "Turret", pool = "Cybernetic", type = "active",
       cooldown = 11, speedStat = "attackSpeed", tags = { "projectile", "physical", "cooldown", "ranged" },
       text = "A little machine unfolds at your feet.",
-      desc = "Drop a turret that shoots the nearest enemy until monsters destroy it. Casting again replaces it." },
+      desc = "Drop a turret that shoots the nearest enemy until monsters destroy it. Its shots leave gun marks. Casting again replaces it." },
     { id = "emp_blast", brawler = true, name = "EMP Blast", short = "EMP", pool = "Cybernetic", type = "active",
       cooldown = 9.5, speedStat = "attackSpeed", tags = { "physical", "area", "cooldown", "melee" },
       text = "Static crackles across your plating.",
@@ -128,6 +128,14 @@ Skills.list = {
       tags = {},
       text = "Something much heavier unfolds from your shoulder.",
       desc = "Your grenade launcher holds 6 shells with harder, wider explosions." },
+    { id = "turret_upgrade", weapon = "gun", name = "Turret Upgrade", pool = "Cybernetic", type = "passive", icon = "up",
+      tags = {},
+      text = "You bolt on armor and a faster feed.",
+      desc = "Your Auto Turret has 50% more health and fires faster, so it marks faster too." },
+    { id = "grenade_turret", weapon = "gun", name = "Grenade Turret", pool = "Cybernetic", type = "passive", icon = "burst",
+      tags = {},
+      text = "A second little machine unfolds beside the first.",
+      desc = "A grenade turret joins your Auto Turret and lobs shells at marked monsters, detonating the marks." },
     { id = "ricochet", name = "Ricochet", pool = "Cybernetic", type = "passive",
       tags = { "projectile", "physical", "ranged" },
       text = "Your rounds learn to find a second target.",
@@ -384,6 +392,9 @@ end
 
 function Skills.parentsMet(player, id)
     if Skills.closedBy(player, id) then return false end
+    -- some also need a skill learned first (see masteryRequires in classes.lua)
+    local needed = (player.class.masteryRequires or {})[id]
+    if needed and not Skills.find(player, needed) then return false end
     local parents = (player.class.masteryParents or {})[id]
     if not parents then return true end
     if type(parents) == "string" then return Skills.find(player, parents) ~= nil end

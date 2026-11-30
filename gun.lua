@@ -177,6 +177,18 @@ local function lob(aimX, aimY, spec)
     Sfx.play("launch", spec == C.GUNS.siege and 0.8 or 1)
 end
 
+-- The grenade turret's shell, which follows the monster it was lobbed at. `mods`
+-- are the Auto Turret's.
+function Gun.lobTurret(fromX, fromY, target, mods)
+    local spec = C.GUNS.launcher
+    local unit = getPower("attack") * C.PROJECTILES.bullet.pct * mods.damage
+    table.insert(grenades, {
+        fromX = fromX, fromY = fromY, x = target.x, y = target.y, follow = target, age = 0,
+        radius = spec.blast * mods.area, damage = unit * spec.damage, perMark = unit * spec.perMark,
+    })
+    Sfx.play("launch", 1.35)
+end
+
 local function explode(g)
     local detonated = false
     -- backwards, since a kill removes the enemy
@@ -202,6 +214,7 @@ local function updateGrenades(dt)
     for i = #grenades, 1, -1 do
         local g = grenades[i]
         g.age = g.age + dt
+        if g.follow and g.follow.enemy_hp > 0 then g.x, g.y = g.follow.x, g.follow.y end
         if g.age >= C.GRENADE_FLIGHT then
             table.remove(grenades, i)
             explode(g)

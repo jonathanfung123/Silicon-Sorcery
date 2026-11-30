@@ -151,7 +151,7 @@ Tanks and bosses are never knocked back.
 
 Grenades arc up to 300 toward the cursor, pass over monsters and explode where they land. Your character holds whichever weapon is in hand, and the Machine Gun and Siege Launcher look different again, in every Gunslinger skin.
 
-**Mark and detonate.** Each bullet that hits a monster leaves a mark on it, up to 10, shown as pips overhead; they fade 4 s after the last hit. A grenade that catches a marked monster detonates them, adding the launcher's bonus for each (5x for all 10, or 7x with the Siege Launcher). Early on, it takes about two grenades to kill an ordinary monster, or one if it is marked. So tag a crowd with a bullet each and finish them with one grenade, or empty the gun into a tough target and swap while it reloads.
+**Mark and detonate.** Each bullet from your gun or Auto Turret that hits a monster leaves a mark on it, up to 10, shown as pips overhead; they fade 4 s after the last hit. A grenade that catches a marked monster detonates them, adding the launcher's bonus for each (5x for all 10, or 7x with the Siege Launcher). Early on, it takes about two grenades to kill an ordinary monster, or one if it is marked. So tag a crowd with a bullet each and finish them with one grenade, or empty the gun into a tough target and swap while it reloads.
 
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
@@ -167,6 +167,8 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 | Gunsmith | Mastery | - | Both weapons reload 25% faster |
 | Machine Gun | Mastery | - | After Gunsmith. Upgrades the gun; closes Siege Launcher |
 | Siege Launcher | Mastery | - | After Gunsmith. Upgrades the grenade launcher; closes Machine Gun |
+| Turret Upgrade | Mastery | - | Needs Auto Turret. The turret has 50% more health and fires every 0.3 s |
+| Grenade Turret | Mastery | - | After Turret Upgrade. A second turret lobs a shell every 2.5 s at the most marked monster (5 marks needed on tanks and bosses) |
 | Reinforced Bullets | Mastery | - | +60 armor, and a quarter of your armor counts as physical power |
 | Titanium Bioskeleton | Mastery | - | +30% damage reduction, +50 max HP, and 10 physical power for every skill you have when you take it, counting this one but not your starting skill |
 | Overclocked Servos | Mastery | - | +100% attack speed and +100% move speed |

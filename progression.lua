@@ -186,6 +186,8 @@ function Progression.draw(player, x, y, width, height)
             for _, p in ipairs(hoveredNode.parents) do table.insert(names, p.def.name) end
             if hoveredNode.closedBy then
                 note = "Closed: you took " .. hoveredNode.closedBy .. "."
+            elseif hoveredNode.needsSkill then
+                note = "Learn the " .. hoveredNode.needsSkill .. " skill first."
             elseif #names > 0 then
                 note = "Take " .. (#names == 1 and names[1]
                     or table.concat(names, ", ", 1, #names - 1) .. " or " .. names[#names]) .. " first."

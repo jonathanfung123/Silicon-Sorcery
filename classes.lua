@@ -43,9 +43,12 @@ Classes.byId = {
         skillGroups = { "Cybernetic" },
         fillSkillChoices = true,    -- offer 2 skills from the one group
         masteries = { "rapid_boots", "overclocked_servos", "ricochet", "reinforced_bullets", "titanium_bio",
-                      "gunsmith", "machine_gun", "siege_launcher" },
+                      "gunsmith", "machine_gun", "siege_launcher", "turret_upgrade", "grenade_turret" },
         masteryParents = { overclocked_servos = "rapid_boots", titanium_bio = "reinforced_bullets",
-                           machine_gun = "gunsmith", siege_launcher = "gunsmith" },
+                           machine_gun = "gunsmith", siege_launcher = "gunsmith",
+                           grenade_turret = "turret_upgrade" },
+        -- the turret path only opens once the Auto Turret skill is learned
+        masteryRequires = { turret_upgrade = "auto_turret" },
         -- the gun fork: taking one of these closes the other
         masteryExclusive = { machine_gun = "siege_launcher", siege_launcher = "machine_gun" },
     },

@@ -16,6 +16,9 @@ local MasteryTree = {}
 local DISC_RADIUS = 240
 local RING_STEP = 92            -- distance between a node and the next one along its branch
 local NODE_RADIUS, ROOT_RADIUS = 27, 19
+local CROWDED_LEAVES = 6        -- with this many branch ends, the rings go further out
+local CROWDED_RINGS = { 104, 196 }
+local CROWDED_SIZE = 0.74       -- ...and the nodes are drawn smaller
 local PANEL_W, PANEL_GAP = 264, 20
 local TOP = 82                  -- top of the board
 local BUTTON_H = 50
@@ -35,6 +38,7 @@ local nodes, byId = {}, {}      -- every mastery of the class, in its list order
 local root = { ox = 0, oy = 0 }
 local choices, heading = {}, ""
 local selectable = {}           -- open nodes, then the button: what A / D cycle through
+local crowded                   -- a tree with many branches (see placeAll)
 local selected = 1
 local hover                     -- the node under the mouse, open or not
 local altChoice, altLabel       -- the "learn an active skill instead" button, if offered
@@ -64,9 +68,12 @@ local function placeAll(rootChildren, converging)
     -- at a shared node they stay in a narrower fan, so the joining edges don't cross the board.
     local span = math.min(2 * math.pi, total * (converging and math.pi / 3 or 2 * math.pi / 3))
 
+    crowded = total >= CROWDED_LEAVES
+
     local function place(n, depth, first)
         local angle = -math.pi / 2 + span * (first + n.leaves / 2 - total / 2) / total
-        n.ox, n.oy = math.cos(angle) * RING_STEP * depth, math.sin(angle) * RING_STEP * depth
+        local out = crowded and CROWDED_RINGS[depth] or RING_STEP * depth
+        n.ox, n.oy = math.cos(angle) * out, math.sin(angle) * out
         local at = first
         for _, c in ipairs(n.children) do
             place(c, depth + 1, at)
@@ -104,6 +111,8 @@ function MasteryTree.prepare(newClass, isTaken)
                     children = {}, taken = isTaken(id) }
         local rival = (class.masteryExclusive or {})[id]
         if rival and not n.taken and isTaken(rival) then n.closedBy = Skills.byId[rival].name end
+        local needed = (class.masteryRequires or {})[id]
+        if needed and not n.taken and not isTaken(needed) then n.needsSkill = Skills.byId[needed].name end
         table.insert(nodes, n)
         byId[id] = n
     end
@@ -344,12 +353,12 @@ local function drawEdge(n, from, time)
 end
 
 local function nodeSize()
-    return view and view.size or 1
+    return view and view.size or crowded and CROWDED_SIZE or 1
 end
 
 -- On the pause screen, where lines run close, names get a dark patch to sit on
 local function labelBacking(text, x, y)
-    if not view then return end
+    if not (view or crowded) then return end
     local font = love.graphics.getFont()
     local w, lines = font:getWrap(text, 150)
     local r, g, b, a = love.graphics.getColor()
@@ -468,6 +477,8 @@ local function drawPanel()
     text(smallFont, s == "locked" and LOCKED_TEXT or WHITE, status, 0.85)
     if entry.closedBy then
         text(smallFont, LOCKED_TEXT, "Closed: you took " .. entry.closedBy .. ".")
+    elseif entry.needsSkill then
+        text(smallFont, LOCKED_TEXT, "Learn the " .. entry.needsSkill .. " skill first.")
     elseif s == "locked" and #entry.parents > 0 then
         local names, anyTaken = {}, false
         for _, p in ipairs(entry.parents) do
@@ -560,7 +571,8 @@ function MasteryTree.drawPreview(previewClass, x, y, w, h, mouseX, mouseY)
     local textW = 200
     local treeW = w - textW - 20
     local parents = previewClass.masteryParents or {}
-    local found = MasteryTree.drawMini(function(id) return parents[id] == nil end,
+    local requires = previewClass.masteryRequires or {}
+    local found = MasteryTree.drawMini(function(id) return parents[id] == nil and requires[id] == nil end,
         x + treeW / 2, y + h / 2, treeW, h, mouseX, mouseY)
 
     local tx, ty = x + treeW + 20, y + 10
@@ -578,7 +590,9 @@ function MasteryTree.drawPreview(previewClass, x, y, w, h, mouseX, mouseY)
         return
     end
     text(titleFont, OPEN, found.def.name)
-    if #found.parents == 0 then
+    if found.needsSkill then
+        text(smallFont, LOCKED_TEXT, "Needs the " .. found.needsSkill .. " skill")
+    elseif #found.parents == 0 then
         text(smallFont, WHITE, "No prerequisite", 0.75)
     else
         local names = {}

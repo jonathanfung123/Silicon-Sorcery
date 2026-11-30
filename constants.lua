@@ -327,6 +327,11 @@ C.GOLEM_BOLT_RADIUS = 5
 C.GOLEM_SWING_TIME = 0.2
 C.TURRET_LURE_RANGE = 260          -- monsters this close to the turret, and closer to it than to you, go for it
 C.TURRET_HP_PCT = 0.6              -- the Auto Turret's health, as a share of the player's max
+-- The turret masteries
+C.TURRET_UPGRADE_HP = 1.5          -- x the turret's health
+C.TURRET_UPGRADE_INTERVAL = 0.3    -- seconds between its shots, from 0.4
+C.GRENADE_TURRET_INTERVAL = 2.5    -- seconds between its grenades
+C.GRENADE_TURRET_TOUGH_MARKS = 5   -- it lets this many build on a tank or boss first
 C.GOLEM_INVULN_TIME = 0.3          -- after an enemy's hit
 C.EMPOWERED_CORES_DAMAGE = 0.25    -- Empowered Cores: more golem damage
 C.GOLEM_MAX = 4                    -- golems out at once, of any kinds

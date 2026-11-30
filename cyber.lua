@@ -33,11 +33,13 @@ local LASER_SHOW_TIME = 0.2
 local BLAST_TIME = 0.25                 -- matches the blast fade in main.lua
 
 local damageEnemy, getPower             -- from main.lua
+local mark, lob                         -- gun.lua's Gun.mark and Gun.lobTurret, handed in
 local rockets, turretShots = {}, {}
 local turret, beam = nil, nil
 
 function Cyber.setup(deps)
     damageEnemy, getPower = deps.damageEnemy, deps.getPower
+    mark, lob = deps.mark, deps.lob
 end
 
 -- Clears everything, for a new run
@@ -138,6 +140,7 @@ end
 function Cyber.castAutoTurret()
     -- one at a time: casting again replaces it with a fresh one here
     local hp = player.maxHp * C.TURRET_HP_PCT
+    if Skills.find(player, "turret_upgrade") then hp = hp * C.TURRET_UPGRADE_HP end
     turret = { x = player.x, y = player.y, radius = TURRET_RADIUS, timer = 0, angle = 0,
                hp = hp, maxHp = hp, invuln = 0, flash = 0, isTurret = true }
 end
@@ -227,11 +230,45 @@ local function fireTurret()
     return true
 end
 
+-- The grenade turret stands beside the gun turret and shares its fate
+local function grenadeSpot()
+    local side = turret.x > screenWidth - 60 and -34 or 34
+    return turret.x + side, turret.y
+end
+
+-- The marked monster with the most to detonate; tanks and bosses are left to build up
+local function grenadeTarget()
+    local best, most = nil, 0
+    for _, e in ipairs(enemies) do
+        local marks = e.marks or 0
+        local tough = e.kind == "tank" or e.kind == "boss"
+        if marks > most and not offScreen(e) and (not tough or marks >= C.GRENADE_TURRET_TOUGH_MARKS) then
+            best, most = e, marks
+        end
+    end
+    return best
+end
+
+local function updateGrenadeTurret(dt)
+    if not (turret and Skills.find(player, "grenade_turret")) then return end
+    turret.lobTimer = (turret.lobTimer or C.GRENADE_TURRET_INTERVAL / 2) - dt
+    if turret.lobTimer > 0 then return end
+    local target = grenadeTarget()
+    if not target then return end       -- it waits, ready, for a mark
+    local x, y = grenadeSpot()
+    turret.lobAngle = math.atan2(target.y - y, target.x - x)
+    lob(x, y, target, Skills.mods(player, "auto_turret"))
+    turret.lobTimer = C.GRENADE_TURRET_INTERVAL
+end
+
 local function updateTurret(dt)
+    updateGrenadeTurret(dt)
     if turret then
         turret.timer = turret.timer - dt
         -- with nothing to shoot it stays ready
-        if turret.timer <= 0 and fireTurret() then turret.timer = TURRET_INTERVAL end
+        if turret.timer <= 0 and fireTurret() then
+            turret.timer = Skills.find(player, "turret_upgrade") and C.TURRET_UPGRADE_INTERVAL or TURRET_INTERVAL
+        end
         turret.invuln = turret.invuln - dt
         turret.flash = turret.flash - dt
     end
@@ -241,7 +278,10 @@ local function updateTurret(dt)
         s.x = s.x + math.cos(s.angle) * TURRET_SHOT_SPEED * dt
         s.y = s.y + math.sin(s.angle) * TURRET_SHOT_SPEED * dt
         local hit = touching(s, TURRET_SHOT_RADIUS)
-        if hit then damageEnemy(hit, s.damage, "physical") end
+        if hit then
+            mark(enemies[hit])          -- for a grenade to detonate
+            damageEnemy(hit, s.damage, "physical")
+        end
         if hit or offScreen(s) then table.remove(turretShots, i) end
     end
 end
@@ -259,7 +299,25 @@ end
 -- Drawing ---------------------------------------------------------------------
 --
 
+local function drawGrenadeTurret()
+    local x, y = grenadeSpot()
+    local angle = turret.lobAngle or -math.pi / 2
+    love.graphics.setColor(0.16, 0.2, 0.12, 1)
+    love.graphics.circle("fill", x, y + 3, 12)
+    love.graphics.setColor(0.35, 0.55, 0.25, 1)
+    love.graphics.setLineWidth(2)
+    love.graphics.circle("line", x, y + 3, 12)
+    love.graphics.setLineWidth(11)      -- a stubby mortar tube
+    love.graphics.line(x, y, x + math.cos(angle) * 9, y - 8 + math.sin(angle) * 5)
+    love.graphics.setColor(0.08, 0.1, 0.06, 1)
+    love.graphics.circle("fill", x + math.cos(angle) * 9, y - 8 + math.sin(angle) * 5, 5)
+    love.graphics.setColor(1, 0.75, 0.25, 1)
+    love.graphics.circle("fill", x, y + 6, 3)
+    love.graphics.setLineWidth(1)
+end
+
 function Cyber.draw()
+    if turret and Skills.find(player, "grenade_turret") then drawGrenadeTurret() end
     if turret then
         love.graphics.setColor(0.2, 0.22, 0.28, 1)
         if turret.flash > 0 then love.graphics.setColor(0.7, 0.15, 0.12, 1) end
