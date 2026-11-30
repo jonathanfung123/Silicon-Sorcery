@@ -31,6 +31,7 @@ local Gun = require 'gun'
 local Controls = require 'controls'
 local Replay = require 'replay'
 local Online = require 'online'
+local Heroes = require 'heroes'
 local sim = { accumulator = 0, wait = 0 }   -- the fixed steps, and replay's pacing
 local Sorcery = require 'sorcery'
 local Golems = require 'golems'
@@ -394,6 +395,7 @@ local function addProjectile(kind, x, y, angle, speed, radius, damageMult, extra
         damagePct = proj.pct * damageMult,
     }
     for k, v in pairs(extra or {}) do b[k] = v end
+    b.owner = Heroes.current()      -- whose stats and skills it hits with
     table.insert(bullets, b)
 end
  
@@ -2500,6 +2502,16 @@ function love.load(args)
 end
  
 --Resets everything that changes during a run
+-- The parts that keep something about each hero (see heroes.lua)
+for _, part in ipairs({ Warrior, Brawler, Bow, Gun, Cyber, Golems, Sorcery, Priest, Arenas, Foes }) do
+    Heroes.register(part)
+end
+Heroes.register({
+    export = function() return { arrowPatches, shootTimer, ignoreDash, strikes } end,
+    import = function(s) arrowPatches, shootTimer, ignoreDash, strikes = s[1], s[2], s[3], s[4] end,
+    fresh = function() return { {}, 0, false, {} } end,
+})
+
 function resetGame()
     Replay.finish()
     Controls.clear()
@@ -2599,6 +2611,7 @@ function resetGame()
         status = Levels.newStatus(),  -- poison, burn, shock, freeze and slow
         class = Classes.byId.wizard,  -- replaced by the intro choice
     }
+    Heroes.setup(player)
  
     -- Lists to keep track of all active objects on screen
     enemies = {}
@@ -2884,39 +2897,11 @@ function sim.updateSkillEffects(dt)
     Cyber.update(dt)
 end
 
--- One step of a fight
-function sim.stepGame(dt)
-    for _, event in ipairs(Controls.events()) do sim.applyEvent(event[1], event[2]) end
-    if player.hp <= 0 and player.extraLife then useExtraLife() end
-    if player.hp <= 0 then
-        local by = player.lastHurtBy
-        if by then Records.monster(by.kind, by.level, "deaths") end
-        Records.save()
-        Replay.save()
-        love.update = love.gameover
-        return
-    end
-    if Brawler.holdFrame(dt) then return end    -- Final Smash: everything stops as it lands
-    -- a boss next in line makes an entrance first
-    if toSpawn > 0 and spawnQueue[#spawnQueue] == "boss" and not BossEntrance.active() then
-        BossEntrance.start(levelQueue[#levelQueue])
-        Bow.cancel()
-    end
-    if BossEntrance.active() then
-        watchEntrance(dt)
-        return
-    end
-    BossEntrance.update(dt)                      -- the crater it left fades away
- 
+-- One hero's timers, and everything their skills leave running
+function sim.heroTimers(dt)
     if not Levels.frozen(player.status) then
         playerSprites[player.spriteKey].animation:update(dt)
     end
-    fireballAnimation:update(dt)
-    arrowAnimation:update(dt)
-    orbAnimation:update(dt)
-    giantFireballAnimation:update(dt)
-    bigHurtyAnimation:update(dt)
- 
     -- Update the hit flash timer
     if player.hitFlashTimer > 0 then
         player.hitFlashTimer = player.hitFlashTimer - dt
@@ -2934,12 +2919,12 @@ function sim.stepGame(dt)
  
     Arenas.update(dt, player)
     sim.updateSkillEffects(dt)
-    updateBlasts(dt)
-    Effects.update(dt)
+end
+
+-- One hero's regeneration, aim, walk and dash
+function sim.heroMove(dt)
     if player.portalBuffTimer > 0 then player.portalBuffTimer = player.portalBuffTimer - dt end
-    
-    updateDamageNumbers(dt)
-    
+
     -- Health regeneration, but none while a portal waits, or standing about would heal fully
     if player.regen > 0 and not Skills.on(player, "soul_siphon") and not Portal.isOpen() then
         player.hp = math.min(player.maxHp, player.hp + player.regen * dt)
@@ -3037,7 +3022,77 @@ function sim.stepGame(dt)
     -- Keep player on screen
     player.x = math.max(0, math.min(player.x, screenWidth - player.radius))
     player.y = math.max(0, math.min(player.y, screenHeight - player.radius))
+
+    -- how they are walking, for grunts that cut them off
+    player.walkX, player.walkY = moveX * moveSpeed, moveY * moveSpeed
+end
+
+-- One hero's golems, beams and attacks
+function sim.heroAttacks(dt)
+    local mouseX, mouseY = Controls.aim()
+    Golems.update(dt)
+    Priest.update(dt)                      -- the scepter does its own attacking
  
+    -- Automatic attack toward the mouse: a punch, a sword swing, or a shot
+    shootTimer = shootTimer + dt
+    local isSword = player.weapon == "sword"
+    local isFists = player.weapon == "fists"
+    local interval = isSword and Warrior.attackInterval() or isFists and Brawler.attackInterval()
+        or C.BASE_SHOOT_RATE / (player.attackSpeed + Golems.attackSpeedBonus())   -- Wind Golem
+    Bow.update(dt, looseArrows)            -- the bow does its own shooting
+    Gun.update(dt, mouseX, mouseY)         -- ...and so do the Gunslinger's weapons
+    if not leftShoots() and shootTimer >= interval and not Levels.frozen(player.status)
+        and not Brawler.charging() and not Sorcery.rooted() and player.weapon ~= "scepter" then
+        shootTimer = 0
+ 
+        local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
+        Anim.attack(player)
+        if isSword then
+            Warrior.swing(aimAngle)
+        elseif isFists then
+            Brawler.punch(aimAngle)
+        else
+            fireVolley(aimAngle, 1)
+        end
+    end
+end
+
+-- One step of a fight
+function sim.stepGame(dt)
+    for _, event in ipairs(Controls.events()) do sim.applyEvent(event[1], event[2]) end
+    if player.hp <= 0 and player.extraLife then useExtraLife() end
+    if player.hp <= 0 then
+        local by = player.lastHurtBy
+        if by then Records.monster(by.kind, by.level, "deaths") end
+        Records.save()
+        Replay.save()
+        love.update = love.gameover
+        return
+    end
+    if Brawler.holdFrame(dt) then return end    -- Final Smash: everything stops as it lands
+    -- a boss next in line makes an entrance first
+    if toSpawn > 0 and spawnQueue[#spawnQueue] == "boss" and not BossEntrance.active() then
+        BossEntrance.start(levelQueue[#levelQueue])
+        Bow.cancel()
+    end
+    if BossEntrance.active() then
+        watchEntrance(dt)
+        return
+    end
+    BossEntrance.update(dt)                      -- the crater it left fades away
+ 
+    fireballAnimation:update(dt)
+    arrowAnimation:update(dt)
+    orbAnimation:update(dt)
+    giantFireballAnimation:update(dt)
+    bigHurtyAnimation:update(dt)
+ 
+    Heroes.each(function() sim.heroTimers(dt) end)
+    updateBlasts(dt)
+    Effects.update(dt)
+    updateDamageNumbers(dt)
+    Heroes.each(function() sim.heroMove(dt) end)
+
     Pickups.update(dt)
  
     -- Spawn the rest of this wave
@@ -3072,7 +3127,7 @@ function sim.stepGame(dt)
     end
  
     -- Enemy movement
-    local playerVX, playerVY = moveX * moveSpeed, moveY * moveSpeed
+    local playerVX, playerVY = player.walkX, player.walkY
     for i = #enemies, 1, -1 do
         local e = enemies[i]
         e.animation:update(dt)
@@ -3127,7 +3182,7 @@ function sim.stepGame(dt)
     -- Punches, and bats touching
     Melee.update(dt, hurtPlayer)
     for _, e in ipairs(enemies) do Anim.update(e, dt, e.lure and e.lure.x or player.x) end
-    Anim.update(player, dt, mouseX)
+    Heroes.each(function() Anim.update(player, dt, (Controls.aim())) end)
 
     Enemies.updateShots(dt)
     Enemies.updateTanks(dt)
@@ -3136,36 +3191,14 @@ function sim.stepGame(dt)
     Desert.update(dt)
     Foes.update(dt)
     Enemies.updateBoulders(dt)
-    Golems.update(dt)
-    Priest.update(dt)                      -- the scepter does its own attacking
     Gold.update(dt)
- 
-    -- Automatic attack toward the mouse: a punch, a sword swing, or a shot
-    shootTimer = shootTimer + dt
-    local isSword = player.weapon == "sword"
-    local isFists = player.weapon == "fists"
-    local interval = isSword and Warrior.attackInterval() or isFists and Brawler.attackInterval()
-        or C.BASE_SHOOT_RATE / (player.attackSpeed + Golems.attackSpeedBonus())   -- Wind Golem
-    Bow.update(dt, looseArrows)            -- the bow does its own shooting
-    Gun.update(dt, mouseX, mouseY)         -- ...and so do the Gunslinger's weapons
-    if not leftShoots() and shootTimer >= interval and not Levels.frozen(player.status)
-        and not Brawler.charging() and not Sorcery.rooted() and player.weapon ~= "scepter" then
-        shootTimer = 0
- 
-        local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
-        Anim.attack(player)
-        if isSword then
-            Warrior.swing(aimAngle)
-        elseif isFists then
-            Brawler.punch(aimAngle)
-        else
-            fireVolley(aimAngle, 1)
-        end
-    end
- 
+    Heroes.each(function() sim.heroAttacks(dt) end)
+
     -- Movement of bullets + enemy collision
+    local mine = Heroes.current()
     for b_idx = #bullets, 1, -1 do
         local b = bullets[b_idx]
+        Heroes.use(b.owner)
  
         if b.kind == "giant_fireball" then
             -- Move, but never past the point the mouse was at
@@ -3304,6 +3337,8 @@ function sim.stepGame(dt)
         end
     end
  
+    Heroes.use(mine)
+
     -- Killing the boss ends the fight, whatever is left of its escorts
     if bossSlain and player.hp > 0 then dismissEscorts() end
 

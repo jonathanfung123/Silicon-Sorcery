@@ -372,4 +372,17 @@ function Cyber.state()
     return { rockets = #rockets, turretShots = #turretShots, turret = turret, beam = beam }
 end
 
+-- One hero's rockets and turret (see heroes.lua)
+function Cyber.export()
+    return { rockets, turretShots, turret, beam }
+end
+
+function Cyber.import(s)
+    rockets, turretShots, turret, beam = s[1], s[2], s[3], s[4]
+end
+
+function Cyber.fresh()
+    return { {}, {} }
+end
+
 return Cyber

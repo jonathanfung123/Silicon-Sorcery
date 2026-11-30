@@ -405,4 +405,17 @@ function Sorcery.draw()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
+-- What is under way for one hero (see heroes.lua)
+function Sorcery.export()
+    return { meteors, bombs, fires, purge, siphon, stance, wave }
+end
+
+function Sorcery.import(s)
+    meteors, bombs, fires, purge, siphon, stance, wave = s[1], s[2], s[3], s[4], s[5], s[6], s[7]
+end
+
+function Sorcery.fresh()
+    return { {}, {}, {}, 0 }
+end
+
 return Sorcery

@@ -457,4 +457,17 @@ function Arenas.isDark(round)
     return Arenas.themes[Arenas.forRound(round)].dark == true
 end
 
+-- How the map is treating one hero (see heroes.lua)
+function Arenas.export()
+    return { slideX, slideY, cooldown }
+end
+
+function Arenas.import(s)
+    slideX, slideY, cooldown = s[1], s[2], s[3]
+end
+
+function Arenas.fresh()
+    return { 0, 0, 0 }
+end
+
 return Arenas

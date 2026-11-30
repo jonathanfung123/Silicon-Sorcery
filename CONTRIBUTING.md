@@ -25,6 +25,13 @@ mouse are fine here.
 If a screen changes something that matters in a fight (as moving skills between buttons
 does), record it too, with `Controls.press` or `Replay.menu`.
 
+## State about the player
+
+Online will have two heroes, and `player` is switched between them (`heroes.lua`). A
+module that keeps something about the player in its own locals (a swing in flight, a list
+of golems) needs `export`, `import` and `fresh`, and to be registered in `main.lua`.
+Otherwise the two heroes share it.
+
 ## Checking it
 
 ```sh

@@ -414,4 +414,17 @@ function Priest.draw()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
+-- One hero's beams, angels and Smites (see heroes.lua)
+function Priest.export()
+    return { targets, beamTimer, beamFlash, angels, smites, repentTimer, flight }
+end
+
+function Priest.import(s)
+    targets, beamTimer, beamFlash, angels, smites, repentTimer, flight = s[1], s[2], s[3], s[4], s[5], s[6], s[7]
+end
+
+function Priest.fresh()
+    return { {}, 0, 0, {}, {}, 0, 0 }
+end
+
 return Priest

@@ -184,4 +184,17 @@ function Bow.draw()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
+-- What is in flight for one hero (see heroes.lua)
+function Bow.export()
+    return { rains }
+end
+
+function Bow.import(s)
+    rains = s[1]
+end
+
+function Bow.fresh()
+    return { {} }
+end
+
 return Bow

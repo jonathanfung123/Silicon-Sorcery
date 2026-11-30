@@ -689,4 +689,17 @@ function Brawler.draw()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
+-- What is under way for one hero (see heroes.lua)
+function Brawler.export()
+    return { punch, smash, holding, retry, dashHits }
+end
+
+function Brawler.import(s)
+    punch, smash, holding, retry, dashHits = s[1], s[2], s[3], s[4], s[5]
+end
+
+function Brawler.fresh()
+    return { nil, nil, nil, 0, {} }
+end
+
 return Brawler

@@ -528,4 +528,17 @@ function Golems.draw()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
+-- One hero's golems (see heroes.lua)
+function Golems.export()
+    return { list, bolts }
+end
+
+function Golems.import(s)
+    list, bolts = s[1], s[2]
+end
+
+function Golems.fresh()
+    return { {}, {} }
+end
+
 return Golems

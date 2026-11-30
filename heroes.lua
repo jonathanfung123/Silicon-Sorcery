@@ -1,0 +1,78 @@
+-- The heroes in a run: one when playing alone, two online. Nearly all of the game is
+-- written about "the player", the global `player`, so instead of passing heroes around,
+-- whoever's turn it is becomes `player`, along with whatever each module keeps to itself
+-- about them (a sword swing in flight, golems, a turret and so on).
+--
+-- A part with such state has:
+--   export()     the state, as a list
+--   import(s)    puts a list back
+--   fresh()      the state of a hero who has done nothing yet, without side effects
+
+local Heroes = {}
+
+local parts = {}
+local list = {}             -- { player, states }
+local current = 1
+
+function Heroes.register(part)
+    table.insert(parts, part)
+end
+
+-- A new run, with one hero
+function Heroes.setup(first)
+    list = { { player = first, states = {} } }
+    current = 1
+    player = first
+end
+
+-- Another hero joins; the one whose turn it is stays
+function Heroes.add(newcomer)
+    local entry = { player = newcomer, states = {} }
+    for i, part in ipairs(parts) do entry.states[i] = part.fresh() end
+    table.insert(list, entry)
+    return #list
+end
+
+-- Takes a hero out again (one who isn't having their turn)
+function Heroes.remove(n)
+    if n == current or not list[n] then return end
+    table.remove(list, n)
+    if current > n then current = current - 1 end
+end
+
+function Heroes.count()
+    return #list
+end
+
+-- Whose turn it is
+function Heroes.current()
+    return current
+end
+
+function Heroes.get(n)
+    return list[n] and list[n].player
+end
+
+-- Makes hero `n` the player
+function Heroes.use(n)
+    if n == current or not list[n] then return end
+    local from, to = list[current], list[n]
+    for i, part in ipairs(parts) do
+        from.states[i] = part.export()
+        part.import(to.states[i])
+    end
+    current = n
+    player = to.player
+end
+
+-- Runs `fn` once as each hero, in the same order on both computers, then goes back
+function Heroes.each(fn)
+    local was = current
+    for n = 1, #list do
+        Heroes.use(n)
+        fn(n)
+    end
+    Heroes.use(was)
+end
+
+return Heroes

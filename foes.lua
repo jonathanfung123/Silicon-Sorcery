@@ -372,4 +372,17 @@ function Foes.draw()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
+-- When a puddle can next catch one hero (see heroes.lua)
+function Foes.export()
+    return { cooldowns }
+end
+
+function Foes.import(s)
+    cooldowns = s[1]
+end
+
+function Foes.fresh()
+    return { {} }
+end
+
 return Foes

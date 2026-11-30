@@ -435,4 +435,17 @@ function Gun.drawHud(y, screenWidth)
     shadowed("Shift: " .. name(other) .. " (" .. waiting .. ")", x + w + 8, 200, "left")
 end
 
+-- What is in flight for one hero (see heroes.lua)
+function Gun.export()
+    return { grenades, pops }
+end
+
+function Gun.import(s)
+    grenades, pops = s[1], s[2]
+end
+
+function Gun.fresh()
+    return { {}, {} }
+end
+
 return Gun

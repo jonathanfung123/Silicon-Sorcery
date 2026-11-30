@@ -685,4 +685,17 @@ function Warrior.draw()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
+-- What is in flight for one hero (see heroes.lua)
+function Warrior.export()
+    return { swing, wave, cryAge }
+end
+
+function Warrior.import(s)
+    swing, wave, cryAge = s[1], s[2], s[3]
+end
+
+function Warrior.fresh()
+    return {  }
+end
+
 return Warrior
