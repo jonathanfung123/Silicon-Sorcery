@@ -60,6 +60,7 @@ local function shoot(e, angle)
         dy = math.sin(angle),
         damage = e.damage / Boss.TYPE.damage,    -- one grunt hit
         level = e.level,
+        kind = e.kind,
     })
 end
 

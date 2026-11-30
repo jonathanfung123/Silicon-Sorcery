@@ -191,6 +191,7 @@ local function damageEnemy(index, amount, stat, raw)
         Sfx.play(e.kind == "boss" and "bossDeath" or "death", e.kind == "tank" and 0.75 or 1)
         score = score + 1
         Records.addKill(player.class.id)
+        Records.monster(e.kind, e.level, "killed")
         -- Bloodthirst
         if player.killHeal > 0 and player.hp > 0 then
             player.hp = math.min(player.maxHp, player.hp + player.killHeal)
@@ -278,8 +279,9 @@ local function updateStatus(dt)
 end
  
 -- `level` is the attacker's, which decides any effect the hit leaves behind.
--- `attacker` is the enemy that touched the player, if one did.
-local function hurtPlayer(amount, level, attacker)
+-- `attacker` is the enemy that touched the player, if one did. `source` is the kind and
+-- level of whatever sent a shot, rock or blast, for the record of what killed you.
+local function hurtPlayer(amount, level, attacker, source)
     if player.invulnTimer > 0 then return end
     if Warrior.blocks() then        -- Iron Skin: no damage and no monster effect
         player.invulnTimer = C.PLAYER_INVULN_TIME
@@ -291,6 +293,9 @@ local function hurtPlayer(amount, level, attacker)
         * Levels.takenMult(player.status))     -- harder while poisoned or burning
     Brawler.chargeFromHurt(math.min(damage, player.hp))
     damage = loseHealth(damage)
+    source = attacker or source
+    -- poison or burn finishing you off later is put down to this one too
+    if source then player.lastHurtBy = { kind = source.kind, level = source.level } end
     Warrior.addRage()                   -- Berserk
     player.hitFlashTimer = C.HIT_FLASH_TIME
     player.invulnTimer = C.PLAYER_INVULN_TIME
@@ -1639,6 +1644,7 @@ local function startRound()
         levelQueue = Levels.queue(round, waveSize)
     end
     player.status = Levels.newStatus()      -- effects don't carry into the next round
+    player.lastHurtBy = nil
     bossSlain = false
     toSpawn = waveSize
     Boss.startRound(round)
@@ -2621,6 +2627,7 @@ local function useExtraLife()
     player.extraLife = false
     player.hp = player.maxHp * C.EXTRA_LIFE_HP_PCT
     player.status = Levels.newStatus()      -- poison and burn would only finish you off again
+    player.lastHurtBy = nil
     player.invulnTimer = C.EXTRA_LIFE_INVULN_TIME
     enemyShots, boulders = {}, {}
     Desert.reset()
@@ -2633,6 +2640,8 @@ end
 function love.gameplay(dt)
     if player.hp <= 0 and player.extraLife then useExtraLife() end
     if player.hp <= 0 then
+        local by = player.lastHurtBy
+        if by then Records.monster(by.kind, by.level, "deaths") end
         Records.save()
         love.update = love.gameover
         return

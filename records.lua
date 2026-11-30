@@ -4,6 +4,7 @@
 local Classes = require 'classes'
 local Skins = require 'skins'
 local Statue = require 'statue'
+local Bestiary = require 'bestiary'
 
 local Records = {}
 
@@ -24,6 +25,7 @@ local dirty = false
 
 -- Missing or damaged values count as 0
 function Records.load()
+    Bestiary.load()
     local text = love.filesystem.getInfo(FILE) and love.filesystem.read(FILE) or ""
     local saved = {}
     for key, value in text:gmatch("([%a%.]+)=(%d+)") do saved[key] = tonumber(value) end
@@ -32,6 +34,7 @@ function Records.load()
 end
 
 function Records.save()
+    Bestiary.save()
     if not dirty then return end
     local lines = {}
     for _, key in ipairs(KEYS) do
@@ -73,6 +76,12 @@ function Records.addRound(classId)
     runRounds = runRounds + 1
     count(classId, "totalRounds", "bestRounds", runRounds)
     Records.save()
+end
+
+-- The monster record (see bestiary.lua): `stat` is "seen", "killed" or "deaths"
+function Records.monster(kind, level, stat)
+    if Records.disabled then return end
+    Bestiary.add(kind, level, stat)
 end
 
 function Records.get(key)

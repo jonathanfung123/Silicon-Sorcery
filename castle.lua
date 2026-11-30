@@ -2,7 +2,8 @@
 -- read about it in a popup and confirm, and a short scene summons it to the battlefield. It only says which was picked; the order of
 -- CHARACTERS matches the choices in scripts/intro.ink, which decide what follows.
 -- A doorway on the left leads to the achievements room, where a golden statue
--- shows the Accomplishments screen.
+-- shows the Accomplishments screen. Following its carpet off the bottom of the screen
+-- leads on to the Hall of the Fallen, where an altar opens the record of monsters.
 
 local Anim = require 'anim'
 local Classes = require 'classes'
@@ -12,6 +13,7 @@ local C = require 'constants'
 local Sfx = require 'sfx'
 local Statue = require 'statue'
 local Records = require 'records'
+local Fallen = require 'fallen'
 local MasteryTree = require 'masterytree'
 local Gun = require 'gun'
 
@@ -74,6 +76,8 @@ local SCALE = 2.2                       -- characters in the hall
 local DOOR_Y, DOOR_HALF = 320, 52       -- the doorway between the two rooms
 local STATUE_X, STATUE_Y = 400, 402     -- where the statue's feet are
 local PLINTH = { x = 276, y = 398, w = 248, h = 62 }
+local ALTAR = { x = 320, y = 420, w = 160, h = 62 }     -- in the Hall of the Fallen
+local STAIR_HALF = 54                   -- half the width of the way between those two rooms
 
 local BACK = { x = 10, y = 10, w = 84, h = 30 }
 local PANEL = { x = 90, y = 60, w = 620, h = 480 }
@@ -86,10 +90,10 @@ local NEXT = { x = 292, y = 384, w = 32, h = 30 }
 
 local walker            -- you: { x, y, radius, anim }
 local near              -- the character within talking range, or nil
-local room              -- "hall" or "achievements"
-local atStatue          -- standing in front of it
-local overStatue        -- the mouse is on it
-local viewing           -- the Accomplishments screen is up
+local room              -- "hall", "achievements" or "fallen"
+local atStatue          -- standing in front of it, or by the altar
+local overStatue        -- the mouse is on it, or on the altar
+local viewing           -- the room's screen (Accomplishments or the Fallen) is up
 local popup             -- the character whose popup is open, or nil
 local masteryPage       -- the popup's character's mastery tree is shown over it
 local hover             -- the button the mouse is over
@@ -138,7 +142,7 @@ function Castle.popup()
     return popup
 end
 
--- "hall" or "achievements"
+-- "hall", "achievements" or "fallen"
 function Castle.room()
     return room
 end
@@ -183,6 +187,19 @@ local function walk(dt)
                 walker.x, walker.y = spot[1] + dx / d * BLOCK_RADIUS, spot[2] + 22 + dy / d * BLOCK_RADIUS
             end
         end
+    elseif room == "fallen" then
+        -- the altar stands in the open: out by whichever side is nearest
+        local left, right = ALTAR.x - 14, ALTAR.x + ALTAR.w + 14
+        local top, bottom = ALTAR.y - 20, ALTAR.y + ALTAR.h
+        if walker.x > left and walker.x < right and walker.y > top and walker.y < bottom then
+            local toLeft, toRight = walker.x - left, right - walker.x
+            local toTop, toBottom = walker.y - top, bottom - walker.y
+            local nearest = math.min(toLeft, toRight, toTop, toBottom)
+            if nearest == toTop then walker.y = top
+            elseif nearest == toBottom then walker.y = bottom
+            elseif nearest == toLeft then walker.x = left
+            else walker.x = right end
+        end
     else
         -- the statue's plinth stands against the back wall: out by the nearest side
         local left, right = PLINTH.x - 14, PLINTH.x + PLINTH.w + 14
@@ -198,6 +215,18 @@ local function walk(dt)
     walker.y = math.max(WALL + 24, math.min(566, walker.y))
 
     Anim.update(walker, dt, walker.x + x * 100)
+
+    -- down the stairs at the foot of the carpet, and back up through the arch
+    local onStairs = math.abs(walker.x - STATUE_X) < STAIR_HALF
+    if room == "achievements" and y > 0 and walker.y >= 564 and onStairs then
+        room, walker.x, walker.y, atStatue, overStatue = "fallen", 400, WALL + 34, false, false
+        Sfx.play("swoosh", 0.8)
+        return
+    elseif room == "fallen" and y < 0 and walker.y <= WALL + 24 and onStairs then
+        room, walker.x, walker.y, atStatue, overStatue = "achievements", 400, 552, false, false
+        Sfx.play("swoosh", 0.8)
+        return
+    end
 
     -- walking on through the doorway takes you to the other room
     if math.abs(walker.y - DOOR_Y) < DOOR_HALF then
@@ -247,6 +276,9 @@ function Castle.update(dt)
     walk(dt)
     if room == "hall" then
         near = findNear()
+    elseif room == "fallen" then
+        atStatue = math.abs(walker.x - 400) < ALTAR.w / 2 + 50
+            and walker.y > ALTAR.y - 65 and walker.y < ALTAR.y + ALTAR.h + 45
     else
         atStatue = math.abs(walker.x - STATUE_X) < 165 and walker.y < PLINTH.y + PLINTH.h + 45
     end
@@ -285,7 +317,20 @@ function Castle.keypressed(key)
     end
     local confirm = key == "return" or key == "kpenter" or key == "space"
     if viewing then
-        if confirm or key == "escape" or key == "backspace" then viewing = false end
+        if room == "fallen" then
+            if Fallen.keypressed(key) == "close" then viewing = false end
+        elseif confirm or key == "escape" or key == "backspace" then
+            viewing = false
+        end
+        return
+    end
+    if room == "fallen" then
+        if key == "escape" or key == "backspace" then       -- back up to the Hall of Glory
+            room, walker.x, walker.y, atStatue, overStatue = "achievements", 400, 552, false, false
+        elseif (confirm or key == "e") and atStatue and ready() then
+            Fallen.open()
+            openRecords()
+        end
         return
     end
     if room == "achievements" then
@@ -336,14 +381,24 @@ function Castle.mousemoved(x, y)
     for _, button in ipairs(buttons) do
         if inside(x, y, button) then hover = button end
     end
-    overStatue = room == "achievements" and not viewing and onStatue(x, y)
+    if viewing and room == "fallen" then Fallen.mousemoved(x, y) end
+    overStatue = not viewing and (room == "achievements" and onStatue(x, y)
+        or room == "fallen" and inside(x, y, ALTAR))
 end
 
 function Castle.mousepressed(x, y, button)
     if button ~= 1 or not ready() then return end
     if summon then return skipSummon() end
     if viewing then
-        viewing = false
+        if room ~= "fallen" or Fallen.mousepressed(x, y) == "close" then viewing = false end
+        return
+    end
+    if room == "fallen" then
+        if inside(x, y, BACK) then return "back" end
+        if inside(x, y, ALTAR) then
+            Fallen.open()
+            openRecords()
+        end
         return
     end
     if room == "achievements" then
@@ -427,12 +482,13 @@ local function drawShell()
     rect(0, WALL, 800, 6, 0, 0, 0, 0.3)
 end
 
-local function title(text, subtitle)
+local function title(text, subtitle, y)
+    y = y or 50
     love.graphics.setFont(fonts.title)
     color(0, 0, 0, 0.7)
-    love.graphics.printf(text, 2, 52, 800, "center")
+    love.graphics.printf(text, 2, y + 2, 800, "center")
     color(240, 214, 140)
-    love.graphics.printf(text, 0, 50, 800, "center")
+    love.graphics.printf(text, 0, y, 800, "center")
     love.graphics.setFont(fonts.text)
     color(255, 255, 255, 0.75)
     love.graphics.printf(subtitle, 0, 92, 800, "center")
@@ -891,16 +947,130 @@ local function drawYou()
     Anim.draw(walker, travellerImage, 1.6)
 end
 
-local function drawFooter(hint)
+-- `aside` puts the hint at the right, clear of the stairs at the bottom
+local function drawFooter(hint, aside)
     button(BACK, "Back", fonts.text)
     love.graphics.setFont(fonts.text)
-    rect(250, 574, 300, 22, 0, 0, 0, 0.6)
+    local x = aside and 480 or 250
+    rect(x, 574, 300, 22, 0, 0, 0, 0.6)
     color(255, 255, 255)
-    love.graphics.printf(hint, 0, 577, 800, "center")
+    love.graphics.printf(hint, x, 577, 300, "center")
+end
+
+-- The stairs down from the Hall of Glory, at the foot of its carpet
+local function drawStairsDown()
+    local x, w = STATUE_X - STAIR_HALF, STAIR_HALF * 2
+    rect(x - 8, 560, 8, 40, 176, 168, 184)
+    rect(x + w, 560, 8, 40, 176, 168, 184)
+    for i = 0, 3 do                                 -- each step darker than the last
+        local shade = 70 - i * 18
+        rect(x + i * 5, 564 + i * 9, w - i * 10, 9, shade, shade - 4, shade + 10)
+        rect(x + i * 5, 564 + i * 9, w - i * 10, 2, 150 - i * 30, 142 - i * 30, 160 - i * 30)
+    end
+end
+
+local function drawFallenRoom()
+    drawShell()
+    rect(0, 0, 800, 600, 10, 22, 34, 0.5)           -- colder and darker than upstairs
+
+    -- the arch you came down through, and its carpet leading to the altar
+    local x, w = 400 - STAIR_HALF, STAIR_HALF * 2
+    rect(x - 10, 70, w + 20, WALL - 70, 150, 146, 166)
+    rect(x, 80, w, WALL - 80, 8, 6, 14)
+    for i = 0, 4 do rect(x + i * 4, WALL - 10 - i * 11, w - i * 8, 4, 90 - i * 16, 86 - i * 16, 104 - i * 16) end
+    rect(358, WALL, 84, ALTAR.y - WALL + 20, 70, 38, 104)
+    rect(364, WALL, 4, ALTAR.y - WALL + 20, 150, 200, 190)
+    rect(432, WALL, 4, ALTAR.y - WALL + 20, 150, 200, 190)
+
+    -- gravestones down both sides
+    for i, spot in ipairs({ { 120, 230 }, { 210, 330 }, { 105, 450 }, { 215, 520 },
+                            { 680, 230 }, { 590, 330 }, { 695, 450 }, { 585, 520 } }) do
+        local gx, gy = spot[1], spot[2]
+        color(0, 0, 0, 0.35)
+        love.graphics.ellipse("fill", gx, gy + 2, 30, 7)
+        color(112, 116, 128)
+        love.graphics.rectangle("fill", gx - 20, gy - 40, 40, 42, 16, 16)
+        rect(gx - 24, gy - 4, 48, 8, 78, 80, 92)
+        rect(gx - 2, gy - 32, 4, 20, 58, 60, 72)
+        rect(gx - 8, gy - 27, 16, 4, 58, 60, 72)
+        if i % 3 == 0 then rect(gx + 4, gy - 40, 2, 14, 40, 40, 50) end     -- a crack
+    end
+
+    -- green flames
+    for _, spot in ipairs({ { 210, 96 }, { 590, 96 }, { 34, 96 }, { 766, 96 } }) do
+        local fx, fy = spot[1], spot[2]
+        local flicker = love.math.noise(fx, clock * 7)
+        color(90, 255, 200, 0.1 + 0.07 * flicker)
+        love.graphics.circle("fill", fx, fy - 8, 44 + 8 * flicker)
+        rect(fx - 4, fy, 8, 22, 60, 52, 46)
+        rect(fx - 7, fy - 2, 14, 5, 40, 38, 44)
+        local h = math.floor((12 + 10 * flicker) / 4) * 4
+        rect(fx - 6, fy - 2 - h * 0.6, 12, h * 0.6, 30, 140, 120)
+        rect(fx - 4, fy - 2 - h, 8, h * 0.6, 60, 210, 170)
+        rect(fx - 2, fy - 2 - h * 0.7, 4, h * 0.5, 200, 255, 230)
+    end
+end
+
+-- A low stone altar with the book of the fallen open on it
+local function drawAltar(lit)
+    local x, y, w, h = ALTAR.x, ALTAR.y, ALTAR.w, ALTAR.h
+    color(0, 0, 0, 0.4)
+    love.graphics.ellipse("fill", 400, y + h, w / 2 + 18, 12)
+    if lit then
+        color(90, 255, 200, 0.14 + 0.05 * math.sin(clock * 4))
+        love.graphics.ellipse("fill", 400, y + 18, w / 2 + 26, 54)
+    end
+    rect(x, y + 14, w, h - 14, 92, 96, 110)
+    rect(x - 8, y + 8, w + 16, 14, 140, 144, 160)
+    rect(x - 8, y + h - 8, w + 16, 8, 62, 64, 78)
+
+    -- the book
+    color(86, 40, 34)
+    love.graphics.polygon("fill", 352, y - 4, 400, y + 2, 448, y - 4, 454, y + 20, 400, y + 26, 346, y + 20)
+    color(232, 222, 196)
+    love.graphics.polygon("fill", 355, y - 6, 399, y, 399, y + 20, 350, y + 15)
+    love.graphics.polygon("fill", 445, y - 6, 401, y, 401, y + 20, 450, y + 15)
+    for i = 0, 2 do
+        rect(360, y + 1 + i * 5, 32, 1, 120, 100, 80)
+        rect(408, y + 1 + i * 5, 32, 1, 120, 100, 80)
+    end
+
+    -- a candle at either end
+    for _, cx in ipairs({ x + 4, x + w - 12 }) do
+        rect(cx, y - 8, 8, 18, 222, 214, 190)
+        local flicker = love.math.noise(cx, clock * 6)
+        color(120, 255, 200, 0.9)
+        love.graphics.ellipse("fill", cx + 4, y - 14 - flicker * 2, 3, 6 + flicker * 2)
+    end
+
+    -- a skull on the front, and the name
+    color(214, 208, 188)
+    love.graphics.circle("fill", x + 22, y + 37, 9)
+    rect(x + 17, y + 42, 10, 8, 214, 208, 188)
+    rect(x + 16, y + 34, 5, 5, 30, 26, 30)
+    rect(x + 23, y + 34, 5, 5, 30, 26, 30)
+    rect(x + 38, y + 28, w - 48, 22, 30, 34, 42)
+    love.graphics.setFont(fonts.plate)
+    color(180, 255, 225)
+    love.graphics.printf("THE FALLEN", x + 38, y + 30, w - 48, "center")
+end
+
+local function drawFallenHall()
+    drawFallenRoom()
+    -- you stand behind the altar when above it
+    local behind = walker.y < ALTAR.y + 10
+    if behind then drawYou() end
+    drawAltar(overStatue or atStatue)
+    if not behind then drawYou() end
+    title("HALL OF THE FALLEN", "", 24)
+    drawFooter(atStatue and "Press Enter or click the altar" or "Click the altar to see the fallen", true)
+    if viewing then Fallen.draw() end
+    love.graphics.setColor(1, 1, 1, 1)
 end
 
 local function drawAchievements()
     drawTrophyRoom()
+    drawStairsDown()
 
     -- marble plinth with a gold plate
     color(0, 0, 0, 0.35)
@@ -918,7 +1088,7 @@ local function drawAchievements()
     -- the title goes over the statue's glow
     title("HALL OF GLORY", "")
     drawYou()
-    drawFooter((atStatue and "Press Enter or click the statue") or "Click the statue to see your deeds")
+    drawFooter((atStatue and "Press Enter or click the statue") or "Click the statue to see your deeds", true)
     if viewing then Records.draw() end
     love.graphics.setColor(1, 1, 1, 1)
 end
@@ -927,6 +1097,7 @@ end
 function Castle.draw(battlefield)
     if summon then return drawScene(battlefield) end
     if room == "achievements" then return drawAchievements() end
+    if room == "fallen" then return drawFallenHall() end
     drawRoom()
 
     -- back to front, with you among them
