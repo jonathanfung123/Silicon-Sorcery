@@ -2907,6 +2907,13 @@ function love.gameplay(dt)
             -- Remove bullet if it goes off screen, or has flown its range
             if b.x < 0 or b.x > screenWidth or b.y < 0 or b.y > screenHeight
                 or (b.travelRemaining and b.travelRemaining <= 0) then
+                -- a Fire or Ice Arrow that missed everything still goes off, at the edge it
+                -- reached (a chained one has already gone off where it hit)
+                if (b.kind == "fire_arrow" or b.kind == "ice_arrow") and b.chainsLeft == nil then
+                    b.x = math.max(0, math.min(screenWidth, b.x))
+                    b.y = math.max(0, math.min(screenHeight, b.y))
+                    arrowImpact(b)
+                end
                 table.remove(bullets, b_idx)
             else
                 local hit = false

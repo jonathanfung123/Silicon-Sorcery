@@ -198,10 +198,10 @@ Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium 
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
 | Explosive Arrow | Active | 3.5 (AS) | An arrow toward the cursor (1x P) that explodes on the enemy it hits: 2x P to everything within 70 |
-| Ice Arrow | Active | 5.6 (AS) | An arrow toward the cursor that hits the first enemy for 2.5x P, then bursts: 1.5x P to everything within 110. It leaves ice of that size for 10 s; enemies on it are 30% slower |
+| Ice Arrow | Active | 5.6 (AS) | An arrow toward the cursor that hits the first enemy for 2.5x P, then bursts: 1.5x P to everything within 110. It leaves ice of that size for 10 s; enemies on it are 30% slower. One that misses bursts at the edge of the screen |
 | Multi-shot | Mastery | - | +2 projectiles to the bow and every projectile skill |
 | Rain of Arrows | Active | 6.3 (AS) | A volley into the air that rains on radius 90 around the cursor for 3 s: six hits of 0.8x P. Each extra projectile adds a hit |
-| Fire Arrow | Active | 4.9 (AS) | An arrow toward the cursor that hits the first enemy for 3x P, then bursts: 1.5x P to everything within 110. It leaves a ring of fire of that size for 6 s; enemies in it catch fire, taking 0.6x P every second until 4 s after leaving. Burning doesn't stack |
+| Fire Arrow | Active | 4.9 (AS) | An arrow toward the cursor that hits the first enemy for 3x P, then bursts: 1.5x P to everything within 110. It leaves a ring of fire of that size for 6 s; enemies in it catch fire, taking 0.6x P every second until 4 s after leaving. Burning doesn't stack. One that misses bursts at the edge of the screen |
 | Chain Arrow | Mastery | - | Every arrow, from the bow or a skill, bounces once to the nearest other enemy after it hits, at full damage. Skill arrows explode, burn or leave ice again where they bounce to |
 | Precision | Mastery | - | +50% critical strike chance, and critical strikes deal 75% extra damage instead of 50% |
 | Lucky Volley | Mastery | - | Needs any one of Precision, Multi-shot or Chain Arrow. Every arrow volley (bow or arrow skill) has a chance equal to your crit chance to fire 1 extra arrow. With Chain Arrow, each arrow also has that chance to bounce a second time |
