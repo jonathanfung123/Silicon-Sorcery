@@ -136,6 +136,29 @@ local function isWater(x, y)
     local kind = cell(x, y)
     return (kind == "water" or kind == "bridge") and not onDeck(x, y)
 end
+-- Whether (x, y) is within a bridge's deck, over water or not
+function Forest.onBridge(x, y)
+    return onDeck(x, y)
+end
+
+-- Where there is water beneath a bridge's deck, for swimming under it
+function Forest.underBridge(x, y)
+    local kind = cell(x, y)
+    return (kind == "water" or kind == "bridge") and onDeck(x, y)
+end
+
+-- Whether someone standing at (x, y) is under a bridge or beyond it, so that it hides
+-- them: on its span, with their waterline no nearer than its near edge
+function Forest.behindBridge(x, y)
+    for _, b in ipairs(spans(ensureLand())) do
+        if x > b.x1 - 14 and x < b.x2 + 14 then
+            local top, bottom = edges(b, x)
+            if y + 11 < bottom + 8 and y > top - 60 then return true end
+        end
+    end
+    return false
+end
+
 local function heightAt(x, y)
     local _, high = cell(x, y)
     return high
@@ -1346,8 +1369,8 @@ local function paintBridges(a, rng)
         if b.x1 >= a.left and b.x1 < a.right then
             local own = { x1 = b.x1, x2 = b.x2, top = b.top, bottom = b.bottom }
             local image, left, top, rail = paintBridge(own, rng)
-            nearRails[b.x1 .. "," .. b.top] = { image = rail, x = left, y = top, foot = b.bottom + WIDER + 2,
-                                                x1 = b.x1, x2 = b.x2 }
+            nearRails[b.x1 .. "," .. b.top] = { image = rail, deck = image, x = left, y = top,
+                                                foot = b.bottom + WIDER + 2, x1 = b.x1, x2 = b.x2 }
             love.graphics.setColor(1, 1, 1, 1)
             love.graphics.draw(image, left - a.left, top, 0, 2, 2)
         end
@@ -2008,6 +2031,20 @@ function Forest.standing(list, left, top, w, h)
     for _, b in ipairs(spans(ensureLand())) do
         local rail = nearRails[b.x1 .. "," .. b.top]
         if rail and seen(b.x1 - 24, b.top - 40, b.x2 + 24, b.bottom + 40) then
+            -- the bridge again, over whoever is swimming under or beyond it: see-through
+            -- where a hero is, so as not to lose them
+            list[#list + 1] = { y = -1, what = rail, draw = function(r)
+                local covering = false
+                for n = 1, Heroes.count() do
+                    local h = Heroes.get(n)
+                    covering = covering or (h.wet and not h.hop and h.x > b.x1 - 14 and h.x < b.x2 + 14
+                        and Forest.behindBridge(h.x, h.y))
+                end
+                love.graphics.setColor(1, 1, 1, covering and 0.72 or 1)
+                love.graphics.draw(r.deck, r.x, r.y, 0, 2, 2)
+                love.graphics.draw(r.image, r.x, r.y, 0, 2, 2)
+                love.graphics.setColor(1, 1, 1, 1)
+            end }
             list[#list + 1] = { y = rail.foot, what = rail, draw = function(r)
                 love.graphics.setColor(1, 1, 1, 1)
                 love.graphics.draw(r.image, r.x, r.y, 0, 2, 2)
