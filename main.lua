@@ -105,6 +105,7 @@ local function getPower(stat)
         return player.magicPower
             + #player.soulTimers * C.SOUL_SIPHON_POWER              -- Soul Siphon
             + Priest.powerBonus()                                   -- Transcendence
+            + (Skills.find(player, "archmage") and player.maxMana * C.ARCHMAGE_POWER_PCT or 0)
     end
     return basePhysicalPower()
 end
@@ -209,7 +210,6 @@ local function damageEnemy(index, amount, stat, raw)
         -- Soul Siphon: heal, and gain magic power for a while
         if Skills.on(player, "soul_siphon") then
             player.hp = math.min(player.maxHp, player.hp + C.SOUL_SIPHON_HEAL)
-            player.mana = math.min(player.maxMana, player.mana + C.SOUL_SIPHON_MANA)
             table.insert(player.soulTimers, C.SOUL_SIPHON_DURATION)
         end
         -- grunts called in by tanks are extras, so they leave nothing
@@ -234,6 +234,7 @@ Stats.add("damageReduction", "increased", function(p) return p.cloakActive and C
 Stats.add("damageReduction", "increased", function(p) return p.portalBuffTimer > 0 and C.PORTAL_REDUCTION or 0 end)
 Stats.add("damageReduction", "increased", function(p) return p.relicBonus.damageReduction end)      -- Bastion Idol
 Stats.add("damage", "increased", function(p) return Skills.on(p, "soul_siphon") and C.SOUL_SIPHON_DAMAGE or 0 end)
+Stats.add("maxHp", "more", function(p) return Skills.bloodMagic(p) and C.BLOOD_MAGIC_MORE_HP or 0 end)
 Stats.add("damage", "more", function(p) return Skills.on(p, "pulse_cannon") and -C.PULSE_CANNON_LESS or 0 end)
 Stats.add("damage", "more", function(p) return Skills.find(p, "extra_arms") and -C.PULSE_CANNON_LESS or 0 end)
 
@@ -254,6 +255,17 @@ Buffs.add(function(p)
         for _, t in ipairs(p.soulTimers) do longest = math.max(longest, t) end
         table.insert(list, { name = "Soul Siphon", icon = "orb", color = { 0.75, 0.5, 1 }, count = #p.soulTimers,
             time = longest, text = "+" .. #p.soulTimers * C.SOUL_SIPHON_POWER .. " magic power from recent kills." })
+    end
+    if Skills.riftStacks(p) > 0 then
+        local stacks = Skills.riftStacks(p)
+        table.insert(list, { name = "Unstable Rift", icon = "rings", color = { 0.7, 0.4, 1 }, count = stacks,
+            time = p.riftTimer, text = "Portal Jump deals " .. math.floor(C.RIFT_MORE_DAMAGE * stacks * 100 + 0.5)
+                .. "% more damage and costs " .. C.RIFT_MANA * 2 ^ stacks .. " mana." })
+    end
+    if p.immolateOn and Skills.on(p, "immolate") then
+        table.insert(list, { name = "Immolate", icon = "burst", color = C.IMMOLATE_COLOR,
+            text = "Burning nearby enemies every second, and losing " .. math.floor(C.IMMOLATE_SELF_PCT * 100 + 0.5)
+                .. "% of your max health a second (never below 1). Cast it again to put it out." })
     end
     if p.smokeTimer > 0 then
         table.insert(list, { name = "Smoke Bomb", icon = "rings", color = { 0.75, 0.75, 0.8 }, time = p.smokeTimer,
@@ -593,9 +605,13 @@ local function getImmolateRadius()
         (C.IMMOLATE_RADIUS_BASE + C.IMMOLATE_RADIUS_PER_HP * player.maxHp) * Skills.mods(player, "immolate").area)
 end
  
--- Immolate: once per second, burn every enemy in range
+-- Immolate, while toggled on: once per second, burn every enemy in range, and burn yourself
+-- all the while (never below 1 health)
 local function updateImmolate(dt)
-    if not Skills.on(player, "immolate") then return end
+    if not (player.immolateOn and Skills.on(player, "immolate")) then return end
+    if player.hp > 1 then
+        player.hp = math.max(1, player.hp - player.maxHp * C.IMMOLATE_SELF_PCT * dt)
+    end
  
     player.immolateTimer = player.immolateTimer + dt
     if player.immolateTimer < 1 then return end
@@ -657,11 +673,13 @@ local function updateStrikes(dt)
     end
 end
  
--- Portal Jump: blast around the landing spot
+-- Portal Jump: blast around the landing spot. Unstable Rift's stacks give it more damage,
+-- added together (1 stack 50% more, 3 stacks 150% more).
 local function portalBlast()
     local mods = Skills.mods(player, "portal_jump")
     local radius = C.PORTAL_RADIUS * mods.area
     local damage = getDamage(C.DAMAGE.portal_jump) * mods.damage
+        * (1 + C.RIFT_MORE_DAMAGE * Skills.riftStacks(player))
     World.cut(player.x, player.y, radius)
     for i = #enemies, 1, -1 do
         local e = enemies[i]
@@ -672,6 +690,24 @@ local function portalBlast()
     player.portalBuffTimer = C.PORTAL_BUFF_TIME
     table.insert(blasts, { x = player.x, y = player.y, radius = radius,
                            timer = C.PORTAL_BLAST_TIME, color = { 0.7, 0.4, 1 } })
+end
+
+-- Portal Jump: teleport toward the aim point (at most PORTAL_RANGE) and blast where you land.
+-- With Unstable Rift, each cast then adds a stack and refreshes them all.
+local function castPortalJump(aimX, aimY)
+    local dx, dy = aimX - player.x, aimY - player.y
+    local dist = math.sqrt(dx * dx + dy * dy)
+    if dist > 1 then
+        local travel = math.min(dist, C.PORTAL_RANGE)
+        player.x, player.y = World.clamp(player.x + dx / dist * travel, player.y + dy / dist * travel, player.radius)
+    end
+    player.dashing = false
+    World.cut(player.x, player.y, 40)
+    portalBlast()
+    if Skills.find(player, "unstable_rift") then
+        player.riftStacks = Skills.riftStacks(player) + 1
+        player.riftTimer = C.RIFT_STACK_TIME
+    end
 end
  
 -- Piercing Round: fires PIERCING_COUNT rounds at once in a tight cone around the aim point.
@@ -955,6 +991,9 @@ local function cooldownTime(id)
     local def = Skills.byId[id]
     -- the Wizard pays mana for actives, so only a short cooldown stops spamming them
     local activeMult = def.type == "active" and C.ACTIVE_COOLDOWN_MULT or 1
+    if def.fixedCooldown then return def.cooldown end      -- Immolate's toggle
+    -- Unstable Rift: Portal Jump recharges twice as fast
+    if id == "portal_jump" and Skills.find(player, "unstable_rift") then activeMult = activeMult / 2 end
     if Skills.paysMana(player, id) and not def.ownCooldown then return C.WIZARD_SPELL_COOLDOWN * activeMult / player.castSpeed end
     local speed = def.speedStat == "attackSpeed" and Stats.attackSpeed(player) or player.castSpeed
     return def.cooldown * Skills.mods(player, id).cooldown * Skills.classCooldownMult(player) * activeMult / speed
@@ -963,21 +1002,13 @@ end
 local function updateCharges(dt)
     for _, s in ipairs(player.skills) do
         if Skills.byId[s.id].cooldown then
-            -- the cloak only starts recharging once it has faded
-            -- (likewise Whirlwind and War Cry only once they have ended)
-            local running = (s.id == "celestial_cloak" and player.cloakActive)
-                or (s.id == "whirlwind" and player.whirlwindTimer > 0)
+            -- Whirlwind, War Cry and Overdrive only recharge once they have ended
+            local running = (s.id == "whirlwind" and player.whirlwindTimer > 0)
                 or (s.id == "war_cry" and player.warCryTimer > 0)
                 or (s.id == "overdrive" and player.overdriveTimer > 0)
                 or Sorcery.running(s.id)
             if not running then
                 s.charge = math.min(1, s.charge + dt / cooldownTime(s.id))
-            end
- 
-            -- the cloak is a passive, so it forms again by itself once it has recharged
-            if s.id == "celestial_cloak" and s.charge >= 1 and not player.cloakActive and Skills.on(player, s.id) then
-                castCloak()
-                s.charge = 0
             end
         end
     end
@@ -989,6 +1020,13 @@ local casts = {
     mana_detonation = Sorcery.castDetonation,
     serenity_siphon = Sorcery.castSiphon,
     stillwater_counter = Sorcery.castStillwater,
+    celestial_cloak = castCloak,
+    immolate = function()       -- a toggle: on, then off again
+        player.immolateOn = not player.immolateOn
+        player.immolateTimer = 0
+        Sfx.play("swoosh", player.immolateOn and 0.8 or 1.4)
+    end,
+    portal_jump = castPortalJump,
     piercing_round = firePiercingRound,
     orbital_strike = castOrbitalStrike,
     whirlwind = Warrior.castWhirlwind,
@@ -1084,15 +1122,16 @@ local function castSlot(slot)
     -- frozen or holding still, only a skill that says so gets through
     if (Levels.frozen(player.status) or Sorcery.rooted()) and not Skills.byId[s.id].whileFrozen then return end
  
-    -- wrong weapon, or not enough mana
-    local cost = Skills.manaCost(player, s.id)
-    if not Skills.weaponOk(player, s.id) or player.mana < cost then return end
+    -- wrong weapon, or not enough mana (with Blood Magic, health to spare)
+    local cost, healthCost = Skills.manaCost(player, s.id), Skills.healthCost(player, s.id)
+    if not Skills.weaponOk(player, s.id) or not Skills.canAfford(player, s.id) then return end
  
     local mouseX, mouseY = Controls.aim()
     if casts[s.id](mouseX, mouseY) ~= false then
         Anim.attack(player)
         s.charge = 0
         player.mana = player.mana - cost
+        player.hp = player.hp - healthCost
     end
 end
  
@@ -1139,8 +1178,7 @@ local upgradePool = {
       label = function(v) return "Vitality - +" .. fmt(v) .. " max HP" end,
       text = "Your body hardens against the wastes.",
       apply = function(v)
-          player.maxHp = player.maxHp + v
-          player.hp = math.min(player.maxHp, player.hp + v)
+          Stats.addMaxHp(player, v)
       end },
     { id = "regen", base = 1.5,
       label = function(v) return "Regeneration - +" .. fmt(v) .. " HP per second" end,
@@ -1175,7 +1213,7 @@ local upgradePool = {
       text = "The ground slips away beneath your boots.",
       apply = function(v) player.increasedMoveSpeed = roundTo(player.increasedMoveSpeed + v / 100, 2) end },
     { id = "max_mana", base = 20, decimals = 0,
-      when = function() return Skills.usesMana(player) end,
+      when = function() return Skills.usesMana(player) and not Skills.bloodMagic(player) end,
       label = function(v) return "Deep Reserves - +" .. fmt(v) .. " max mana" end,
       text = "Your well of power runs deeper.",
       apply = function(v)
@@ -1183,7 +1221,7 @@ local upgradePool = {
           player.mana = math.min(player.maxMana, player.mana + v)
       end },
     { id = "mana_regen", base = 1.5,
-      when = function() return Skills.usesMana(player) end,
+      when = function() return Skills.usesMana(player) and not Skills.bloodMagic(player) end,
       label = function(v) return "Flowing Thoughts - +" .. fmt(v) .. " mana per second" end,
       text = "Magic seeps back into you faster.",
       apply = function(v) player.manaRegen = roundTo(player.manaRegen + v, 1) end },
@@ -1223,8 +1261,7 @@ local skillEffects = {
     end,
     titanium_bio = function(order)
         player.damageReduction = math.min(0.95, roundTo(player.damageReduction + C.TITANIUM_REDUCTION, 3))
-        player.maxHp = player.maxHp + C.TITANIUM_HP
-        player.hp = math.min(player.maxHp, player.hp + C.TITANIUM_HP)
+        Stats.addMaxHp(player, C.TITANIUM_HP)
         addPower("attack", C.TITANIUM_POWER)
     end,
     overclocked_servos = function()
@@ -1232,6 +1269,7 @@ local skillEffects = {
         player.increasedMoveSpeed = player.increasedMoveSpeed + 1.0      -- and move speed
     end,
     mana_siphon = function()
+        if Skills.bloodMagic(player) then return end        -- no mana to grow
         player.maxMana = player.maxMana + C.MANA_SIPHON_MAX_MANA
         player.manaRegen = player.manaRegen + C.MANA_SIPHON_REGEN
     end,
@@ -1246,11 +1284,15 @@ local skillEffects = {
     end,
     immolate = function()
         player.immolateTimer = 0
-        player.maxHp = player.maxHp + 25          -- +25 max HP, healing the same amount
-        player.hp = math.min(player.maxHp, player.hp + 25)
+        Stats.addMaxHp(player, 25)                -- +25 max HP, healing the same amount
     end,
-    soul_siphon = function()
-        player.regen = 0        -- its increased damage is in Stats
+    -- Blood Magic: no more mana, a bigger body to pay with instead
+    blood_magic = function()
+        player.maxMana, player.mana, player.manaRegen = 0, 0, 0
+        local gain = player.maxHp * C.BLOOD_MAGIC_MORE_HP       -- more max HP (later gains too, see Stats)
+        player.maxHp = player.maxHp + gain
+        player.hp = math.min(player.maxHp, player.hp + gain)
+        player.lifesteal = roundTo(player.lifesteal + C.BLOOD_MAGIC_LIFESTEAL, 3)
     end,
     bloodthirst = function()
         player.killHeal = 2
@@ -1262,8 +1304,7 @@ local skillEffects = {
         player.lifesteal = roundTo(player.lifesteal + C.VAMPIRISM_LIFESTEAL, 3)
     end,
     big_heart = function()
-        player.maxHp = player.maxHp + C.BIG_HEART_HP
-        player.hp = math.min(player.maxHp, player.hp + C.BIG_HEART_HP)
+        Stats.addMaxHp(player, C.BIG_HEART_HP)
     end,
     juggernaut = function()
         -- part of armor counts as physical power
@@ -1274,11 +1315,10 @@ local skillEffects = {
  
 -- What each repeatable augment of a "stat" skill adds
 local statAugments = {
-    mana_siphon = function() player.maxMana = player.maxMana + 10 end,
+    mana_siphon = function() if not Skills.bloodMagic(player) then player.maxMana = player.maxMana + 10 end end,
     titanium_bio = function()
         player.damageReduction = math.min(0.95, roundTo(player.damageReduction + C.TITANIUM_AUGMENT_REDUCTION, 3))
-        player.maxHp = player.maxHp + C.TITANIUM_AUGMENT_HP
-        player.hp = math.min(player.maxHp, player.hp + C.TITANIUM_AUGMENT_HP)
+        Stats.addMaxHp(player, C.TITANIUM_AUGMENT_HP)
     end,
     overclocked_servos = function()
         player.attackSpeed = roundTo(player.attackSpeed + 0.20, 2)
@@ -1400,7 +1440,9 @@ local function skillLabel(def)
     local kind = def.mastery and "Mastery" or (def.type == "active" and "Active" or "Passive")
     local notes = {}
     if def.weapon then table.insert(notes, def.weapon:sub(1, 1):upper() .. def.weapon:sub(2) .. " only.") end
-    if Skills.paysMana(player, def.id) then
+    if Skills.paysMana(player, def.id) and Skills.bloodMagic(player) then
+        table.insert(notes, "Costs " .. math.floor(Skills.healthCost(player, def.id) + 0.5) .. " health, with a short cooldown.")
+    elseif Skills.paysMana(player, def.id) then
         table.insert(notes, "Costs " .. Skills.manaCost(player, def.id) .. " mana, with a short cooldown.")
     end
     return def.name .. " - " .. kind
@@ -2652,7 +2694,7 @@ function sim.newPlayer()
         radius = 16,
         hp = 150,                   -- current HP
         maxHp = 150,
-        regen = 0,                  -- HP per second
+        regen = 1,                  -- HP per second (the Priest starts with 2)
         mana = 100,                 -- current mana
         maxMana = 100,              -- set by the class
         manaRegen = 5,              -- mana per second; set by the class
@@ -2680,6 +2722,8 @@ function sim.newPlayer()
         -- Celestial Cloak
         cloakActive = false,
         cloakAuraTimer = 0,
+        riftStacks = 0,         -- Unstable Rift: Portal Jump's stacks...
+        riftTimer = 0,          -- ...and the seconds left on them
         cloakExpiring = false,      -- true once the player has been hit while it was active
         cloakExpireTimer = 0,
         -- Arcane Orbit
@@ -2692,6 +2736,7 @@ function sim.newPlayer()
         portalBuffTimer = 0,
         -- Immolate
         immolateTimer = 0,
+        immolateOn = false,     -- toggled by casting it
         -- Soul Siphon: one remaining-time entry per active +magic power stack
         soulTimers = {},
         startingSkill = nil,        -- id of the skill picked at the start of the run
@@ -3074,9 +3119,13 @@ end
 -- One hero's regeneration, aim, walk and dash
 function sim.heroMove(dt)
     if player.portalBuffTimer > 0 then player.portalBuffTimer = player.portalBuffTimer - dt end
+    if player.riftTimer > 0 then                    -- Unstable Rift: the stacks run out together
+        player.riftTimer = player.riftTimer - dt
+        if player.riftTimer <= 0 then player.riftStacks = 0 end
+    end
 
     -- Health regeneration, but none while a portal waits, or standing about would heal fully
-    if player.regen > 0 and not Skills.on(player, "soul_siphon") and not Portal.isOpen() then
+    if player.regen > 0 and not Portal.isOpen() then
         player.hp = math.min(player.maxHp, player.hp + player.regen * dt)
     end
     if Golems.regenPct() > 0 and not Portal.isOpen() and player.hp > 0 then     -- Water Golem
@@ -3128,26 +3177,12 @@ function sim.heroMove(dt)
  
         if dist > 1 then  -- ignore the dash if the cursor is right on top of the player
             local travel = math.min(dist, C.MAX_DASH_DISTANCE)
-            local portalCost = Skills.usesMana(player) and player.maxMana * C.PORTAL_MANA_PCT or 0
-            if hasSkill("portal_jump") and player.mana < portalCost then
-                -- not enough mana to teleport: nothing happens
-            elseif hasSkill("portal_jump") then
-                -- teleport straight to the cursor (or the max distance toward it)
-                player.mana = player.mana - portalCost
-                ignoreDash = true       -- no cooldown, but each teleport needs its own press
-                player.x, player.y = World.clamp(player.x + dx / dist * travel, player.y + dy / dist * travel, player.radius)
-                World.cut(player.x, player.y, 40)
-                player.dashCooldown = Skills.dashCooldown(player)
-                portalBlast()
-                if hasSkill("rapid_boots") then fireBulletVolley() end
-            else
-                player.dashing = true
-                Brawler.dashStart()
-                player.dashDirX = dx / dist
-                player.dashDirY = dy / dist
-                player.dashRemaining = travel
-                player.dashCooldown = Skills.dashCooldown(player)
-            end
+            player.dashing = true
+            Brawler.dashStart()
+            player.dashDirX = dx / dist
+            player.dashDirY = dy / dist
+            player.dashRemaining = travel
+            player.dashCooldown = Skills.dashCooldown(player)
         end
     end
  
@@ -3769,8 +3804,8 @@ function drawSkillBar()
             love.graphics.setColor(0.9, 0.2, 0.2, 0.9)
             love.graphics.line(x + 4, y + 4, x + w - 4, y + h - 4)
             love.graphics.line(x + w - 4, y + 4, x + 4, y + h - 4)
-        elseif player.mana < Skills.manaCost(player, s.id) then
-            -- not enough mana: red outline
+        elseif not Skills.canAfford(player, s.id) then
+            -- not enough mana (or health, with Blood Magic): red outline
             love.graphics.setColor(0.9, 0.2, 0.2, 0.9)
             love.graphics.setLineWidth(2)
             love.graphics.rectangle("line", x, y, w, h, 4, 4)
@@ -4003,7 +4038,7 @@ function drawPauseMenu()
         "",
         "Damage",
         "    Physical power: " .. fmt(basePhysicalPower()),
-        "    Magic power: " .. fmt(player.magicPower + #player.soulTimers * C.SOUL_SIPHON_POWER),
+        "    Magic power: " .. fmt(getPower("magic")),
         player.class.fixedAttackSpeed and "    Attack speed: one slam every " .. C.HAMMER_INTERVAL .. " seconds"
             or "    Attack speed: " .. pct(Stats.attackSpeed(player)),
         "    Crit chance: " .. pct(math.min(1, player.critChance + Golems.critBonus()))
@@ -4020,26 +4055,17 @@ function drawPauseMenu()
         "",
         "Kills: " .. score,
         "Scrap: " .. player.gold,
-        "",
-        "Relic bonuses",
     }
-    -- golem buffs that are up, just above the relics
-    local buffs = Golems.describeBuffs()
-    if #buffs > 0 then
-        local at = #stats - 1
-        table.insert(stats, at, "")
-        table.insert(stats, at + 1, "Golem buffs")
-        for i, line in ipairs(buffs) do table.insert(stats, at + 1 + i, "    " .. line) end
+    -- golem buffs and the Priest's auras that are up, at the end
+    local function addSection(title, lines)
+        if #lines == 0 then return end
+        table.insert(stats, "")
+        table.insert(stats, title)
+        for _, line in ipairs(lines) do table.insert(stats, "    " .. line) end
     end
-    -- the Priest's auras that are up, there too
-    local auras = Priest.describeAuras()
-    if #auras > 0 then
-        local at = #stats - 1
-        table.insert(stats, at, "")
-        table.insert(stats, at + 1, "Aura buffs")
-        for i, line in ipairs(auras) do table.insert(stats, at + 1 + i, "    " .. line) end
-    end
-    if not Skills.usesMana(player) then
+    addSection("Golem buffs", Golems.describeBuffs())
+    addSection("Aura buffs", Priest.describeAuras())
+    if not Skills.usesMana(player) or Skills.bloodMagic(player) then
         for i = #stats, 1, -1 do
             if stats[i]:find("^Mana") then table.remove(stats, i) end
         end
@@ -4049,66 +4075,14 @@ function drawPauseMenu()
             if stats[i]:find("^    Rage") then table.remove(stats, i) end
         end
     end
-    local bonus = player.relicBonus
-    local function relicLine(value, text)
-        if value > 0.0001 then table.insert(stats, "    " .. text) end
-    end
-    relicLine(bonus.area, "+" .. pct(bonus.area) .. " increased area of effect")
-    relicLine(bonus.cooldown, pct(bonus.cooldown) .. " reduced cooldowns")
-    relicLine(bonus.projectiles, "+" .. bonus.projectiles .. " projectile")
- 
     local spacing = math.min(18, (boxH - 55 - 24) / #stats)     -- clear of the footer however long
     for i, line in ipairs(stats) do
         love.graphics.print(line, boxX + 24, boxY + 55 + (i - 1) * spacing)
     end
  
-    -- Skills, actives first: name and tags, then any augments on a second line
+    -- the relics you hold, in the right-hand column
     local x, y = boxX + 270, boxY + 45
     local width = boxW - 270 - 16
-    local augmentNames = { damage = "damage", area = "area", cooldown = "cooldown", projectile = "projectile", stat = "boost" }
- 
-    local function section(kind, title)
-        love.graphics.setColor(0.6, 0.85, 1, 1)
-        love.graphics.print(title, x, y)
-        y = y + 16
-        love.graphics.setColor(1, 1, 1, 1)
-        local count = 0
-        for _, s in ipairs(kind == "active" and activeSkills() or player.skills) do
-            local def = Skills.byId[s.id]
-            if def.type == kind then
-                count = count + 1
-                local line = def.name
-                if kind == "active" then line = castLabels()[s.slot] .. "  " .. line end
-                love.graphics.print(line, x, y)
-                love.graphics.setColor(0.65, 0.65, 0.7, 1)
-                love.graphics.printf(table.concat(def.tags, ", "), x, y, width, "right")
-                y = y + 15
- 
-                local augments = {}
-                for _, key in ipairs({ "projectile", "damage", "area", "cooldown", "stat" }) do
-                    if s.augments[key] > 0 then
-                        table.insert(augments, augmentNames[key] .. " x" .. s.augments[key])
-                    end
-                end
-                if #augments > 0 then
-                    love.graphics.setColor(1, 0.85, 0.4, 1)
-                    love.graphics.print("augments: " .. table.concat(augments, ", "), x + 16, y)
-                    y = y + 15
-                end
-                love.graphics.setColor(1, 1, 1, 1)
-            end
-        end
-        if count == 0 then
-            love.graphics.print("(none yet)", x, y)
-            y = y + 15
-        end
-        y = y + 8
-    end
- 
-    section("active", "Active skills")
-    section("passive", "Passive skills")
-
-    -- the relics you hold, in the room left under the skills
     local footerY = boxY + boxH - 22
     local mx, my = love.mouse.getPosition()
     local drawRelicTip = RelicPanel.draw(player.relics, x, y, width, footerY - y - 4, mx, my)
@@ -4139,8 +4113,8 @@ function sim.drawUnderHero()
         love.graphics.setColor(C.CLOAK_TINT[1], C.CLOAK_TINT[2], C.CLOAK_TINT[3], 0.6)
         love.graphics.circle("line", player.x, player.y, radius)
     end
-    -- Immolate radius
-    if Skills.on(player, "immolate") then
+    -- Immolate radius, while it is on
+    if player.immolateOn and Skills.on(player, "immolate") then
         local r = getImmolateRadius()
         love.graphics.setColor(C.IMMOLATE_COLOR[1], C.IMMOLATE_COLOR[2], C.IMMOLATE_COLOR[3], 0.12)
         love.graphics.circle("fill", player.x, player.y, r)
@@ -4679,8 +4653,8 @@ local function drawScreen()
     end
     love.graphics.setColor(1, 1, 1, 1)
  
-    -- Mana bar above the skill bar
-    if Skills.usesMana(player) then
+    -- Mana bar above the skill bar (none with Blood Magic)
+    if Skills.usesMana(player) and not Skills.bloodMagic(player) then
         local barW, barH = 240, 14
         local barX, barY = (screenWidth - barW) / 2, screenHeight - 94
         love.graphics.setColor(0, 0, 0, 0.6)

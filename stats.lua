@@ -62,6 +62,14 @@ function Stats.moveSpeed(player)
         * Stats.more("moveSpeed", player)
 end
 
+-- Adds max HP (and heals the same), raised by any more max HP (Blood Magic). Returns the gain.
+function Stats.addMaxHp(player, amount)
+    local gain = amount * Stats.more("maxHp", player)
+    player.maxHp = player.maxHp + gain
+    player.hp = math.min(player.maxHp, player.hp + gain)
+    return gain
+end
+
 -- Damage reduction from every source, capped at 95%. player.damageReduction holds the
 -- permanent part (boons, Titanium Bioskeleton).
 function Stats.damageReduction(player)
