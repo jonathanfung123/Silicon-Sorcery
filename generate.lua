@@ -20,6 +20,7 @@ local CROSSING = 4          -- the area laid out by hand for the Stalker (see cr
 
 Generate.CELL, Generate.ROWS, Generate.AREAS = CELL, ROWS, AREAS
 
+local START_ROW = 19        -- the row of the way into the first area, where a run begins
 local BIG_ROOM = 40         -- the clearance a boss needs, as in nav.lua
 local BARRIER_CHANCE = 0.2  -- of an area having thorns grown right across it: about once a run
 local WIDEN = 14            -- cells added to an area's shape, for its cliffs and lake
@@ -663,6 +664,7 @@ function Generate.land(seed)
     end
     local gates = {}
     for i = 0, AREAS do gates[i] = rng:random(15, ROWS - 16) end
+    gates[0] = START_ROW                -- every run begins at the same spot on the left
     gates[AREAS - 1] = Grove.GATE      -- the last passage leads into the grove's way in
     gates[CROSSING - 1], gates[CROSSING] = Crossing.GATE, Crossing.GATE
     -- the second and fifth areas have the river; of the first and third, one gets a lake
