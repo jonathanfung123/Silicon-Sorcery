@@ -21,6 +21,10 @@ cd Silicon-Sorcery
 
 You can also use **Code → Download ZIP** on GitHub and unzip it.
 
+To play a fork's version, clone or download from the fork's page instead. For example, `https://github.com/jonathanfung123/Silicon-Sorcery.git` has changes that may not be in the repository above.
+
+To update a cloned copy later, run `git pull` inside the folder. With a ZIP, download it again.
+
 ## Run the game
 
 Run one of these from inside the project folder (the one containing `main.lua`).
@@ -31,13 +35,13 @@ Run one of these from inside the project folder (the one containing `main.lua`).
 /Applications/love.app/Contents/MacOS/love .
 ```
 
-**Windows** (adjust the path if you installed LÖVE elsewhere)
+**Windows**
+
+Install LÖVE 11.5 (the 64-bit installer is the usual choice), then drag the folder that contains `main.lua` onto `love.exe` or a shortcut to it. Or run this from inside that folder (adjust the path if you installed LÖVE elsewhere):
 
 ```bat
 "C:\Program Files\LOVE\love.exe" .
 ```
-
-You can also drag the project folder onto `love.exe`.
 
 **Linux**
 
@@ -46,6 +50,10 @@ love .
 ```
 
 The window opens at 1200x900 where there is room. Drag its edges to resize it, or go fullscreen; the game scales to fit, with black bars if the shape differs.
+
+## Sharing it as a single file
+
+Select everything *inside* the game folder (not the folder itself), compress it to a ZIP, and rename it to `SiliconSorcery.love`. `main.lua` must be at the top level of the ZIP. Anyone with LÖVE 11.5 installed can open that file to play.
 
 ## Playing online
 
