@@ -34,18 +34,20 @@ Classes.byId = {
         usesMana = true,            -- the only class whose skills cost mana
         skillGroups = { "Wizard" },
         fillSkillChoices = true,    -- offer 2 skills from the one group
-        stats = { maxMana = 100, manaRegen = 5, magicPower = 8 },     -- everyone else starts at 10
-        masteries = { "celestial_cloak", "portal_jump", "mana_siphon", "soul_siphon", "tranquility",
+        stats = { maxMana = 100, manaRegen = 5 },
+        masteries = { "mana_siphon", "archmage", "soul_siphon", "blood_magic", "tranquility",
                       "mana_barrier", "backlash", "meteor", "cluster_bomb",
-                      "tranquil_draw" },
-        masteryParents = { soul_siphon = "mana_siphon", mana_barrier = "tranquility", backlash = "tranquility" },
+                      "tranquil_draw", "unstable_rift" },
+        masteryParents = { archmage = "mana_siphon", blood_magic = "soul_siphon",
+                           mana_barrier = "tranquility", backlash = "tranquility" },
         -- each pair is a fork: taking one closes the other
         masteryExclusive = { mana_barrier = "backlash", backlash = "mana_barrier",
+                             blood_magic = "archmage", archmage = "blood_magic",
                              meteor = "cluster_bomb", cluster_bomb = "meteor" },
         -- these upgrade an active skill, and only show on the tree (under that skill)
         -- once it is learned
         masteryRequires = { meteor = "giant_fireball", cluster_bomb = "giant_fireball",
-                            tranquil_draw = "serenity_siphon" },
+                            tranquil_draw = "serenity_siphon", unstable_rift = "portal_jump" },
         skillBranches = true,
     },
     cyber = {
@@ -134,7 +136,7 @@ Classes.byId = {
         sprite = "Priest",
         skillGroups = { "Priest" },
         fillSkillChoices = true,
-        stats = { maxHp = 160 },
+        stats = { maxHp = 160, regen = 2 },
         -- the three auras open the tree; the last two need any one of them
         masteries = { "divinity", "transcendence", "sanctity", "repentance", "pious" },
         masteryParents = { repentance = { "divinity", "transcendence", "sanctity" },
@@ -151,7 +153,7 @@ Classes.byId = {
         skillGroups = { "Dwarf" },
         fillSkillChoices = true,
         fixedAttackSpeed = true,    -- the hammer never speeds up
-        stats = { maxHp = 200, defense = 30, speed = 170, attackPower = 20 },
+        stats = { maxHp = 200, defense = 30, speed = 170 },
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
         masteries = { "big_heart", "aftershock" },
         upgradeText = {

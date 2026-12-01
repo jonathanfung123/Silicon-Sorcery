@@ -3,6 +3,7 @@
 
 local C = require 'constants'
 local World = require 'world'
+local Options = require 'options'
 
 local Effects = {}
 
@@ -22,7 +23,11 @@ local SPARKS = 10               -- from a grunt; more from bigger monsters and c
 local SPARK_TIME = 0.4
 local SPARK_GAP = 0.08          -- the least time between two bursts from one monster
 local SPARK_CONE = math.rad(35) -- either side of the way the blow was going
-local SHAKE_FADE = 40           -- pixels of shake lost a second
+-- Screen shake: a smooth sway (two noise curves) rather than a buzz, easing out as it
+-- fades. Off altogether when the player turns it off (see options.lua).
+local SHAKE_FADE = 7            -- share of the shake lost a second, so it eases out
+local SHAKE_SWAY = 11           -- how fast it sways, in noise steps a second
+local SHAKE_REACH = 1.6         -- noise sits near its middle, so this brings it out to full strength
 -- A dash's whoosh: tapered streaks of air from where it set off to the hero, which then
 -- chase after them and are gone. Wisps of air peel off both sides along the way.
 local dashes = setmetatable({}, { __mode = "k" })   -- hero -> the whoosh of its last dash
@@ -99,8 +104,17 @@ function Effects.shaking()
 end
 
 function Effects.offset()
-    if shake <= 0 then return 0, 0 end
-    return math.sin(clock * 97) * shake, math.cos(clock * 131) * shake
+    if shake <= 0 or not Options.shake then return 0, 0 end
+    return Effects.sway(clock, shake)
+end
+
+-- A smooth shake of up to `strength` pixels at time `t`, for any shake in the game (Final
+-- Smash and the boss's entrance use it too). Nothing when the player has turned shake off.
+function Effects.sway(t, strength)
+    if strength <= 0 or not Options.shake then return 0, 0 end
+    local x = (love.math.noise(t * SHAKE_SWAY, 0.5) - 0.5) * 2 * SHAKE_REACH
+    local y = (love.math.noise(t * SHAKE_SWAY, 7.5) - 0.5) * 2 * SHAKE_REACH
+    return x * strength, y * strength
 end
 
 -- `hero` is setting off the way (dx, dy), a unit vector
@@ -199,7 +213,8 @@ end
 
 function Effects.update(dt)
     clock = clock + dt
-    shake = math.max(0, shake - SHAKE_FADE * dt)
+    shake = shake * math.exp(-SHAKE_FADE * dt)
+    if shake < 0.1 then shake = 0 end
     for hero, dash in pairs(dashes) do      -- looks only, so the order doesn't matter
         dash.age = dash.age + dt
         for i = #dash.wisps, 1, -1 do

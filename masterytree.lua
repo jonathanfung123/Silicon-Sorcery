@@ -33,6 +33,7 @@ local OPEN = { 0.5, 0.85, 1 }
 local DIM = { 0.38, 0.38, 0.46 }
 local WHITE = { 0.92, 0.92, 0.95 }
 local LOCKED_TEXT = { 1, 0.5, 0.45 }
+local RIVAL = { 1, 0.42, 0.38 }             -- the "pick one" link between masteries that close each other
 
 local class
 local nodes, byId = {}, {}      -- every mastery of the class, in its list order
@@ -126,6 +127,7 @@ function MasteryTree.prepare(newClass, isTaken)
                     parentIds = type(p) == "table" and p or (p and { p } or {}),
                     children = {}, taken = isTaken(id) }
         local rival = (class.masteryExclusive or {})[id]
+        if rival then n.rival, n.rivalName = rival, Skills.byId[rival].name end
         if rival and not n.taken and isTaken(rival) then n.closedBy = Skills.byId[rival].name end
         local needed = (class.masteryRequires or {})[id]
         if needed and not n.taken and not isTaken(needed) then n.needsSkill = Skills.byId[needed].name end
@@ -373,6 +375,47 @@ local function nodeSize()
     return view and view.size or crowded and CROWDED_SIZE or 1
 end
 
+-- Masteries that close each other: a dashed red link between the pair with an "OR" badge
+-- in the middle, drawn over the paths and under the nodes. Once one is taken it turns solid.
+local function drawRivals()
+    local size = nodeSize()
+    for _, n in ipairs(nodes) do
+        local other = n.rival and byId[n.rival]
+        if other and n.id < other.id then
+            local x1, y1 = nodePosition(n)
+            local x2, y2 = nodePosition(other)
+            local decided = n.taken or other.taken
+            local len = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+            if len > 1 then
+                local ux, uy = (x2 - x1) / len, (y2 - y1) / len
+                local from, to = NODE_RADIUS * size + 6, len - NODE_RADIUS * size - 6
+                setColor(RIVAL, decided and 0.35 or 0.75)
+                love.graphics.setLineWidth(2)
+                local dash, gap = 7 * size + 2, 5 * size + 2
+                local d = from
+                while d < to do
+                    local e = math.min(to, d + dash)
+                    love.graphics.line(x1 + ux * d, y1 + uy * d, x1 + ux * e, y1 + uy * e)
+                    d = e + gap
+                end
+                love.graphics.setLineWidth(1)
+            end
+            -- the badge
+            local mx, my = (x1 + x2) / 2, (y1 + y2) / 2
+            local r = 11 * size + 2
+            love.graphics.setColor(0.1, 0.05, 0.06, 0.95)
+            love.graphics.circle("fill", mx, my, r)
+            setColor(RIVAL, decided and 0.5 or 1)
+            love.graphics.setLineWidth(2)
+            love.graphics.circle("line", mx, my, r)
+            love.graphics.setLineWidth(1)
+            local font = view and tinyFont or smallFont
+            love.graphics.setFont(font)
+            love.graphics.printf("OR", mx - 20, my - font:getHeight() / 2, 40, "center")
+        end
+    end
+end
+
 -- On the pause screen, where lines run close, names get a dark patch to sit on
 local function labelBacking(text, x, y)
     if not (view or crowded) then return end
@@ -443,6 +486,15 @@ local function drawNode(n, time)
     love.graphics.setLineWidth(1)
     love.graphics.circle("line", x, y, r + 5 * size)
 
+    if n.closedBy then                                  -- shut out by its rival: crossed through
+        setColor(RIVAL, 0.85)
+        love.graphics.setLineWidth(3)
+        local d = r * 0.62
+        love.graphics.line(x - d, y - d, x + d, y + d)
+        love.graphics.line(x + d, y - d, x - d, y + d)
+        love.graphics.setLineWidth(1)
+    end
+
     if focused then
         setColor(WHITE, 0.9)
         love.graphics.setLineWidth(2)
@@ -494,6 +546,8 @@ local function drawPanel()
     text(smallFont, s == "locked" and LOCKED_TEXT or WHITE, status, 0.85)
     if entry.closedBy then
         text(smallFont, LOCKED_TEXT, "Closed: you took " .. entry.closedBy .. ".")
+    elseif entry.rivalName and not entry.taken then
+        text(smallFont, RIVAL, "Pick one: taking this closes " .. entry.rivalName .. " for the rest of the run.")
     elseif entry.needsSkill then
         text(smallFont, LOCKED_TEXT, "Learn the " .. entry.needsSkill .. " skill first.")
     elseif s == "locked" and #entry.parents > 0 then
@@ -570,6 +624,7 @@ function MasteryTree.drawMini(isOpen, cx, cy, width, height, mouseX, mouseY)
         if #n.parents == 0 then drawEdge(n, root, time) end
         for _, p in ipairs(n.parents) do drawEdge(n, p, time) end
     end
+    drawRivals()
     drawRoot(time)
     for _, n in ipairs(nodes) do drawNode(n, time) end
 
@@ -602,7 +657,7 @@ function MasteryTree.drawPreview(previewClass, x, y, w, h, mouseX, mouseY)
     end
     if not found then
         text(textFont, WHITE, "Hover over a mastery to see what it does.", 0.6)
-        text(smallFont, WHITE, "Glowing masteries can be taken first; the rest open once the one before them on the branch is taken. One is taken after each of the first four boss rounds."
+        text(smallFont, WHITE, "Glowing masteries can be taken first; the rest open once the one before them on the branch is taken. Two joined by a red OR close each other: you can only have one. One is taken after each of the first four boss rounds."
             .. (previewClass.skillBranches and " Each active skill you learn adds a branch of its own." or ""), 0.45)
         love.graphics.setColor(1, 1, 1, 1)
         return
@@ -617,6 +672,9 @@ function MasteryTree.drawPreview(previewClass, x, y, w, h, mouseX, mouseY)
         for _, p in ipairs(found.parents) do table.insert(names, p.def.name) end
         local list = #names == 1 and names[1] or table.concat(names, ", ", 1, #names - 1) .. " or " .. names[#names]
         text(smallFont, LOCKED_TEXT, "Needs " .. list)
+    end
+    if found.rivalName then
+        text(smallFont, RIVAL, "Pick one: taking this closes " .. found.rivalName .. ".")
     end
     text(textFont, WHITE, found.def.desc)
     text(smallFont, WHITE, found.def.text, 0.55)
@@ -640,6 +698,7 @@ function MasteryTree.draw()
         if #n.parents == 0 then drawEdge(n, root, time) end
         for _, p in ipairs(n.parents) do drawEdge(n, p, time) end
     end
+    drawRivals()
     drawRoot(time)
     for _, n in ipairs(nodes) do drawNode(n, time) end
     drawPanel()

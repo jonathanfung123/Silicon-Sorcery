@@ -1,14 +1,14 @@
--- Menu and combat music and sound effects, with mute and volume keys.
+-- Menu and combat music and sound effects, with mute and volume keys. The volumes and
+-- mute are kept in options.lua.
 -- A missing or unreadable track leaves that part of the game without music.
 
 local Sfx = require 'sfx'
+local Options = require 'options'
 
 local Music = {}
 
 local TRACK = "music/battle_theme.ogg"     -- swap the file or this path to change the music
 local MENU_TRACK = "music/menu_theme.mp3"
-local SETTINGS_FILE = "music_settings"     -- in LÖVE's save folder: volume percent, then 0/1 for muted
-local DEFAULT_VOLUME = 50
 local VOLUME_STEP = 10
 local NOTICE_TIME = 1.5                    -- seconds the on-screen volume message stays up
 
@@ -16,18 +16,20 @@ local source = nil
 local menuSource = nil
 local chime = nil
 local grunt = nil
-local volume = DEFAULT_VOLUME              -- whole percent, so steps don't drift
-local muted = false
 local noticeUntil = 0
 
+-- Music at the music volume; the reward chime, the hurt grunt and the sound effects at the
+-- sound effects volume
 local function applyVolume()
-    local level = muted and 0 or volume / 100
-    if source then source:setVolume(level) end
-    if menuSource then menuSource:setVolume(level) end
-    if chime then chime:setVolume(level) end
-    if grunt then grunt:setVolume(level) end
-    Sfx.setVolume(level)
+    local music = Options.muted and 0 or Options.music / 100
+    local sfx = Options.muted and 0 or Options.sfx / 100
+    if source then source:setVolume(music) end
+    if menuSource then menuSource:setVolume(music) end
+    if chime then chime:setVolume(sfx) end
+    if grunt then grunt:setVolume(sfx) end
+    Sfx.setVolume(sfx)
 end
+Options.onChange(applyVolume)
 
 -- The reward chime is generated here, so there is no sound file: a quick rising
 -- run of bell-like notes that lands on a held chord.
@@ -62,15 +64,6 @@ local function buildChime()
     return love.audio.newSource(data, "static")
 end
 
-local function loadSettings()
-    volume, muted = DEFAULT_VOLUME, false
-    local text = love.filesystem.getInfo(SETTINGS_FILE) and love.filesystem.read(SETTINGS_FILE)
-    local savedVolume, savedMuted = tostring(text or ""):match("^(%d+) ([01])")
-    if savedVolume then
-        volume = math.min(100, tonumber(savedVolume))
-        muted = savedMuted == "1"
-    end
-end
 
 -- The "ugh" when the player is hit, also generated: a buzzy voice-like tone that
 -- drops in pitch, shaped by the resonances of an "uh" vowel.
@@ -123,7 +116,7 @@ end
 
 -- Call after the save folder has been named
 function Music.load()
-    loadSettings()
+    Options.load()
     source = loadTrack(TRACK)
     menuSource = loadTrack(MENU_TRACK)
     local made, sound = pcall(buildChime)
@@ -178,23 +171,21 @@ function Music.hurt()
     grunt:play()
 end
 
--- Handles M, - and =. Returns true if the key was one of them.
+-- Handles M (mute everything), - and = (music volume). Returns true if the key was one of them.
 function Music.keypressed(key)
     if key == "m" then
-        muted = not muted
+        Options.muted = not Options.muted
     elseif key == "-" or key == "kp-" then
-        volume = math.max(0, volume - VOLUME_STEP)
-        muted = false
+        Options.music = math.max(0, Options.music - VOLUME_STEP)
+        Options.muted = false
     elseif key == "=" or key == "kp+" then
-        volume = math.min(100, volume + VOLUME_STEP)
-        muted = false
+        Options.music = math.min(100, Options.music + VOLUME_STEP)
+        Options.muted = false
     else
         return false
     end
 
-    applyVolume()
-    -- if the write fails, the setting just isn't remembered
-    love.filesystem.write(SETTINGS_FILE, volume .. " " .. (muted and 1 or 0))
+    Options.save()      -- which sets the volumes
     noticeUntil = love.timer.getTime() + NOTICE_TIME
     return true
 end
@@ -202,7 +193,7 @@ end
 -- Brief message after a change, drawn on the right below the round counter
 function Music.drawNotice()
     if love.timer.getTime() >= noticeUntil then return end
-    local text = muted and "Music muted" or ("Music " .. volume .. "%")
+    local text = Options.muted and "Sound muted" or ("Music " .. Options.music .. "%")
     local w = 120
     local x, y = love.graphics.getWidth() - w - 10, 76
     love.graphics.setColor(0, 0, 0, 0.75)
@@ -212,7 +203,7 @@ function Music.drawNotice()
 end
 
 function Music.state()
-    return { volume = volume, muted = muted, source = source, menuSource = menuSource, chime = chime, grunt = grunt }
+    return { volume = Options.music, muted = Options.muted, source = source, menuSource = menuSource, chime = chime, grunt = grunt }
 end
 
 return Music

@@ -17,12 +17,13 @@ local Controls = require 'controls'
 local Anim = require 'anim'
 local Levels = require 'levels'
 local Skills = require 'skills'
+local Stats = require 'stats'
 local Golems = require 'golems'
 local Sfx = require 'sfx'
 
 local Gun = {}
 
-local damageEnemy, getPower, shoot      -- from main.lua
+local damageEnemy, getDamage, shoot     -- from main.lua
 local grenades = {}                     -- lobbed and not yet landed
 local pops = {}                         -- marks being detonated, for the look
 local POP_TIME = 0.45
@@ -32,7 +33,7 @@ local lastScroll = -1
 local OTHER = { gun = "launcher", launcher = "gun" }
 
 function Gun.setup(deps)
-    damageEnemy, getPower, shoot = deps.damageEnemy, deps.getPower, deps.shoot
+    damageEnemy, getDamage, shoot = deps.damageEnemy, deps.getDamage, deps.shoot
 end
 
 function Gun.equipped()
@@ -78,7 +79,7 @@ function Gun.spec(slot)
 end
 
 local function speed()
-    return player.attackSpeed + Golems.attackSpeedBonus()
+    return Stats.attackSpeed(player)
 end
 
 local function reloadTime(slot)
@@ -154,6 +155,11 @@ end
 -- Grenades
 --
 
+-- Marksman: increased damage from detonated marks, added to the grenade's other increases
+local function marksmanBonus()
+    return Skills.find(player, "marksman") and C.MARKSMAN_MARK_DAMAGE or 0
+end
+
 local function lob(aimX, aimY, spec)
     local mods = Skills.mods(player, "basic")
     local dx, dy = aimX - player.x, aimY - player.y
@@ -173,8 +179,8 @@ local function lob(aimX, aimY, spec)
         table.insert(grenades, {
             fromX = fromX, fromY = fromY, x = aimX + nx * off, y = aimY + ny * off, age = 0,
             radius = spec.blast * mods.area, big = spec == C.GUNS.siege,
-            damage = getPower("attack") * C.PROJECTILES.bullet.pct * spec.damage * mods.damage,
-            perMark = getPower("attack") * C.PROJECTILES.bullet.pct * spec.perMark * mods.damage,
+            damage = getDamage(C.DAMAGE.gun) * spec.damage * mods.damage,
+            perMark = getDamage(C.DAMAGE.gun) * spec.perMark * Skills.damageMult(player, "basic", marksmanBonus()),
         })
     end
     Sfx.play("launch", spec == C.GUNS.siege and 0.8 or 1)
@@ -184,10 +190,11 @@ end
 -- are the Auto Turret's.
 function Gun.lobTurret(fromX, fromY, target, mods)
     local spec = C.GUNS.launcher
-    local unit = getPower("attack") * C.PROJECTILES.bullet.pct * mods.damage
+    local unit = getDamage(C.DAMAGE.gun)
     table.insert(grenades, {
         fromX = fromX, fromY = fromY, x = target.x, y = target.y, follow = target, age = 0,
-        radius = spec.blast * mods.area, damage = unit * spec.damage, perMark = unit * spec.perMark,
+        radius = spec.blast * mods.area, damage = unit * spec.damage * mods.damage,
+        perMark = unit * spec.perMark * Skills.damageMult(player, "auto_turret", marksmanBonus()),
     })
     Sfx.play("launch", 1.35)
 end
@@ -203,9 +210,8 @@ local function explode(g)
             local marks = e.marks or 0
             local perMark = g.perMark
             if marks > 0 then
-                -- Marksman: harder detonations, and a chance the marks stay
+                -- Marksman: a chance the marks stay (its increased damage is in perMark)
                 local marksman = Skills.find(player, "marksman")
-                if marksman then perMark = perMark * (1 + C.MARKSMAN_MARK_DAMAGE) end
                 if not (marksman and math.random() < C.MARKSMAN_KEEP_CHANCE) then
                     e.marks, e.markTime = nil, nil
                 end

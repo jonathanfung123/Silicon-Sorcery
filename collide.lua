@@ -12,7 +12,8 @@
 local Collide = {}
 
 local CELL = 64
-local VINE_HP = 3
+local VINE_HP = 2                   -- blows to cut a piece of thicket away
+Collide.VINE_HP = VINE_HP
 
 local solids, grid = {}, {}
 local waterAt, heightAt            -- the map's answers, by point

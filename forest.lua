@@ -1709,7 +1709,7 @@ local function drawVine(v)
     local fall = v.fallen and math.min(1, (time - v.fallen) / CRUMBLE_TIME)
     local jitter = not v.gone and (v.shakeUntil or 0) > time and math.sin(time * 80) * 2 or 0
     local upright = v.h > v.w
-    local lost = v.gone and 2 or math.max(0, math.min(2, math.ceil(3 - v.hp)))
+    local lost = v.gone and 2 or math.max(0, math.min(2, math.ceil(Collide.VINE_HP - v.hp)))   -- blows taken
 
     if not v.gone then
         love.graphics.setColor(0, 0.12, 0.08, 0.2 * (1 - lost * 0.3))

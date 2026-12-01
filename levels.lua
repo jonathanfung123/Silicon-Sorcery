@@ -1,6 +1,9 @@
 -- Monster levels: how much harder each one is, how it looks, how many appear in a
 -- wave, and the effects their hits leave on the player.
 
+local Stats = require 'stats'
+local Buffs = require 'buffs'
+
 local Levels = {}
 
 local ROUNDS_PER_LEVEL = 5      -- a new level joins every this many rounds
@@ -23,9 +26,9 @@ Levels.SHOCK_TIME = 4
 Levels.MAX_TIME = 10
 Levels.DOT_PCT = 0.04           -- share of max HP lost per second to poison or burn
 Levels.PLAYER_POISON_PCT = 0.03 -- ...but poison is weaker on the player than on monsters
-Levels.DOT_TAKEN_BONUS = 0.25   -- hits on the player are this much stronger while poisoned or burning
-Levels.BURN_DAMAGE_MULT = 0.75  -- the player deals this much damage while burning
-Levels.SHOCK_DAMAGE_MULT = 0.5  -- and this much while shocked
+Levels.DOT_TAKEN_BONUS = 0.25   -- increased damage taken from hits while poisoned or burning
+Levels.BURN_LESS_DAMAGE = 0.25  -- the player deals less damage while burning
+Levels.SHOCK_LESS_DAMAGE = 0.5  -- ...and while shocked
 Levels.FREEZE_TIME = 1
 Levels.SLOW_TIME = 5            -- slow that follows a freeze
 Levels.SLOW_SPEED = 5           -- move speed while slowed, whatever the player's bonuses
@@ -144,18 +147,13 @@ function Levels.moveSpeed(status, speed)
     return status.slow > 0 and math.min(speed, Levels.SLOW_SPEED) or speed
 end
 
--- Multiplies the damage the player deals
-function Levels.damageMult(status)
-    local mult = status.burn > 0 and Levels.BURN_DAMAGE_MULT or 1
-    if status.shock > 0 then mult = mult * Levels.SHOCK_DAMAGE_MULT end
-    return mult
-end
-
--- Multiplies the damage of hits on the player: the same whether poisoned, burning or both
-function Levels.takenMult(status)
-    if status.poison > 0 or status.burn > 0 then return 1 + Levels.DOT_TAKEN_BONUS end
-    return 1
-end
+-- What the effects do to the player's stats (see stats.lua): burning and shocked are less
+-- damage dealt; poisoned or burning is increased damage taken from hits, the same with both
+Stats.add("damage", "more", function(p) return p.status.burn > 0 and -Levels.BURN_LESS_DAMAGE or 0 end)
+Stats.add("damage", "more", function(p) return p.status.shock > 0 and -Levels.SHOCK_LESS_DAMAGE or 0 end)
+Stats.add("damageTaken", "increased", function(p)
+    return (p.status.poison > 0 or p.status.burn > 0) and Levels.DOT_TAKEN_BONUS or 0
+end)
 
 -- What to show under the health bar, as { text, color } entries
 function Levels.describe(status)
@@ -180,5 +178,30 @@ function Levels.describe(status)
     end
     return list
 end
+
+-- The effects on the status bar's second row
+Buffs.add(function(p)
+    local s, list = p.status, {}
+    local function add(time, name, icon, level, text)
+        if time > 0 then
+            table.insert(list, { name = name, icon = icon, color = Levels.list[level].color, time = time,
+                                 text = text, debuff = true })
+        end
+    end
+    add(s.shock, "Shocked", "chevrons", 2, "You deal 50% less damage.")
+    add(s.poison, "Poisoned", "mana", 3, "You lose 3% of max HP a second, and take 25% increased damage from hits.")
+    add(s.burn, "Burning", "burst", 4,
+        "You lose 4% of max HP a second, take 25% increased damage from hits and deal 25% less damage.")
+    if s.bloodLeech then
+        table.insert(list, { name = "Leeched", icon = "heart", color = { 1, 0.3, 0.45 }, time = s.bloodLeech.time,
+                             text = "The vampire that bit you heals for all the health you lose.", debuff = true })
+    end
+    if s.freeze > 0 then
+        add(s.freeze, "Frozen", "gem", 5, "You can't move, dash, attack or cast.")
+    else
+        add(s.slow, "Slowed", "boot", 5, "You crawl at a move speed of " .. Levels.SLOW_SPEED .. ".")
+    end
+    return list
+end)
 
 return Levels
