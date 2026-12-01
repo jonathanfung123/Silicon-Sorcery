@@ -95,7 +95,7 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Action | Control |
 | --- | --- |
 | Move | WASD or arrow keys |
-| Aim | Mouse (some classes attack automatically toward the cursor; the Wizard, Gunslinger, Brawler and Warrior attack on click) |
+| Aim | Mouse (some classes attack automatically toward the cursor; the Wizard, Gunslinger, Brawler, Ranger and Warrior attack on click) |
 | Fire, or hold to keep firing (Gunslinger) | Left click |
 | Swap gun and grenade launcher (Gunslinger) | Shift or scroll |
 | Charge a bow shot (Ranger) | Hold left click, then let go |
@@ -151,7 +151,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mos
 | Gunslinger | Not automatic: see Gunslinger weapons below |
 | Brawler | Left click punches toward the cursor: 1.0x P, the glove reaching 39 and a curved wave of fiery energy off it carrying the hit on to 105. A click is one punch, and clicks can follow each other every 0.2 s (AS). Holding the button runs a combo of five: right, left, right, left (0.24 s apart), then a swinging hook 0.29 s later for 2.5x the damage, reach 80 and a 160° arc that knocks monsters back 120. The next punch comes 0.36 s after the hook (all AS). The hit area travels with the arm and its wave. A blow that connects throws the Brawler back too (14, or 36 for the hook). The dash hits everything it passes for 2x P, and you can't be hit while charging |
 | Warrior | Left click swings toward the cursor: 1.2x P (two swings fell an early grunt), reach 80, 120° arc, knocking monsters back 100 (and himself 24 when it connects), A click is one slice, and clicks can follow each other every 0.28 s (AS), faster than holding (a click during the wait swings as soon as it can). Holding the button runs a combo of three: a forehand, a backhand, then a heavy overhead slash for 2x the damage, reach 96 and a 70° arc that knocks them back 180 (and himself 48). The backhand comes 0.46 s after the forehand, the slash 0.53 s after that, and the next swing 0.5 s after the slash (all AS). The combo carries on round again while held and starts over when you let go |
-| Ranger | An arrow every 0.5 s (AS), 1x P. Arrows fly faster than bullets |
+| Ranger | Click for an arrow, at most one every 0.5 s (AS), 1x P. Arrows fly faster than bullets. Hold to charge (see below) |
 | Golemancer | A magic orb every 0.5 s (AS), 1x M |
 | Priest | Not aimed: a holy beam to the closest enemy within 320 hits it every 1 s (AS) for 1x M. Each extra projectile adds a beam to the next closest enemy |
 | Dwarf | A hammer slam every 1.5 s, never faster: the hammer rises overhead for 0.28 s, then hits a rectangle 120 long and 80 wide in front of you for 2x P, knocking monsters back 180 (and the Dwarf 48 when it connects) |
@@ -249,7 +249,7 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 
 ### Ranger (150 HP, 5% critical strike chance)
 
-The bow shoots by itself, with a range of 400. Hold the left button to charge instead: automatic shots pause, and letting go after 0.5 s fires an arrow with 1.5x damage, speed and range, or after 1 s with 2x of each. A medium arrow pierces, hitting up to 3 monsters; a full one pierces any number. With Chain Arrow, a medium arrow bounces after its third; a full one never does. Let go sooner and nothing extra is fired. You move 30% slower while holding, a charged shot still waits for your reload, and a freeze or pause drops the charge.
+The bow doesn't shoot by itself: click to loose an arrow, with a range of 400, at most one every 0.5 s (AS). Hold the left button to charge instead: letting go after 0.5 s fires an arrow with 1.5x damage, speed and range, or after 1 s with 2x of each. A medium arrow pierces, hitting up to 3 monsters; a full one pierces any number. With Chain Arrow, a medium arrow bounces after its third; a full one never does. Let go sooner and nothing extra is fired. You move 30% slower while holding, a charged shot still waits for your reload, and a freeze or pause drops the charge. A soft glow gathers on the arrow's point as each threshold is reached: yellow at half a second, a little bigger and orange at a full second. The Ranger is drawn from a sheet (tools/ranger_sheet.py) that shows the string drawn back and the release, and a charged shot goes with a puff of air.
 
 Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium Bioskeleton, Overclocked Servos), like the Warrior.
 

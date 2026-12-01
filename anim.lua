@@ -285,6 +285,12 @@ end
 -- The player's weapon (the sword and fists are drawn by warrior.lua and brawler.lua)
 --
 
+-- How far ahead of the bearer the point of the arrow on the string is, `pull` being how
+-- far back the string is drawn (0 to 1); matches drawBow below
+function Anim.arrowTip(pull)
+    return 46 - 19 * math.max(0, math.min(1, pull))
+end
+
 local function drawBow(x, y, angle, pull)
     love.graphics.push()
     love.graphics.translate(x, y)

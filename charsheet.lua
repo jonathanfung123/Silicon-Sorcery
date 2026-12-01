@@ -1,4 +1,4 @@
--- Characters drawn from a sheet: every direction, standing, walking and their own attacks.
+-- Characters drawn from a sheet: every direction (eight, or sixteen), standing, walking and their own attacks.
 -- The sheets are made by the tools in tools/ (see tools/charsheet.py). A skin has one when
 -- sprites/<its picture>_sheet.png is there, with the layout beside it in _sheet.lua; any
 -- skin without one is drawn the old way, by Anim.draw.
@@ -17,6 +17,11 @@ local WALK_SHOWN = 0.35         -- how far through a step before the walking fra
 -- The eight ways to face, clockwise from east: the row drawn, and 1 or -1 to mirror it
 local OCTANTS = { { "E", 1 }, { "SE", 1 }, { "S", 1 }, { "SE", -1 },
                   { "E", -1 }, { "NE", -1 }, { "N", 1 }, { "NE", 1 } }
+-- ...and the sixteen, for a sheet with the in-between rows
+local SIXTEEN = { { "E", 1 }, { "ESE", 1 }, { "SE", 1 }, { "SSE", 1 }, { "S", 1 }, { "SSE", -1 },
+                  { "SE", -1 }, { "ESE", -1 }, { "E", -1 }, { "ENE", -1 }, { "NE", -1 }, { "NNE", -1 },
+                  { "N", 1 }, { "NNE", 1 }, { "NE", 1 }, { "ENE", 1 } }
+local STICK = math.rad(3)       -- how far past a boundary before a sixteen way sheet turns
 
 local sheets = {}               -- a skin's picture path -> its sheet, or false for none
 local effects = {}              -- "<picture path>:<effect>" -> its effect sheet, or false
@@ -41,7 +46,8 @@ local function load(path)
         end
     end
     return { image = image, quads = quads, originX = layout.origin[1], originY = layout.origin[2],
-             bodyX = layout.body[1], bodyY = layout.body[2], eyes = layout.eyes or {} }
+             bodyX = layout.body[1], bodyY = layout.body[2], eyes = layout.eyes or {},
+             ways = #layout.rows > 5 and 16 or 8 }
 end
 
 -- The sheet for one of main.lua's player sprites (from Skins.sprites), or nil
@@ -59,10 +65,27 @@ function CharSheet.pose(weapon, pose)
     poses[weapon] = pose
 end
 
--- The row to draw for facing `angle`, and 1 or -1 to mirror it
-function CharSheet.facing(angle)
-    local i = math.floor((angle % (2 * math.pi)) / (math.pi / 4) + 0.5) % 8 + 1
-    return OCTANTS[i][1], OCTANTS[i][2]
+-- The row to draw for facing `angle`, 1 or -1 to mirror it, and the angle that row
+-- really faces. `ways` is 8 (the default) or 16.
+function CharSheet.facing(angle, ways)
+    ways = ways or 8
+    local slice = 2 * math.pi / ways
+    local i = math.floor((angle % (2 * math.pi)) / slice + 0.5) % ways
+    local row = (ways == 16 and SIXTEEN or OCTANTS)[i + 1]
+    return row[1], row[2], i * slice
+end
+
+-- With sixteen ways the boundaries are close together, so a hero holds the way they
+-- face until the aim is clearly past it, and doesn't flicker between two
+local function steady(angle, ways)
+    local slice = 2 * math.pi / ways
+    local held = player.sheetFacing
+    if held then
+        local off = (angle - held + math.pi) % (2 * math.pi) - math.pi
+        if math.abs(off) <= slice / 2 + STICK then return held end
+    end
+    player.sheetFacing = math.floor(angle / slice + 0.5) * slice
+    return player.sheetFacing
 end
 
 -- Standing or walking, from the legs' step in Anim
@@ -85,7 +108,9 @@ function CharSheet.drawHero(sprite)
         if frame == false then return false end
     end
     local move = CharSheet.moveFrame(player)
-    local row, mirror = CharSheet.facing(angle or player.rotation or 0)
+    angle = angle or player.rotation or 0
+    if sheet.ways > 8 then angle = steady(angle, sheet.ways) end
+    local row, mirror, faced = CharSheet.facing(angle, sheet.ways)
     if not frame then
         frame = move
     elseif move ~= "idle" and sheet.quads[row][frame .. "_" .. move] then
@@ -95,7 +120,7 @@ function CharSheet.drawHero(sprite)
         love.graphics.draw(sheet.image, sheet.quads[row][frame], player.x, player.y, 0,
             SCALE * mirror, SCALE, sheet.originX, sheet.originY)
     end)
-    drawn = { sheet = sheet, row = row, mirror = mirror, path = sprite.path }
+    drawn = { sheet = sheet, row = row, mirror = mirror, path = sprite.path, angle = faced }
     return true
 end
 
@@ -150,6 +175,11 @@ end
 function CharSheet.drewHero()
     if drawn then return true, drawn.row, drawn.mirror end
     return false
+end
+
+-- The way the hero just drawn from a sheet is facing, as an angle, or nil
+function CharSheet.drewAngle()
+    return drawn and drawn.angle
 end
 
 -- Where the eyes are in the body art of the hero just drawn from a sheet, as a list of
