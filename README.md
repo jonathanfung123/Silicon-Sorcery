@@ -84,11 +84,12 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Action | Control |
 | --- | --- |
 | Move | WASD or arrow keys |
-| Aim | Mouse (attacks fire automatically toward the cursor; the Gunslinger fires on click) |
+| Aim | Mouse (attacks fire automatically toward the cursor; the Gunslinger and Warrior attack on click) |
 | Fire, or hold to keep firing (Gunslinger) | Left click |
 | Swap gun and grenade launcher (Gunslinger) | Shift or scroll |
 | Charge a bow shot (Ranger) | Hold left click, then let go |
-| Cast skills (Ranger) | Right click or 1, then Q or 2, R or 3, F or 4, and 5 |
+| Slice, or hold for the three-swing combo (Warrior) | Left click |
+| Cast skills (Gunslinger, Ranger and Warrior) | Right click or 1, then Q or 2, R or 3, F or 4, and 5 |
 | Dash | Space (toward the cursor) |
 | Fullscreen | Cmd or Alt with Enter, or F11 (Fn + F11 on a Mac) |
 | Final Smash (Brawler), when charged | Hold left click |
@@ -133,7 +134,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mos
 | Wizard | A fireball every 0.5 s (AS), 1x M |
 | Gunslinger | Not automatic: see Gunslinger weapons below |
 | Brawler | A punch every 0.25 s (AS), 0.9x P, reach 50, 80° arc. Every third punch does double damage and knocks back. The dash hits everything it passes for 2x P, and you can't be hit while charging |
-| Warrior | A swing every 0.7 s (AS), 2.5x P, reach 80, 120° arc, with knockback, in a combo of three: a forehand, a backhand, then a heavy overhead slash for 1.6x the damage, reach 96 and a 70° arc that knocks back further. The combo starts over after 1.5 s without a swing and at the start of each round |
+| Warrior | Left click swings toward the cursor: 2.5x P, reach 80, 120° arc, with knockback, at most every 0.7 s (AS). A click is one slice (a click during the wait swings as soon as it can). Holding the button runs a combo of three: a forehand, a backhand, then a heavy overhead slash for 2x the damage, reach 96 and a 70° arc that knocks back further, which comes 1.5x as long after the swing before it. The combo carries on round again while held and starts over when you let go |
 | Ranger | An arrow every 0.5 s (AS), 1x P. Arrows fly faster than bullets |
 | Golemancer | A magic orb every 0.5 s (AS), 1x M |
 | Priest | Not aimed: a holy beam to the closest enemy within 320 hits it every 1 s (AS) for 1x M. Each extra projectile adds a beam to the next closest enemy |

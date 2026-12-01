@@ -868,9 +868,10 @@ local function gunShot(angle, power, x, y)
     fireVolley(angle, power, x, y)
 end
 
--- The Ranger and the Gunslinger fire with the left button, so their skills start on the right
+-- The Ranger, the Gunslinger and the Warrior attack with the left button, so their skills
+-- start on the right
 local function leftShoots()
-    return Bow.equipped() or Gun.equipped()
+    return Bow.equipped() or Gun.equipped() or Warrior.equipped()
 end
 
 local function castLabels()
@@ -2654,8 +2655,10 @@ function sim.newPlayer()
         warCryTimer = 0,
         whirlwindTimer = 0,
         whirlwindTick = 0,
-        swingCount = 0,         -- swings in the sword combo so far
+        swingCount = 0,         -- the sword combo's last swing, 1 to 3
         swingIdle = 0,          -- seconds since the last swing
+        swingHeld = false,      -- left click held on since the last swing, carrying the combo on
+        swingQueued = false,    -- clicked, to swing as soon as it can
         ironSkinTimer = 0,      -- time until Iron Skin can block again
         cleaveCount = 0,        -- for Cleaving Wave
         -- Brawler
@@ -2926,7 +2929,7 @@ function sim.applyEvent(name, number)
     elseif name == "click" then
         if leftShoots() then            -- left shoots, right casts the first skill
             if number == 1 then
-                if Bow.equipped() then Bow.press() else Gun.press() end
+                if Bow.equipped() then Bow.press() elseif Gun.equipped() then Gun.press() else Warrior.press() end
             elseif number == 2 then
                 castSlot(1)
             end
@@ -3137,25 +3140,26 @@ function sim.heroAttacks(dt)
     Golems.update(dt)
     Priest.update(dt)                      -- the scepter does its own attacking
  
-    -- Automatic attack toward the mouse: a punch, a sword swing, or a shot
+    -- Automatic attack toward the mouse: a punch, a hammer slam, or a shot
     shootTimer = shootTimer + dt
-    local isSword = player.weapon == "sword"
     local isFists = player.weapon == "fists"
     local isHammer = player.weapon == "hammer"
-    local interval = isSword and Warrior.attackInterval() or isFists and Brawler.attackInterval()
+    local interval = isFists and Brawler.attackInterval()
         or isHammer and Dwarf.attackInterval()                                  -- never faster
         or C.BASE_SHOOT_RATE / (player.attackSpeed + Golems.attackSpeedBonus())   -- Wind Golem
     Bow.update(dt, looseArrows)            -- the bow does its own shooting
     Gun.update(dt, mouseX, mouseY)         -- ...and so do the Gunslinger's weapons
+    if Warrior.equipped()                  -- ...and the sword swings on left click
+        and Warrior.attack(Controls.down("fire"), math.atan2(mouseY - player.y, mouseX - player.x), Sorcery.rooted()) then
+        Anim.attack(player)
+    end
     if not leftShoots() and shootTimer >= interval and not Levels.frozen(player.status)
         and not Brawler.charging() and not Sorcery.rooted() and player.weapon ~= "scepter" then
         shootTimer = 0
  
         local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
         Anim.attack(player)
-        if isSword then
-            Warrior.swing(aimAngle)
-        elseif isFists then
+        if isFists then
             Brawler.punch(aimAngle)
         elseif isHammer then
             Dwarf.slam(aimAngle)

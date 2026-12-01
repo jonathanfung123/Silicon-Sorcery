@@ -12,15 +12,16 @@ local CharSheet = require 'charsheet'
 
 local Warrior = {}
 
+-- Left click swings: a tap is one slice, and holding it runs the combo
 local SWING_TIME = 0.7              -- seconds between swings
 local SWING_DAMAGE_PCT = 2.5        -- 2.5x physical power
 local SWING_REACH = 80              -- from the player to an enemy's edge (pixels)
 local SWING_ARC = math.rad(120)
 local KNOCKBACK = 25                -- pixels; tanks and bosses don't budge
 local SWING_SHOW_TIME = 0.22        -- how long a swing is drawn, and can deflect shots
-local COMBO = 3                     -- swings in the combo; the last is a heavy overhead slash
-local COMBO_RESET = 1.5             -- seconds without a swing before the combo starts over
-local HEAVY_DAMAGE_MULT = 1.6       -- the heavy slash, against an ordinary swing
+local COMBO = 3                     -- swings in a held combo; the last is a heavy overhead slash
+local HEAVY_WAIT = 1.5              -- the combo's last swing comes this many times later
+local HEAVY_DAMAGE_MULT = 2         -- the heavy slash, against an ordinary swing
 local HEAVY_ARC = math.rad(70)
 local HEAVY_REACH_MULT = 1.2
 local HEAVY_KNOCKBACK = 45
@@ -119,7 +120,9 @@ function Warrior.reset()
     cryAge = nil
     player.ironSkinTimer = 0        -- ready again each round
     player.swingCount = 0           -- the combo starts over
-    player.swingIdle = 0
+    player.swingIdle = SWING_TIME * HEAVY_WAIT      -- ready to swing at once
+    player.swingHeld = false
+    player.swingQueued = false
     player.cleaveCount = 0
     player.whirlwindTimer = 0
     player.whirlwindTick = 0
@@ -483,14 +486,46 @@ function Warrior.attackInterval()
     return SWING_TIME / speed
 end
 
--- The basic attack
-function Warrior.swing(angle)
-    if player.whirlwindTimer > 0 then return end    -- already spinning
+-- Whether the hero swings a sword, which attacks with left click
+function Warrior.equipped()
+    return player.weapon == "sword"
+end
 
-    -- which swing of the combo this is, 1 to COMBO
-    if player.swingIdle > COMBO_RESET then player.swingCount = 0 end
-    local step = player.swingCount % COMBO + 1
-    player.swingCount = player.swingCount + 1
+-- A left click: swings as soon as the last swing allows, even if let go before then
+function Warrior.press()
+    if Warrior.equipped() then player.swingQueued = true end
+end
+
+-- The swing that comes next, 1 to COMBO: a fresh click starts the combo, and only
+-- holding the button on through each swing carries on to the next
+local function nextStep()
+    return player.swingHeld and player.swingCount % COMBO + 1 or 1
+end
+
+-- Seconds after the last swing before `step` can come
+local function waitFor(step)
+    return Warrior.attackInterval() * (step == COMBO and HEAVY_WAIT or 1)
+end
+
+-- The basic attack, each step of the fight: `held` is whether left click is down, and
+-- nothing swings while `blocked` (rooted). Returns true when it swings.
+function Warrior.attack(held, angle, blocked)
+    if not held then player.swingHeld = false end   -- let go: the combo starts over
+    if not (held or player.swingQueued) or blocked or player.whirlwindTimer > 0
+        or Levels.frozen(player.status) then
+        return false
+    end
+    local step = nextStep()
+    if player.swingIdle < waitFor(step) then return false end
+    player.swingQueued = false
+    Warrior.swing(angle, step)
+    player.swingHeld = held
+    return true
+end
+
+-- A swing toward `angle`: the combo's `step`, 1 to COMBO
+function Warrior.swing(angle, step)
+    player.swingCount = step
     player.swingIdle = 0
 
     local mods = Skills.mods(player, "basic")
@@ -705,14 +740,16 @@ function Warrior.sheetPose()
         -- struck, then carried on through, the body turning after the blade
         return ("swing%d%s"):format(swing.step, through < FOLLOW_THROUGH and "c" or "d"), swing.angle
     end
-    local interval = Warrior.attackInterval()
-    local left = interval - player.swingIdle
-    local nextStep = player.swingIdle > COMBO_RESET and 1 or player.swingCount % COMBO + 1
-    local heavy = nextStep == COMBO and not Skills.find(player, "whirling_backswing")
-    local lead = math.min(heavy and HEAVY_WINDUP_SHOW or WINDUP_SHOW, interval * 0.4)
-    if left < lead and left > -0.05 and not Levels.frozen(player.status) then
+    -- winding up for the next swing of a held combo
+    if not player.swingHeld or Levels.frozen(player.status) then return nil end
+    local step = nextStep()
+    local wait = waitFor(step)
+    local left = wait - player.swingIdle
+    local heavy = step == COMBO and not Skills.find(player, "whirling_backswing")
+    local lead = math.min(heavy and HEAVY_WINDUP_SHOW or WINDUP_SHOW, wait * 0.4)
+    if left < lead and left > -0.05 then
         if heavy then return "swing3b" end
-        return nextStep == COMBO and "swing1a" or "swing" .. nextStep .. "a"
+        return step == COMBO and "swing1a" or "swing" .. step .. "a"
     end
     return nil      -- standing or walking, toward the cursor
 end
