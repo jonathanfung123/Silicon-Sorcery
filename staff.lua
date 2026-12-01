@@ -16,6 +16,7 @@ local Knock = require 'knock'
 local Effects = require 'effects'
 local CharSheet = require 'charsheet'
 local Skins = require 'skins'
+local World = require 'world'
 
 local Staff = {}
 
@@ -125,7 +126,8 @@ local function strike()
     -- backwards, since a kill removes the enemy
     for i = #enemies, 1, -1 do
         local e = enemies[i]
-        if e and not slam.struck[e] and (e.x - slam.x)^2 + (e.y - slam.y)^2 < (reach + e.radius)^2 then
+        if e and not slam.struck[e] and (e.x - slam.x)^2 + (e.y - slam.y)^2 < (reach + e.radius)^2
+            and World.sameHeight(slam, e) then        -- nothing reaches across a cliff
             slam.struck[e] = true
             if e.kind ~= "tank" and e.kind ~= "boss" and e.kind ~= "worm" then
                 Knock.shove(e, slam.x, slam.y, slam.push)
@@ -144,6 +146,7 @@ function Staff.updateSlam(dt)
         slam.x, slam.y = player.x, player.y
         if slam.age >= DROP_TIME then
             Effects.shake(slam.shake)
+            World.cut(slam.x, slam.y, slam.radius)     -- and the vines
             Sfx.play("explosion", slam.tier == 2 and 0.8 or 1.5)
         end
     end
