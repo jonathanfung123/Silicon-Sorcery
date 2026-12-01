@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import png  # noqa: E402
 from charsheet import (Character, OUTLINE, blank, line, opaque, outline,  # noqa: E402
                        project, stamp, BODY_AT, CELL, FEET, HEAD_ROWS,  # noqa: E402
-                       BEHIND, FRONT, UNDER_HEAD)
+                       BEHIND, FRONT, UNDER_HEAD, LEG_LIFT)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -29,6 +29,10 @@ ABOVE = 15                  # how far the staff reaches up from the hand
 BELOW = 10                  # ...and down
 LEAN_DEPTH = 0.75           # how much of a staff tipped toward the viewer shows
 NECK = 18                   # the Wizard's face reaches down to here in the body art
+# Wizardo's two feet, just poking out from under the robe, as body art pixels: the toes
+# and their outline, left foot then right
+ROBED_FEET = (((12, 29), (12, 30), (11, 30), (13, 30), (12, 31)),
+              ((20, 28), (20, 29), (19, 29), (21, 29), (20, 30)))
 
 # Each skin: the sleeves, the hand, the back of the head and robe (light to dark) seen from
 # behind, and the two staffs: shaft (light, dark), what tops it, and that top's colors
@@ -96,7 +100,7 @@ class Wizard(Character):
         self.bodies = {}
 
     def build(self, skin):
-        # the original robe reaches lower than the others' boots
+        # the others' boots; the original has only its ROBED_FEET (see body_layers)
         hip = 28 if skin["skin"] == "original" else 25
         self.bodies = {d: dict(hip=hip, split=16) for d in ("S", "SE", "E", "NE", "N")}
         return super().build(skin)
@@ -104,8 +108,21 @@ class Wizard(Character):
     # The body
 
     def body_layers(self, direction, legs, skin):
-        """The whole face counts as head, so that arms always pass underneath it."""
-        head, top, bottom = super().body_layers(direction, legs, skin)
+        """The whole face counts as head, so that arms always pass underneath it.
+        Wizardo's robe reaches the ground, so only its feet step: cutting the hem in
+        two like a pair of legs would tear the robe."""
+        robed = skin["skin"] == "original"
+        head, top, bottom = super().body_layers(direction, 0 if robed else legs, skin)
+        if robed:
+            ox, oy = BODY_AT
+            feet = []
+            for side, foot in enumerate(ROBED_FEET, 1):
+                for x, y in foot:
+                    feet.append((ox + x, oy + y - (LEG_LIFT if legs == side else 0), bottom[oy + y][ox + x]))
+                    bottom[oy + y][ox + x] = (0, 0, 0, 0)
+            for x, y, p in feet:        # a lifted foot goes up behind the robe
+                if not (top[y][x][3] or bottom[y][x][3]):
+                    bottom[y][x] = p
         for y in range(BODY_AT[1] + HEAD_ROWS, BODY_AT[1] + NECK):
             for x in range(CELL):
                 if top[y][x][3]:
