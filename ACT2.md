@@ -390,7 +390,10 @@ Concepts in [design/act2](design/act2), drawn by `act2_concepts.py`,
   the head, then whipped forward and down, the bolt let go out in front and the arm
   carried on across the body) and a thrown tornado (`anim_sirocco_tornado.gif`); and the Haboob spinning like
   a top on its whirl until it becomes a tornado, then slowing back into the twins
-  (`anim_haboob_spin.gif`)
+  (`anim_haboob_spin.gif`); the Haboob throwing lightning from the falcon's side and a tornado
+  of sand from the jackal's, one after the other (`anim_haboob_storm_throw.gif`) and both
+  at once (`anim_haboob_storm_both.gif`); and a combination with all four arms, a jab,
+  cross, hook and uppercut and then a swipe of all four together (`anim_haboob_combo.gif`)
 - The head options that were weighed: `twins_pairings.png` (the third was chosen)
 - The ground: `desert_areas.png`, `dunes_and_quicksand.png`, `temple_traps.png`
 

@@ -125,6 +125,8 @@ def bolt(c, a, b, rng, forks=2, w=2):
 
 # ------------------------------------------------------------------ the parts they share
 
+SWAY = 0.75             # how far Simoom's hair and ears move with the loop and the body
+
 def hair(c, cx, cy, r, side=None, wild=0, top=True, drag=(0, 0)):
     """Locks streaming out and up. `side` -1 or 1 keeps them to one side. Each lock
     sways on its own beat, and all of them trail by `drag` (x, y) when the body moves."""
@@ -134,12 +136,14 @@ def hair(c, cx, cy, r, side=None, wild=0, top=True, drag=(0, 0)):
     for k, (s, a, b, end, w) in enumerate(locks):
         if side is None or s == side:
             # longer locks swing further; each starts its sway at its own point in the loop
-            jx, jy = wave(0.13*k + 0.05, 3) + drag[0], wave(0.13*k + 0.3, 3) + drag[1]
+            jx = round(SWAY*(wave(0.13*k + 0.05, 3) + drag[0]))
+            jy = round(SWAY*(wave(0.13*k + 0.3, 3) + drag[1]))
             c.limb((cx+s*8, cy-6), (cx+a[0]+jx//3, cy+a[1]+jy//3), (cx+b[0]+jx*2//3, cy+b[1]+jy*2//3),
                    (cx+end[0]+jx, cy+end[1]+jy), w, 1, r)
     for k, (dx, tip, w) in enumerate(((-9, (-14,-30), 5), (0, (6,-38-wild), 7), (9, (18,-27), 5)) if top else ()):
         if side is None or (dx*side >= 0):
-            jx, jy = wave(0.21*k + 0.6, 2) + drag[0], wave(0.21*k + 0.85, 2) + drag[1]
+            jx = round(SWAY*(wave(0.21*k + 0.6, 2) + drag[0]))
+            jy = round(SWAY*(wave(0.21*k + 0.85, 2) + drag[1]))
             c.limb((cx+dx, cy-10), (cx+dx-3, cy-20), (cx+tip[0]-5+jx//2, cy+tip[1]+6+jy//2),
                    (cx+tip[0]+jx, cy+tip[1]+jy), w, 1, r)
 
@@ -173,8 +177,8 @@ def jackal_ears(c, cx, cy, wild=0, skin=SANDS, dark=HAIRD, drag=(0, 0)):
     pushed back by `drag` (x, y) when the head moves."""
     for s in (-1, 1):
         flick = 4 if PHASE is not None and s == 1 and int(PHASE*FRAMES) in (9, 10) else 0
-        tx = s*(wild + wave(0.17 + 0.41*(s > 0), 2) + flick) + drag[0]      # the tip, turned out or in
-        ty = wave(0.42 + 0.29*(s > 0), 2) + flick//2 + drag[1]
+        tx = s*wild + round(SWAY*(s*(wave(0.17 + 0.41*(s > 0), 2) + flick) + drag[0]))   # the tip, turned out or in
+        ty = round(SWAY*(wave(0.42 + 0.29*(s > 0), 2) + flick/2 + drag[1]))
         c.poly([(cx+s*5,cy-10), (cx+s*15+tx,cy-44+ty), (cx+s*20+tx,cy-36+ty), (cx+s*19,cy-4)], skin, lit=3, dark=4)
         c.poly([(cx+s*9,cy-12), (cx+s*15+tx,cy-35+ty), (cx+s*16,cy-10)], dark, lit=1, dark=2)
         c.line([(cx+s*12,cy-14), (cx+s*15+tx,cy-29+ty)], dark[0])
@@ -325,6 +329,15 @@ def open_hand(c, x, y, s, skin, up=True):
     for i, (dx, dy) in enumerate(((-7,5), (-3,10), (2,10), (6,7))):
         c.limb((x+dx*0.3, y+k*2), (x+dx*0.8, y+k*5), (x+dx, y+k*7), (x+dx, y+k*dy), 2, 1, skin, lit=1, dark=1)
     c.limb((x-s*3, y), (x-s*7, y+k), (x-s*9, y+k*3), (x-s*9, y+k*5), 2, 1, skin, lit=1, dark=1)
+
+def fist(c, x, y, s, skin):
+    """A clenched fist, knuckles to the front: for punches."""
+    c.oval(x, y, 8, 7, skin, lit=2, dark=3)
+    for k in (-4, 0, 4):
+        c.line([(x+k-1, y-3), (x+k+1, y-3)], skin[5])
+        c.line([(x+k-2, y-1), (x+k+2, y-1)], skin[1])
+    c.line([(x-s*6, y+2), (x-s*2, y+5)], skin[1], 2)             # the thumb across
+    c.oval(x, y+6, 7, 3, GOLDS, lit=1, dark=1)                   # a gold band at the wrist
 
 def claws(c, x, y, s, skin, reach=18, up=False):
     """Three claws of glass from a hand, hanging down, or raised pointing up if `up`."""
@@ -522,7 +535,15 @@ def simoom(pose="up", jackal=False, hands=None, lean=0, slash=None, snarl=False,
 
 # ------------------------------------------------------------------ joined
 
-def haboob(pose="together", jackal=False, sky="face"):
+def haboob(pose="together", jackal=False, sky="face", sky_arms=None, sand_arms=None,
+           orbs=(True, True), claws_up=(False, False), fists=(False, False, False, False), wired=True,
+           front=()):
+    """`sky_arms` and `sand_arms` ((elbow, hand) left, then right, x from the middle and y
+    as drawn) pose the upper and lower arms; `orbs` says which upper hands hold lightning,
+    `claws_up` raises the lower claws, `fists` (upper left, upper right, lower left, lower
+    right) clenches hands to punch, `front` lists arms (("sky" or "sand", 0 or 1)) drawn
+    over the body, reaching across or out in front of it, and without `wired` the cables
+    are left for the caller (see twins_moves.py)."""
     c, rng = Canvas(224), random.Random(9)
     strain = pose == "strain"
     cx, split = 112, 15 if strain else 0
@@ -553,20 +574,32 @@ def haboob(pose="together", jackal=False, sky="face"):
         turn = 0 if PHASE is None else PHASE*360
         ImageDraw.Draw(c.im).arc((cx-w, y-9, cx+w, y+9), a+turn, b+turn, fill=SANDS[4], width=2)
     # four arms: the storm's above, the sand's below
-    for s in (-1, 1):
-        sky_hand = (cx+s*(84+split//2), (40 if not strain else 62) + wave(0.15+0.1*s, 3))
-        arm(c, (cx+s*30,100), (cx+s*66,88), sky_hand, SKYS)
-        sand_hand = (cx+s*(78+split//2), (146 if not strain else 162) + wave(0.6+0.1*s, 3))
-        arm(c, (cx+s*28,116), (cx+s*58,124), sand_hand, SANDS)
-        claws(c, sand_hand[0], sand_hand[1], s, SANDS, reach=24)
-        x, y = sky_hand
-        if not strain: c.glow(x, y-17, 22+wave(s*0.2, 2), CYANS[3], 130)
+    def limb_pair(kind, i):
+        s = (-1, 1)[i]
+        if kind == "sand":
+            elbow, hand = (cx+s*58,124), (cx+s*(78+split//2), (146 if not strain else 162) + wave(0.6+0.1*s, 3))
+            if sand_arms: elbow, hand = [(cx+p[0], p[1] + wave(0.6+0.1*s, 1)) for p in sand_arms[i]]
+            arm(c, (cx+s*28,116), elbow, hand, SANDS)
+            if fists[2+i]: fist(c, *hand, s, SANDS)
+            else: claws(c, hand[0], hand[1], s, SANDS, reach=24, up=claws_up[i])
+            return
+        elbow, (x, y) = (cx+s*66,88), (cx+s*(84+split//2), (40 if not strain else 62) + wave(0.15+0.1*s, 3))
+        if sky_arms: elbow, (x, y) = [(cx+p[0], p[1] + wave(0.15+0.1*s, 1)) for p in sky_arms[i]]
+        arm(c, (cx+s*30,100), elbow, (x, y), SKYS)
+        if fists[i]:
+            fist(c, x, y, s, SKYS)
+            return
+        held = orbs[i] and not strain
+        if held: c.glow(x, y-17, 22+wave(s*0.2, 2), CYANS[3], 130)
         open_hand(c, x, y, s, SKYS)
-        if not strain:
+        if held:
             c.oval(x, y-17, 9, 9, CYANS, lit=4, dark=3)
             c.dot(x-3, y-21, CYANS[5], 4)
             for end in ((x-22,y-30), (x+22,y-28), (x+s*10,y-39), (x-s*22,y-4)):
                 bolt(c, (x, y-17), end, spark, forks=2, w=1)
+    for i in (0, 1):
+        for kind in ("sky", "sand"):
+            if (kind, i) not in front: limb_pair(kind, i)
     # one body, split down the middle
     body = [(cx-13,86), (cx+13,86), (cx+40,96), (cx+30,120), (cx+17,138), (cx+20,156), (cx-20,156),
             (cx-17,138), (cx-30,120), (cx-40,96)]
@@ -600,9 +633,11 @@ def haboob(pose="together", jackal=False, sky="face"):
             circlet(c, right-15, right+15, hy-8, [(right, 0)])
         else:
             circlet(c, left-17, right+17, hy-8, [(left, 0), (cx, 7), (right, 0)])
-    cable(c, (cx-6,122), (cx-44,128), (cx-24,180), (cx-58,206), live=not strain)
-    cable(c, (cx+6,122), (cx+44,128), (cx+24,180), (cx+58,206), live=not strain)
+    if wired:
+        cable(c, (cx-6,122), (cx-44,128), (cx-24,180), (cx-58,206), live=not strain)
+        cable(c, (cx+6,122), (cx+44,128), (cx+24,180), (cx+58,206), live=not strain)
     plug(c, cx, 122, 12)
+    for kind, i in front: limb_pair(kind, i)
     if strain:
         for end in ((cx-34,96), (cx+34,100), (cx-28,148), (cx+30,146)):
             bolt(c, (cx,122), end, rng, forks=2, w=1)
