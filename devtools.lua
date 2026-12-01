@@ -10,6 +10,8 @@ local Warrior = require 'warrior'
 local Classes = require 'classes'
 local Enemies = require 'enemies'
 local Desert = require 'desert'
+local World = require 'world'
+local Forest = require 'forest'
 local Foes = require 'foes'
 local Levels = require 'levels'
 local Relics = require 'relics'
@@ -119,6 +121,7 @@ end
 -- Starts (or restarts) a run with the menu's settings
 function Dev.start()
     deps.resetGame()
+    Forest.setSeed(love.math.random(1, 1000000))     -- a fresh forest each time
     Dev.running = true
     Classes.apply(player, CLASSES[set.class].id)
     if set.upgrades then giveUpgrades(set.round) end
@@ -179,6 +182,7 @@ local function spawnOne()
     -- on whichever side of the screen is away from the player
     local x = player.x < screenWidth / 2 and screenWidth - 60 or 60
     local y = kind == "boss" and 120 or 80 + math.random() * (screenHeight - 160)
+    if World.big then x, y = World.spawnPoint(C.ENEMY_TYPES[kind].radius) end
     Enemies.spawn(kind, x, y, level)
     waveSize = waveSize + 1
     hold = false

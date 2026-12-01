@@ -16,6 +16,7 @@ local Anim = require 'anim'
 local Monsters = require 'monsters'
 local Effects = require 'effects'
 local Wave = require 'wave'
+local World = require 'world'
 
 local Foes = {}
 
@@ -68,7 +69,7 @@ function Foes.onDeath(e)
 end
 
 local function onScreen(e)
-    return e.x >= 0 and e.x <= screenWidth and e.y >= 0 and e.y <= screenHeight
+    return World.seen(e.x, e.y)
 end
 
 --
@@ -226,7 +227,9 @@ function Foes.update(dt)
     updateAuras()
     for _, e in ipairs(enemies) do
         Heroes.target(e.x, e.y)
-        if e.kind == "sludge" then
+        if e.asleep then
+            -- waits until a hero comes near (see horde.lua)
+        elseif e.kind == "sludge" then
             updateSludge(e, dt)
         elseif e.kind == "darkmage" and e.entered and (e.stunTimer or 0) <= 0 then
             updateMage(e, dt)

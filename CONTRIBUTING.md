@@ -73,6 +73,7 @@ by hand:
 ```sh
 python3 tools/warrior_sheet.py                  # every Warrior skin
 python3 tools/brawler_sheet.py                  # every Brawler skin
+python3 tools/wizard_sheet.py                   # every Wizard skin, both forms
 python3 tools/warrior_sheet.py --preview /tmp   # and enlarged copies to look at
 python3 tools/sheet_gif.py gifs                 # animated GIFs of every sheet
 python3 tools/sheet_gif.py --hits gifs          # with where each attack really hits

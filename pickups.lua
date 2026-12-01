@@ -4,6 +4,7 @@
 
 local C = require 'constants'
 local Heroes = require 'heroes'
+local World = require 'world'
 
 local Pickups = {}
 
@@ -27,12 +28,11 @@ function Pickups.roll(x, y)
     for _, kind in ipairs(C.HEALTH_DROPS) do
         local chance = kind.chance * scale
         if roll < chance then
-            table.insert(healthDrops, {
-                kind = kind,
-                age = 0,
-                x = math.max(30, math.min(screenWidth - 30, x)),
-                y = math.max(30, math.min(screenHeight - 60, y)),
-            })
+            -- above the bottom bar on a one screen map; on open ground on a walled one
+            local dx = math.max(30, math.min(World.width - 30, x))
+            local dy = math.max(30, math.min(World.height - (World.big and 30 or 60), y))
+            if World.big then dx, dy = World.open(dx, dy, 14) end
+            table.insert(healthDrops, { kind = kind, age = 0, x = dx, y = dy })
             return
         end
         roll = roll - chance

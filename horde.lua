@@ -1,0 +1,358 @@
+-- Waves on a walled map. Instead of walking in from the sides, a wave is spread evenly
+-- over the round's area and summoned up out of the ground, as many as the board holds.
+-- They stroll about where they rose until one is on a hero's screen with a clear view
+-- between them (or is hurt). The next wave comes once the board is clear, until the
+-- round's monsters are used up.
+-- Uses the globals `enemies`, `spawnQueue`, `levelQueue`, `toSpawn` and `player` from
+-- main.lua.
+
+local C = require 'constants'
+local Heroes = require 'heroes'
+local World = require 'world'
+local Nav = require 'nav'
+local Collide = require 'collide'
+local Enemies = require 'enemies'
+local Anim = require 'anim'
+local Desert = require 'desert'
+local Sfx = require 'sfx'
+
+local Horde = {}
+
+local STAGGER = 0.04            -- seconds between one starting to rise and the next
+local SPACING = 48              -- how finely the area is searched for places
+local EDGE = 48
+
+local rising = {}               -- { e, t }: summoned, but not yet out of the ground
+
+function Horde.reset()
+    rising = {}
+end
+
+local function slots(kind)
+    return C.ENEMY_TYPES[kind].slots or 1
+end
+
+Enemies.pending = function()        -- those still rising hold their places on the board
+    local used = 0
+    for _, r in ipairs(rising) do used = used + slots(r.e.kind) end
+    return used
+end
+
+--
+-- Where they come up
+--
+
+local function heroDistance(x, y)
+    local best = math.huge
+    for n = 1, Heroes.count() do
+        local hero = Heroes.get(n)
+        if not hero.down then best = math.min(best, math.sqrt((hero.x - x) ^ 2 + (hero.y - y) ^ 2)) end
+    end
+    return best
+end
+
+-- Open, dry places all over the area that can be walked to
+local function places()
+    local list = {}
+    for x = World.left + EDGE, World.right - EDGE, SPACING do
+        for y = EDGE, World.height - EDGE, SPACING do
+            local px, py = x + math.random(-14, 14), y + math.random(-14, 14)
+            if Collide.free(px, py, 18) and not Collide.inWater(px, py) and Nav.reachable(px, py, 18) then
+                list[#list + 1] = { x = px, y = py, far = heroDistance(px, py) }
+            end
+        end
+    end
+    return list
+end
+
+local function squared(a, b)
+    return (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2
+end
+
+-- `count` points spread evenly over the places: start as far apart as can be, then move
+-- each to the middle of the ground nearest to it, a few times over
+local function spread(list, count)
+    local middles, nearest = {}, {}
+    local pick = list[math.random(#list)]
+    for i = 1, math.min(count, #list) do
+        middles[i] = { x = pick.x, y = pick.y }
+        local best = -1
+        for k, p in ipairs(list) do
+            nearest[k] = math.min(nearest[k] or math.huge, squared(p, middles[i]))
+            if nearest[k] > best then best, pick = nearest[k], p end
+        end
+    end
+    for _ = 1, 6 do
+        local sums = {}
+        for _, p in ipairs(list) do
+            local mine, best = 1, math.huge
+            for i, m in ipairs(middles) do
+                local d = squared(p, m)
+                if d < best then mine, best = i, d end
+            end
+            local s = sums[mine] or { x = 0, y = 0, n = 0 }
+            s.x, s.y, s.n = s.x + p.x, s.y + p.y, s.n + 1
+            sums[mine] = s
+        end
+        for i, m in ipairs(middles) do
+            local s = sums[i]
+            if s then m.x, m.y = s.x / s.n, s.y / s.n end
+        end
+    end
+    return middles
+end
+
+-- Gives each monster of a wave a place of its own, near its spread point
+local function arrange(wave)
+    local all = places()
+    local clear = {}                    -- out of waking reach of every hero
+    for _, p in ipairs(all) do
+        if p.far >= C.WAVE_CLEARANCE then clear[#clear + 1] = p end
+    end
+    if #clear < #wave then              -- hardly any room: the farthest there is
+        table.sort(all, function(a, b)
+            if a.far ~= b.far then return a.far > b.far end
+            if a.x ~= b.x then return a.x < b.x end
+            return a.y < b.y
+        end)
+        clear = {}
+        for i = 1, math.min(#all, #wave * 2) do clear[i] = all[i] end
+    end
+    local middles = #clear > 0 and spread(clear, #wave) or {}
+    -- shuffled, so that kinds aren't laid out in the order they were drawn
+    for i = #middles, 2, -1 do
+        local j = math.random(i)
+        middles[i], middles[j] = middles[j], middles[i]
+    end
+    for i, e in ipairs(wave) do
+        local middle, found, best = middles[i], nil, math.huge
+        local room = math.min(e.radius, 40)
+        for _, p in ipairs(clear) do
+            if middle and not p.taken and squared(p, middle) < best and Collide.free(p.x, p.y, room)
+                and Nav.reachable(p.x, p.y, e.radius) then
+                found, best = p, squared(p, middle)
+            end
+        end
+        if found then
+            found.taken = true
+            e.x, e.y = found.x, found.y
+        else
+            e.x, e.y = World.spawnPoint(e.radius)
+        end
+    end
+end
+
+-- Takes as much of the round's queue as the board has room for, and starts it rising
+local function summonWave()
+    local free = C.MAX_ON_BOARD - Enemies.slotsUsed()
+    local wave, left = {}, toSpawn
+    while left > 0 do
+        local kind = spawnQueue[#spawnQueue] or "grunt"
+        if kind == "boss" or slots(kind) > free then break end
+        free, left = free - slots(kind), left - 1
+        table.remove(spawnQueue)
+        local before = #enemies
+        Enemies.spawn(kind, 0, 0, table.remove(levelQueue))
+        if #enemies > before then
+            wave[#wave + 1] = table.remove(enemies)
+        else
+            toSpawn = toSpawn - 1       -- it keeps itself underground (a sand worm)
+        end
+    end
+    if #wave == 0 then return end
+    arrange(wave)
+    for i, e in ipairs(wave) do
+        e.asleep = true
+        e.homeX, e.homeY = e.x, e.y
+        e.rest = math.random() * 1.5            -- so they don't all set off together
+        Anim.update(e, 0, player.x)
+        rising[i] = { e = e, t = -(i - 1) * STAGGER }
+    end
+    Sfx.play("rumble")
+end
+
+--
+-- Each step of a fight
+--
+
+-- Whether some hero has it on their screen with nothing in between. Whichever of the two
+-- stands higher can see over the cliff.
+local function spotted(e)
+    for n = 1, Heroes.count() do
+        local hero = Heroes.get(n)
+        if not hero.down and World.onScreen(hero, e.x, e.y)
+            and (World.sight(e.x, e.y, hero.x, hero.y) or World.sight(hero.x, hero.y, e.x, e.y)) then
+            return true
+        end
+    end
+    return false
+end
+
+local function wake()
+    for _, e in ipairs(enemies) do
+        if e.asleep then
+            if e.enemy_hp < e.maxHp or e.slowTimer > 0 or (e.stunTimer or 0) > 0 or e.burnTime or spotted(e) then
+                e.asleep, e.goalX = false, nil
+            end
+        end
+    end
+end
+
+-- Somewhere near home that can be walked to in a straight line
+local function stroll(e)
+    local a, d = math.random() * 2 * math.pi, math.random(40, C.WANDER_RANGE)
+    local x, y = e.homeX + math.cos(a) * d, e.homeY + math.sin(a) * d
+    local room = World.footprint(e)
+    if x < World.left + room or x > World.right - room or y < room or y > World.height - room then return end
+    if not Collide.free(x, y, room) or Collide.inWater(x, y) then return end
+    if not (Nav.clear(e.x, e.y, x, y, e.radius * 0.7) and Nav.dry(e.x, e.y, x, y)) then return end
+    return x, y
+end
+
+-- One step of a monster that hasn't seen anyone: walk a little, stand a little
+function Horde.wander(e, dt)
+    if e.rest > 0 then
+        e.rest = e.rest - dt
+        return
+    end
+    local speed = math.max(C.WANDER_MIN_SPEED, e.speed * C.WANDER_SPEED)
+    if not e.goalX then
+        e.goalX, e.goalY = stroll(e)
+        if not e.goalX then
+            e.rest = 0.3
+            return
+        end
+        -- given up on if something (the others, say) keeps it from getting there
+        e.patience = math.sqrt((e.goalX - e.x) ^ 2 + (e.goalY - e.y) ^ 2) / speed + 1
+    end
+    local dx, dy = e.goalX - e.x, e.goalY - e.y
+    local d = math.sqrt(dx * dx + dy * dy)
+    e.patience = e.patience - dt
+    if d < 4 or e.patience <= 0 then
+        e.goalX = nil
+        e.rest = 0.5 + math.random() * 2
+        return
+    end
+    e.x = e.x + dx / d * speed * dt
+    e.y = e.y + dy / d * speed * dt
+end
+
+-- True with nothing left on the board but perhaps the boss
+local function cleared()
+    for _, e in ipairs(enemies) do
+        if e.kind ~= "boss" then return false end
+    end
+    return Desert.burrowed() == 0
+end
+
+function Horde.update(dt)
+    if toSpawn <= 0 then rising = {} end        -- the round was called off
+    local i = 1
+    while i <= #rising do
+        local r = rising[i]
+        r.t = r.t + dt
+        if r.t >= C.RISE_TIME then
+            table.remove(rising, i)
+            table.insert(enemies, r.e)
+            toSpawn = toSpawn - 1               -- counted as still to come until now
+        else
+            i = i + 1
+        end
+    end
+    wake()
+    if #rising == 0 and toSpawn > 0 and cleared() then summonWave() end
+end
+
+--
+-- Drawing (looks only)
+--
+
+local TINT = { 0.72, 0.38, 1 }
+
+local function progress(t, from, to)
+    return math.max(0, math.min(1, (t - from) / (to - from)))
+end
+
+local function fade(r)
+    return progress(r.t, 0, 0.2) * (1 - 0.6 * progress(r.t, C.RISE_TIME - 0.25, C.RISE_TIME))
+end
+
+-- The magic circles on the ground, as in the summoning of a hero
+function Horde.drawGround()
+    local clock = love.timer.getTime()
+    for _, r in ipairs(rising) do
+        local e, alpha = r.e, fade(r)
+        local size = (e.radius + 14) * progress(r.t, 0, 0.35)
+        if size > 0 then
+            love.graphics.push()
+            love.graphics.translate(e.x, e.y + e.radius * 0.8)
+            love.graphics.scale(1, 0.42)
+            love.graphics.setColor(0.12, 0.05, 0.18, 0.5 * alpha)
+            love.graphics.circle("fill", 0, 0, size)
+            love.graphics.setColor(TINT[1], TINT[2], TINT[3], alpha)
+            love.graphics.setLineWidth(3)
+            love.graphics.circle("line", 0, 0, size)
+            love.graphics.setLineWidth(1.5)
+            love.graphics.circle("line", 0, 0, size * 0.82)
+            for turn = 0, 1 do                      -- two triangles make the star
+                local points = {}
+                for k = 0, 2 do
+                    local a = clock * 0.8 + turn * math.pi / 3 + k * 2 * math.pi / 3
+                    points[#points + 1] = math.cos(a) * size * 0.82
+                    points[#points + 1] = math.sin(a) * size * 0.82
+                end
+                love.graphics.polygon("line", points)
+            end
+            for k = 0, 7 do                         -- runes going round the other way
+                local a = -clock * 1.4 + k * math.pi / 4
+                love.graphics.rectangle("fill", math.cos(a) * size * 0.92 - 2, math.sin(a) * size * 0.92 - 2, 4, 4)
+            end
+            love.graphics.setLineWidth(1)
+            love.graphics.pop()
+        end
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+-- One monster coming up: a shaft of light, rising sparks, and as much of it as is out
+local function drawRising(r, drawBody)
+    local e, alpha, clock = r.e, fade(r), love.timer.getTime()
+    local foot = e.y + e.radius * 0.8
+    local width, height = e.radius * 1.8, e.radius * 4
+    love.graphics.setColor(TINT[1], TINT[2], TINT[3], 0.16 * alpha)
+    love.graphics.rectangle("fill", e.x - width / 2, foot - height, width, height)
+    love.graphics.rectangle("fill", e.x - width / 4, foot - height, width / 2, height)
+
+    local up = progress(r.t, 0.3, C.RISE_TIME)
+    if up > 0 then
+        -- cut off at the ground, so it seems to climb out of it
+        local x1, y1 = love.graphics.transformPoint(e.x - e.radius * 4, foot - e.radius * 6)
+        local x2, y2 = love.graphics.transformPoint(e.x + e.radius * 4, foot + e.radius * 0.3)
+        local sx, sy, sw, sh = love.graphics.getScissor()
+        love.graphics.intersectScissor(x1, y1, math.max(0, x2 - x1), math.max(0, y2 - y1))
+        love.graphics.push()
+        love.graphics.translate(math.sin(clock * 40 + e.x) * (1 - up) * 2, (1 - up) * e.radius * 2.6)
+        love.graphics.setColor(1, 1, 1, 1)
+        drawBody(e)
+        love.graphics.pop()
+        love.graphics.setScissor(sx, sy, sw, sh)
+    end
+
+    for i = 1, 6 do
+        local run = (clock * (0.9 + (i % 3) * 0.2) + i * 0.618) % 1
+        love.graphics.setColor(TINT[1], TINT[2], TINT[3], alpha * (1 - run))
+        love.graphics.rectangle("fill", e.x + math.sin(i * 12.9 + e.x) * width * 0.6, foot - run * height, 3, 3)
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+-- Adds those rising to the list of things drawn in order of depth
+function Horde.standing(list, drawBody)
+    for _, r in ipairs(rising) do
+        if r.t > 0 then
+            list[#list + 1] = { y = r.e.y + r.e.radius, what = r, draw = function(which) drawRising(which, drawBody) end }
+        end
+    end
+end
+
+return Horde

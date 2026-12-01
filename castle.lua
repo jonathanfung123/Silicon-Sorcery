@@ -21,14 +21,15 @@ local Fallen = require 'fallen'
 local MasteryTree = require 'masterytree'
 local Gun = require 'gun'
 local Dwarf = require 'dwarf'
+local Effects = require 'effects'
 
 local Castle = {}
 
 local CHARACTERS = {
     {
         id = "wizard", name = "Wizard", skin = "Wizard", color = { 0.45, 0.6, 1 },
-        shot = "sprites/fireball.png", weapon = "Wand",
-        weaponText = "Shoots toward your cursor twice a second. Magic damage.",
+        shot = "sprites/orb.png", weapon = "Staff",
+        weaponText = "Click to throw an orb; hold to raise the staff and slam a shockwave. Magic.",
         classText = "You trust the old magic. Upgrades boost magic, not physical.",
     },
     {
@@ -82,6 +83,8 @@ local BACK_ROW = 4                      -- the first this many SPOTS are the bac
 local START_X, START_Y = 400, 535       -- just inside the entrance
 local WALL = 150                        -- the back wall ends here
 local WALK_SPEED = 230
+local DASH_SPEED = 1200         -- as in a fight
+local DASH_COOLDOWN = 0.4       -- short: nothing here is chasing you
 local TALK_RANGE = 78
 local BLOCK_RADIUS = 34                 -- the pedestal you can't walk through
 local INPUT_DELAY = 0.4                 -- so skipping through the story doesn't open anything
@@ -108,6 +111,8 @@ local PREV = { x = 116, y = 384, w = 32, h = 30 }
 local NEXT = { x = 292, y = 384, w = 32, h = 30 }
 
 local walker            -- you: { x, y, radius, anim }
+local dash              -- the dash in progress: { x, y (its direction), left (distance) }, or nil
+local dashWait = 0      -- seconds until you can dash again
 local near              -- the character within talking range, or nil
 local room              -- "hall", "achievements" or "fallen"
 local atStatue          -- standing in front of it, or by the altar
@@ -154,6 +159,8 @@ function Castle.open(online)
     load()
     walker = { x = START_X, y = START_Y, radius = 16 }
     near, popup, hover, summon = nil, nil, nil, nil
+    dash, dashWait = nil, 0
+    Effects.reset()
     room, atStatue, overStatue, viewing = "hall", false, false, false
     openedAt = love.timer.getTime()
 end
@@ -243,6 +250,24 @@ local function findNear()
     return best
 end
 
+-- Toward the cursor, stopping at it if it's closer than a full dash
+local function startDash()
+    if dash or dashWait > 0 or not ready() then return end
+    local mx, my = love.mouse.getPosition()
+    local dx, dy = mx - walker.x, my - walker.y
+    local distance = math.sqrt(dx * dx + dy * dy)
+    if distance <= 1 then return end
+    dash = { x = dx / distance, y = dy / distance, left = math.min(distance, C.MAX_DASH_DISTANCE) }
+    dashWait = DASH_COOLDOWN
+    Effects.dashStart(walker, dash.x, dash.y)
+end
+
+-- Into another room: a dash ends there, and its whoosh is cleared
+local function enter(name)
+    room, dash = name, nil
+    Effects.reset()
+end
+
 local function walk(dt)
     local x, y = 0, 0
     local down = love.keyboard.isDown
@@ -250,10 +275,20 @@ local function walk(dt)
     if down("d", "right") then x = x + 1 end
     if down("w", "up") then y = y - 1 end
     if down("s", "down") then y = y + 1 end
-    local length = math.sqrt(x * x + y * y)
-    if length > 0 then
-        walker.x = walker.x + x / length * WALK_SPEED * dt
-        walker.y = walker.y + y / length * WALK_SPEED * dt
+    dashWait = math.max(0, dashWait - dt)
+    local dashing = dash ~= nil
+    if dashing then     -- a dash takes over from walking until it is spent
+        local step = math.min(DASH_SPEED * dt, dash.left)
+        x, y = dash.x, dash.y
+        walker.x, walker.y = walker.x + x * step, walker.y + y * step
+        dash.left = dash.left - step
+        if dash.left <= 0 then dash = nil end
+    else
+        local length = math.sqrt(x * x + y * y)
+        if length > 0 then
+            walker.x = walker.x + x / length * WALK_SPEED * dt
+            walker.y = walker.y + y / length * WALK_SPEED * dt
+        end
     end
 
     -- the pedestals push you back out, then the walls have the last word
@@ -293,15 +328,18 @@ local function walk(dt)
     walker.y = math.max(WALL + 24, math.min(566, walker.y))
 
     Anim.update(walker, dt, walker.x + x * 100)
+    if dashing then Effects.dashTrail(walker) end
 
     -- down the stairs at the foot of the carpet, and back up through the arch
     local onStairs = math.abs(walker.x - STATUE_X) < STAIR_HALF
     if room == "achievements" and y > 0 and walker.y >= 564 and onStairs then
-        room, walker.x, walker.y, atStatue, overStatue = "fallen", 400, WALL + 34, false, false
+        enter("fallen")
+        walker.x, walker.y, atStatue, overStatue = 400, WALL + 34, false, false
         Sfx.play("swoosh", 0.8)
         return
     elseif room == "fallen" and y < 0 and walker.y <= WALL + 24 and onStairs then
-        room, walker.x, walker.y, atStatue, overStatue = "achievements", 400, 552, false, false
+        enter("achievements")
+        walker.x, walker.y, atStatue, overStatue = 400, 552, false, false
         Sfx.play("swoosh", 0.8)
         return
     end
@@ -309,10 +347,12 @@ local function walk(dt)
     -- walking on through the doorway takes you to the other room
     if math.abs(walker.y - DOOR_Y) < DOOR_HALF then
         if room == "hall" and x < 0 and walker.x <= 36 then
-            room, walker.x, near = "achievements", 740, nil
+            enter("achievements")
+            walker.x, near = 740, nil
             Sfx.play("swoosh", 1.2)
         elseif room == "achievements" and x > 0 and walker.x >= 764 then
-            room, walker.x, atStatue, overStatue = "hall", 60, false, false
+            enter("hall")
+            walker.x, atStatue, overStatue = 60, false, false
             Sfx.play("swoosh", 1.2)
         end
     end
@@ -356,6 +396,7 @@ function Castle.update(dt)
     clock = clock + dt
     updatePartner(dt)
     if summon then return updateSummon(dt) end
+    Effects.update(dt)
     if popup or viewing then return end
     walk(dt)
     if room == "hall" then
@@ -399,6 +440,8 @@ function Castle.keypressed(key)
         if key == "return" or key == "kpenter" or key == "space" or key == "escape" then return skipSummon() end
         return
     end
+    -- Space dashes while you are walking about; on a popup or screen it confirms
+    if key == "space" and not popup and not viewing then return startDash() end
     local confirm = key == "return" or key == "kpenter" or key == "space"
     if viewing then
         local screen = room == "fallen" and Fallen or Records
@@ -407,7 +450,8 @@ function Castle.keypressed(key)
     end
     if room == "fallen" then
         if key == "escape" or key == "backspace" then       -- back up to the Hall of Glory
-            room, walker.x, walker.y, atStatue, overStatue = "achievements", 400, 552, false, false
+            enter("achievements")
+            walker.x, walker.y, atStatue, overStatue = 400, 552, false, false
         elseif (confirm or key == "e") and atStatue and ready() then
             Fallen.open()
             openRecords()
@@ -416,7 +460,8 @@ function Castle.keypressed(key)
     end
     if room == "achievements" then
         if key == "escape" or key == "backspace" then
-            room, walker.x, walker.y, atStatue, overStatue = "hall", 60, DOOR_Y, false, false
+            enter("hall")
+            walker.x, walker.y, atStatue, overStatue = 60, DOOR_Y, false, false
         elseif (confirm or key == "e") and atStatue and ready() then
             openRecords()
         end
@@ -441,7 +486,7 @@ function Castle.keypressed(key)
         return
     end
     if key == "escape" or key == "backspace" then return "back" end
-    if (key == "return" or key == "kpenter" or key == "space" or key == "e") and near and ready() then
+    if (key == "return" or key == "kpenter" or key == "e") and near and ready() then
         openPopup(near)
     end
 end
@@ -1074,6 +1119,7 @@ local function drawWalker(who, name, tint)
     color(0, 0, 0, 0.3)
     love.graphics.ellipse("fill", who.x, who.y + 22, 16, 5)
     love.graphics.setColor(tint[1], tint[2], tint[3], 1)
+    if who == walker then Effects.drawDash(walker) end
     Anim.draw(who, travellerImage, 1.6)
     if together then
         love.graphics.setFont(fonts.text)
@@ -1268,7 +1314,7 @@ function Castle.draw(battlefield)
     drawWalkers(function(who) return who.y >= SPOTS[BACK_ROW + 1][2] end)
 
     drawFooter(near and ("Press Enter to talk to the " .. CHARACTERS[near].name)
-        or "Walk with WASD or the arrows")
+        or "WASD to walk, Space to dash")
 
     if popup then drawPopup() end
     if popup and masteryPage then drawMasteryPage() end

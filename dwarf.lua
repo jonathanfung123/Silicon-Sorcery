@@ -8,6 +8,7 @@
 local Effects = require 'effects'
 local Knock = require 'knock'
 local C = require 'constants'
+local World = require 'world'
 local Skills = require 'skills'
 local Levels = require 'levels'
 local Anim = require 'anim'
@@ -81,9 +82,10 @@ end
 
 -- Hits every enemy for which `inside` is true, choosing them first since kills shorten the list
 local function hitWhere(inside, amount, each)
+    World.cut(player.x, player.y, 90)
     local struck = {}
     for _, e in ipairs(enemies) do
-        if inside(e) then table.insert(struck, e) end
+        if inside(e) and World.sameHeight(player, e) then table.insert(struck, e) end
     end
     for _, e in ipairs(struck) do
         if each then each(e) end
