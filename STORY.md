@@ -62,9 +62,62 @@ is a seventh act of its own (rounds 16-20, pushing the rest back five rounds), w
 needs a new monster level and effect (vampire leech is the obvious one) and moves the
 steel arena to round 31.
 
+### The first choice: magic or machine
+
+Every run starts with one choice: fight with **the old magic** (the Wizard) or with
+**the machines' own weapons** (the Gunslinger). The game already splits them this way:
+the Wizard's upgrades boost only magic, the Gunslinger's only physical. This is the
+story of why Wizardo has to pick, and why he can't have both.
+
+**The ritual went wrong in one specific way.** Wizardo meant to pull all the power of
+the world into himself. Instead the breach opened, and the power he called went
+*through* it, into the machine world on the other side. That's what woke King Null up
+enough to cross. Wizardo woke in the ruins of his tower with his magic **guttering**:
+the barest spark of what it was, like a fire that's been rained on.
+
+**The machines arrive before he's on his feet.** The breach is right above the tower,
+and the first drones come through to see what opened the door. One of them, a heavy
+soldier unit, falls in the first exchange and lies sparking at his feet, its gun still
+humming. Wizardo has seconds to decide what he fights the next one with.
+
+- **The wand:** his own magic. It still works, barely. It will grow back, but slowly,
+  and only by being used: every fight will be harder than it needs to be.
+- **The gun:** it works *now*, at full strength, and it's powerful in a way his magic
+  hasn't been since the ritual.
+
+**Why he can't have both.** Every machine, every weapon, every part, is a piece of
+King Null: the robots are all one mind (the Oracle says so later, but the player can
+feel it here). When Wizardo closes his hand on the gun, he feels it **connect**: a thin
+thread from the grip, up his arm, to something enormous and far away that notices him.
+And magic burns against that thread. The old magic and the machine mind reject each
+other; holding one smothers the other.
+
+- **If he takes the wand,** he leaves the gun in the dirt. His magic, uncontested, can
+  heal back to full over the journey. He never feels the thread.
+- **If he takes the gun,** the spark goes out under the weight of it. He'll fight as
+  the machines fight, with their strength, and the thread stays. He tells himself he's
+  using their technology against them. King Null has been told that by everyone it has
+  ever taken over, including the Demon King.
+
+**What it sets up:**
+
+- **The endings.** The reflection scenes and the three endings already turn on how
+  much technology the player took. Now the very first choice is part of that: the
+  Gunslinger starts already one step down the Demon King's road, and the Wizard starts
+  clean. Tech items picked up later push either one further.
+- **The Oracle** speaks to each differently: to the Wizard, her warning (*"every piece
+  of it you take, takes a piece of you"*) is advice; to the Gunslinger, it's a diagnosis.
+  She can see the thread.
+- **King Null** knows the Gunslinger is there. It can speak to them through the thread
+  in the late acts, offering more, the way it once offered the Demon King more.
+
+The opening scene (`scripts/intro.ink`) would be rewritten around this: the ritual, the
+wrong turn, the first drones, the fallen soldier and its gun, and the choice.
+
 ### Heroes: who you start with, and who joins
 
-Two heroes are always available; the rest are unlocked one per act. Each one is being
+Two heroes are always available, as the first choice above; the rest are unlocked one
+per act. Each one is being
 held, and the player has to **beat a mini boss to save them**: usually a **mechanical
 copy of that hero**, sometimes whoever is holding them.
 
@@ -75,13 +128,13 @@ and sent against the player. Beating the copy breaks the scan, and the hero walk
 
 | Where | Hero | Mini boss to beat | How it fights |
 | --- | --- | --- | --- |
-| Start | **Wizard**, **Brawler** | none | |
+| Start | **Wizard** or **Gunslinger** | none | the first choice: magic or machine |
 | Act 1: forest | **Ranger** | **The Stalker**, a machine copy of the Ranger | keeps its distance like the Ranger and fires bolts from a crossbow turret, with a charged shot the player must sidestep; she's held in a cage of the Warden's roots |
 | Act 2: desert | **Priest** | **The Overlord**, the dig's viceroy | holds the Oracle's acolyte to force the temple open; shocks and calls in drones (the old round 10 boss, back as a mini boss) |
 | Act 3: Dracula's Castle | **Warrior**, as the Dark Knight | **The Thrall Knight**: the knight himself, under Dracula's spell | swings a long blade like the Warrior; beating him breaks the spell. The one rescue with no machine, as it's Dracula's house |
 | Act 4: Emberdeep | **Dwarf** | **Ironvein Mk II**, a giant machine copy of Brokka built from her own designs | slams a piston hammer like the Dwarf, with shockwaves |
 | Act 5: Cold Vaults | **Golemancer** | **The Golem Engine**, a machine copy of the Golemancer | raises four steel golems (the class's stone, flame, water and wind, in metal) and hides behind them |
-| Act 6: Silicon Throne | **Gunslinger** | **The Null Enforcer**, a machine copy of the Gunslinger | bullets and grenades like the Gunslinger, and King Null's personal guard |
+| Act 6: Silicon Throne | **Brawler** | **The Null Breaker**, a machine copy of the Brawler | fast punches and a dash that hits like the Brawler's, and King Null's personal guard |
 
 **When:** a mini boss leads a round partway through its act (the third round, say:
 rounds 3, 8, 13, 18, 23 and 28), so it doesn't clash with the act's main boss. Beating it
@@ -91,11 +144,14 @@ then.
 **Copying the heroes' own moves** means a mini boss can reuse that class's weapon code
 against the player, so the copies should be cheaper to build than all-new bosses.
 
-**The Gunslinger last** is the story's final temptation. The Gunslinger comes from the
-machine world itself: they fought King Null on its own side of the breach long before
-it crossed, lost, and followed it here, where it captured them and made the Null
-Enforcer from them. Freed, they're the one hero who says outright that the way to beat
-the machine is to *use* it, right where the Oracle's warning matters most.
+**The Brawler last.** The Brawler comes from the machine world itself: one of the
+people King Null ruled there, who had machine arms bolted on to work its factories, and
+turned those arms on it. They fought King Null on its own side of the breach long
+before it crossed, lost, and followed it here, where it captured them and made the Null
+Breaker from them. They're the proof, at the very end, that something can carry the
+machine's metal and still keep its own will. It's not the same as the Gunslinger's
+thread: the Brawler's arms were forced on them, and they cut themselves off from the
+mind long ago. That's a hard-won freedom, and it's the hope behind the middle ending.
 
 ### Act 1: The Whispering Wood
 
