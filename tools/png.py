@@ -12,7 +12,7 @@ def read(path):
         data = f.read()
     assert data[:8] == b"\x89PNG\r\n\x1a\n", "not a PNG"
     pos, idat, palette, trns = 8, b"", None, None
-    while pos < len(data):
+    while pos + 8 <= len(data):      # some files carry a stray byte at the end
         length, kind = struct.unpack(">I4s", data[pos:pos + 8])
         body = data[pos + 8:pos + 8 + length]
         pos += 12 + length

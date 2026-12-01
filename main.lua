@@ -11,6 +11,7 @@ local Castle = require 'castle'
 local Classes = require 'classes'
 local Warrior = require 'warrior'
 local Brawler = require 'brawler'
+local Staff = require 'staff'
 local Cyber = require 'cyber'
 local C = require 'constants'
 local Enemies = require 'enemies'
@@ -873,6 +874,13 @@ local function fireVolley(aimAngle, power, fromX, fromY)   -- from the player, u
     if bow then Sfx.play("swoosh", 1.8 / math.sqrt(power)) end
 end
 
+-- The Wizard's orb, toward the cursor
+function sim.throwOrb()
+    local mouseX, mouseY = Controls.aim()
+    Anim.attack(player)
+    fireVolley(math.atan2(mouseY - player.y, mouseX - player.x), 1)
+end
+
 local function looseArrows(power)
     local mouseX, mouseY = Controls.aim()
     Anim.attack(player)
@@ -885,10 +893,10 @@ local function gunShot(angle, power, x, y)
     fireVolley(angle, power, x, y)
 end
 
--- The Ranger, the Gunslinger, the Warrior and the Brawler attack with the left button, so
--- their skills start on the right
+-- The Wizard, Ranger, Gunslinger, Warrior and Brawler attack with the left button, so their
+-- skills start on the right
 local function leftShoots()
-    return Bow.equipped() or Gun.equipped() or Warrior.equipped() or Brawler.equipped()
+    return Bow.equipped() or Gun.equipped() or Warrior.equipped() or Brawler.equipped() or Staff.equipped()
 end
 
 local function castLabels()
@@ -1737,6 +1745,7 @@ local function startRound()
         Dwarf.reset()
         Brawler.reset()
         Bow.reset()
+        Staff.reset()
         Gun.reset()
         Sorcery.reset()
         Cyber.startRound()
@@ -2907,6 +2916,8 @@ function love.load(args)
     Dwarf.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Brawler.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Bow.setup({ damageEnemy = damageEnemy, getPower = getPower })
+    Staff.setup({ damageEnemy = damageEnemy, getPower = getPower,
+                  reloadTime = function() return C.BASE_SHOOT_RATE / (player.attackSpeed + Golems.attackSpeedBonus()) end })
     Cyber.setup({ damageEnemy = damageEnemy, getPower = getPower, mark = Gun.mark, lob = Gun.lobTurret })
     Sorcery.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Gun.setup({ damageEnemy = damageEnemy, getPower = getPower, shoot = gunShot })
@@ -2968,7 +2979,7 @@ end
  
 --Resets everything that changes during a run
 -- The parts that keep something about each hero (see heroes.lua)
-for _, part in ipairs({ Warrior, Brawler, Bow, Gun, Cyber, Golems, Sorcery, Priest, Dwarf, Arenas, Foes }) do
+for _, part in ipairs({ Warrior, Brawler, Bow, Staff, Gun, Cyber, Golems, Sorcery, Priest, Dwarf, Arenas, Foes }) do
     Heroes.register(part)
 end
 Heroes.register({
@@ -3337,6 +3348,7 @@ function sim.applyEvent(name, number)
         sim.setSlots(number)
     elseif name == "cancel" then            -- pausing lets go of a drawn string or held trigger
         Bow.cancel()
+        Staff.cancel()
         Gun.cancel()
     elseif name == "resume" then
         ignoreDash = true
@@ -3356,7 +3368,7 @@ function sim.applyEvent(name, number)
         if leftShoots() then            -- left shoots, right casts the first skill
             if number == 1 then
                 if Bow.equipped() then Bow.press() elseif Gun.equipped() then Gun.press()
-                else Warrior.press() Brawler.queue() end     -- each only takes its own
+                else Warrior.press() Brawler.queue() Staff.press() end     -- each only takes its own
             elseif number == 2 then
                 castSlot(1)
             end
@@ -3423,6 +3435,7 @@ function sim.updateSkillEffects(dt)
     Sorcery.update(dt)
     updateArrowPatches(dt)
     Bow.updateRain(dt)
+    Staff.updateSlam(dt)
     updateLeech(dt)
     Warrior.update(dt)
     Dwarf.update(dt)
@@ -3488,7 +3501,7 @@ function sim.heroMove(dt)
  
     -- 0 while frozen, a crawl while slowed afterwards
     -- the map can slow the walk (quicksand) or make it slide (ice)
-    local moveSpeed = Levels.moveSpeed(player.status, player.speed) * Warrior.speedMult() * Bow.speedMult()
+    local moveSpeed = Levels.moveSpeed(player.status, player.speed) * Warrior.speedMult() * Bow.speedMult() * Staff.speedMult()
         * (1 + Golems.moveSpeedBonus())        -- Wind Golem
         * (1 + Priest.moveSpeedBonus())        -- Sanctity
     local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed, dt)
@@ -3507,6 +3520,8 @@ function sim.heroMove(dt)
     end
     if not Controls.down("dash") then
         ignoreDash = false
+    elseif Staff.charging() then
+        ignoreDash = true       -- no dashing mid-charge, nor straight after with the key still down
     end
  
     if Controls.down("dash") and not ignoreDash
@@ -3576,6 +3591,7 @@ function sim.heroAttacks(dt)
     local interval = isHammer and Dwarf.attackInterval()                        -- never faster
         or C.BASE_SHOOT_RATE / (player.attackSpeed + Golems.attackSpeedBonus())   -- Wind Golem
     Bow.update(dt, looseArrows)            -- the bow does its own shooting
+    Staff.update(dt, sim.throwOrb, Sorcery.rooted())    -- ...and the Wizard's staff
     Gun.update(dt, mouseX, mouseY)         -- ...and so do the Gunslinger's weapons
     if Warrior.equipped()                  -- ...and the sword swings on left click
         and Warrior.attack(Controls.down("fire"), math.atan2(mouseY - player.y, mouseX - player.x), Sorcery.rooted()) then
@@ -3637,7 +3653,7 @@ function sim.stepGame(dt, frames)
     -- a boss next in line makes an entrance first
     if toSpawn > 0 and spawnQueue[#spawnQueue] == "boss" and not BossEntrance.active() then
         BossEntrance.start(levelQueue[#levelQueue])
-        Heroes.standing(function() Bow.cancel() end)
+        Heroes.standing(function() Bow.cancel() Staff.cancel() end)
     end
     if BossEntrance.active() then
         watchEntrance(dt)
@@ -3848,6 +3864,7 @@ function sim.stepGame(dt, frames)
                         and not (b.hitEnemies and b.hitEnemies[e])
                         and getDistance(b.x, b.y, e.x, e.y) < b.radius + e.radius then
                         -- Pulse Cannon: bullets split into 2 fireballs on impact
+                        if b.kind == "wizard_orb" then Staff.orbHit() end      -- the screen shakes
                         if b.kind == "bullet" then Gun.mark(e) end     -- for a grenade to detonate
                         if b.kind == "bullet" and Skills.on(player, "pulse_cannon") then
                             spawnPulseFireballs(b, e)
@@ -4034,7 +4051,7 @@ local function drawTutorial()
  
     heading("CONTROLS")
     entry("Move", "WASD.")
-    entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. Ranger: hold left click to charge a shot. Brawler and Warrior: click for one blow, hold for a combo. Gunslinger: click or hold to fire, Shift or scroll swaps weapons, grenades detonate bullet marks. Skills for all of these: right click, Q, R, F.")
+    entry("Aim and attack", "Aim with the mouse. Most attack toward your cursor automatically. Wizard: click to throw an orb, hold to raise the staff and let go to slam. Ranger: hold left click to charge a shot. Brawler and Warrior: click for one blow, hold for a combo. Gunslinger: click or hold to fire, Shift or scroll swaps weapons, grenades detonate bullet marks. Skills for all of these: right click, Q, R, F.")
     entry("Dash", "Space dashes to your cursor. Brawler: hold Shift for Final Smash. Warrior: Shift for Rage.")
     entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana, no cooldowns.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
@@ -4585,6 +4602,7 @@ function sim.drawHero()
     end
     Bow.draw()
     Bow.drawRain()
+    Staff.draw()
     Warrior.draw()
     Dwarf.draw()            -- the hammer and what it struck
     Brawler.draw()
@@ -4770,6 +4788,7 @@ local function drawScreen()
     Heroes.each(function()
         Brawler.drawGround()
         Sorcery.drawGround()
+        Staff.drawGround()
     end)
  
     -- Boulder landing spots, filling in as the rock comes down
@@ -4874,6 +4893,8 @@ local function drawScreen()
             end
             arrowAnimation:draw(arrowImage, b.x, b.y, b.angle, s, s, arrowW / 2, arrowH / 2)
             love.graphics.setColor(1, 1, 1, 1)
+        elseif b.kind == "wizard_orb" then
+            Staff.drawOrb(b)
         elseif b.kind == "orb" then
             orbAnimation:draw(orbImage, b.x, b.y, 0, 1, 1, orbW / 2, orbH / 2)
         else

@@ -368,6 +368,7 @@ C.PHYSICAL_NUMBER_COLOR = { 1, 0.3, 0.3 }
 -- Each projectile type: whcih power stat it scales with, and what % of player power it deals
 C.PROJECTILES = {
     fireball = { stat = "magic", pct = 1.0 },
+    wizard_orb = { stat = "magic", pct = 1.0 },         -- the Wizard's staff (see staff.lua)
     bullet   = { stat = "attack", pct = 1.0 },
  
     giant_fireball = { stat = "magic", pct = 2.0},
