@@ -211,7 +211,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
         if e.warden then sim.warden.onDeath(e) end
         if e.stalker then sim.stalker.onDeath(e) end
         if e.kind == "boss" then bossSlain = true end
-        if e.kind == "boss" then Effects.shake(10) elseif e.kind == "tank" then Effects.shake(5) end
+        if e.kind == "boss" then Effects.hitShake(10) elseif e.kind == "tank" then Effects.hitShake(5) end
         -- thrown back from the last blow, to fall and burst (a lit mummy drops where it
         -- is, as the bomb it becomes)
         if e.kind == "mummy" and e.fuse then
