@@ -163,6 +163,13 @@ Stats.add("damageTaken", "increased", function(p)
     return (p.status.poison > 0 or p.status.burn > 0) and Levels.DOT_TAKEN_BONUS or 0
 end)
 
+-- Whether a monster's effect is on the player right now (a Stalker's snare counts too)
+function Levels.debuffed(p)
+    local s = p.status
+    return s.shock > 0 or s.poison > 0 or s.burn > 0 or s.slow > 0 or s.freeze > 0
+        or s.bloodLeech ~= nil or (p.rootTime or 0) > 0
+end
+
 -- What to show under the health bar, as { text, color } entries
 function Levels.describe(status)
     local list = {}

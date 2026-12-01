@@ -19,6 +19,8 @@ C.HEALTH_DROPS = {
     { heal = 0.50, chance = 0.006, scale = 1.2, image = "potion_blue", glow = { 0, 0.4, 1 } },
     { heal = 0.25, chance = 0.02,  scale = 1.0, image = "potion" },
 }
+C.REGEN_AFTER_HIT = 3           -- health regen runs for this many seconds after dealing damage
+C.DEBUFFED_REGEN_MULT = 0.5     -- ...at this share while any monster effect is on you (however many)
 C.HEALTH_DROP_WAVE = 20         -- wave size the chances above are written for
 C.HEALTH_DROP_ART_SCALE = 1.25   -- the pixel art is drawn this much larger, on top of each kind's scale
 C.HEALTH_DROP_RADIUS = 14       -- pickup size at scale 1
@@ -204,9 +206,6 @@ C.TITANIUM_POWER = 25              -- physical power
 C.TITANIUM_AUGMENT_REDUCTION = 0.05 -- each augment
 C.TITANIUM_AUGMENT_HP = 20
 C.SOUL_SIPHON_HEAL = 3             -- HP restored per kill
-C.LEECH_INSTANCE_MAX_PCT = 0.10    -- one hit's leech can restore at most 10% of max HP
-C.LEECH_RATE_PCT = 0.02            -- each leech restores 2% of max HP a second
-C.LEECH_TOTAL_RATE_PCT = 0.20      -- all leech together: at most 20% of max HP a second
 C.CRIT_BONUS = 0.5                 -- more damage on a critical strike
 C.PRECISION_CRIT_CHANCE = 0.5      -- Precision (Ranger mastery)
 C.PRECISION_CRIT_BONUS = 0.75      -- ...with Precision instead
@@ -489,8 +488,8 @@ C.DAMAGE = {
     -- Priest (heals and regen work the same way)
     smite = { base = 40, magic = 4.0 },
     summon_angel = { base = 3, magic = 0.6 },           -- each angel's beam tick, at the scepter's pace
-    cleanse = { base = 50, magic = 1.0 },               -- health restored
-    sanctity = { base = 5, magic = 0.25 },              -- health per second
+    cleanse = { base = 30, magic = 0.6 },               -- health restored
+    sanctity = { base = 3, magic = 0.02 },              -- % of max health per second
     repentance = { base = 5, magic = 0.5 },             -- damage per second in the Sanctity aura
 
     -- Dwarf
@@ -556,7 +555,7 @@ C.VOLATILE_CHANCE = 0.25           -- Volatile Golems: chance a golem's kill bur
 C.VOLATILE_RADIUS = 80
 C.STONE_GOLEM_ARMOR = 50           -- to every ally while it lives
 C.FIRE_GOLEM_DAMAGE = 0.25         -- increased damage, for her and her golems
-C.WATER_GOLEM_REGEN_PCT = 0.02     -- of each ally's max HP, per second
+C.WATER_GOLEM_REGEN = 3            -- HP per second, to each ally
 C.WIND_GOLEM_ATTACK_SPEED = 0.20   -- increased
 C.WIND_GOLEM_MOVE_SPEED = 0.15     -- increased
 C.ELEMENTALIST_PER_GOLEM = 0.10    -- stronger golem buffs for each golem out

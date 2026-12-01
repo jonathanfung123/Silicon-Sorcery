@@ -169,12 +169,12 @@ function Priest.powerBonus(at)
     return C.TRANSCENDENCE_POWER * Priest.auraAt("transcendence", at.x, at.y, at.radius)
 end
 
--- Sanctity: health a second, for the player or golem `at`. It follows the Priest's magic
--- power, worked out on the Priest's own turn (see Priest.update).
+-- Sanctity: health a second, for the player or golem `at`: a share of their own max health
+-- that follows the Priest's magic power, worked out on the Priest's own turn (see Priest.update).
 function Priest.regen(at)
     at = at or player
     local s, from = Priest.auraAt("sanctity", at.x, at.y, at.radius)
-    return s > 0 and from.sanctityRegen or 0
+    return s > 0 and (from.sanctityPct or 0) * (at.maxHp or 0) or 0
 end
 
 -- Sanctity: more move speed, for the player or golem `at`
@@ -364,8 +364,9 @@ end
 -- Called every frame of a fight
 function Priest.update(dt)
     flight = flight + dt
-    -- Sanctity's healing follows this Priest's magic power: noted here for everyone in it
-    player.sanctityRegen = has("sanctity") and getDamage(C.DAMAGE.sanctity) * strength() or 0
+    -- Sanctity's healing follows this Priest's magic power: noted here for everyone in it,
+    -- as a share of max health (C.DAMAGE.sanctity is in percent)
+    player.sanctityPct = has("sanctity") and getDamage(C.DAMAGE.sanctity) / 100 * strength() or 0
     if (player.blessingTimer or 0) > 0 then player.blessingTimer = math.max(0, player.blessingTimer - dt) end
     updateSmites(dt)
     updateAngels(dt)

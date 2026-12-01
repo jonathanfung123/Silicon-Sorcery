@@ -87,7 +87,7 @@ Relics.pool = {
         { id = "old_charm", name = "Old Charm",      effect = "+15 max HP",            apply = maxHp(15) },
         { id = "worn_boots", name = "Worn Boots",     effect = "+5% increased move speed",        apply = moveSpeed(0.05) },
         { id = "riveted_plate", name = "Riveted Plate",  effect = "+10 armor",             apply = armor(10) },
-        { id = "mending_moss", name = "Mending Moss",   effect = "+1 HP regen per second", apply = regen(1) },
+        { id = "mending_moss", name = "Mending Moss",   effect = "+1 HP regen per second", disabled = true, apply = regen(1) },
         { id = "quick_spring", name = "Quick Spring",   effect = "+6% increased attack speed",      attackSpeed = true, apply = attackSpeed(0.06) },
         { id = "mana_pearl", name = "Mana Pearl",     effect = "+15 max mana",          mana = true, apply = maxMana(15) },
         { id = "dripping_rune", name = "Dripping Rune",  effect = "+1 mana regen per second", mana = true, apply = manaRegen(1) },
@@ -106,7 +106,7 @@ Relics.pool = {
         { id = "plated_vial", name = "Plated Vial",    effect = "+30 max HP",             apply = maxHp(30) },
         { id = "windstep_anklet", name = "Windstep Anklet", effect = "+10% increased move speed",     apply = moveSpeed(0.10) },
         { id = "tempered_bulwark", name = "Tempered Bulwark", effect = "+20 armor",         apply = armor(20) },
-        { id = "troll_sinew", name = "Troll Sinew",    effect = "+2.5 HP regen per second", apply = regen(2.5) },
+        { id = "troll_sinew", name = "Troll Sinew",    effect = "+2.5 HP regen per second", disabled = true, apply = regen(2.5) },
         { id = "hummingbird_feather", name = "Hummingbird Feather", effect = "+12% increased attack speed", attackSpeed = true, apply = attackSpeed(0.12) },
         { id = "azure_chalice", name = "Azure Chalice",  effect = "+30 max mana",          mana = true, apply = maxMana(30) },
         { id = "wellspring_stone", name = "Wellspring Stone", effect = "+2 mana regen per second", mana = true, apply = manaRegen(2) },
@@ -125,7 +125,7 @@ Relics.pool = {
         { id = "colossus_heart", name = "Colossus Heart", effect = "+45 max HP",             apply = maxHp(45) },
         { id = "galeheart_treads", name = "Galeheart Treads", effect = "+15% increased move speed",   apply = moveSpeed(0.15) },
         { id = "aegis_core", name = "Aegis Core",     effect = "+30 armor",               apply = armor(30) },
-        { id = "undying_seed", name = "Undying Seed",   effect = "+5 HP regen per second",  apply = regen(5) },
+        { id = "undying_seed", name = "Undying Seed",   effect = "+5 HP regen per second", disabled = true, apply = regen(5) },
         { id = "tempest_coil", name = "Tempest Coil",   effect = "+25% increased attack speed",      attackSpeed = true, apply = attackSpeed(0.25) },
         { id = "astral_reservoir", name = "Astral Reservoir", effect = "+45 max mana",      mana = true, apply = maxMana(45) },
         { id = "eternal_spring", name = "Eternal Spring", effect = "+3 mana regen per second", mana = true, apply = manaRegen(3) },
@@ -201,7 +201,8 @@ local function availableRelics(player, rarityId)
  
     for _, relic in ipairs(Relics.pool[rarityId]) do
         -- mana relics only for classes with mana; the Wizard gets no cooldown relics
-        local fits = (not relic.tag or used[relic.tag])
+        local fits = not relic.disabled                     -- switched off for now (the HP regen relics)
+            and (not relic.tag or used[relic.tag])
             and (not relic.mana or (Skills.usesMana(player) and not Skills.bloodMagic(player)))
             and not (relic.tag == "cooldown" and Skills.usesMana(player))
             and not (relic.attackSpeed and player.class.fixedAttackSpeed)

@@ -337,7 +337,7 @@ Skills.list = {
     { id = "cleanse", weapon = "scepter", name = "Cleanse", short = "Cleanse", pool = "Priest", type = "active", icon = "regen",
       cooldown = 16, tags = { "magic", "area", "cooldown" },
       text = "A clear light washes over you.",
-      desc = "Remove every status effect from you and heal you and allies around you for 50 plus 1x magic power." },
+      desc = "Remove every status effect from you and heal you and allies around you for 30 plus 0.6x magic power." },
     { id = "holy_blessing", weapon = "scepter", name = "Holy Blessing", short = "Blessing", pool = "Priest", type = "active",
       icon = "aegis", cooldown = 12, tags = { "cooldown" },
       text = "A gentle hand rests on your shoulder.",
@@ -355,7 +355,7 @@ Skills.list = {
     { id = "sanctity", name = "Sanctity", pool = "Priest", type = "passive", icon = "regen",
       tags = {},
       text = "The ground around you becomes holy.",
-      desc = "An aura around you gives you and allies inside it health regen of 5 plus 0.25x magic power a second and 20% more move speed." },
+      desc = "An aura around you gives you and allies inside it health regen of 3% plus 0.02% per magic power of max health a second, for 3s after dealing damage, and 20% more move speed." },
     { id = "repentance", name = "Repentance", pool = "Priest", type = "passive", icon = "burst",
       tags = {},
       text = "Your light judges those who stand in it.",
@@ -417,7 +417,7 @@ Skills.list = {
     { id = "vampirism", name = "Vampirism", pool = "Warrior", type = "passive", icon = "heart",
       tags = { "stat" }, statAugment = "+1% lifesteal",
       text = "Every wound you open closes one of your own.",
-      desc = "3% of the damage you deal is leeched back as health, a little at a time." },
+      desc = "Heal for 3% of the damage you deal." },
 }
 
 -- Skills that aren't offered right now, kept so they are ready for future use.

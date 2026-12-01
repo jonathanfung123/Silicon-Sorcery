@@ -134,34 +134,10 @@ end
  
 local arrowPatches = {}     -- ice and rings of fire left by the Ranger's arrows
 
--- Lifesteal: every hit starts its own leech, which heals over time (see updateLeech).
--- `dealt` is the damage the hit actually did.
-local function startLeech(dealt)
-    if player.lifesteal <= 0 or dealt <= 0 then return end
-    local amount = math.min(dealt * player.lifesteal, player.maxHp * C.LEECH_INSTANCE_MAX_PCT)
-    table.insert(player.leech, amount)
-end
-
--- Each leech heals 2% of max HP a second until it has given back its amount. Together they
--- heal at most 20% a second: they still run down at their own pace, and the rest is lost.
--- At full health every leech ends.
-local function updateLeech(dt)
-    if #player.leech == 0 then return end
-    if player.hp >= player.maxHp or player.hp <= 0 then
-        player.leech = {}
-        return
-    end
-
-    local step = player.maxHp * C.LEECH_RATE_PCT * dt
-    local total = 0
-    for i = #player.leech, 1, -1 do
-        local heal = math.min(player.leech[i], step)
-        total = total + heal
-        player.leech[i] = player.leech[i] - heal
-        if player.leech[i] <= 0.0001 then table.remove(player.leech, i) end
-    end
-    total = math.min(total, player.maxHp * C.LEECH_TOTAL_RATE_PCT * dt)
-    player.hp = math.min(player.maxHp, player.hp + total)
+-- Lifesteal: every hit heals its share of the damage it actually did (`dealt`), at once
+local function lifesteal(dealt)
+    if player.lifesteal <= 0 or dealt <= 0 or player.hp <= 0 then return end
+    player.hp = math.min(player.maxHp, player.hp + dealt * player.lifesteal)
 end
 
 -- `amount` already has the hit's increases (Skills.mods). Here come the more and less
@@ -186,9 +162,10 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
         amount = amount * (1 + (Skills.find(player, "precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS))
     end
     local removed = math.min(amount, math.max(0, e.enemy_hp))
-    startLeech(removed)
+    lifesteal(removed)
     if not raw then Brawler.chargeFromHit(e, removed) end
     Warrior.addRage()                                       -- Berserk
+    player.regenTimer = C.REGEN_AFTER_HIT                   -- dealing damage turns health regen on
     e.enemy_hp = e.enemy_hp - amount
     e.hitFlash = C.ENEMY_HIT_FLASH_TIME
     Effects.spray(e, fromX or player.x, fromY or player.y, crit)
@@ -3201,7 +3178,7 @@ function sim.newPlayer()
         radius = 16,
         hp = 150,                   -- current HP
         maxHp = 150,
-        regen = 1,                  -- HP per second (the Priest starts with 2)
+        regen = 0,                  -- HP per second: none to start, for any class
         mana = 100,                 -- current mana
         maxMana = 100,              -- set by the class
         manaRegen = 5,              -- mana per second; set by the class
@@ -3241,6 +3218,7 @@ function sim.newPlayer()
         armorPowerPct = 0,
         -- Portal Jump
         portalBuffTimer = 0,
+        regenTimer = 0,         -- seconds of health regen left from the last hit dealt
         -- Immolate
         immolateTimer = 0,
         immolateOn = false,     -- toggled by casting it
@@ -3267,10 +3245,9 @@ function sim.newPlayer()
         platingPending = false, -- Reactive Plating bursts on the next update
         smashCharge = 0,        -- Final Smash meter, 0 to 1
         killHeal = 0,           -- Bloodthirst
-        lifesteal = 0,          -- share of damage dealt leeched back as health
+        lifesteal = 0,          -- share of damage dealt healed back at once
         critChance = 0,         -- chance a hit is a critical strike; past 1 does nothing
         gold = 0,               -- scrap from slain monsters, spent in the shop
-        leech = {},             -- health each running leech still has to give back
         rageCharge = 0,         -- Warrior's Rage (see warrior.lua)
         rageTime = 0,
         rageDuration = 0,
@@ -3628,7 +3605,6 @@ function sim.updateSkillEffects(dt)
     updateArrowPatches(dt)
     Bow.updateRain(dt)
     Staff.updateSlam(dt)
-    updateLeech(dt)
     Warrior.update(dt)
     Dwarf.update(dt)
     Brawler.update(dt)
@@ -3667,15 +3643,19 @@ function sim.heroMove(dt)
         if player.riftTimer <= 0 then player.riftStacks = 0 end
     end
 
-    -- Health regeneration, but none while a portal waits, or standing about would heal fully
-    if player.regen > 0 and not Portal.isOpen() and not sim.walking then
-        player.hp = math.min(player.maxHp, player.hp + player.regen * dt)
+    -- Health regeneration: only for a few seconds after dealing damage, so waiting about
+    -- heals nothing; and none while a portal waits
+    -- and halved while any monster's effect (burn, shock, poison...) is on you, however many
+    if player.regenTimer > 0 then player.regenTimer = math.max(0, player.regenTimer - dt) end
+    local regenMult = Levels.debuffed(player) and C.DEBUFFED_REGEN_MULT or 1
+    if player.regen > 0 and player.regenTimer > 0 and not Portal.isOpen() and not sim.walking then
+        player.hp = math.min(player.maxHp, player.hp + player.regen * regenMult * dt)
     end
-    if Golems.regenPct() > 0 and not Portal.isOpen() and not sim.walking and player.hp > 0 then     -- Water Golem
-        player.hp = math.min(player.maxHp, player.hp + player.maxHp * Golems.regenPct() * dt)
+    if Golems.regen() > 0 and player.regenTimer > 0 and not Portal.isOpen() and not sim.walking and player.hp > 0 then     -- Water Golem
+        player.hp = math.min(player.maxHp, player.hp + Golems.regen() * regenMult * dt)
     end
-    if Priest.regen() > 0 and not Portal.isOpen() and not sim.walking and player.hp > 0 then         -- Sanctity
-        player.hp = math.min(player.maxHp, player.hp + Priest.regen() * dt)
+    if Priest.regen() > 0 and player.regenTimer > 0 and not Portal.isOpen() and not sim.walking and player.hp > 0 then         -- Sanctity
+        player.hp = math.min(player.maxHp, player.hp + Priest.regen() * regenMult * dt)
     end
  
     -- Keep track of player rotation based on mouse position

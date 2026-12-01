@@ -81,7 +81,7 @@ end
 
 function Golems.armorBonus() return buff("stone_golem", C.STONE_GOLEM_ARMOR) end
 function Golems.damageBonus() return buff("fire_golem", C.FIRE_GOLEM_DAMAGE) end
-function Golems.regenPct() return buff("water_golem", C.WATER_GOLEM_REGEN_PCT) end
+function Golems.regen() return buff("water_golem", C.WATER_GOLEM_REGEN) end
 function Golems.attackSpeedBonus() return buff("wind_golem", C.WIND_GOLEM_ATTACK_SPEED) end
 function Golems.moveSpeedBonus() return buff("wind_golem", C.WIND_GOLEM_MOVE_SPEED) end
 function Golems.areaBonus() return buff("gold_golem", C.GOLD_GOLEM_AREA) end
@@ -93,7 +93,7 @@ function Golems.describeBuffs()
     local function pct(x) return math.floor(x * 100 + 0.5) .. "%" end
     if Golems.armorBonus() > 0 then table.insert(lines, "+" .. math.floor(Golems.armorBonus() + 0.5) .. " armor") end
     if Golems.damageBonus() > 0 then table.insert(lines, "+" .. pct(Golems.damageBonus()) .. " increased damage") end
-    if Golems.regenPct() > 0 then table.insert(lines, pct(Golems.regenPct()) .. " of max HP regen per second") end
+    if Golems.regen() > 0 then table.insert(lines, (string.format("%.1f", Golems.regen()):gsub("%.0$", "")) .. " HP regen per second, for 3s after dealing damage") end
     if Golems.areaBonus() > 0 then
         table.insert(lines, "+" .. pct(Golems.areaBonus()) .. " increased area of effect, +" .. pct(Golems.critBonus()) .. " crit chance")
     end
@@ -354,7 +354,10 @@ local function updateGolem(g, dt, speedMult)
     local maxHp = maxHpFor()
     if maxHp > g.maxHp then g.hp = g.hp + (maxHp - g.maxHp) end
     g.maxHp = maxHp
-    g.hp = math.min(g.maxHp, g.hp + (g.maxHp * Golems.regenPct() + Golems.aura.regen(g)) * dt)    -- Water Golem, Sanctity
+    -- Water Golem, Sanctity: only while their hero has dealt damage lately, like the hero's own
+    if (player.regenTimer or 0) > 0 then
+        g.hp = math.min(g.maxHp, g.hp + (Golems.regen() + Golems.aura.regen(g)) * dt)
+    end
 
     g.invuln = math.max(0, g.invuln - dt)
     g.flash = math.max(0, g.flash - dt)
@@ -598,7 +601,7 @@ Buffs.add(function()
     end
     add("stone_golem", "shield", "+" .. math.floor(Golems.armorBonus() + 0.5) .. " armor for you and your golems.")
     add("fire_golem", "burst", pct(Golems.damageBonus()) .. " increased damage for you and your golems.")
-    add("water_golem", "regen", "You and your golems regenerate " .. pct(Golems.regenPct()) .. " of max HP a second.")
+    add("water_golem", "regen", "You and your golems regenerate " .. (string.format("%.1f", Golems.regen()):gsub("%.0$", "")) .. " HP a second, for 3s after you deal damage.")
     add("wind_golem", "boot", pct(Golems.attackSpeedBonus()) .. " increased attack speed and "
         .. pct(Golems.moveSpeedBonus()) .. " increased move speed for you and your golems.")
     add("gold_golem", "crosshair", pct(Golems.areaBonus()) .. " increased area of effect and +"

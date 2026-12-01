@@ -138,7 +138,7 @@ Classes.byId = {
         sprite = "Priest",
         skillGroups = { "Priest" },
         fillSkillChoices = true,
-        stats = { maxHp = 160, regen = 2, defense = 25 },
+        stats = { maxHp = 160, defense = 25 },
         -- the three auras open the tree; the last two need any one of them
         masteries = { "divinity", "transcendence", "sanctity", "repentance", "pious" },
         masteryParents = { repentance = { "divinity", "transcendence", "sanctity" },
