@@ -61,6 +61,13 @@ end
 local function manaRegen(amount)
     return function(player) player.manaRegen = player.manaRegen + amount end
 end
+-- Flat physical ("attack") or magic power
+local function power(stat, amount)
+    return function(player)
+        if stat == "magic" then player.magicPower = player.magicPower + amount
+        else player.attackPower = player.attackPower + amount end
+    end
+end
 local function maxHp(amount)
     return function(player) Stats.addMaxHp(player, amount) end
 end
@@ -82,6 +89,8 @@ Relics.pool = {
         { id = "mana_pearl", name = "Mana Pearl",     effect = "+15 max mana",          mana = true, apply = maxMana(15) },
         { id = "dripping_rune", name = "Dripping Rune",  effect = "+1 mana regen per second", mana = true, apply = manaRegen(1) },
         { id = "lucky_coin", name = "Lucky Coin",     effect = "+5% critical strike chance", apply = crit(0.05) },
+        { id = "iron_filings", name = "Iron Filings",  effect = "+5 physical power",     tag = "physical", apply = power("attack", 5) },
+        { id = "glowing_pebble", name = "Glowing Pebble", effect = "+5 magic power",    tag = "magic", apply = power("magic", 5) },
     },
     rare = {
         { id = "runed_crystal", name = "Runed Crystal",  effect = "+10% increased magic damage",      tag = "magic", apply = damage("magic", 0.10) },
@@ -99,6 +108,8 @@ Relics.pool = {
         { id = "azure_chalice", name = "Azure Chalice",  effect = "+30 max mana",          mana = true, apply = maxMana(30) },
         { id = "wellspring_stone", name = "Wellspring Stone", effect = "+2 mana regen per second", mana = true, apply = manaRegen(2) },
         { id = "weighted_dice", name = "Weighted Dice",  effect = "+10% critical strike chance", apply = crit(0.10) },
+        { id = "forged_ingot", name = "Forged Ingot",  effect = "+10 physical power",    tag = "physical", apply = power("attack", 10) },
+        { id = "spellbound_tome", name = "Spellbound Tome", effect = "+10 magic power",  tag = "magic", apply = power("magic", 10) },
     },
     epic = {
         { id = "sorcerous_reactor", name = "Sorcerous Reactor", effect = "+15% increased magic damage", tag = "magic", apply = damage("magic", 0.15) },
@@ -116,6 +127,8 @@ Relics.pool = {
         { id = "astral_reservoir", name = "Astral Reservoir", effect = "+45 max mana",      mana = true, apply = maxMana(45) },
         { id = "eternal_spring", name = "Eternal Spring", effect = "+3 mana regen per second", mana = true, apply = manaRegen(3) },
         { id = "fate_needle", name = "Fate Needle",    effect = "+15% critical strike chance", apply = crit(0.15) },
+        { id = "titan_sinew", name = "Titan Sinew",    effect = "+15 physical power",    tag = "physical", apply = power("attack", 15) },
+        { id = "archon_prism", name = "Archon Prism",  effect = "+15 magic power",       tag = "magic", apply = power("magic", 15) },
     },
     legendary = {
         { id = "splitter_prism", name = "Splitter Prism", effect = "+1 projectile to all projectile skills", tag = "projectile",

@@ -178,6 +178,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
         amount = amount * Foes.damageTakenMult(e)               -- a Mecha Mage's plating (less)
         amount = amount * sim.warden.damageTakenMult(e)         -- the Warden: asleep, or exposed
         amount = amount * sim.stalker.damageTakenMult(e)        -- the Stalker: during its scene
+        amount = amount * C.ARMOR_SCALE / (C.ARMOR_SCALE + (e.armor or 0))     -- its armor
     end
     -- critical strike: a chance for more damage (chance past 100% does nothing)
     local crit = not raw and math.random() < player.critChance + Golems.critBonus()   -- Gold Golem
@@ -1229,15 +1230,15 @@ local upgradePool = {
       label = function(v) return "Warding - +" .. fmt(v) .. " armor" end,
       text = "A faint barrier shimmers around you.",
       apply = function(v) player.defense = roundTo(player.defense + v, 1) end },
-    { id = "attack_power", base = 3, needs = { "physical" },
+    { id = "attack_power", roll = { 7, 10 }, decimals = 0, needs = { "physical" },
       label = function(v) return "Hardened Rounds - +" .. fmt(v) .. " physical power" end,
       text = "Your ammunition hits like a hammer.",
       apply = function(v) addPower("attack", v) end },    
-    { id = "magic_power", base = 3, needs = { "magic" },
+    { id = "magic_power", roll = { 7, 10 }, decimals = 0, needs = { "magic" },
       label = function(v) return "Arcane Might - +" .. fmt(v) .. " magic power" end,
       text = "Raw magic surges through you.",
       apply = function(v) addPower("magic", v) end },    
-    { id = "all_power", base = 2.25, needs = { "physical", "magic" },
+    { id = "all_power", roll = { 5, 8 }, decimals = 0, needs = { "physical", "magic" },
       label = function(v) return "Balanced Might - +" .. fmt(v) .. " physical and magic power" end,
       text = "Steel and sorcery rise together.",
       apply = function(v)
@@ -1660,7 +1661,9 @@ local function pickUpgrades(n)
  
     local picked = {}
     for _, u in ipairs(chosen) do
-        local value = roundTo(u.base * rollMultiplier(), u.decimals or 1)
+        -- most boons vary 20% either side of their base; a few roll whole numbers in a range
+        local value = u.roll and math.random(u.roll[1], u.roll[2])
+            or roundTo(u.base * rollMultiplier(), u.decimals or 1)
  
         -- 1% chance to double the upgrade
         local doubled = math.random() < C.DOUBLE_UPGRADE_CHANCE

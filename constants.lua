@@ -371,6 +371,18 @@ C.ENEMY_TYPES = {
                 firstRound = 12, share = 0.04, shareStep = 0.005, maxShare = 0.10 },
     bat     = { hp = 0.25, damage = 0.4, speed = 320, radius = 9,  tint = { 0.4, 0.15, 0.45 }, slots = 0 },  -- summoned only; their vampire's slots cover them
 }
+-- Monsters' armor: hits on them deal ARMOR_SCALE / (ARMOR_SCALE + armor), as on heroes.
+-- Each tier has a range. Armor is the same all through a world and steps up with each new
+-- one: the forest at the low end, the last of ENEMY_ARMOR_WORLDS (the steel arena) at the high end.
+C.ENEMY_ARMOR = {
+    weak = { 0, 20 },           -- grunts, shooters, bats, mummies, worms, root taps
+    strong = { 25, 50 },        -- the kinds below
+    mini = { 60, 100 },         -- a mini boss (the Stalker)
+    boss = { 100, 150 },        -- a boss (the Warden, the act bosses)
+}
+C.ENEMY_ARMOR_TIER = { tank = "strong", vampire = "strong", sludge = "strong",
+                       darkmage = "strong", mechamage = "strong" }
+C.ENEMY_ARMOR_WORLDS = 6
 -- Vampires keep their distance and call in bats, which circle the player and dive as a swarm
 C.VAMPIRE_FIRST_SUMMON = 1           -- seconds after walking on screen
 C.VAMPIRE_SUMMON_INTERVAL = 7

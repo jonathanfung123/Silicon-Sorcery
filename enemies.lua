@@ -244,6 +244,28 @@ function Enemies.buildSpawnQueue(size)
     return queue
 end
 
+local function armorTier(kind, mini)
+    return kind == "boss" and (mini and "mini" or "boss") or C.ENEMY_ARMOR_TIER[kind] or "weak"
+end
+
+-- A new monster's armor: its tier's range, a step further up it for each world after the
+-- forest (forest, desert, wasteland, volcano, ice, steel arena)
+function Enemies.armorFor(kind, mini)
+    local range = C.ENEMY_ARMOR[armorTier(kind, mini)]
+    local world = math.min(C.ENEMY_ARMOR_WORLDS, Levels.act(round))
+    local progress = (world - 1) / (C.ENEMY_ARMOR_WORLDS - 1)
+    return math.floor(range[1] + (range[2] - range[1]) * progress + 0.5)
+end
+
+-- What a monster's health is scaled by to make up for its armor: the share of a hit that
+-- gets through armor in the middle of its tier's range. So it takes as much to kill as it
+-- did before monsters had armor when its armor is mid-range: a little less early on, more
+-- later.
+function Enemies.armorHealthMult(kind, mini)
+    local range = C.ENEMY_ARMOR[armorTier(kind, mini)]
+    return C.ARMOR_SCALE / (C.ARMOR_SCALE + (range[1] + range[2]) / 2)
+end
+
 function Enemies.spawn(kind, x, y, level)
     local enemyType = C.ENEMY_TYPES[kind]
     level = level or 1
@@ -287,6 +309,8 @@ function Enemies.spawn(kind, x, y, level)
     if kind == "boss" then Boss.init(newEnemy) end
     if kind == "boss" and Warden.claims() then Warden.init(newEnemy) end
     if kind == "boss" and Stalker.claims() then Stalker.init(newEnemy) end
+    newEnemy.armor = Enemies.armorFor(kind, kind == "boss" and Stalker.claims())
+    newEnemy.enemy_hp = newEnemy.enemy_hp * Enemies.armorHealthMult(kind, kind == "boss" and Stalker.claims())
     if kind == "vampire" then Vampire.init(newEnemy) end
     if kind == "bat" then newEnemy.wingPhase = math.random() * 2 * math.pi end
     newEnemy.maxHp = newEnemy.enemy_hp

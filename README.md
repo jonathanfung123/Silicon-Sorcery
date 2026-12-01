@@ -341,7 +341,7 @@ Each skill has tags (projectile, magic, physical, area, cooldown, stat, melee, r
 
 Extra Arms is shelved: it is defined in `skills.lua` but not offered.
 
-Boons that raise the other damage type are not offered: a Wizard run sees no physical boons, and the other classes see no magic boons. Relics are filtered by tag instead (see below).
+The power boons give whole numbers: Hardened Rounds +7 to +10 physical power, Arcane Might +7 to +10 magic power, Balanced Might +5 to +8 of both. Boons that raise the other damage type are not offered: a Wizard run sees no physical boons, and the other classes see no magic boons. Relics are filtered by tag instead (see below).
 
 **Relics**
 
@@ -362,6 +362,8 @@ A cleared round, boss rounds included, has a 35% chance to hand you a random rel
 | Health regen | Mending Moss, +1 HP/s | Troll Sinew, +2.5 HP/s | Undying Seed, +5 HP/s |
 | Increased attack speed | Quick Spring, +6% | Hummingbird Feather, +12% | Tempest Coil, +25% |
 | Critical strike chance | Lucky Coin, +5% | Weighted Dice, +10% | Fate Needle, +15% |
+| Physical power | Iron Filings, +5 | Forged Ingot, +10 | Titan Sinew, +15 |
+| Magic power | Glowing Pebble, +5 | Spellbound Tome, +10 | Archon Prism, +15 |
 | Max mana (mana users) | Mana Pearl, +15 | Azure Chalice, +30 | Astral Reservoir, +45 |
 | Mana regen (mana users) | Dripping Rune, +1/s | Wellspring Stone, +2/s | Eternal Spring, +3/s |
 
@@ -396,6 +398,8 @@ Lifesteal works like leech. Every hit you deal starts its own leech worth that h
 **Armor**
 
 Armor scales every hit down: a hit deals 100 / (100 + armor) of its damage, so 50 armor takes a third off and 100 armor halves it. Each point is worth a little less than the one before, so armor never makes you immune. Percent damage reduction (Celestial Cloak, Aegis, Titanium Bioskeleton and so on) applies on top. The Brawler starts with 40 armor, the Warrior with 50 and the Dwarf with 30; the ranged classes (Wizard, Gunslinger, Ranger, Golemancer and Priest) start with 25. The Warding boon gives about 12 armor.
+
+Monsters have armor too, which scales your hits on them the same way (Final Smash ignores it). Each kind has a range. Armor stays the same all through a world and steps up with each new one, from the bottom of the range in the forest to the top in the steel arena: grunts, shooters, bats, mummies and worms 0 to 20; tanks, vampires, Sludges and mages 25 to 50; the mini boss (the Stalker) 60 to 100; bosses 100 to 150. To make up for it, each monster's health is scaled down by the share of a hit that gets through the middle of its range (weak x0.91, strong x0.73, mini boss x0.56, boss x0.44), so it takes as much to kill as before when its armor is mid-range: a little less in the early worlds, more in the later ones. The ranges are `C.ENEMY_ARMOR` in `constants.lua`.
 
 **Enemies**
 
