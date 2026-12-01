@@ -7,8 +7,8 @@
 -- entries (or nil), each:
 --   { name, text, icon, color, time = seconds left, count = stacks, debuff = true }
 -- `icon` names a RewardPick icon; time, count and debuff are optional.
--- This module requires nothing when it loads, so any module can register with it; screen.lua
--- and rewardpick.lua are fetched when drawing.
+-- This module requires nothing when it loads, so any module can register with it;
+-- rewardpick.lua is fetched when drawing.
 
 local Buffs = {}
 
@@ -87,7 +87,7 @@ end
 
 -- The description of the icon under the mouse, if any. Draw it last, over everything.
 function Buffs.drawTooltip(font, screenWidth, screenHeight)
-    local mx, my = require('screen').toGame(love.mouse.getPosition())
+    local mx, my = love.mouse.getPosition()     -- already in game coordinates (see screen.lua)
     for _, spot in ipairs(hotspots) do
         if mx >= spot.x and mx < spot.x + SIZE and my >= spot.y and my < spot.y + SIZE then
             local e = spot.entry

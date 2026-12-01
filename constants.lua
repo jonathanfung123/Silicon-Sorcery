@@ -116,7 +116,8 @@ C.SIPHON_BREAK_RANGE = 380          -- ...and where they snap
 C.SIPHON_AIM = 90                   -- how near the cursor the first enemy must be
 C.SIPHON_CLUSTER_RADIUS = 100
 C.SIPHON_TARGETS = 3
-C.SIPHON_DRAIN_INTERVAL = 0.1       -- seconds for each 1 mana drained while held
+C.SIPHON_DRAIN_START = 5            -- mana a second drained when first held...
+C.SIPHON_DRAIN_GROWTH = 2.5         -- ...growing by this much for each second it is held
 C.SIPHON_HEAL_PCT = 1.0             -- share of the damage dealt that heals you
 C.SIPHON_TICK = 0.5                 -- seconds between damage ticks
 C.TRANQUIL_DRAW_DAMAGE = 0.5        -- Tranquil Draw: 50% less damage
@@ -125,13 +126,17 @@ C.SIPHON_MANA_EXTRA = 3             -- ...and from each further one
 C.SIPHON_ATTACK_RATE = 0.5          -- tethered enemies attack this fast
 -- Stillwater Counter
 C.STILLWATER_RADIUS = 160
-C.STILLWATER_DRAIN_INTERVAL = 0.1   -- seconds for each 1 mana drained while held (10 a second)
+C.STILLWATER_DRAIN_PCT = 0.10       -- share of max mana drained each second while held
 C.STILLWATER_LESS_TAKEN = 0.5       -- less damage taken while held
 C.HOLD_LESS_MANA_REGEN = 0.75       -- less mana regeneration while holding Stillwater Counter or Serenity Siphon
 C.STILLWATER_PER_MANA = 0.5         -- added to the release's base damage for each point of mana spent
 
 C.WIZARD_SPELL_COOLDOWN = 0.5     -- the Wizard's short cooldown on each active, divided by cast speed
-C.PORTAL_MANA_PCT = 0.10          -- Portal Jump for the Wizard: share of max mana per teleport
+C.PORTAL_RANGE = 150              -- Portal Jump: how far it teleports at most
+-- Unstable Rift (Portal Jump's mastery)
+C.RIFT_MANA = 10                  -- mana cost with no stacks; each stack doubles it
+C.RIFT_STACK_TIME = 5             -- seconds the stacks last, refreshed by each new one
+C.RIFT_MORE_DAMAGE = 0.5          -- more damage per stack, added together
 C.TRANQUILITY_SHARE = 0.5         -- Tranquility: share of damage taken from mana first
 -- Tranquility's two upgrades
 C.MANA_BARRIER_SHARE = 0.8        -- Mana Barrier: share taken from mana instead
@@ -152,7 +157,12 @@ C.CLUSTER_REACH = 95
 C.CLUSTER_FUSE = 0.4
 C.CLUSTER_RADIUS = 55
 C.CLUSTER_DAMAGE = 2.0          -- x fireball, each bomb
-C.SOUL_SIPHON_MANA = 5            -- mana restored per kill by Soul Siphon
+-- Blood Magic (after Soul Siphon) and Archmage (after Mana Siphon): take one or the other
+C.BLOOD_MAGIC_COST_PCT = 0.05     -- share of current health each spell costs
+C.BLOOD_MAGIC_MORE_HP = 0.5       -- more max HP
+C.BLOOD_MAGIC_LIFESTEAL = 0.03
+C.ARCHMAGE_COST_PCT = 0.05        -- share of max mana a spell costs for every 10 mana it would
+C.ARCHMAGE_POWER_PCT = 0.10       -- share of max mana added to magic power
 C.MANA_SIPHON_MAX_MANA = 50        -- extra max mana from Mana Siphon
 C.MANA_SIPHON_REGEN = 5            -- extra mana per second from Mana Siphon
 -- Keys (and mouse buttons 1 and 2) that cast the active skills, in the order learned
@@ -184,6 +194,7 @@ C.IMMOLATE_RADIUS_BASE = 80        -- pixels at 0 max HP
 C.IMMOLATE_RADIUS_PER_HP = 0.3     -- extra pixels per point of max HP
 C.IMMOLATE_RADIUS_MAX = 260        -- the radius never grows past this
 C.IMMOLATE_HP_PCT = 0.1            -- its burn also adds 10% of max HP
+C.IMMOLATE_SELF_PCT = 0.05         -- share of max HP you lose a second while it is on
 C.IMMOLATE_COLOR = { 1, 0.2, 0.15 }
 C.SOUL_SIPHON_DAMAGE = 0.25        -- increased damage
 C.PULSE_CANNON_LESS = 0.25         -- Pulse Cannon (and the shelved Extra Arms): less damage
@@ -410,7 +421,7 @@ C.DAMAGE = {
     stillwater_counter = { base = 10, magic = 1.5 },    -- plus STILLWATER_PER_MANA for each point of mana spent holding it
     celestial_cloak = { base = 15, magic = 1.5 },       -- each second
     arcane_orbit = { base = 20, magic = 2.0 },
-    portal_jump = { base = 15, magic = 1.5 },
+    portal_jump = { base = 25, magic = 2.5 },
     immolate = { base = 5, magic = 0.5 },               -- each second, plus IMMOLATE_HP_PCT of max HP
     backlash = { base = 40, magic = 4.0 },
 
@@ -451,8 +462,8 @@ C.DAMAGE = {
     -- Priest (heals and regen work the same way)
     smite = { base = 40, magic = 4.0 },
     summon_angel = { base = 3, magic = 0.6 },           -- each angel's beam tick, at the scepter's pace
-    cleanse = { base = 50, magic = 5.0 },               -- health restored
-    sanctity = { base = 5, magic = 0.5 },               -- health per second
+    cleanse = { base = 50, magic = 1.0 },               -- health restored
+    sanctity = { base = 5, magic = 0.25 },              -- health per second
     repentance = { base = 5, magic = 0.5 },             -- damage per second in the Sanctity aura
 
     -- Dwarf
@@ -573,7 +584,7 @@ C.BLESSING_REDUCTION = 0.30         -- ...damage reduction at the start
 C.BLESSING_TIME = 2                 -- ...fading to nothing over this many seconds
 C.AURA_RADIUS = 150                 -- every aura mastery, around the Priest
 C.DIVINITY_REDUCTION = 0.20         -- Divinity: damage reduction for allies
-C.TRANSCENDENCE_POWER = 10          -- Transcendence: physical and magic power for allies
+C.TRANSCENDENCE_POWER = 20          -- Transcendence: physical and magic power for allies
 C.SANCTITY_SPEED = 0.20             -- ...and more move speed (a "more" multiplier)
 C.REPENTANCE_TAKEN = 0.20           -- Repentance: increased damage taken by enemies in any aura
 C.REPENTANCE_DEALT = 0.20           -- ...and reduced damage they deal

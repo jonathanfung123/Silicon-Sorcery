@@ -20,9 +20,10 @@ local MULTI_SHOT_PROJECTILES = 2    -- Multi-shot: added to every projectile ski
 --   cooldown: seconds to recharge. A class that uses mana (the Wizard) pays mana for active
 --             skills instead, MANA_PER_COOLDOWN for each second, with only a short cooldown
 --             ownCooldown makes the Wizard wait out the cooldown as well as paying
---   mana:     what an active costs instead of the usual amount: a number, or "all" of it
+--   mana:     what an active costs instead of the usual amount: a number, or "all" of it. 0 is free,
+--             with Blood Magic too
+--   fixedCooldown: waits exactly `cooldown` seconds, for every class, whatever the bonuses
 --   whileFrozen: can be cast while frozen
---   autocast: a passive with a cooldown that triggers by itself whenever it is ready
 --   icon:     the icon on its tile and mastery node, if not the one its tags suggest
 -- Tags "melee" (strikes up close) and "ranged" (hits from afar) only decide which relics boost a
 -- skill; they add no augments.
@@ -48,32 +49,32 @@ Skills.list = {
     { id = "serenity_siphon", weapon = "wand", name = "Serenity Siphon", short = "Siphon", pool = "Wizard", type = "active",
       cooldown = 0.5, mana = 1, icon = "regen", tags = { "magic", "area", "ranged" },
       text = "Their frenzy drains into your calm.",
-      desc = "Hold the button to tether the enemy at the cursor and up to 2 beside it. They take damage and have 50% less attack speed, and you heal for the damage dealt. Drains 10 mana a second, and you have 75% less mana regeneration while you hold it." },
-    { id = "celestial_cloak", shared = true, autocast = true,
-      name = "Celestial Cloak", short = "Cloak", pool = "Wizard", type = "passive",
+      desc = "Hold the button to tether the enemy at the cursor and up to 2 beside it. They take damage and have 50% less attack speed, and you heal for the damage dealt. Drains 5 mana a second at first, more the longer you hold it, and you have 75% less mana regeneration while you hold it." },
+    { id = "celestial_cloak", ownCooldown = true, icon = "aegis",
+      name = "Celestial Cloak", short = "Cloak", pool = "Wizard", type = "active",
       cooldown = 10, tags = { "magic", "area", "cooldown" },
       text = "Starlight settles over your shoulders.",
-      desc = "A cloak gives you 50% damage reduction and burns nearby enemies. It fades shortly after you are hit, then forms again once its cooldown is over." },
+      desc = "Wrap yourself in a cloak that gives you 50% damage reduction and burns nearby enemies. It fades shortly after you are hit; cast it again to bring it back." },
     { id = "stillwater_counter", weapon = "wand", name = "Stillwater Counter", short = "Still", pool = "Wizard", type = "active",
       cooldown = 2.5, mana = 0, icon = "shield", tags = { "magic", "area", "cooldown" },
       text = "Be still, and let the calm build.",
-      desc = "Hold the button to stand perfectly still, taking 50% less damage and draining 10 mana a second, with 75% less mana regeneration. Let go, or run out of mana, to release a wave that hits enemies around you, stronger the more mana you spent." },
+      desc = "Hold the button to stand perfectly still, taking 50% less damage and draining 10% of your max mana a second, with 75% less mana regeneration. Let go, or run out of mana, to release a wave that hits enemies around you, stronger the more mana you spent." },
     { id = "arcane_orbit", weapon = "wand", name = "Arcane Orbit", pool = "Wizard", type = "passive",
       tags = { "projectile", "magic", "area" },
       text = "Orbs of power circle you.",
       desc = "Three orbs circle you, damaging enemies they touch." },
-    { id = "portal_jump", shared = true, name = "Portal Jump", pool = "Wizard", type = "passive",
-      tags = { "magic", "area", "cooldown" },
+    { id = "portal_jump", name = "Portal Jump", short = "Portal", pool = "Wizard", type = "active",
+      cooldown = 4, mana = 15, tags = { "magic", "area", "cooldown" },
       text = "Space folds open wherever you point.",
-      desc = "Your dash becomes a teleport that blasts enemies where you land. A Wizard's teleport has no cooldown but costs 10% of max mana." },
+      desc = "Teleport toward the cursor and blast enemies where you land, then take reduced damage for a moment." },
     { id = "mana_siphon", name = "Mana Siphon", pool = "Wizard", type = "passive",
       tags = { "stat" }, statAugment = "+10 max mana",
       text = "The magic around you begins to flow into you.",
       desc = "+50 max mana and +5 mana regen." },
-    { id = "immolate", priest = true, name = "Immolate", pool = "Wizard", type = "passive",
-      tags = { "magic", "area" },
+    { id = "immolate", priest = true, name = "Immolate", short = "Immolate", pool = "Wizard", type = "active",
+      cooldown = 0.5, fixedCooldown = true, mana = 0, icon = "burst", tags = { "magic", "area" },
       text = "Your blood runs hot, and the air around you ignites.",
-      desc = "Gain max health and burn nearby enemies every second. Damage and size increase with max health." },
+      desc = "Gain 25 max health. Cast to set yourself alight, and again to put it out (0.5 seconds between). While alight you burn nearby enemies every second, but lose 5% of your max health a second. Damage and size increase with max health. Costs no mana." },
     { id = "tranquility", name = "Tranquility", pool = "Wizard", type = "passive", icon = "aegis",
       tags = {},
       text = "Your calm becomes a shield.",
@@ -86,6 +87,10 @@ Skills.list = {
       tags = {},
       text = "One fire, many children.",
       desc = "When a Giant Fireball bursts it also throws out 3 bombs that explode again." },
+    { id = "unstable_rift", name = "Unstable Rift", pool = "Wizard", type = "passive", icon = "rings",
+      tags = {},
+      text = "Each fold in space tears the next one wider.",
+      desc = "Portal Jump costs 10 mana and recharges twice as fast. Each cast adds a stack for 5 seconds, and any new stack refreshes them all. Each stack doubles its mana cost and gives it 50% more damage: 3 stacks is 150% more." },
     { id = "tranquil_draw", name = "Tranquil Draw", pool = "Wizard", type = "passive", icon = "regen",
       tags = {},
       text = "You stop taking their life and take their power.",
@@ -101,7 +106,15 @@ Skills.list = {
     { id = "soul_siphon", weapon = "wand", name = "Soul Siphon", pool = "Wizard", type = "passive",
       tags = {},
       text = "The fading breath of your enemies feeds you.",
-      desc = "Disable health regeneration, deal 25% increased damage, and on kills heal, restore 5 mana and gain temporary magic power." },
+      desc = "Deal 25% increased damage, and on kills heal 3 and gain temporary magic power." },
+    { id = "blood_magic", name = "Blood Magic", pool = "Wizard", type = "passive", icon = "heart",
+      tags = {},
+      text = "Why spend calm, when you could spend yourself?",
+      desc = "Lose all your mana and mana regeneration. Spells cost 5% of your current health instead, held spells drain health, and you can't cast one that would kill you. Gain 50% more max HP and 3% lifesteal. Mana boons and relics are no longer offered." },
+    { id = "archmage", name = "Archmage", pool = "Wizard", type = "passive", icon = "orb",
+      tags = {},
+      text = "The deeper the well, the stronger the spell.",
+      desc = "Spells cost 5% of your max mana for every 10 mana they would cost, instead of the mana itself. Gain magic power equal to 10% of your max mana." },
 
     -- Cybernetic
     { id = "orbital_strike", weapon = "gun", name = "Orbital Strike", short = "Orbital", pool = "Cybernetic", type = "active",
@@ -324,7 +337,7 @@ Skills.list = {
     { id = "cleanse", weapon = "scepter", name = "Cleanse", short = "Cleanse", pool = "Priest", type = "active", icon = "regen",
       cooldown = 16, tags = { "magic", "area", "cooldown" },
       text = "A clear light washes over you.",
-      desc = "Remove every status effect from you and heal you and allies around you for 50 plus 5x magic power." },
+      desc = "Remove every status effect from you and heal you and allies around you for 50 plus 1x magic power." },
     { id = "holy_blessing", weapon = "scepter", name = "Holy Blessing", short = "Blessing", pool = "Priest", type = "active",
       icon = "aegis", cooldown = 12, tags = { "cooldown" },
       text = "A gentle hand rests on your shoulder.",
@@ -338,11 +351,11 @@ Skills.list = {
     { id = "transcendence", name = "Transcendence", pool = "Priest", type = "passive", icon = "both",
       tags = {},
       text = "Power flows through everyone near you.",
-      desc = "An aura around you gives you and allies inside it 10 physical and 10 magic power." },
+      desc = "An aura around you gives you and allies inside it 20 physical and 20 magic power." },
     { id = "sanctity", name = "Sanctity", pool = "Priest", type = "passive", icon = "regen",
       tags = {},
       text = "The ground around you becomes holy.",
-      desc = "An aura around you gives you and allies inside it health regen of 5 plus 0.5x magic power a second and 20% more move speed." },
+      desc = "An aura around you gives you and allies inside it health regen of 5 plus 0.25x magic power a second and 20% more move speed." },
     { id = "repentance", name = "Repentance", pool = "Priest", type = "passive", icon = "burst",
       tags = {},
       text = "Your light judges those who stand in it.",
@@ -522,13 +535,48 @@ function Skills.paysMana(player, id)
     return Skills.usesMana(player) and def.type == "active" and def.cooldown ~= nil
 end
 
+function Skills.bloodMagic(player)
+    return Skills.find(player, "blood_magic") ~= nil
+end
+
+-- Archmage: a mana cost, as a share of max mana (5% for every 10). Without it, unchanged.
+function Skills.convertManaCost(player, amount)
+    if not Skills.find(player, "archmage") then return amount end
+    return amount / 10 * C.ARCHMAGE_COST_PCT * player.maxMana
+end
+
 -- What casting a skill costs this player: in proportion to its cooldown, which shorter
--- cooldown relics also cut. Free for classes without mana.
+-- cooldown relics also cut. Free for classes without mana, and with Blood Magic (see
+-- Skills.healthCost). Archmage turns it into a share of max mana.
 function Skills.manaCost(player, id)
-    if not Skills.paysMana(player, id) then return 0 end
+    if not Skills.paysMana(player, id) or Skills.bloodMagic(player) then return 0 end
+    if Skills.byId[id].mana == "all" then return math.max(1, player.mana) end      -- needs at least 1
+    return math.ceil(Skills.convertManaCost(player, Skills.baseManaCost(player, id)))
+end
+
+-- Blood Magic: the health a cast costs instead, 5% of current health (doubling with each of
+-- Unstable Rift's stacks). Held spells cost nothing to start; they drain health instead.
+function Skills.healthCost(player, id)
+    if not (Skills.paysMana(player, id) and Skills.bloodMagic(player)) then return 0 end
+    if id == "serenity_siphon" or Skills.byId[id].mana == 0 then return 0 end
+    local cost = math.max(0, player.hp) * C.BLOOD_MAGIC_COST_PCT
+    if id == "portal_jump" and Skills.find(player, "unstable_rift") then cost = cost * 2 ^ Skills.riftStacks(player) end
+    return cost
+end
+
+-- True if the player has the mana (or, with Blood Magic, the health to spare) for a cast
+function Skills.canAfford(player, id)
+    return player.mana >= Skills.manaCost(player, id) and player.hp > Skills.healthCost(player, id)
+end
+
+-- The mana a cast would cost before Blood Magic or Archmage change it
+function Skills.baseManaCost(player, id)
     local def = Skills.byId[id]
     if id == "serenity_siphon" and Skills.find(player, "tranquil_draw") then return 0 end
-    if def.mana == "all" then return math.max(1, player.mana) end      -- needs at least 1
+    -- Unstable Rift: a cheaper Portal Jump, doubling with every stack
+    if id == "portal_jump" and Skills.find(player, "unstable_rift") then
+        return C.RIFT_MANA * 2 ^ Skills.riftStacks(player)
+    end
     local mult = Skills.mods(player, id).cooldown
     if def.mana then return math.ceil(def.mana * mult) end
     return math.ceil(def.cooldown * mult * MANA_PER_COOLDOWN)
@@ -614,17 +662,15 @@ function Skills.mods(player, id, extra)
     }
 end
 
--- The dash is shared by Rapid-fire Boots and Portal Jump, so relics apply to it only once
+-- Rapid-fire Boots shortens the dash, with its augments and cooldown relics
 function Skills.dashCooldownMult(player)
-    local count, owned = 0, false
-    for _, id in ipairs({ "rapid_boots", "portal_jump" }) do
-        local s = Skills.find(player, id)
-        if s then
-            owned = true
-            count = count + s.augments.cooldown
-        end
-    end
-    return owned and cooldownMult(count, player.relicBonus.cooldown) or 1
+    local s = Skills.find(player, "rapid_boots")
+    return s and cooldownMult(s.augments.cooldown, player.relicBonus.cooldown) or 1
+end
+
+-- Unstable Rift: Portal Jump's stacks right now
+function Skills.riftStacks(player)
+    return (player.riftTimer or 0) > 0 and (player.riftStacks or 0) or 0
 end
 
 -- What this class's cooldowns are multiplied by: halved for everyone but the Wizard
@@ -632,13 +678,9 @@ function Skills.classCooldownMult(player)
     return player.class.id == "wizard" and 1 or C.NON_WIZARD_COOLDOWN_MULT
 end
 
--- Seconds until the next dash (none for a Wizard's Portal Jump, which costs mana). Portal Jump is sped up by cast speed, Rapid-fire Boots by attack speed.
+-- Seconds until the next dash. Rapid-fire Boots speeds it up with attack speed.
 function Skills.dashCooldown(player)
     local cooldown = player.dashDelay * Skills.dashCooldownMult(player)
-    if Skills.find(player, "portal_jump") then
-        if Skills.usesMana(player) then return 0 end    -- the Wizard pays mana instead
-        cooldown = cooldown / player.castSpeed
-    end
     if Skills.find(player, "rapid_boots") then cooldown = cooldown / Stats.attackSpeed(player) end
     return cooldown * Skills.classCooldownMult(player)
 end

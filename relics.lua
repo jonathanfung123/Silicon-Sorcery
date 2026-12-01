@@ -13,6 +13,7 @@
  
 local Skills = require 'skills'
 local C = require 'constants'
+local Stats = require 'stats'
 
 local Relics = {}
  
@@ -61,10 +62,7 @@ local function manaRegen(amount)
     return function(player) player.manaRegen = player.manaRegen + amount end
 end
 local function maxHp(amount)
-    return function(player)
-        player.maxHp = player.maxHp + amount
-        player.hp = math.min(player.maxHp, player.hp + amount)
-    end
+    return function(player) Stats.addMaxHp(player, amount) end
 end
  
 Relics.pool = {
@@ -170,7 +168,7 @@ local function availableRelics(player, rarityId)
     for _, relic in ipairs(Relics.pool[rarityId]) do
         -- mana relics only for classes with mana; the Wizard gets no cooldown relics
         local fits = (not relic.tag or used[relic.tag])
-            and (not relic.mana or Skills.usesMana(player))
+            and (not relic.mana or (Skills.usesMana(player) and not Skills.bloodMagic(player)))
             and not (relic.tag == "cooldown" and Skills.usesMana(player))
             and not (relic.attackSpeed and player.class.fixedAttackSpeed)
         if not player.ownedRelics[relic.id] and fits then
