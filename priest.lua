@@ -2,15 +2,18 @@
 -- Holy Blessing) and its aura masteries (Divinity, Transcendence, Sanctity, Repentance, Pious).
 -- Uses the globals `player`, `enemies` and `blasts` from main.lua.
 --
--- Every aura is a circle around the Priest. The Priest is the only ally that stands in
--- one (angels can't be hurt), so an aura's buffs simply apply to the player.
+-- Every aura is a circle around the Priest (25% wider with Pious). Its buffs go to every
+-- hero inside it, the Priest too, and to their golems (angels can't be hurt).
 
 local C = require 'constants'
 local Skills = require 'skills'
+local Stats = require 'stats'
 local Wave = require 'wave'
 local World = require 'world'
 local Levels = require 'levels'
 local Golems = require 'golems'
+local Heroes = require 'heroes'
+local Buffs = require 'buffs'
 local Anim = require 'anim'
 local Sfx = require 'sfx'
 
@@ -27,7 +30,7 @@ local AURA_COLORS = {
 }
 local AURAS = { "divinity", "transcendence", "sanctity" }
 
-local damageEnemy, getPower         -- from main.lua
+local damageEnemy, getDamage        -- from main.lua
 local targets = {}                  -- what the scepter's beams are on right now
 local beamTimer, beamFlash = 0, 0
 local angels = {}                   -- { angle, timer, flash, target }; they stay for the whole run
@@ -36,7 +39,7 @@ local repentTimer = 0
 local flight = 0                    -- seconds of fighting this run: where the angels are
 
 function Priest.setup(deps)
-    damageEnemy, getPower = deps.damageEnemy, deps.getPower
+    damageEnemy, getDamage = deps.damageEnemy, deps.getDamage
 end
 
 local function isPriest()
@@ -94,9 +97,9 @@ local function hitArea(x, y, radius, amount)
     for _, e in ipairs(inside) do hit(e, amount, x, y) end
 end
 
--- Seconds between beam hits: one second, sped up by attack speed
+-- Seconds between beam hits (scepter and angels), sped up by attack speed
 local function beamInterval()
-    return C.BEAM_INTERVAL / (player.attackSpeed + Golems.attackSpeedBonus())
+    return C.BEAM_INTERVAL / Stats.attackSpeed(player)
 end
 
 --
@@ -107,52 +110,129 @@ local function has(id)
     return Skills.find(player, id) ~= nil
 end
 
--- Pious makes every aura's effect stronger
+-- Pious makes every aura's effect stronger, and its circle wider. `p` is a Priest hero.
+local function strengthOf(p)
+    return Skills.find(p, "pious") and 1 + C.PIOUS_STRENGTH or 1
+end
+
 local function strength()
-    return has("pious") and 1 + C.PIOUS_STRENGTH or 1
+    return strengthOf(player)
+end
+
+function Priest.auraRadius(p)
+    return C.AURA_RADIUS * (Skills.find(p or player, "pious") and 1 + C.PIOUS_RADIUS or 1)
+end
+
+-- True if something of radius `r` at (x, y) is inside the auras of Priest hero `p`
+local function insideOf(p, x, y, r)
+    local reach = Priest.auraRadius(p) + (r or 0)
+    return (x - p.x)^2 + (y - p.y)^2 < reach * reach
 end
 
 local function inAura(e)
-    local reach = C.AURA_RADIUS + (e.radius or 0)
-    return (e.x - player.x)^2 + (e.y - player.y)^2 < reach * reach
+    return insideOf(player, e.x, e.y, e.radius)
 end
 
--- Divinity and Holy Blessing: the share of damage the Priest ignores right now
-function Priest.damageReduction()
-    local r = 0
+-- The strongest aura `id` that reaches (x, y): its strength (0 if none), and the Priest
+-- hero it comes from. Every hero's auras count, for every hero and golem inside them; two
+-- of the same aura don't add up.
+function Priest.auraAt(id, x, y, r)
+    local best, from = 0, nil
+    for n = 1, Heroes.count() do
+        local p = Heroes.get(n)
+        if p and not p.down and Skills.find(p, id) and insideOf(p, x, y, r) then
+            local s = strengthOf(p)
+            if s > best then best, from = s, p end
+        end
+    end
+    return best, from
+end
+
+-- Divinity and Holy Blessing: the share of damage the player ignores right now (registered
+-- with Stats at the end of this file). `at` is a golem, or the player when nil.
+function Priest.divinityReduction(at)
+    at = at or player
+    return C.DIVINITY_REDUCTION * Priest.auraAt("divinity", at.x, at.y, at.radius)
+end
+
+local function damageReduction()
+    local r = Priest.divinityReduction()
     if (player.blessingTimer or 0) > 0 then
         r = r + C.BLESSING_REDUCTION * player.blessingTimer / C.BLESSING_TIME
     end
-    if has("divinity") then r = r + C.DIVINITY_REDUCTION * strength() end
     return r
 end
 
--- Transcendence: physical and magic power added
-function Priest.powerBonus()
-    return has("transcendence") and C.TRANSCENDENCE_POWER * strength() or 0
+-- Transcendence: physical and magic power added to the player, or to golem `at`
+function Priest.powerBonus(at)
+    at = at or player
+    return C.TRANSCENDENCE_POWER * Priest.auraAt("transcendence", at.x, at.y, at.radius)
 end
 
--- Sanctity: health a second
-function Priest.regen()
-    return has("sanctity") and getPower("magic") * C.SANCTITY_REGEN_PCT * strength() or 0
+-- Sanctity: health a second, for the player or golem `at`. It follows the Priest's magic
+-- power, worked out on the Priest's own turn (see Priest.update).
+function Priest.regen(at)
+    at = at or player
+    local s, from = Priest.auraAt("sanctity", at.x, at.y, at.radius)
+    return s > 0 and from.sanctityRegen or 0
 end
 
--- Sanctity: share of move speed added
-function Priest.moveSpeedBonus()
-    return has("sanctity") and C.SANCTITY_SPEED * strength() or 0
+-- Sanctity: more move speed, for the player or golem `at`
+function Priest.moreMoveSpeed(at)
+    at = at or player
+    return C.SANCTITY_SPEED * Priest.auraAt("sanctity", at.x, at.y, at.radius)
+end
+local moreMoveSpeed = Priest.moreMoveSpeed
+
+-- Repentance: how strong the strongest Repentance this enemy stands in is (0 if none)
+local function repenting(e)
+    if not (e and e.x) then return 0 end
+    local best = 0
+    for n = 1, Heroes.count() do
+        local p = Heroes.get(n)
+        if p and not p.down and Skills.find(p, "repentance") and insideOf(p, e.x, e.y, e.radius)
+            and (Skills.find(p, "divinity") or Skills.find(p, "transcendence") or Skills.find(p, "sanctity")) then
+            best = math.max(best, strengthOf(p))
+        end
+    end
+    return best
 end
 
--- Repentance in Divinity: how much harder this enemy is hit
-function Priest.damageTakenMult(e)
-    if not (has("repentance") and has("divinity") and inAura(e)) then return 1 end
-    return 1 + C.REPENTANCE_TAKEN * strength()
+-- Repentance: the increased damage this enemy takes
+function Priest.increasedDamageTaken(e)
+    return C.REPENTANCE_TAKEN * repenting(e)
 end
 
--- Repentance in Transcendence: how much of its damage this enemy deals. `e` is the
--- monster behind a hit, or nil when none is known.
-function Priest.enemyDamageMult(e)
-    if not (e and e.x and has("repentance") and has("transcendence") and inAura(e)) then return 1 end
-    return math.max(0, 1 - C.REPENTANCE_DEALT * strength())
+-- Repentance: the increase to the damage this enemy deals (negative: it is reduced). `e` is
+-- the monster behind a hit, or nil when none is known.
+function Priest.increasedEnemyDamage(e)
+    return -C.REPENTANCE_DEALT * repenting(e)
+end
+
+-- The lines the pause screen shows for the auras (and Holy Blessing) up right now
+function Priest.describeAuras()
+    local lines = {}
+    local function pct(x) return math.floor(x * 100 + 0.5) .. "%" end
+    local function num(x) return (string.format("%.1f", x):gsub("%.0$", "")) end
+    -- whichever auras reach this hero, their own or a partner's
+    if Priest.divinityReduction() > 0 then
+        table.insert(lines, "Divinity: " .. pct(Priest.divinityReduction()) .. " damage reduction")
+    end
+    if Priest.powerBonus() > 0 then
+        table.insert(lines, "Transcendence: +" .. num(Priest.powerBonus()) .. " physical and magic power")
+    end
+    if moreMoveSpeed() > 0 then
+        table.insert(lines, "Sanctity: +" .. num(Priest.regen()) .. " HP/s, " .. pct(moreMoveSpeed()) .. " more move speed")
+    end
+    if has("repentance") and (has("divinity") or has("transcendence") or has("sanctity")) then
+        table.insert(lines, "Repentance: enemies take " .. pct(C.REPENTANCE_TAKEN * strength()) .. " increased damage")
+        table.insert(lines, "    and deal " .. pct(C.REPENTANCE_DEALT * strength()) .. " reduced damage")
+    end
+    if (player.blessingTimer or 0) > 0 then
+        table.insert(lines, "Holy Blessing: " .. pct(C.BLESSING_REDUCTION * player.blessingTimer / C.BLESSING_TIME)
+            .. " damage reduction")
+    end
+    return lines
 end
 
 -- Repentance in Sanctity: enemies inside burn and slow down
@@ -169,7 +249,7 @@ local function updateRepentance(dt)
     repentTimer = repentTimer + dt
     if repentTimer >= REPENTANCE_TICK then
         repentTimer = repentTimer - REPENTANCE_TICK
-        local damage = getPower("magic") * C.REPENTANCE_BURN_PCT * strength() * REPENTANCE_TICK
+        local damage = getDamage(C.DAMAGE.repentance) * Skills.damageMult(player, "repentance") * strength() * REPENTANCE_TICK
         local inside = {}
         for _, e in ipairs(enemies) do
             if inAura(e) then table.insert(inside, e) end
@@ -186,7 +266,7 @@ function Priest.castSmite(aimX, aimY)
     local mods = Skills.mods(player, "smite")
     table.insert(smites, {
         x = aimX, y = aimY, radius = C.SMITE_RADIUS * mods.area,
-        damage = getPower("magic") * C.SMITE_PCT * mods.damage,
+        damage = getDamage(C.DAMAGE.smite) * mods.damage,
         timer = C.SMITE_DELAY, fade = 0,
     })
     Sfx.play("laser", 1.4)
@@ -201,19 +281,36 @@ function Priest.castAngels()
     Sfx.play("emp", 1.6)
 end
 
+-- Every standing hero within `radius` of the Priest, the Priest included
+local function heroesNear(radius)
+    local near = {}
+    for n = 1, Heroes.count() do
+        local p = Heroes.get(n)
+        if p and not p.down and p.hp > 0 then
+            local reach = radius + (p.radius or 0)
+            if (p.x - player.x)^2 + (p.y - player.y)^2 < reach * reach then table.insert(near, p) end
+        end
+    end
+    return near
+end
+
+-- Every hero around the Priest loses their status effects and heals, by the Priest's magic power
 function Priest.castCleanse()
     local mods = Skills.mods(player, "cleanse")
-    player.status = Levels.newStatus()      -- every status effect gone
-    local heal = getPower("magic") * C.CLEANSE_HEAL_PCT * mods.damage
-    player.hp = math.min(player.maxHp, player.hp + heal)
-    table.insert(blasts, { x = player.x, y = player.y, radius = C.CLEANSE_RADIUS * mods.area,
-                           timer = 0.35, color = { 0.7, 1, 0.75 } })
+    local radius = C.CLEANSE_RADIUS * mods.area
+    local heal = getDamage(C.DAMAGE.cleanse) * mods.damage
+    for _, p in ipairs(heroesNear(radius)) do
+        p.status = Levels.newStatus()       -- every status effect gone
+        p.hp = math.min(p.maxHp, p.hp + heal)
+    end
+    table.insert(blasts, { x = player.x, y = player.y, radius = radius, timer = 0.35, color = { 0.7, 1, 0.75 } })
     Sfx.play("emp", 2)
 end
 
+-- Every hero around the Priest is blessed
 function Priest.castBlessing()
-    player.blessingTimer = C.BLESSING_TIME
-    table.insert(blasts, { x = player.x, y = player.y, radius = 60, timer = 0.3, color = GOLD })
+    for _, p in ipairs(heroesNear(C.BLESSING_RADIUS)) do p.blessingTimer = C.BLESSING_TIME end
+    table.insert(blasts, { x = player.x, y = player.y, radius = C.BLESSING_RADIUS, timer = 0.3, color = GOLD })
     Sfx.play("emp", 1.8)
 end
 
@@ -242,7 +339,7 @@ local function updateAngels(dt)
         if a.target and a.timer >= interval then
             a.timer = 0
             a.flash = BEAM_FLASH_TIME
-            hit(a.target, getPower("magic") * C.ANGEL_PCT * mods.damage)
+            hit(a.target, getDamage(C.DAMAGE.summon_angel) * mods.damage)
         end
     end
 end
@@ -267,6 +364,8 @@ end
 -- Called every frame of a fight
 function Priest.update(dt)
     flight = flight + dt
+    -- Sanctity's healing follows this Priest's magic power: noted here for everyone in it
+    player.sanctityRegen = has("sanctity") and getDamage(C.DAMAGE.sanctity) * strength() or 0
     if (player.blessingTimer or 0) > 0 then player.blessingTimer = math.max(0, player.blessingTimer - dt) end
     updateSmites(dt)
     updateAngels(dt)
@@ -282,10 +381,20 @@ function Priest.update(dt)
     targets = closest(player.x, player.y, C.SCEPTER_RANGE, 1 + mods.projectiles)
     local interval = beamInterval()
     beamTimer = math.min(interval, beamTimer + dt)
+    if beamFlash <= 0 then player.scorch = nil end
+    if #targets == 0 and beamTimer >= interval then
+        local x, y = World.burn(player.x, player.y, player.rotation, C.SCEPTER_RANGE)
+        if x then
+            beamTimer, beamFlash = 0, BEAM_FLASH_TIME
+            player.scorch = { x = x, y = y }
+            Anim.attack(player)
+            Sfx.play("laser", 2.2)
+        end
+    end
     if #targets > 0 and beamTimer >= interval then
         beamTimer = 0
         beamFlash = BEAM_FLASH_TIME
-        local damage = getPower("magic") * C.SCEPTER_PCT * mods.damage
+        local damage = getDamage(C.DAMAGE.scepter) * mods.damage
         for _, e in ipairs(targets) do hit(e, damage) end
         Anim.attack(player)
         Sfx.play("laser", 2.2)
@@ -298,13 +407,12 @@ end
 
 -- The auras, drawn under the player
 function Priest.drawAuras()
-    if not isPriest() then return end
     local t = love.timer.getTime()
     local shown = 0
     for _, id in ipairs(AURAS) do
-        if has(id) then
+        if isPriest() and has(id) then
             local c = AURA_COLORS[id]
-            local r = C.AURA_RADIUS - shown * 6     -- side by side rings when there are several
+            local r = Priest.auraRadius() - shown * 6     -- side by side rings when there are several
             love.graphics.setColor(c[1], c[2], c[3], 0.06)
             love.graphics.circle("fill", player.x, player.y, r)
             love.graphics.setColor(c[1], c[2], c[3], 0.45)
@@ -319,7 +427,7 @@ function Priest.drawAuras()
             shown = shown + 1
         end
     end
-    -- Holy Blessing: a golden glow that fades with it
+    -- Holy Blessing: a golden glow that fades with it, on whoever was blessed
     if (player.blessingTimer or 0) > 0 then
         local k = player.blessingTimer / C.BLESSING_TIME
         love.graphics.setColor(GOLD[1], GOLD[2], GOLD[3], 0.35 * k)
@@ -385,6 +493,10 @@ function Priest.draw()
         local x, y = scepterTip()
         for _, e in ipairs(targets) do beam(x, y, e.x, e.y, 3, beamFlash / BEAM_FLASH_TIME) end
     end
+    if player.weapon == "scepter" and player.scorch and beamFlash > 0 then
+        local x, y = scepterTip()
+        beam(x, y, player.scorch.x, player.scorch.y, 3, beamFlash / BEAM_FLASH_TIME)
+    end
 
     for _, a in ipairs(angels) do
         local x, y = angelSpot(a)
@@ -428,5 +540,38 @@ end
 function Priest.fresh()
     return { {}, 0, 0, {}, {}, 0, 0 }
 end
+
+Stats.add("damageReduction", "increased", function() return damageReduction() end)
+
+-- The auras reaching you, and Holy Blessing, on the status bar
+Buffs.add(function(p)
+    local list = {}
+    local function pct(x) return math.floor(x * 100 + 0.5) .. "%" end
+    local function num(x) return (string.format("%.1f", x):gsub("%.0$", "")) end
+    if Priest.divinityReduction() > 0 then
+        table.insert(list, { name = "Divinity", icon = "shield", color = AURA_COLORS.divinity,
+                             text = pct(Priest.divinityReduction()) .. " damage reduction, from a Priest's aura." })
+    end
+    if Priest.powerBonus() > 0 then
+        table.insert(list, { name = "Transcendence", icon = "both", color = AURA_COLORS.transcendence,
+                             text = "+" .. num(Priest.powerBonus()) .. " physical and magic power, from a Priest's aura." })
+    end
+    if moreMoveSpeed() > 0 then
+        table.insert(list, { name = "Sanctity", icon = "regen", color = AURA_COLORS.sanctity,
+                             text = "+" .. num(Priest.regen()) .. " HP regen a second and " .. pct(moreMoveSpeed())
+                                 .. " more move speed, from a Priest's aura." })
+    end
+    if (p.blessingTimer or 0) > 0 then
+        table.insert(list, { name = "Holy Blessing", icon = "aegis", color = GOLD, time = p.blessingTimer,
+                             text = pct(C.BLESSING_REDUCTION * p.blessingTimer / C.BLESSING_TIME)
+                                 .. " damage reduction, fading away." })
+    end
+    return list
+end)
+
+-- The same auras on golems standing in them
+Golems.aura = { reduction = Priest.divinityReduction, power = Priest.powerBonus,
+                regen = Priest.regen, moreSpeed = Priest.moreMoveSpeed }
+Stats.add("moveSpeed", "more", function() return moreMoveSpeed() end)
 
 return Priest

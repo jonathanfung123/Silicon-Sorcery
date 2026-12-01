@@ -126,7 +126,10 @@ local function portrait(entry, x, y, size, met)
     e.x, e.y = x, y
 
     if not met then love.graphics.setShader(grey) end
-    if SCALES[kind] then
+    if kind == "boss" and e.level == 1 then         -- the Hollow Warden has his own art
+        love.graphics.setColor(1, 1, 1, 1)
+        require('warden').picture("idle1", x, y, 0.9 * size)
+    elseif SCALES[kind] then
         local tint = (kind == "shooter" or kind == "tank") and C.ENEMY_TYPES[kind].tint or { 1, 1, 1 }
         love.graphics.setColor(tint[1], tint[2], tint[3], 1)
         Anim.draw(e, Monsters.image(e), SCALES[kind] * size)

@@ -5,14 +5,16 @@
 --
 -- A solid is { class, x, y, w, h } for a rectangle or { class, x, y, r } for a circle.
 -- Classes: "wall", "trunk" and "wood" (the thick forest round a map) never change;
--- "vine" has hp and can be cut away; "gate" is taken down when its way opens; "cliff"
+-- "vine" has hp and can be cut away; "tap", "perch" and "cage" belong
+-- to the hand-built areas; "gate" is taken down when its way opens; "cliff"
 -- stops walkers, and shots or sight coming from below it.
 -- Water and height are not solid: the map is asked about them.
 
 local Collide = {}
 
 local CELL = 64
-local VINE_HP = 3
+local VINE_HP = 2                   -- blows to cut a piece of thicket away
+Collide.VINE_HP = VINE_HP
 
 local solids, grid = {}, {}
 local waterAt, heightAt            -- the map's answers, by point
@@ -38,6 +40,26 @@ local function nearest(s, x, y)
     local dx, dy = s.bx - s.ax, s.by - s.ay
     local t = math.max(0, math.min(1, ((x - s.ax) * dx + (y - s.ay) * dy) / (dx * dx + dy * dy)))
     return s.ax + dx * t, s.ay + dy * t
+end
+
+-- How far along a path (0 to 1) a body `wide` either side of it meets a rail: where it
+-- crosses, or where it passes too close to an end. Nil if it doesn't.
+local function railMeets(s, x1, y1, x2, y2, wide)
+    local dx, dy, ex, ey = x2 - x1, y2 - y1, s.bx - s.ax, s.by - s.ay
+    local best
+    local cross = dx * ey - dy * ex
+    if cross ~= 0 then
+        local u = ((s.ax - x1) * ey - (s.ay - y1) * ex) / cross
+        local v = ((s.ax - x1) * dy - (s.ay - y1) * dx) / cross
+        if u >= 0 and u <= 1 and v >= 0 and v <= 1 then best = u end
+    end
+    local length = dx * dx + dy * dy
+    for k = 1, 2 do
+        local px, py = k == 1 and s.ax or s.bx, k == 1 and s.ay or s.by
+        local t = length > 0 and math.max(0, math.min(1, ((px - x1) * dx + (py - y1) * dy) / length)) or 0
+        if (px - x1 - dx * t) ^ 2 + (py - y1 - dy * t) ^ 2 < (s.r + wide) ^ 2 and (not best or t < best) then best = t end
+    end
+    return best
 end
 
 local function bounds(s)
@@ -79,9 +101,15 @@ function Collide.height(x, y)
     return heightAt and heightAt(x, y) or 0
 end
 
--- Which level a shot or a look from here is on: stairs count as up
+-- Which tier a shot or a look from here is on, 0 on the low ground: stairs count as up
 function Collide.level(x, y)
-    return Collide.height(x, y) > 0 and 1 or 0
+    return math.ceil(Collide.height(x, y))
+end
+
+-- Whether something up on tier `above` sees and shoots over this: the edges of its own
+-- tier and those below
+local function under(s, above)
+    return above ~= nil and s.tier ~= nil and s.tier <= above
 end
 
 -- Takes a solid away for good
@@ -140,11 +168,11 @@ local function overlap(s, x, y, r)
     return 0, down
 end
 
--- The first solid a circle overlaps, or nil; `skip` is a class to look past, and
--- `overLow` passes over low things (bridge rails), which stop walkers only
-function Collide.at(x, y, r, skip, overLow)
+-- The first solid a circle overlaps, or nil; `above` passes over cliff edges up to that
+-- tier, and `overLow` over low things (bridge rails), which stop walkers only
+function Collide.at(x, y, r, above, overLow)
     return near(x - r, y - r, x + r, y + r, function(s)
-        if s.class ~= skip and not (overLow and s.low) and overlap(s, x, y, r) then return s end
+        if not under(s, above) and not (overLow and s.low) and overlap(s, x, y, r) then return s end
     end)
 end
 
@@ -162,15 +190,50 @@ function Collide.thorns(x, y, r)
     if d > 0 then return awayX / d, awayY / d end
 end
 
+-- Whether a circle reaches a thorn thicket (not a gate's hedge)
+function Collide.vineAt(x, y, r)
+    return near(x - r, y - r, x + r, y + r, function(s)
+        if s.class == "vine" and overlap(s, x, y, r) then return true end
+    end) == true
+end
+
+-- Whether a circle would be clear if every thorn thicket were cut away
+function Collide.freeBeyondThorns(x, y, r)
+    return near(x - r, y - r, x + r, y + r, function(s)
+        if s.class ~= "vine" and overlap(s, x, y, r) then return true end
+    end) == nil
+end
+
+-- True if the way from one point to another passes through a rail, or within `slack`
+-- of its end. Rails are thin, so being clear at both points says nothing about between.
+function Collide.railed(x1, y1, x2, y2, slack)
+    return near(math.min(x1, x2) - slack, math.min(y1, y2) - slack, math.max(x1, x2) + slack, math.max(y1, y2) + slack,
+        function(s)
+            if s.ax and railMeets(s, x1, y1, x2, y2, slack) then return true end
+        end) == true
+end
+
+-- The rails standing, for charting the way round them
+function Collide.rails()
+    local list = {}
+    for _, s in ipairs(solids) do
+        if s.ax and not s.gone then list[#list + 1] = s end
+    end
+    return list
+end
+
 function Collide.free(x, y, r)
     return Collide.at(x, y, r) == nil
 end
 
 -- Where a circle overlapping solids ends up once pushed clear of them
-function Collide.push(x, y, r)
+-- `pastThorns`: thorns don't count, for what tramples over them; `pastLow`: nor do bridge
+-- rails, for what swims under them
+function Collide.push(x, y, r, pastThorns, pastLow)
     for _ = 1, 6 do
         local moved = false
         near(x - r, y - r, x + r, y + r, function(s)
+            if (pastThorns and s.class == "vine") or (pastLow and s.low) then return end
             local dx, dy = overlap(s, x, y, r)
             if dx then x, y, moved = x + dx, y + dy, true end
         end)
@@ -181,35 +244,27 @@ end
 
 -- Moves a circle from (x, y) toward (tx, ty), sliding along whatever is in the way.
 -- Fast moves are taken in short steps, so nothing is jumped through.
-function Collide.move(x, y, tx, ty, r)
+function Collide.move(x, y, tx, ty, r, pastThorns, pastLow)
     local dx, dy = tx - x, ty - y
     local steps = math.max(1, math.ceil(math.sqrt(dx * dx + dy * dy) / math.max(4, math.min(r, 12))))
     for _ = 1, steps do
-        x, y = Collide.push(x + dx / steps, y + dy / steps, r)
+        x, y = Collide.push(x + dx / steps, y + dy / steps, r, pastThorns, pastLow)
     end
     return x, y
 end
 
 -- How far along the line (0 to 1) it first meets a solid grown by `pad`, and the solid.
--- `skip` and `overLow` as for Collide.at.
-function Collide.ray(x1, y1, x2, y2, pad, skip, overLow)
+-- `above` and `overLow` as for Collide.at; `pastThorns` looks straight through thickets.
+function Collide.ray(x1, y1, x2, y2, pad, above, overLow, pastThorns)
     pad = pad or 0
     local dx, dy = x2 - x1, y2 - y1
     local best, hit
     near(math.min(x1, x2) - pad, math.min(y1, y2) - pad, math.max(x1, x2) + pad, math.max(y1, y2) + pad,
         function(s)
-            if s.class == skip or (overLow and s.low) then return end
+            if under(s, above) or (overLow and s.low) or (pastThorns and s.class == "vine") then return end
             local t
             if s.ax then
-                -- where the look crosses the rail's line, give or take its thickness
-                local ex, ey = s.bx - s.ax, s.by - s.ay
-                local cross = dx * ey - dy * ex
-                if cross ~= 0 then
-                    local u = ((s.ax - x1) * ey - (s.ay - y1) * ex) / cross
-                    local v = ((s.ax - x1) * dy - (s.ay - y1) * dx) / cross
-                    local slack = (s.r + pad) / math.sqrt(ex * ex + ey * ey)
-                    if u >= 0 and u <= 1 and v >= -slack and v <= 1 + slack then t = u end
-                end
+                t = railMeets(s, x1, y1, x2, y2, pad)
             elseif s.r then
                 local fx, fy = x1 - s.x, y1 - s.y
                 local a, b, c = dx * dx + dy * dy, 2 * (fx * dx + fy * dy), fx * fx + fy * fy - (s.r + pad) ^ 2
@@ -235,10 +290,10 @@ function Collide.ray(x1, y1, x2, y2, pad, skip, overLow)
     return best, hit
 end
 
--- One blow against a vine; true if that cut it away
-function Collide.strike(s)
+-- One blow against a vine, of `weight` blows' worth (1 or more); true if that cut it away
+function Collide.strike(s, weight)
     if s.class ~= "vine" or s.gone then return false end
-    s.hp = s.hp - 1
+    s.hp = s.hp - math.max(1, weight or 1)
     s.struck = (s.struck or 0) + 1
     if s.hp <= 0 then
         s.gone = true
@@ -248,9 +303,9 @@ function Collide.strike(s)
 end
 
 -- One blow to every vine a circle reaches
-function Collide.strikeArea(x, y, radius)
+function Collide.strikeArea(x, y, radius, weight)
     near(x - radius, y - radius, x + radius, y + radius, function(s)
-        if s.class == "vine" and overlap(s, x, y, radius) then Collide.strike(s) end
+        if s.class == "vine" and overlap(s, x, y, radius) then Collide.strike(s, weight) end
     end)
 end
 

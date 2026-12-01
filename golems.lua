@@ -6,6 +6,8 @@
 local C = require 'constants'
 local Heroes = require 'heroes'
 local Skills = require 'skills'
+local Stats = require 'stats'
+local Buffs = require 'buffs'
 local Sfx = require 'sfx'
 local Cyber = require 'cyber'     -- its turret is a target like a golem
 
@@ -15,7 +17,7 @@ local Golems = {}
 
 local list = {}         -- living golems
 local bolts = {}        -- the ranged golems' shots
-local damageEnemy, getDistance, getPower     -- from main.lua
+local damageEnemy, getDistance, getPower, getDamage     -- from main.lua
 
 -- Keyed by the skill that summons each one. `stat` is the damage type it deals.
 Golems.TYPES = {
@@ -31,8 +33,17 @@ Golems.TYPES = {
                     body = { 0.72, 0.58, 0.2 }, glow = { 1, 0.9, 0.45 } },
 }
 
+-- The Priest's auras on a golem: Divinity, Transcendence and Sanctity. priest.lua needs this
+-- module, so it hands these in when it loads; until then they do nothing.
+Golems.aura = {
+    reduction = function() return 0 end,    -- damage reduction
+    power = function() return 0 end,        -- physical and magic power
+    regen = function() return 0 end,        -- health a second
+    moreSpeed = function() return 0 end,    -- more move speed
+}
+
 function Golems.setup(deps)
-    damageEnemy, getDistance, getPower = deps.damageEnemy, deps.getDistance, deps.getPower
+    damageEnemy, getDistance, getPower, getDamage = deps.damageEnemy, deps.getDistance, deps.getPower, deps.getDamage
 end
 
 function Golems.reset()
@@ -81,14 +92,14 @@ function Golems.describeBuffs()
     local lines = {}
     local function pct(x) return math.floor(x * 100 + 0.5) .. "%" end
     if Golems.armorBonus() > 0 then table.insert(lines, "+" .. math.floor(Golems.armorBonus() + 0.5) .. " armor") end
-    if Golems.damageBonus() > 0 then table.insert(lines, "+" .. pct(Golems.damageBonus()) .. " damage") end
+    if Golems.damageBonus() > 0 then table.insert(lines, "+" .. pct(Golems.damageBonus()) .. " increased damage") end
     if Golems.regenPct() > 0 then table.insert(lines, pct(Golems.regenPct()) .. " of max HP regen per second") end
     if Golems.areaBonus() > 0 then
-        table.insert(lines, "+" .. pct(Golems.areaBonus()) .. " area of effect, +" .. pct(Golems.critBonus()) .. " crit chance")
+        table.insert(lines, "+" .. pct(Golems.areaBonus()) .. " increased area of effect, +" .. pct(Golems.critBonus()) .. " crit chance")
     end
     if Golems.attackSpeedBonus() > 0 then
-        table.insert(lines, "+" .. pct(Golems.attackSpeedBonus()) .. " attack speed, +"
-            .. pct(Golems.moveSpeedBonus()) .. " move speed")
+        table.insert(lines, "+" .. pct(Golems.attackSpeedBonus()) .. " increased attack speed, +"
+            .. pct(Golems.moveSpeedBonus()) .. " increased move speed")
     end
     return lines
 end
@@ -97,7 +108,8 @@ end
 -- Stats
 --
 
--- Their power is the Golemancer's magic power, whichever damage type they deal
+-- Their power is the Golemancer's magic power, whichever damage type they deal. It starts
+-- at 0, like hers: their hits have their own base damage (C.DAMAGE.golem_melee and golem_ranged).
 local function power()
     return getPower("magic")
 end
@@ -109,7 +121,7 @@ end
 
 -- Seconds between attacks: the same attack speed as the Golemancer
 local function attackInterval()
-    return C.BASE_SHOOT_RATE / (player.attackSpeed + Golems.attackSpeedBonus())
+    return C.BASE_SHOOT_RATE / Stats.attackSpeed(player)
 end
 
 --
@@ -167,9 +179,10 @@ function Golems.hurt(g, amount)
         return done()
     end
     if g.invuln > 0 or g.hp <= 0 then return done() end
-    local armor = (g.type.melee and C.MELEE_GOLEM_ARMOR or 0) + Golems.armorBonus()
-    local reduction = Skills.find(player, "rock_solid") and C.ROCK_SOLID_REDUCTION or 0
-    g.hp = g.hp - amount * C.ARMOR_SCALE / (C.ARMOR_SCALE + armor) * (1 - reduction)
+    local armor = (g.type.melee and C.MELEE_GOLEM_ARMOR or C.RANGED_GOLEM_ARMOR) + Golems.armorBonus()
+    local reduced = Skills.find(player, "rock_solid") and C.ROCK_SOLID_REDUCTION or 0     -- reduced damage taken
+    local divinity = math.min(0.95, Golems.aura.reduction(g))                            -- a Priest's aura
+    g.hp = g.hp - amount * C.ARMOR_SCALE / (C.ARMOR_SCALE + armor) * (1 - divinity) * Stats.incMult(-reduced)
     g.invuln = C.GOLEM_INVULN_TIME
     g.flash = C.HIT_FLASH_TIME
     if g.hp <= 0 then remove(g) end
@@ -228,7 +241,7 @@ end
 -- The burst's own kills don't burst again.
 local function explode(x, y)
     World.cut(x, y, C.VOLATILE_RADIUS)
-    local damage = power() * C.VOLATILE_DAMAGE_PCT
+    local damage = getDamage(C.DAMAGE.volatile_golems) * Skills.damageMult(player, "volatile_golems")
     for i = #enemies, 1, -1 do
         local e = enemies[i]
         if getDistance(x, y, e.x, e.y) < C.VOLATILE_RADIUS + e.radius then damageEnemy(i, damage, "magic", false, x, y) end
@@ -248,10 +261,12 @@ local function golemHit(index, amount, stat, fromX, fromY)
     end
 end
 
--- Empowered Cores: golems deal more damage
-local function damageFor(g, pct)
-    local mult = Skills.find(player, "empowered_cores") and 1 + C.EMPOWERED_CORES_DAMAGE or 1
-    return power() * pct * Skills.mods(player, g.id).damage * mult
+-- Empowered Cores: golems deal increased damage, added to her other increases
+local function damageFor(g, spec)
+    local empowered = Skills.find(player, "empowered_cores") and C.EMPOWERED_CORES_DAMAGE or 0
+    -- Transcendence counts where the golem stands, not where she does
+    local transcendence = Golems.aura.power(g) - Golems.aura.power(player)
+    return (getDamage(spec) + (spec.magic or 0) * transcendence) * Skills.damageMult(player, g.id, empowered)
 end
 
 local function moveToward(g, x, y, speed, dt)
@@ -304,7 +319,7 @@ local function attack(g, index)
         g.swing = C.GOLEM_SWING_TIME
         local radius = C.GOLEM_MELEE_AREA * Skills.mods(player, g.id).area
         local x, y = e.x, e.y
-        local damage = damageFor(g, C.GOLEM_MELEE_PCT)
+        local damage = damageFor(g, C.DAMAGE.golem_melee)
         -- pick the targets first: a kill can set off a Volatile Golems burst that
         -- removes other enemies from the list partway through
         local targets = {}
@@ -326,7 +341,7 @@ local function attack(g, index)
             local a = center + (i - (count + 1) / 2) * math.rad(10)
             table.insert(bolts, {
                 x = g.x, y = g.y - 6, dx = math.cos(a), dy = math.sin(a),
-                damage = damageFor(g, C.GOLEM_RANGED_PCT), stat = g.type.stat,
+                damage = damageFor(g, C.DAMAGE.golem_ranged), stat = g.type.stat,
                 color = g.type.glow, travelled = 0,
             })
         end
@@ -339,7 +354,7 @@ local function updateGolem(g, dt, speedMult)
     local maxHp = maxHpFor()
     if maxHp > g.maxHp then g.hp = g.hp + (maxHp - g.maxHp) end
     g.maxHp = maxHp
-    g.hp = math.min(g.maxHp, g.hp + g.maxHp * Golems.regenPct() * dt)    -- Water Golem
+    g.hp = math.min(g.maxHp, g.hp + (g.maxHp * Golems.regenPct() + Golems.aura.regen(g)) * dt)    -- Water Golem, Sanctity
 
     g.invuln = math.max(0, g.invuln - dt)
     g.flash = math.max(0, g.flash - dt)
@@ -347,7 +362,7 @@ local function updateGolem(g, dt, speedMult)
     g.attackTimer = g.attackTimer + dt
     g.bob = g.bob + dt * 6
 
-    local speed = C.GOLEM_SPEED * speedMult
+    local speed = C.GOLEM_SPEED * speedMult * (1 + Golems.aura.moreSpeed(g))     -- Sanctity
     local toPlayer = getDistance(g.x, g.y, player.x, player.y)
 
     -- far behind (a teleport, a new map): it appears beside her
@@ -566,5 +581,29 @@ end
 function Golems.fresh()
     return { {}, {} }
 end
+
+-- The Fire and Wind Golems' buffs are increases (see stats.lua)
+Stats.add("damage", "increased", function() return Golems.damageBonus() end)
+Stats.add("attackSpeed", "increased", function() return Golems.attackSpeedBonus() end)
+Stats.add("moveSpeed", "increased", function() return Golems.moveSpeedBonus() end)
+
+-- Each living golem's buff on the status bar
+Buffs.add(function()
+    local list = {}
+    local function pct(x) return math.floor(x * 100 + 0.5) .. "%" end
+    local function add(id, icon, text)
+        if Golems.alive(id) then
+            table.insert(list, { name = Golems.TYPES[id].name, icon = icon, color = Golems.TYPES[id].glow, text = text })
+        end
+    end
+    add("stone_golem", "shield", "+" .. math.floor(Golems.armorBonus() + 0.5) .. " armor for you and your golems.")
+    add("fire_golem", "burst", pct(Golems.damageBonus()) .. " increased damage for you and your golems.")
+    add("water_golem", "regen", "You and your golems regenerate " .. pct(Golems.regenPct()) .. " of max HP a second.")
+    add("wind_golem", "boot", pct(Golems.attackSpeedBonus()) .. " increased attack speed and "
+        .. pct(Golems.moveSpeedBonus()) .. " increased move speed for you and your golems.")
+    add("gold_golem", "crosshair", pct(Golems.areaBonus()) .. " increased area of effect and +"
+        .. pct(Golems.critBonus()) .. " crit chance for you and your golems.")
+    return list
+end)
 
 return Golems

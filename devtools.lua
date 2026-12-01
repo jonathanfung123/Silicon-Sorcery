@@ -112,7 +112,7 @@ local function giveUpgrades(target)
         if math.random() < Relics.CHANCE then
             Relics.grant(player, Relics.rollRandom(player))
         end
-        if cleared % C.MASTERY_EVERY_ROUNDS == 0 and cleared <= C.MASTERY_EVERY_ROUNDS * C.MASTERY_MAX then
+        if Boss.isBossRound(cleared) and Levels.act(cleared) <= C.MASTERY_MAX then
             applyRandom(deps.pickMasteries())
         end
     end

@@ -5,10 +5,13 @@
 
 local Skills = {}
 
-local AUGMENT_DAMAGE = 0.30         -- +damage per augment
-local AUGMENT_AREA = 0.25           -- +area of effect (radius, reach or width) per augment
-local AUGMENT_COOLDOWN = 0.85       -- cooldown multiplier per augment
+-- Augments, like relics and boons, are increases and reductions: they add up with every
+-- other one to the same stat (see stats.lua)
+local AUGMENT_DAMAGE = 0.30         -- increased damage per augment
+local AUGMENT_AREA = 0.25           -- increased area of effect (radius, reach or width) per augment
+local AUGMENT_COOLDOWN = 0.15       -- reduced cooldown per augment
 local MIN_COOLDOWN_MULT = 0.40      -- cooldowns never drop below this share of the original
+Skills.AUGMENT_AREA = AUGMENT_AREA
 local MULTI_SHOT_PROJECTILES = 2    -- Multi-shot: added to every projectile skill and the basic attack
 
 -- Fields that only some skills have:
@@ -17,9 +20,10 @@ local MULTI_SHOT_PROJECTILES = 2    -- Multi-shot: added to every projectile ski
 --   cooldown: seconds to recharge. A class that uses mana (the Wizard) pays mana for active
 --             skills instead, MANA_PER_COOLDOWN for each second, with only a short cooldown
 --             ownCooldown makes the Wizard wait out the cooldown as well as paying
---   mana:     what an active costs instead of the usual amount: a number, or "all" of it
+--   mana:     what an active costs instead of the usual amount: a number, or "all" of it. 0 is free,
+--             with Blood Magic too
+--   fixedCooldown: waits exactly `cooldown` seconds, for every class, whatever the bonuses
 --   whileFrozen: can be cast while frozen
---   autocast: a passive with a cooldown that triggers by itself whenever it is ready
 --   icon:     the icon on its tile and mastery node, if not the one its tags suggest
 -- Tags "melee" (strikes up close) and "ranged" (hits from afar) only decide which relics boost a
 -- skill; they add no augments.
@@ -29,6 +33,7 @@ local MANA_PER_COOLDOWN = 4         -- the Wizard's mana cost per second of an a
 
 local Classes = require 'classes'
 local C = require 'constants'
+local Stats = require 'stats'
 
 Skills.list = {
     -- Wizard
@@ -44,32 +49,32 @@ Skills.list = {
     { id = "serenity_siphon", weapon = "wand", name = "Serenity Siphon", short = "Siphon", pool = "Wizard", type = "active",
       cooldown = 0.5, mana = 1, icon = "regen", tags = { "magic", "area", "ranged" },
       text = "Their frenzy drains into your calm.",
-      desc = "Hold the button to tether the enemy at the cursor and up to 2 beside it. They take damage and attack half as fast, and you heal for the damage dealt. Drains 10 mana a second, and mana does not regenerate while you hold it." },
-    { id = "celestial_cloak", shared = true, autocast = true,
-      name = "Celestial Cloak", short = "Cloak", pool = "Wizard", type = "passive",
+      desc = "Hold the button to tether the enemy at the cursor and up to 2 beside it. They take damage and have 50% less attack speed, and you heal for the damage dealt. Drains 5 mana a second at first, more the longer you hold it, and you have 75% less mana regeneration while you hold it." },
+    { id = "celestial_cloak", ownCooldown = true, icon = "aegis",
+      name = "Celestial Cloak", short = "Cloak", pool = "Wizard", type = "active",
       cooldown = 10, tags = { "magic", "area", "cooldown" },
       text = "Starlight settles over your shoulders.",
-      desc = "A cloak reduces the damage you take and burns nearby enemies. It fades shortly after you are hit, then forms again once its cooldown is over." },
+      desc = "Wrap yourself in a cloak that gives you 50% damage reduction and burns nearby enemies. It fades shortly after you are hit; cast it again to bring it back." },
     { id = "stillwater_counter", weapon = "wand", name = "Stillwater Counter", short = "Still", pool = "Wizard", type = "active",
-      cooldown = 2.5, mana = 20, icon = "shield", tags = { "magic", "area", "cooldown" },
-      text = "Be still, and let the blow come to you.",
-      desc = "Hold perfectly still for 1.25 seconds. The first hit against you does nothing and releases a wave as strong as the blow. The mana is spent either way." },
+      cooldown = 2.5, mana = 0, icon = "shield", tags = { "magic", "area", "cooldown" },
+      text = "Be still, and let the calm build.",
+      desc = "Hold the button to stand perfectly still, taking 50% less damage and draining 10% of your max mana a second, with 75% less mana regeneration. Let go, or run out of mana, to release a wave that hits enemies around you, stronger the more mana you spent." },
     { id = "arcane_orbit", weapon = "wand", name = "Arcane Orbit", pool = "Wizard", type = "passive",
       tags = { "projectile", "magic", "area" },
       text = "Orbs of power circle you.",
       desc = "Three orbs circle you, damaging enemies they touch." },
-    { id = "portal_jump", shared = true, name = "Portal Jump", pool = "Wizard", type = "passive",
-      tags = { "magic", "area", "cooldown" },
+    { id = "portal_jump", name = "Portal Jump", short = "Portal", pool = "Wizard", type = "active",
+      cooldown = 4, mana = 15, tags = { "magic", "area", "cooldown" },
       text = "Space folds open wherever you point.",
-      desc = "Your dash becomes a teleport that blasts enemies where you land. A Wizard's teleport has no cooldown but costs 10% of max mana." },
+      desc = "Teleport toward the cursor and blast enemies where you land, then take reduced damage for a moment." },
     { id = "mana_siphon", name = "Mana Siphon", pool = "Wizard", type = "passive",
       tags = { "stat" }, statAugment = "+10 max mana",
       text = "The magic around you begins to flow into you.",
       desc = "+50 max mana and +5 mana regen." },
-    { id = "immolate", priest = true, name = "Immolate", pool = "Wizard", type = "passive",
-      tags = { "magic", "area" },
+    { id = "immolate", priest = true, name = "Immolate", short = "Immolate", pool = "Wizard", type = "active",
+      cooldown = 0.5, fixedCooldown = true, mana = 0, icon = "burst", tags = { "magic", "area" },
       text = "Your blood runs hot, and the air around you ignites.",
-      desc = "Gain max health and burn nearby enemies every second. Damage and size increase with max health." },
+      desc = "Gain 25 max health. Cast to set yourself alight, and again to put it out (0.5 seconds between). While alight you burn nearby enemies every second, but lose 2.5% of your max health a second. Damage and size increase with max health. Costs no mana." },
     { id = "tranquility", name = "Tranquility", pool = "Wizard", type = "passive", icon = "aegis",
       tags = {},
       text = "Your calm becomes a shield.",
@@ -82,14 +87,18 @@ Skills.list = {
       tags = {},
       text = "One fire, many children.",
       desc = "When a Giant Fireball bursts it also throws out 3 bombs that explode again." },
+    { id = "unstable_rift", name = "Unstable Rift", pool = "Wizard", type = "passive", icon = "rings",
+      tags = {},
+      text = "Each fold in space tears the next one wider.",
+      desc = "Portal Jump costs 10 mana and recharges twice as fast. Each cast adds a stack for 5 seconds, and any new stack refreshes them all. Each stack doubles its mana cost and gives it 50% more damage: 3 stacks is 150% more." },
     { id = "tranquil_draw", name = "Tranquil Draw", pool = "Wizard", type = "passive", icon = "regen",
       tags = {},
       text = "You stop taking their life and take their power.",
-      desc = "Serenity Siphon drains no mana, restores it and lets your mana regenerate, but deals half damage and no longer heals you." },
+      desc = "Serenity Siphon drains no mana, restores it and no longer lessens your mana regeneration, but deals 50% less damage and no longer heals you." },
     { id = "mana_barrier", name = "Mana Barrier", pool = "Wizard", type = "passive", icon = "aegis",
       tags = {},
       text = "The calm hardens into a wall.",
-      desc = "Tranquility draws 80% of damage from mana instead of half, and after 3 seconds unharmed your mana regenerates twice as fast." },
+      desc = "Tranquility draws 80% of damage from mana instead of half, and after 3 seconds unharmed you have 100% more mana regeneration." },
     { id = "backlash", name = "Backlash", pool = "Wizard", type = "passive", icon = "burst",
       tags = {},
       text = "Every blow is stored, and none forgotten.",
@@ -97,7 +106,15 @@ Skills.list = {
     { id = "soul_siphon", weapon = "wand", name = "Soul Siphon", pool = "Wizard", type = "passive",
       tags = {},
       text = "The fading breath of your enemies feeds you.",
-      desc = "Disable health regeneration, deal 25% more damage, and on kills heal, restore 5 mana and gain temporary magic power." },
+      desc = "Deal 25% increased damage, and on kills heal 3 and gain temporary magic power." },
+    { id = "blood_magic", name = "Blood Magic", pool = "Wizard", type = "passive", icon = "heart",
+      tags = {},
+      text = "Why spend calm, when you could spend yourself?",
+      desc = "Lose all your mana and mana regeneration. Spells cost 5% of your current health instead, held spells drain health, and you can't cast one that would kill you. Gain 50% more max HP and 3% lifesteal. Mana boons and relics are no longer offered." },
+    { id = "archmage", name = "Archmage", pool = "Wizard", type = "passive", icon = "orb",
+      tags = {},
+      text = "The deeper the well, the stronger the spell.",
+      desc = "Spells cost 5% of your max mana for every 10 mana they would cost, instead of the mana itself. Gain magic power equal to 10% of your max mana." },
 
     -- Cybernetic
     { id = "orbital_strike", weapon = "gun", name = "Orbital Strike", short = "Orbital", pool = "Cybernetic", type = "active",
@@ -111,11 +128,11 @@ Skills.list = {
     { id = "titanium_bio", shared = true, brawler = true, name = "Titanium Bioskeleton", pool = "Cybernetic", type = "passive",
       tags = { "stat" }, statAugment = "+5% damage reduction and +20 max HP",
       text = "Metal laces through your bones.",
-      desc = "Take less damage and gain health and physical power." },
+      desc = "Gain 30% damage reduction, 50 max HP and 25 physical power. Damage reduction adds up with your other sources, up to 95%, and applies after armor." },
     { id = "overclocked_servos", shared = true, brawler = true, name = "Overclocked Servos", pool = "Cybernetic", type = "passive",
-      tags = { "stat" }, statAugment = "+20% attack and move speed",
+      tags = { "stat" }, statAugment = "+20% increased attack and move speed",
       text = "Your joints whine as the limiters come off.",
-      desc = "Dramatically increase your attack and movement speed." },
+      desc = "100% increased attack speed and movement speed." },
     { id = "rocket_barrage", weapon = "gun", name = "Rocket Barrage", short = "Rockets", pool = "Cybernetic", type = "active",
       cooldown = 4.5, speedStat = "attackSpeed", tags = { "projectile", "physical", "area", "cooldown", "ranged" },
       text = "Hatches open along your arm.",
@@ -140,7 +157,7 @@ Skills.list = {
     { id = "gunsmith", weapon = "gun", name = "Gunsmith", pool = "Cybernetic", type = "passive", icon = "hourglass",
       tags = {},
       text = "You strip your weapons down and build them back better.",
-      desc = "Your gun and grenade launcher reload 25% faster." },
+      desc = "Your gun and grenade launcher have 25% reduced reload time." },
     { id = "machine_gun", weapon = "gun", name = "Machine Gun", pool = "Cybernetic", type = "passive", icon = "chevrons",
       tags = {},
       text = "The barrels start to spin.",
@@ -152,7 +169,7 @@ Skills.list = {
     { id = "turret_upgrade", weapon = "gun", name = "Turret Upgrade", pool = "Cybernetic", type = "passive", icon = "up",
       tags = {},
       text = "You bolt on armor and a faster feed.",
-      desc = "Your Auto Turret has 50% more health and fires faster, so it marks faster too." },
+      desc = "Your Auto Turret has 50% increased health and fires faster, so it marks faster too." },
     { id = "grenade_turret", weapon = "gun", name = "Grenade Turret", pool = "Cybernetic", type = "passive", icon = "burst",
       tags = {},
       text = "A second little machine unfolds beside the first.",
@@ -160,7 +177,7 @@ Skills.list = {
     { id = "marksman", weapon = "gun", name = "Marksman", pool = "Cybernetic", type = "passive", icon = "crosshair",
       tags = {},
       text = "Every shot finds the same wound.",
-      desc = "Detonated marks deal 50% more damage, and each detonation has a 30% chance to leave the marks in place." },
+      desc = "Detonated marks deal 50% increased damage, and each detonation has a 30% chance to leave the marks in place." },
     { id = "smoke_bomb", name = "Smoke Bomb", pool = "Cybernetic", type = "passive", icon = "aegis",
       tags = {},
       text = "When things go wrong, you vanish.",
@@ -168,7 +185,7 @@ Skills.list = {
     { id = "ricochet", name = "Ricochet", pool = "Cybernetic", type = "passive",
       tags = { "projectile", "physical", "ranged" },
       text = "Your rounds learn to find a second target.",
-      desc = "Bullets bounce to nearby enemies, dealing reduced damage on each bounce." },
+      desc = "Bullets bounce to nearby enemies. Bounce hits deal 50% less damage." },
 
     -- Warrior (no "projectile" tags: the Warrior never shoots).
     -- The sword lock is a placeholder.
@@ -183,7 +200,7 @@ Skills.list = {
     { id = "war_cry", weapon = "sword", name = "War Cry", short = "War Cry", pool = "Warrior", type = "active",
       cooldown = 12, speedStat = "attackSpeed", tags = { "cooldown" },
       text = "A roar builds in your chest.",
-      desc = "For 5 seconds, take 30% less damage and swing 30% faster." },
+      desc = "For 5 seconds, gain 30% damage reduction and 30% increased attack speed." },
     { id = "deflect", weapon = "sword", name = "Deflect", pool = "Warrior", type = "passive",
       tags = { "area" },
       text = "You learn to watch the shot, not the shooter.",
@@ -199,7 +216,7 @@ Skills.list = {
     { id = "juggernaut", weapon = "sword", name = "Juggernaut", pool = "Warrior", type = "passive",
       tags = { "stat" }, statAugment = "+25 armor",
       text = "Your armor becomes a weapon.",
-      desc = "Your physical power is increased by 10% of your armor. Gain 40 armor." },
+      desc = "Gain physical power equal to 10% of your armor. Gain 40 armor." },
 
     -- Brawler (fists only; no "projectile" tags: it never shoots)
     { id = "piston_lunge", weapon = "fists", name = "Piston Lunge", short = "Lunge", pool = "Brawler", type = "active",
@@ -213,7 +230,7 @@ Skills.list = {
     { id = "overdrive", weapon = "fists", name = "Overdrive", short = "Overdrive", pool = "Brawler", type = "active",
       cooldown = 12, speedStat = "attackSpeed", tags = { "cooldown" },
       text = "Coolant boils. You feel fantastic.",
-      desc = "For 5 seconds, punch much faster and heal a little when a punch lands." },
+      desc = "For 5 seconds, gain 60% increased attack speed and heal a little when a punch lands." },
     { id = "shockwave_combo", weapon = "fists", name = "Shockwave Combo", pool = "Brawler", type = "passive",
       tags = { "physical", "area", "melee" },
       text = "The third blow lands like thunder.",
@@ -221,7 +238,7 @@ Skills.list = {
     { id = "hydraulic_arms", weapon = "fists", name = "Hydraulic Arms", pool = "Brawler", type = "passive",
       tags = { "area", "melee" },
       text = "Your arms extend with a hiss.",
-      desc = "Punches reach farther and knock enemies back twice as far." },
+      desc = "Punches have 35% increased area of effect, so they reach farther, and knock enemies back twice as far." },
     { id = "reactive_plating", weapon = "fists", name = "Reactive Plating", pool = "Brawler", type = "passive",
       tags = { "physical", "area", "melee" },
       text = "Your plating learns to hit back.",
@@ -258,7 +275,7 @@ Skills.list = {
     { id = "fire_golem", weapon = "focus", name = "Fire Golem", short = "Fire", pool = "Golemancer", type = "active",
       cooldown = 8, icon = "burst", tags = { "magic", "melee", "area", "cooldown" },
       text = "Molten rock takes a burning shape.",
-      desc = "Summon a Fire Golem that slams nearby enemies in an area for magic damage. While it lives, you and your golems deal 25% more damage." },
+      desc = "Summon a Fire Golem that slams nearby enemies in an area for magic damage. While it lives, you and your golems deal 25% increased damage." },
     { id = "water_golem", weapon = "focus", name = "Water Golem", short = "Water", pool = "Golemancer", type = "active",
       cooldown = 8, icon = "regen", tags = { "magic", "ranged", "cooldown" },
       text = "A tide gathers itself into a guardian.",
@@ -266,11 +283,11 @@ Skills.list = {
     { id = "wind_golem", weapon = "focus", name = "Wind Golem", short = "Wind", pool = "Golemancer", type = "active",
       cooldown = 8, icon = "boot", tags = { "physical", "ranged", "cooldown" },
       text = "The air hardens into a restless sentinel.",
-      desc = "Summon a Wind Golem that shoots enemies from afar for physical damage. While it lives, you and your golems have +20% attack speed and +15% move speed." },
+      desc = "Summon a Wind Golem that shoots enemies from afar for physical damage. While it lives, you and your golems have 20% increased attack speed and 15% increased move speed." },
     { id = "gold_golem", weapon = "focus", name = "Gold Golem", short = "Gold", pool = "Golemancer", type = "active",
       cooldown = 8, icon = "crosshair", tags = { "physical", "melee", "area", "cooldown" },
       text = "Gilded and gleaming, it makes every strike count.",
-      desc = "Summon a Gold Golem that slams nearby enemies in an area for physical damage. While it lives, you and your golems have +20% area of effect and +10% crit chance." },
+      desc = "Summon a Gold Golem that slams nearby enemies in an area for physical damage. While it lives, you and your golems have 20% increased area of effect and +10% crit chance." },
 
     -- Golemancer masteries (listed in classes.lua)
     { id = "elementalist", name = "Elementalist", pool = "Golemancer", type = "passive", icon = "both",
@@ -280,11 +297,11 @@ Skills.list = {
     { id = "rock_solid", name = "Rock Solid", pool = "Golemancer", type = "passive", icon = "aegis",
       tags = {},
       text = "Your creations are built to last.",
-      desc = "Your golems take 25% less damage." },
+      desc = "Your golems take 25% reduced damage." },
     { id = "empowered_cores", name = "Empowered Cores", pool = "Golemancer", type = "passive", icon = "sword",
       tags = {},
       text = "Their hearts burn hotter than before.",
-      desc = "Your golems deal 25% more damage." },
+      desc = "Your golems deal 25% increased damage." },
     { id = "volatile_golems", name = "Volatile Golems", pool = "Golemancer", type = "passive", icon = "burst",
       tags = {},
       text = "What your golems break, breaks loudly.",
@@ -306,7 +323,7 @@ Skills.list = {
     { id = "precision", name = "Precision", pool = "Ranger", type = "passive", icon = "crosshair",
       tags = {},
       text = "You stop aiming at enemies and start aiming at their weak points.",
-      desc = "+50% critical strike chance, and your critical strikes deal 75% extra damage instead of 50%." },
+      desc = "+50% critical strike chance, and your critical strikes deal 75% more damage instead of 50%." },
 
     -- Priest (scepter only). The Priest also learns Immolate.
     { id = "smite", weapon = "scepter", name = "Smite", short = "Smite", pool = "Priest", type = "active", icon = "burst",
@@ -320,33 +337,33 @@ Skills.list = {
     { id = "cleanse", weapon = "scepter", name = "Cleanse", short = "Cleanse", pool = "Priest", type = "active", icon = "regen",
       cooldown = 16, tags = { "magic", "area", "cooldown" },
       text = "A clear light washes over you.",
-      desc = "Remove every status effect from you and heal allies around you for 5x magic power." },
+      desc = "Remove every status effect from you and heal you and allies around you for 50 plus 1x magic power." },
     { id = "holy_blessing", weapon = "scepter", name = "Holy Blessing", short = "Blessing", pool = "Priest", type = "active",
       icon = "aegis", cooldown = 12, tags = { "cooldown" },
       text = "A gentle hand rests on your shoulder.",
-      desc = "Nearby allies gain 30% damage reduction, fading away over 2 seconds." },
+      desc = "You and nearby allies gain 30% damage reduction, fading away over 2 seconds." },
 
     -- Priest masteries (listed in classes.lua). Each aura surrounds the Priest.
     { id = "divinity", name = "Divinity", pool = "Priest", type = "passive", icon = "shield",
       tags = {},
       text = "A golden ring of protection settles around you.",
-      desc = "An aura around you gives allies inside it 20% damage reduction." },
+      desc = "An aura around you gives you and allies inside it 20% damage reduction." },
     { id = "transcendence", name = "Transcendence", pool = "Priest", type = "passive", icon = "both",
       tags = {},
       text = "Power flows through everyone near you.",
-      desc = "An aura around you gives allies inside it 10 physical and 10 magic power." },
+      desc = "An aura around you gives you and allies inside it 20 physical and 20 magic power." },
     { id = "sanctity", name = "Sanctity", pool = "Priest", type = "passive", icon = "regen",
       tags = {},
       text = "The ground around you becomes holy.",
-      desc = "An aura around you gives allies inside it health regen of 0.5x magic power a second and 20% more move speed." },
+      desc = "An aura around you gives you and allies inside it health regen of 5 plus 0.25x magic power a second and 20% more move speed." },
     { id = "repentance", name = "Repentance", pool = "Priest", type = "passive", icon = "burst",
       tags = {},
       text = "Your light judges those who stand in it.",
-      desc = "Your auras turn on enemies too. In Divinity they take 20% more damage, in Transcendence they deal 20% less damage, and in Sanctity they burn for 0.5x magic power a second and are 20% slower." },
+      desc = "Your auras turn on enemies too. Enemies in any of your auras take 20% increased damage and deal 20% reduced damage. In Sanctity they also burn for 5 plus 0.5x magic power a second and are 20% slower." },
     { id = "pious", name = "Pious", pool = "Priest", type = "passive", icon = "up",
       tags = {},
       text = "Your faith makes every blessing stronger.",
-      desc = "Your auras' buffs and debuffs are 25% stronger." },
+      desc = "Your auras' buffs and debuffs are 25% stronger, and your auras are 25% wider." },
 
     -- Dwarf (hammer only; no "projectile" tags: it never shoots)
     { id = "fissure", weapon = "hammer", name = "Fissure", short = "Fissure", pool = "Dwarf", type = "active",
@@ -372,7 +389,7 @@ Skills.list = {
     { id = "executioner", weapon = "sword", name = "Executioner", pool = "Warrior", type = "passive",
       tags = { "melee" },
       text = "You learn where armor is thinnest.",
-      desc = "Deal double damage to enemies below 30% health." },
+      desc = "Deal 100% more damage to enemies below 30% health." },
     { id = "iron_skin", weapon = "sword", name = "Iron Skin", pool = "Warrior", type = "passive",
       cooldown = 8, tags = { "cooldown" },
       text = "Your skin takes on the grain of steel.",
@@ -380,7 +397,7 @@ Skills.list = {
     { id = "last_stand", weapon = "sword", name = "Last Stand", pool = "Warrior", type = "passive",
       tags = {},
       text = "You have no intention of falling.",
-      desc = "Below 35% health, take 30% less damage and deal 30% more damage." },
+      desc = "Below 35% health, deal 20% more damage and take 20% less damage." },
     { id = "cleaving_wave", weapon = "sword", name = "Cleaving Wave", pool = "Warrior", type = "passive",
       tags = { "physical", "area", "melee" },
       text = "Your blade cuts the air itself.",
@@ -392,7 +409,7 @@ Skills.list = {
     { id = "berserk", name = "Berserk", pool = "Warrior", type = "passive", icon = "burst",
       tags = {},
       text = "Pain stops being a warning and starts being fuel.",
-      desc = "While Rage builds, each point on the meter gives 1% more damage and 0.5% damage reduction." },
+      desc = "While Rage builds, each point on the meter gives 1% increased damage and 0.5% damage reduction." },
     { id = "undying_rage", name = "Undying Rage", pool = "Warrior", type = "passive", icon = "burst",
       tags = {},
       text = "Your fury no longer knows where to stop.",
@@ -413,7 +430,7 @@ Skills.shelved = {
     { id = "reinforced_bullets", name = "Reinforced Bullets", pool = "Cybernetic", type = "passive",
       tags = { "stat" }, statAugment = "+30 armor",
       text = "You load in your new ammunition.",
-      desc = "Your physical power is increased by a quarter of your armor. Gain 60 armor." },
+      desc = "Gain physical power equal to a quarter of your armor. Gain 60 armor." },
     { id = "extra_arms", name = "Extra Arms", pool = "Cybernetic", type = "passive",
       tags = { "projectile", "ranged" },
       text = "You wave your new appendages around.",
@@ -518,25 +535,63 @@ function Skills.paysMana(player, id)
     return Skills.usesMana(player) and def.type == "active" and def.cooldown ~= nil
 end
 
+function Skills.bloodMagic(player)
+    return Skills.find(player, "blood_magic") ~= nil
+end
+
+-- Archmage: a mana cost, as a share of max mana (5% for every 10). Without it, unchanged.
+function Skills.convertManaCost(player, amount)
+    if not Skills.find(player, "archmage") then return amount end
+    return amount / 10 * C.ARCHMAGE_COST_PCT * player.maxMana
+end
+
 -- What casting a skill costs this player: in proportion to its cooldown, which shorter
--- cooldown relics also cut. Free for classes without mana.
+-- cooldown relics also cut. Free for classes without mana, and with Blood Magic (see
+-- Skills.healthCost). Archmage turns it into a share of max mana.
 function Skills.manaCost(player, id)
-    if not Skills.paysMana(player, id) then return 0 end
+    if not Skills.paysMana(player, id) or Skills.bloodMagic(player) then return 0 end
+    if Skills.byId[id].mana == "all" then return math.max(1, player.mana) end      -- needs at least 1
+    return math.ceil(Skills.convertManaCost(player, Skills.baseManaCost(player, id)))
+end
+
+-- Blood Magic: the health a cast costs instead, 5% of current health (doubling with each of
+-- Unstable Rift's stacks). Held spells cost nothing to start; they drain health instead.
+function Skills.healthCost(player, id)
+    if not (Skills.paysMana(player, id) and Skills.bloodMagic(player)) then return 0 end
+    if id == "serenity_siphon" or Skills.byId[id].mana == 0 then return 0 end
+    local cost = math.max(0, player.hp) * C.BLOOD_MAGIC_COST_PCT
+    if id == "portal_jump" and Skills.find(player, "unstable_rift") then cost = cost * 2 ^ Skills.riftStacks(player) end
+    return cost
+end
+
+-- True if the player has the mana (or, with Blood Magic, the health to spare) for a cast
+function Skills.canAfford(player, id)
+    return player.mana >= Skills.manaCost(player, id) and player.hp > Skills.healthCost(player, id)
+end
+
+-- The mana a cast would cost before Blood Magic or Archmage change it
+function Skills.baseManaCost(player, id)
     local def = Skills.byId[id]
     if id == "serenity_siphon" and Skills.find(player, "tranquil_draw") then return 0 end
-    if def.mana == "all" then return math.max(1, player.mana) end      -- needs at least 1
+    -- Unstable Rift: a cheaper Portal Jump, doubling with every stack
+    if id == "portal_jump" and Skills.find(player, "unstable_rift") then
+        return C.RIFT_MANA * 2 ^ Skills.riftStacks(player)
+    end
     local mult = Skills.mods(player, id).cooldown
     if def.mana then return math.ceil(def.mana * mult) end
     return math.ceil(def.cooldown * mult * MANA_PER_COOLDOWN)
 end
 
+-- Mana Barrier: left alone for a while, mana floods back (more mana regeneration; see stats.lua)
+Stats.add("manaRegen", "more", function(p)
+    return (p.calm or 0) >= C.MANA_BARRIER_CALM and Skills.find(p, "mana_barrier") and C.MANA_BARRIER_REGEN - 1 or 0
+end)
+
 -- Mana regeneration, and the timers on Soul Siphon's magic power bonuses
-function Skills.update(player, dt, regenOff)
-    -- Mana Barrier: left alone for a while, mana floods back
+function Skills.update(player, dt)
     player.calm = (player.calm or 0) + dt
-    local regen = player.manaRegen
-    if player.calm >= C.MANA_BARRIER_CALM and Skills.find(player, "mana_barrier") then regen = regen * C.MANA_BARRIER_REGEN end
-    if regenOff then regen = 0 end      -- Serenity Siphon held, without Tranquil Draw
+    -- more and less: Mana Barrier, and holding Serenity Siphon or Stillwater Counter
+    local regen = player.manaRegen * Stats.more("manaRegen", player)
     player.mana = math.min(player.maxMana, player.mana + regen * dt)
     for i = #player.soulTimers, 1, -1 do
         player.soulTimers[i] = player.soulTimers[i] - dt
@@ -553,48 +608,69 @@ function Skills.newEntry(id)
 end
 
 local NO_AUGMENTS = Skills.newEntry("none").augments
+local NO_EXTRA = {}
 
-local function cooldownMult(augmentCount, relicMult)
-    return math.max(MIN_COOLDOWN_MULT, AUGMENT_COOLDOWN ^ augmentCount * relicMult)
+-- Reduced cooldown adds up, and never takes a cooldown below MIN_COOLDOWN_MULT
+local function cooldownMult(augmentCount, relicReduced)
+    return math.max(MIN_COOLDOWN_MULT, 1 - AUGMENT_COOLDOWN * augmentCount - relicReduced)
 end
 
--- What augments and relics currently do to a skill ("basic" for the basic attack):
--- damage and area are multipliers, projectiles is a count to add, cooldown multiplies the time
-function Skills.mods(player, id)
-    local def = id == "basic" and Skills.basic[player.weapon] or Skills.byId[id]
+local function defFor(player, id)
+    return id == "basic" and Skills.basic[player.weapon] or Skills.byId[id]
+end
+
+-- Every increase and reduction to a skill's damage, added together: increased damage to all
+-- (boons, and whatever stats.lua has registered, like the Fire Golem), increased damage of
+-- each tag the skill has (relics), its damage augments, and `extra` (a bonus only this hit
+-- gets, like Empowered Cores on a golem). With `id` nil, only the increases to all damage.
+function Skills.increasedDamage(player, id, extra)
+    local inc = player.increasedDamage.all + Stats.increased("damage", player) + (extra or 0)
+    if id then
+        local owned = Skills.find(player, id)
+        inc = inc + AUGMENT_DAMAGE * (owned and owned.augments or NO_AUGMENTS).damage
+        for _, tag in ipairs(defFor(player, id).tags) do
+            inc = inc + (player.increasedDamage[tag] or 0)
+        end
+    end
+    return inc
+end
+
+-- What the increases and reductions do to a hit: 1 plus their sum. More and less damage
+-- are applied separately, when the hit lands (see damageEnemy in main.lua).
+function Skills.damageMult(player, id, extra)
+    return Stats.incMult(Skills.increasedDamage(player, id, extra))
+end
+
+-- What augments, relics and boons currently do to a skill ("basic" for the basic attack):
+-- damage and area are multipliers (1 plus their increases), projectiles is a count to add,
+-- cooldown multiplies the time. `extra` holds increases only this use gets: { damage, area }.
+function Skills.mods(player, id, extra)
+    extra = extra or NO_EXTRA
+    local def = defFor(player, id)
     local owned = Skills.find(player, id)
     local augments = owned and owned.augments or NO_AUGMENTS
     local bonus = player.relicBonus
     local has = def.has
 
-    local relicDamage = 0
-    if has.magic or has.physical then
-        relicDamage = bonus.damage.all
-        for _, tag in ipairs({ "magic", "physical", "projectile", "melee", "ranged" }) do
-            if has[tag] then relicDamage = relicDamage + bonus.damage[tag] end
-        end
-    end
-
     return {
-        damage = (1 + AUGMENT_DAMAGE * augments.damage) * (1 + relicDamage),
-        area = has.area and (1 + AUGMENT_AREA * augments.area) * (1 + bonus.area + (player.golemArea or 0)) or 1,
+        damage = Skills.damageMult(player, id, extra.damage),
+        area = has.area and Stats.incMult(AUGMENT_AREA * augments.area + bonus.area
+            + (player.golemArea or 0) + (extra.area or 0)) or 1,
         projectiles = has.projectile and augments.projectile + bonus.projectiles
             + (Skills.find(player, "multi_shot") and MULTI_SHOT_PROJECTILES or 0) or 0,
         cooldown = has.cooldown and cooldownMult(augments.cooldown, bonus.cooldown) or 1,
     }
 end
 
--- The dash is shared by Rapid-fire Boots and Portal Jump, so relics apply to it only once
+-- Rapid-fire Boots shortens the dash, with its augments and cooldown relics
 function Skills.dashCooldownMult(player)
-    local count, owned = 0, false
-    for _, id in ipairs({ "rapid_boots", "portal_jump" }) do
-        local s = Skills.find(player, id)
-        if s then
-            owned = true
-            count = count + s.augments.cooldown
-        end
-    end
-    return owned and cooldownMult(count, player.relicBonus.cooldown) or 1
+    local s = Skills.find(player, "rapid_boots")
+    return s and cooldownMult(s.augments.cooldown, player.relicBonus.cooldown) or 1
+end
+
+-- Unstable Rift: Portal Jump's stacks right now
+function Skills.riftStacks(player)
+    return (player.riftTimer or 0) > 0 and (player.riftStacks or 0) or 0
 end
 
 -- What this class's cooldowns are multiplied by: halved for everyone but the Wizard
@@ -602,14 +678,10 @@ function Skills.classCooldownMult(player)
     return player.class.id == "wizard" and 1 or C.NON_WIZARD_COOLDOWN_MULT
 end
 
--- Seconds until the next dash (none for a Wizard's Portal Jump, which costs mana). Portal Jump is sped up by cast speed, Rapid-fire Boots by attack speed.
+-- Seconds until the next dash. Rapid-fire Boots speeds it up with attack speed.
 function Skills.dashCooldown(player)
     local cooldown = player.dashDelay * Skills.dashCooldownMult(player)
-    if Skills.find(player, "portal_jump") then
-        if Skills.usesMana(player) then return 0 end    -- the Wizard pays mana instead
-        cooldown = cooldown / player.castSpeed
-    end
-    if Skills.find(player, "rapid_boots") then cooldown = cooldown / player.attackSpeed end
+    if Skills.find(player, "rapid_boots") then cooldown = cooldown / Stats.attackSpeed(player) end
     return cooldown * Skills.classCooldownMult(player)
 end
 
@@ -623,11 +695,11 @@ function Skills.augmentOptions(player)
         end
 
         if def.has.projectile then add("projectile", "+1 projectile") end
-        if def.has.area then add("area", "+" .. AUGMENT_AREA * 100 .. "% area of effect") end
+        if def.has.area then add("area", "+" .. AUGMENT_AREA * 100 .. "% increased area of effect") end
         if def.has.cooldown and Skills.mods(player, s.id).cooldown > MIN_COOLDOWN_MULT then
-            add("cooldown", math.floor((1 - AUGMENT_COOLDOWN) * 100 + 0.5) .. "% shorter cooldown")
+            add("cooldown", math.floor(AUGMENT_COOLDOWN * 100 + 0.5) .. "% reduced cooldown")
         end
-        if def.has.magic or def.has.physical then add("damage", "+" .. AUGMENT_DAMAGE * 100 .. "% damage") end
+        if def.has.magic or def.has.physical then add("damage", "+" .. AUGMENT_DAMAGE * 100 .. "% increased damage") end
         if def.has.stat then add("stat", def.statAugment) end
     end
     return options

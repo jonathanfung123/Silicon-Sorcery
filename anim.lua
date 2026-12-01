@@ -130,7 +130,7 @@ end
 local function throwing(e)
     if (e.stunTimer or 0) > 0 or not e.onScreen then return false end
     if e.kind == "tank" then return soon(e.throwTimer, C.THROW_WARNING) end
-    return e.kind == "boss" and soon(e.bossThrowTimer, C.THROW_WARNING)
+    return e.kind == "boss" and not e.warden and not e.stalker and soon(e.bossThrowTimer, C.THROW_WARNING)
 end
 
 -- Where a monster's swinging arm is, or nil while it just hangs as drawn. It rises,
@@ -386,7 +386,7 @@ function Anim.drawWarnings(e, image)
             love.graphics.setColor(1, 0.9, 0.9, 1)
             love.graphics.circle("fill", x, y, 2 + 4 * t)
         end
-    elseif e.kind == "boss" and e.onScreen then
+    elseif e.kind == "boss" and e.onScreen and not e.warden and not e.stalker then
         local t = soon(e.ringTimer, C.VOLLEY_WARNING) or soon(e.fanTimer, C.VOLLEY_WARNING)
         if t then       -- a ring closing in on the boss
             love.graphics.setColor(1, 0.25, 0.2, 0.4 + 0.6 * t)

@@ -1,15 +1,15 @@
--- The boss that leads every 5th round: a giant cyborg that fires volleys,
+-- The boss that leads the last round of each act (see Levels.act): a giant cyborg that fires volleys,
 -- lobs boulders and calls in grunts.
 -- Uses the globals `player`, `enemies`, `enemyShots`, `blasts`, `waveSize`,
 -- `screenWidth` and `screenHeight` from main.lua.
 
 local Heroes = require 'heroes'
+local Levels = require 'levels'
 
 local World = require 'world'
 
 local Boss = {}
 
-Boss.EVERY_ROUNDS = 5
 Boss.ESCORT_SHARE = 0.5             -- escorts, as a share of a normal wave
 
 -- Stats. hp and damage multiply the round's grunt values, like the other enemy types.
@@ -35,7 +35,7 @@ function Boss.setup(deps)
 end
 
 function Boss.isBossRound(round)
-    return round % Boss.EVERY_ROUNDS == 0
+    return Levels.act(round + 1) ~= Levels.act(round)
 end
 
 -- Fields a newly spawned boss needs on top of the usual enemy ones
@@ -113,7 +113,7 @@ end
 function Boss.update(dt)
     local bosses = {}   -- collected first, since summoning grows `enemies`
     for _, e in ipairs(enemies) do
-        if e.kind == "boss" then table.insert(bosses, e) end
+        if e.kind == "boss" and not e.warden and not e.stalker then table.insert(bosses, e) end     -- see warden.lua, stalker.lua
     end
 
     for _, e in ipairs(bosses) do
@@ -145,7 +145,8 @@ function Boss.draw(font)
     love.graphics.setFont(font)
 
     for _, e in ipairs(enemies) do
-        if e.kind == "boss" then
+        local scripted = e.warden or e.stalker
+        if e.kind == "boss" and not (scripted and (scripted.mode == "asleep" or scripted.mode == "waking")) then
             local w, h = 400, 16
             local x, y = (screenWidth - w) / 2, 78
             love.graphics.setColor(0, 0, 0, 0.6)

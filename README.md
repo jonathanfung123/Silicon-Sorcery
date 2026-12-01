@@ -71,13 +71,17 @@ It uses UDP port 22122. Online play isn't offered in dev mode.
 
 ## How to play
 
-The main menu has **Start**, **Tutorial**, **Accomplishments**, **Skins**, **Replay story** (once you have seen the story) and **Quit**. Choose with **W** / **S** or the mouse, and confirm with **Enter**, **Space** or a click. **T** also opens the tutorial.
+The main menu has **Start**, **Tutorial**, **Accomplishments**, **Skins**, **Options**, **Replay story** (once you have seen the story) and **Quit**. Choose with **W** / **S** or the mouse, and confirm with **Enter**, **Space** or a click. **T** also opens the tutorial.
+
+**Options**, in the main menu and as a tab on the pause screen, sets the music volume, the sound effects volume and whether the screen shakes. Pick a row with **W** / **S** and change it with **A** / **D** (on the pause screen **Tab** moves between screens), or drag a slider and click the switch. The settings are remembered between games (in `music_settings` in LÖVE's save folder; see `options.lua`).
 
 The pause screen's skill tree tab lists your class's active skills on the left and shows its mastery tree on the right, gold where taken. Hover over a skill or a mastery to read what it does, its cooldown and tags, and for a locked mastery what it needs first.
 
 The pause screen's Controls tab sets which button casts each active skill: click a skill, then click the button you want (or press its key). A skill already there swaps places with it, and empty buttons can be used too. The choice lasts for the run.
 
-The first pause screen lists the relics you have found under your skills, each with its icon; hover over one to read its effect.
+The first pause screen lists the relics you have found, each with its icon; hover over one to read its effect. It also shows your kills this run, your increased damage of each type, and any golem and aura buffs that are up.
+
+The **status bar** in the top left corner shows an icon for each buff you have right now from skills, golems, auras and effects (not relics or boons), with a timer or a stack count where it has one. Debuffs, such as monster effects and the Warrior's exhaustion, sit in a second row with a red rim. Hover over an icon to read what it does. Your golems' health bars sit under it.
 
 Going to the main menu from the pause screen keeps your run: the menu then offers **Resume** and **New game**. The run is held only while the game is open; quitting, or starting a new run, discards it.
 
@@ -95,7 +99,7 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Action | Control |
 | --- | --- |
 | Move | WASD or arrow keys |
-| Aim | Mouse (some classes attack automatically toward the cursor; the Wizard, Gunslinger, Brawler, Ranger and Warrior attack on click) |
+| Aim | Mouse (some classes attack automatically toward the cursor; the Wizard, Gunslinger, Brawler, Ranger, Warrior and Dwarf attack on click) |
 | Fire, or hold to keep firing (Gunslinger) | Left click |
 | Swap gun and grenade launcher (Gunslinger) | Shift or scroll |
 | Charge a bow shot (Ranger) | Hold left click, then let go |
@@ -106,6 +110,7 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Dash | Space (toward the cursor) |
 | Fullscreen | Cmd or Alt with Enter, or F11 (Fn + F11 on a Mac) |
 | Punch, or hold for the five-hit combo (Brawler) | Left click |
+| Sweep, or hold for the hammer combo (Dwarf) | Left click |
 | Final Smash (Brawler), when charged | Hold Shift |
 | Rage (Warrior), when charged | Shift |
 | Cast active skills 1 and 2 | Left and right click, or 1 and 2 |
@@ -114,16 +119,16 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Move a skill to another button while paused | Controls tab: click the skill, then the button |
 | Switch pause screens | Tab, Left / Right, A / D, or click the tabs |
 | Resume, restart or go to the main menu while paused | Click the button, or W / S then Enter |
-| Mute music | M |
-| Music volume down / up | - and = |
+| Mute all sound | M |
+| Music volume down / up | - and = (Options sets sound effects too) |
 | Continue dialogue / confirm a choice | Space, Enter or left click |
 | Pick a reward tile | Click it, or A / D then Enter or Space |
 | Pick a character in the castle hall | Walk up with WASD, then Enter |
 | Move the selection in menus | W (up) / S (down) |
 
-Every 5th round a boss drops from the sky and is introduced by name. The fight waits while it arrives: you can walk, and **Space**, **Enter** or a click skips it.
+A boss round (6, 11, 16 and every 5th after) has a boss that drops from the sky and is introduced by name. The fight waits while it arrives: you can walk, and **Space**, **Enter** or a click skips it.
 
-The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds, even after a boss (the shop sells healing), and health regen stops while a portal is waiting for you: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. The board holds at most 20 monsters (tanks and vampires count as 3, Dark Mages, Mecha Mages and Sludges as 2, bats don't count). When it is full, the rest of the wave waits until there is room for 5, then rushes in together; grunts summoned by tanks and bosses follow the same limit. In the forest, monsters don't come in from the sides: a wave of up to that limit is spread over the area and summoned out of the ground, where it strolls about until it is on a hero's screen with a clear view between them, or is hurt, and the next wave rises once the board is clear. Thorns there hurt you and knock you back if you touch them. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. Killing the boss ends the round, even with other enemies still standing, and after the first four boss rounds you also take a node on your class's mastery tree, or a new active skill instead. Your health is the glass globe in the bottom left corner, filled to the share you have left (it pulses when health is critical). The filling is red, or shows what a monster has done to you: green and bubbling when poisoned, yellow and crackling when shocked, orange and burning when on fire, and icy blue when frozen. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
+The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds, even after a boss (the shop sells healing). Every character regenerates 1 health a second (the Priest 2), but health regen stops while a portal is waiting for you: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. The board holds at most 20 monsters (tanks and vampires count as 3, Dark Mages, Mecha Mages and Sludges as 2, bats don't count). When it is full, the rest of the wave waits until there is room for 5, then rushes in together; grunts summoned by tanks and bosses follow the same limit. In the forest, monsters don't come in from the sides: waves of up to that limit are summoned out of the ground, the first anywhere over the area for you to search out and later ones close by, mostly ahead of you, where it strolls about until it is on a hero's screen with a clear view between them, is hurt, or has gone unnoticed too long (45 seconds for the first wave, 12 for later ones), and the next wave rises once the board is clear. Thorns there hurt you and knock you back if you touch them, and now and then they grow right across the way, to be cut through. A piece takes 2 blows, or 1 as your damage grows; heavy and charged attacks shatter them at once, as does anything once the round is won. Monsters just leap them. Water lies below the ground: step over the bank and you fall in, and can swim under the bridges. The forest's waves are half as big again. Round 6, and every 5th round after it, is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. Killing the boss ends the round, even with other enemies still standing, and after the first four boss rounds you also take a node on your class's mastery tree, or a new active skill instead. Your health is the glass globe in the bottom left corner, filled to the share you have left (it pulses when health is critical). The filling is red, or shows what a monster has done to you: green and bubbling when poisoned, yellow and crackling when shocked, orange and burning when on fire, and icy blue when frozen. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
 
 Every monster has a thin red bar above it showing the health it has left (a vampire's is wider, and the boss has a second, large one at the top of the screen).
 
@@ -131,14 +136,15 @@ Boons, relics, skills and augments are offered as tiles. A light blue shimmer ma
 
 **Skills**
 
-Every new run begins by choosing a starting skill. Only active skills are offered: three of them, drawn at random from your class's actives. After that, each of the first four boss rounds opens the **mastery tree**: your class's masteries as nodes on a round board, branching out from a start node. Glowing nodes can be taken; a node further along a branch unlocks once the one before it is taken. Click a node, or use **A** / **D** then **Enter**. The **Learn an active skill instead** button passes over the tree and offers 3 new active skills. The branches are set in `classes.lua` (`masteryParents`). Each class learns only from its own list. Active skills take the cast buttons in the order you learn them, up to five. Every ability, including the dash, is ready again at the start of each round.
+Every new run begins by choosing a starting skill. Only active skills are offered: three of them, drawn at random from your class's actives. After that, each of the first four boss rounds opens the **mastery tree**: your class's masteries as nodes on a round board, branching out from a start node. Glowing nodes can be taken; a node further along a branch unlocks once the one before it is taken. Two masteries joined by a dashed red line with an **OR** badge close each other: taking one crosses the other out for the rest of the run (`masteryExclusive`). Click a node, or use **A** / **D** then **Enter**. The **Learn an active skill instead** button passes over the tree and offers 3 new active skills. The branches are set in `classes.lua` (`masteryParents`). Each class learns only from its own list. Active skills take the cast buttons in the order you learn them, up to five. Every ability, including the dash, is ready again at the start of each round.
 
-Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mostly ignores it: Giant Fireball costs 4 mana per second of cooldown (20) and Stillwater Counter a flat 20, and each only has a short 0.75 s cooldown, divided by cast speed, so they can't be spammed. Mana Detonation (all your mana, at least 1) makes the Wizard wait out its cooldown too, and Serenity Siphon drains 10 mana a second while held. Mana regenerates over time and nothing reserves any of it. The Wizard never finds cooldown relics or the cast speed boon; instead only classes with mana are offered the Deep Reserves (about +20 max mana) and Flowing Thoughts (about +1.5 mana per second) boons and the max mana and mana regen relics. The other classes have no mana and are limited by cooldowns alone, so any of them could share these skills.
+Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mostly ignores it: Giant Fireball costs 4 mana per second of cooldown (20) and Stillwater Counter nothing to start (it drains mana while held), and each only has a short 0.75 s cooldown, divided by cast speed, so they can't be spammed. Mana Detonation (all your mana, at least 1) makes the Wizard wait out its cooldown too, and Serenity Siphon drains mana while held, faster the longer you hold it. Portal Jump costs 15, and Immolate nothing. Celestial Cloak costs 40 and, like Mana Detonation, also waits out its full cooldown. Mana regenerates over time and nothing reserves any of it. The Wizard never finds cooldown relics or the cast speed boon; instead only classes with mana are offered the Deep Reserves (about +20 max mana) and Flowing Thoughts (about +1.5 mana per second) boons and the max mana and mana regen relics. The other classes have no mana and are limited by cooldowns alone, so any of them could share these skills.
 
 ### How to read the skill reference
 
-- **P** and **M** are your physical and magic power (both start at 10). "2x M" means twice your magic power, before relics.
-- **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by cooldown relics. **Every class except the Wizard recharges in half the time shown**, including the dash, Iron Skin and Reactive Plating. **Active skills then take 1.5 times as long** (so a non-Wizard's active recharges in 0.75 of the time shown). The Wizard pays mana for actives instead (see above, which names the exceptions); their short spell cooldown is 0.75 s.
+- **P** and **M** are your physical and magic power. Every class starts with 0 of both. Each attack and skill has its own **base damage**, and "20 + 2x M" means 20 plus twice your magic power. That total is then raised by modifiers (see **Increased and more** below). Every number is in `C.DAMAGE` in `constants.lua`.
+- **Increased and more.** Every stat works the same way. All the increases and reductions to it are added together first: 25% increased physical damage and 10% reduced melee damage give a melee physical hit 15% increased damage. Each "more" or "less" is a separate multiplier, multiplied by the others: total = base x (1 + sum of increases) x (1 + more) x (1 + more)... A critical strike is a "more" (50% more damage, or 75% with Precision). Damage reduction is its own stat: its sources add up to at most 95%, and it applies after armor. The pause screen lists your increased damage of each type. The rules are in `stats.lua`.
+- **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by reduced cooldown (relics and augments, which add up, never below 40% of the cooldown). **Every class except the Wizard recharges in half the time shown**, including the dash, Iron Skin and Reactive Plating. **Active skills then take 1.5 times as long** (so a non-Wizard's active recharges in 0.75 of the time shown). The Wizard pays mana for actives instead (see above, which names the exceptions); their short spell cooldown is 0.75 s.
 - **Type:** *Active* is cast by the player, *Passive* is always on. A **mastery** is only offered after boss rounds.
 - Distances are in pixels.
 - **Where the code is:** names, tags and cooldowns are in `skills.lua` (the source of truth if this page falls behind), class lists and starting stats in `classes.lua`. Effects are in `main.lua` (Wizard, Ranger and most Gunslinger skills), `cyber.lua`, `warrior.lua`, `brawler.lua`, `golems.lua` (the Golemancer's golems), `priest.lua` and `dwarf.lua`.
@@ -147,14 +153,14 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mos
 
 | Class | Attack |
 | --- | --- |
-| Wizard | A click throws an orb toward the cursor (1x M), at most one every 0.5 s (AS). Holding the left button raises the staff, walking at 60%, and letting go slams it down in a shockwave round the Wizard: from 0.45 s a weak one (1.2x M, radius 48, knocking back 40), at 1.2 s the full one (1.5x M, radius 88, knocking back 130). The Wizard can't dash (or Portal Jump) while the button is down. Being hit doesn't stop the charge, being frozen does. The screen shakes when an orb hits and as a slam lands |
+| Wizard | A click throws an orb toward the cursor (10 + 1x M), at most one every 0.5 s (AS). Holding the left button raises the staff, with 40% less move speed, and letting go slams it down in a shockwave round the Wizard: from 0.45 s a weak one (1.2x an orb's hit, radius 48, knocking back 40), at 1.2 s the full one (1.5x an orb's hit, radius 88, knocking back 130). The Wizard can't dash while the button is down. Being hit doesn't stop the charge, being frozen does. The screen shakes when an orb hits and as a slam lands |
 | Gunslinger | Not automatic: see Gunslinger weapons below |
-| Brawler | Left click punches toward the cursor: 1.0x P, the glove reaching 39 and a curved wave of fiery energy off it carrying the hit on to 105. A click is one punch, and clicks can follow each other every 0.2 s (AS). Holding the button runs a combo of five: right, left, right, left (0.24 s apart), then a swinging hook 0.29 s later for 2.5x the damage, reach 80 and a 160° arc that knocks monsters back 120. The next punch comes 0.36 s after the hook (all AS). The hit area travels with the arm and its wave. A blow that connects throws the Brawler back too (14, or 36 for the hook). The dash hits everything it passes for 2x P, and you can't be hit while charging |
-| Warrior | Left click swings toward the cursor: 1.2x P (two swings fell an early grunt), reach 80, 120° arc, knocking monsters back 100 (and himself 24 when it connects), A click is one slice, and clicks can follow each other every 0.28 s (AS), faster than holding (a click during the wait swings as soon as it can). Holding the button runs a combo of three: a forehand, a backhand, then a heavy overhead slash for 2x the damage, reach 96 and a 70° arc that knocks them back 180 (and himself 48). The backhand comes 0.46 s after the forehand, the slash 0.53 s after that, and the next swing 0.5 s after the slash (all AS). The combo carries on round again while held and starts over when you let go |
-| Ranger | Click for an arrow, at most one every 0.5 s (AS), 1x P. Arrows fly faster than bullets. Hold to charge (see below) |
-| Golemancer | A magic orb every 0.5 s (AS), 1x M |
-| Priest | Not aimed: a holy beam to the closest enemy within 320 hits it every 1 s (AS) for 1x M. Each extra projectile adds a beam to the next closest enemy |
-| Dwarf | A hammer slam every 1.5 s, never faster: the hammer rises overhead for 0.28 s, then hits a rectangle 120 long and 80 wide in front of you for 2x P, knocking monsters back 180 (and the Dwarf 48 when it connects) |
+| Brawler | Left click punches toward the cursor: 15 + 0.9x P, the glove reaching 39 and a curved wave of fiery energy off it carrying the hit on to 105. A click is one punch, and clicks can follow each other every 0.2 s (AS). Holding the button runs a combo of five: right, left, right, left (0.24 s apart), then a swinging hook 0.29 s later for 2.5x the damage, reach 80 and a 160° arc that knocks monsters back 120. The next punch comes 0.36 s after the hook (all AS). The hit area travels with the arm and its wave. A blow that connects throws the Brawler back too (14, or 36 for the hook). The dash hits everything it passes for 20 + 2x P, and you can't be hit while charging |
+| Warrior | Left click swings toward the cursor: 15 + 1x P, reach 80, 120° arc, knocking monsters back 100 (and himself 24 when it connects), A click is one slice, and clicks can follow each other every 0.28 s (AS), faster than holding (a click during the wait swings as soon as it can). Holding the button runs a combo of three: a forehand, a backhand, then a heavy overhead slash for 2x the damage, reach 96 and a 70° arc that knocks them back 180 (and himself 48). The backhand comes 0.46 s after the forehand, the slash 0.53 s after that, and the next swing 0.5 s after the slash (all AS). The combo carries on round again while held and starts over when you let go |
+| Ranger | Click for an arrow, at most one every 0.5 s (AS), 10 + 1x P. Arrows fly faster than bullets. Hold to charge (see below) |
+| Golemancer | A magic orb every 0.5 s (AS), 10 + 1x M |
+| Priest | Not aimed: a holy beam to the closest enemy within 320 hits it every 0.5 s (AS) for 5 + 0.5x M. Each extra projectile adds a beam to the next closest enemy |
+| Dwarf | Click for one sweep of the hammer; hold for a three-blow combo: a sweep from the left, a sweep back from the right, then a leaping smash. A sweep hits a 150° arc out to 65 for 12.5 + 1x P (two sweeps fell an early grunt), knocking monsters back 120 (and the Dwarf 24 when it connects), 0.39 s after it starts, and the next blow can follow at 0.7 s. The smash leaps up to 90 toward the cursor and, 0.58 s after it starts, hits everything within 45 of where the head lands (32 in front of you) for 25 + 2x P, knocking them 180 out from it; the next combo can start 1.1 s after the smash began (2.5 s for the whole combo); no walking or dashing in the air. Attack speed never changes |
 
 Tanks and bosses are never knocked back.
 
@@ -162,25 +168,28 @@ Tanks and bosses are never knocked back.
 
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
-| Giant Fireball | Active | 5 | A large fireball (2x M) that pierces enemies and travels to the aimed point, where it bursts into 8 fireballs |
-| Mana Detonation | Active | 10 (Wizard too), all mana | Burns all mana: 4 s of invulnerability, cleanses every ailment, and hits within 200 pixels for 0.08x M per point of mana burned. Works while frozen |
-| Serenity Siphon | Active | 0.5, 10 mana a second | Held: tethers the enemy at the cursor and up to 2 beside it, deals 0.4x M to each every 0.5 s, heals you for the damage dealt and halves their attack speed (bats, worms and mummies excepted). Drains 1 mana every 0.1 s. No mana regeneration while held |
-| Stillwater Counter | Active | 2.5, 20 mana | A 1.25 s stance: no moving, dashing, attacking or other casts (but Mana Detonation). The first hit is negated and sends out a wave (radius 160) of 4x the blocked hit, more with magic power. Poison and burn ticks aren't hits |
-| Arcane Orbit | Passive | - | 3 orbs circle you (radius 120), 2x M on touch, at most every 0.5 s per enemy. Spin speed follows cast speed |
-| Immolate | Passive | - | +25 max HP. Burns nearby enemies every second for 0.5x M plus 10% of your max HP. Radius grows with max HP, from 80 up to 260 |
-| Celestial Cloak | Mastery | 10 | Forms by itself: 50% damage reduction and 1.5x M per second within 90. Fades 1 s after you are hit, then recharges |
-| Portal Jump | Mastery | - | No prerequisite. The dash becomes a teleport (up to 150) that blasts radius 100 for 1.5x M, then gives 20% damage reduction for 1 s. No cooldown: each teleport costs 10% of max mana and needs its own press of Space. For other classes (as a shared skill) it uses the dash cooldown divided by cast speed and costs nothing |
-| Mana Siphon | Mastery | - | +50 max mana, +5 mana regen |
-| Soul Siphon | Mastery | - | No health regeneration, +25% damage. Each kill heals 3, restores 5 mana and adds 1.5 magic power for 10 s |
+| Giant Fireball | Active | 5 | A large fireball (25 + 2x M) that pierces enemies and travels to the aimed point, where it bursts into 8 fireballs |
+| Mana Detonation | Active | 10 (Wizard too), all mana | Burns all mana: 4 s of invulnerability, cleanses every ailment, and hits within 200 pixels for 0.08x M per point of mana burned. A held Stillwater Counter is released first. Works while frozen |
+| Serenity Siphon | Active | 0.5, 5+ mana a second | Held: tethers the enemy at the cursor and up to 2 beside it, deals 4 + 0.4x M to each every 0.5 s, heals you for the damage dealt and gives them 50% less attack speed (bats, worms and mummies excepted). Drains 5 mana a second at first, growing by 2.5 for each second it is held (10 after 2 s, 15 after 4 s), with 75% less mana regeneration while held |
+| Stillwater Counter | Active | 2.5, 10% of max mana a second | Held: no moving, dashing, attacking or other casts (but Mana Detonation), 50% less damage taken (hits and damage over time), and 10% of max mana drained every second, with 75% less mana regeneration. Letting go, a freeze, or running out of mana releases a wave (radius 160) of 10 + 1.5x M, plus 0.5 for each point of mana spent while holding |
+| Arcane Orbit | Passive | - | 3 orbs circle you (radius 120), 20 + 2x M on touch, at most every 0.5 s per enemy. Spin speed follows cast speed |
+| Immolate | Active | 0.5 (fixed), no mana | +25 max HP. A toggle: cast to light it, cast again to put it out, at least 0.5 s apart for every class. While lit it burns nearby enemies every second for 5 + 0.5x M plus 10% of your max HP, and you lose 2.5% of max HP a second (it never takes you below 1). Radius grows with max HP, from 80 up to 260 |
+| Celestial Cloak | Active | 10 (Wizard too), 40 mana | 50% damage reduction and 15 + 1.5x M per second within 90, until it fades 1 s after you are hit. It does not come back by itself: cast it again (casting while it is up refreshes it) |
+| Portal Jump | Active | 4, 15 mana | Teleports up to 150 toward the cursor and blasts radius 100 for 25 + 2.5x M, then gives 20% damage reduction for 1 s. The dash is unchanged |
+| Unstable Rift | Mastery | - | Needs Portal Jump. Portal Jump costs 10 mana and recharges twice as fast. Each cast adds a stack for 5 s, and each new stack refreshes them all. Each stack doubles the mana cost (10, 20, 40, 80...) and gives Portal Jump 50% more damage, added together (3 stacks: 150% more). The cost and damage use the stacks you have when you cast |
+| Mana Siphon | Mastery | - | +50 max mana, +5 mana regen (nothing with Blood Magic) |
+| Archmage | Mastery | - | After Mana Siphon; closes Blood Magic. Spells cost 5% of max mana for every 10 mana they would cost (Giant Fireball's 20 is 10% of max mana), and Serenity Siphon's drain is converted the same way. Mana Detonation (all of it) and Stillwater Counter (already a share) are unchanged. Gain magic power equal to 10% of max mana |
+| Soul Siphon | Mastery | - | No prerequisite. 25% increased damage. Each kill heals 3 and adds 1.5 magic power for 10 s |
+| Blood Magic | Mastery | - | After Soul Siphon; closes Archmage. Max mana and mana regen become 0, and mana boons and relics stop being offered. Each spell costs 5% of current health instead (Unstable Rift still doubles it per stack), and you can't cast one that would kill you. Serenity Siphon drains the same amount of health, Stillwater Counter 10% of max health a second, and neither takes your last point. Mana Detonation counts the health it cost as mana burned. 50% more max HP, including later gains, and 3% lifesteal |
 | Tranquility | Mastery | - | No prerequisite. Half of all damage you take (hits and damage over time) comes out of your mana first; only the rest, plus whatever your mana can't cover, comes off your health |
-| Mana Barrier | Mastery | - | After Tranquility; closes Backlash. 80% of damage comes from mana, and after 3 s unharmed mana regenerates twice as fast |
-| Backlash | Mastery | - | After Tranquility; closes Mana Barrier. Every 100 mana lost to damage bursts out: radius 170, 4x M, and destroys enemy shots there |
-| Meteor / Cluster Bomb | Mastery | - | Needs Giant Fireball; take one. Meteor falls on the cursor (radius 100, 5x a fireball hit, about what a whole cast does to one target) and leaves ground burning for 4 s. Cluster Bomb adds 3 bombs to each burst |
-| Tranquil Draw | Mastery | - | Needs Serenity Siphon. The siphon drains no mana and restores 8 a second (+3 per extra enemy) and normal mana regeneration continues, but it deals half damage and no longer heals |
+| Mana Barrier | Mastery | - | After Tranquility; closes Backlash. 80% of damage comes from mana, and after 3 s unharmed you have 100% more mana regeneration |
+| Backlash | Mastery | - | After Tranquility; closes Mana Barrier. Every 100 mana lost to damage bursts out: radius 170, 40 + 4x M, and destroys enemy shots there |
+| Meteor / Cluster Bomb | Mastery | - | Needs Giant Fireball; take one. Meteor falls on the cursor (radius 100, 5x a fireball hit, about what a whole cast does to one target) and leaves ground burning for 4 s (6 + 0.6x M every 0.5 s). Cluster Bomb adds 3 bombs to each burst |
+| Tranquil Draw | Mastery | - | Needs Serenity Siphon. The siphon drains no mana and restores 8 a second (+3 per extra enemy) and the 75% less mana regeneration no longer applies, but it deals 50% less damage and no longer heals |
 
 ### Gunslinger (150 HP)
 
-**Gunslinger weapons.** Click to fire one shot, hold to keep firing, and press **Shift** or scroll to swap weapons. Skills are on right click, Q, R, F and 5. Each weapon has its own magazine, which reloads when empty and refills after 1.2 s unused. Attack speed shortens both the time between shots and reloading, and extra projectiles add bullets or grenades per shot. Damage is against one ordinary bullet (1x P).
+**Gunslinger weapons.** Click to fire one shot, hold to keep firing, and press **Shift** or scroll to swap weapons. Skills are on right click, Q, R, F and 5. Each weapon has its own magazine, which reloads when empty and refills after 1.2 s unused. Attack speed shortens both the time between shots and reloading, and extra projectiles add bullets or grenades per shot. Damage is against one ordinary bullet (10 + 1x P).
 
 | Weapon | Rounds | Between shots | Reload | Damage |
 | --- | --- | --- | --- | --- |
@@ -195,73 +204,72 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
-| Orbital Strike | Active | 8.4 (AS) | 3 strikes after 1 s, evenly round the cursor so it is at their middle, radius 75, 3x P each. One extra strike per 100% attack speed above normal |
-| Piercing Round | Active | 1.8 (AS) | 3 short-range rounds (150) in a 20° spread, 0.5x P each, piercing |
-| Rocket Barrage | Active | 4.5 (AS) | 3 rockets toward the cursor that explode (radius 55) for 2x P |
-| Auto Turret | Active | 11 (AS) | A turret where you stand that shoots the nearest enemy every 0.4 s, 0.8x P. It stays, across rounds too, until destroyed. Grunts, shooters, tanks and bosses within 260 of it, and nearer to it than to you, go after it. It has 60% of your max HP, and monsters' punches, shots, boulders and bats damage it without it ever healing. Casting again replaces it |
-| EMP Blast | Active | 9.5 (AS) | Radius 140: 1.5x P, stuns for 1.5 s (bosses half) and destroys enemy shots |
-| Rail Laser | Active | 4.9 (AS) | A wide beam to the screen edge, 8x P to everything in line |
-| Pulse Cannon | Passive | - | 25% less damage. Bullets split into 2 fireballs on hit |
-| Ricochet | Mastery | - | Bullets bounce to up to 2 more enemies at half damage |
-| Gunsmith | Mastery | - | Both weapons reload 25% faster |
+| Orbital Strike | Active | 8.4 (AS) | 3 strikes after 1 s, evenly round the cursor so it is at their middle, radius 75, 30 + 3x P each. One extra strike per 100% attack speed above normal |
+| Piercing Round | Active | 1.8 (AS) | 3 short-range rounds (150) in a 20° spread, 5 + 0.5x P each, piercing |
+| Rocket Barrage | Active | 4.5 (AS) | 3 rockets toward the cursor that explode (radius 55) for 20 + 2x P each |
+| Auto Turret | Active | 11 (AS) | A turret where you stand that shoots the nearest enemy every 0.4 s, 8 + 0.8x P. It stays, across rounds too, until destroyed. Grunts, shooters, tanks and bosses within 260 of it, and nearer to it than to you, go after it. It has 60% of your max HP, and monsters' punches, shots, boulders and bats damage it without it ever healing. Casting again replaces it |
+| EMP Blast | Active | 9.5 (AS) | Radius 140: 15 + 1.5x P, stuns for 1.5 s (bosses half) and destroys enemy shots |
+| Rail Laser | Active | 4.9 (AS) | A wide beam to the screen edge, 80 + 8x P to everything in line |
+| Pulse Cannon | Passive | - | 25% less damage (all of your damage). Bullets split into 2 fireballs on hit |
+| Ricochet | Mastery | - | Bullets bounce to up to 2 more enemies; bounce hits deal 50% less damage |
+| Gunsmith | Mastery | - | Both weapons have 25% reduced reload time |
 | Machine Gun | Mastery | - | After Gunsmith. Upgrades the gun; closes Siege Launcher |
 | Siege Launcher | Mastery | - | After Gunsmith. Upgrades the grenade launcher; closes Machine Gun |
-| Turret Upgrade | Mastery | - | Needs Auto Turret. The turret has 50% more health and fires every 0.3 s |
+| Turret Upgrade | Mastery | - | Needs Auto Turret. The turret has 50% increased health and fires every 0.3 s |
 | Grenade Turret | Mastery | - | After Turret Upgrade. A second turret lobs a shell every 2.5 s at the most marked monster (5 marks needed on tanks and bosses) |
-| Marksman | Mastery | - | Detonated marks deal 50% more damage, and each detonation has a 30% chance to leave the marks in place |
+| Marksman | Mastery | - | Detonated marks deal 50% increased damage, and each detonation has a 30% chance to leave the marks in place |
 | Smoke Bomb | Mastery | - | Once per round, dropping below 50% health cleanses your status effects and makes you untargetable for 2 s: monsters hold their attacks and touching you does no harm |
 
 ### Brawler (190 HP, 40 armor)
 
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
-| Piston Lunge | Active | 5 (AS) | Lunge up to 200 toward the cursor and hit radius 70 for 4x P |
-| Seismic Fist | Active | 6.5 (AS) | A 70° shockwave reaching 170: 3x P and a 60% slow for 2.5 s |
-| Overdrive | Active | 12 (AS) | 5 s of +60% attack speed; each punch that lands heals 1. Recharges after it ends |
+| Piston Lunge | Active | 5 (AS) | Lunge up to 200 toward the cursor and hit radius 70 for 40 + 4x P |
+| Seismic Fist | Active | 6.5 (AS) | A 70° shockwave reaching 170: 30 + 3x P and a 60% slow for 2.5 s |
+| Overdrive | Active | 12 (AS) | 5 s of 60% increased attack speed; each punch that lands heals 1. Recharges after it ends |
 | EMP Blast | Active | 9.5 (AS) | As for the Gunslinger |
-| Shockwave Combo | Passive | - | The hook ending the combo also hits radius 80 for 1.5x P |
-| Hydraulic Arms | Mastery | - | Punches reach 35% farther and knock back twice as far |
-| Reactive Plating | Mastery | - | When hit, bursts radius 90 for 2x P, at most once a second |
-| Titanium Bioskeleton | Mastery | - | +30% damage reduction, +50 max HP, and 10 physical power for every skill you have when you take it, counting this one but not your starting skill |
-| Overclocked Servos | Mastery | - | +100% attack speed and +100% move speed |
+| Shockwave Combo | Passive | - | The hook ending the combo also hits radius 80 for 15 + 1.5x P |
+| Hydraulic Arms | Mastery | - | Punches have 35% increased area of effect (reach), added to your other area increases, and knock back twice as far |
+| Reactive Plating | Mastery | - | When hit, bursts radius 90 for 20 + 2x P, at most once a second |
+| Titanium Bioskeleton | Mastery | - | 30% damage reduction, +50 max HP and +25 physical power. Each augment adds 5% damage reduction and 20 max HP |
+| Overclocked Servos | Mastery | - | 100% increased attack speed and move speed |
 
 ### Warrior (220 HP, 50 armor)
 
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
-| Whirlwind | Active | 6.5 (AS) | Spin for 2 s while moving, hitting radius 75 every 0.25 s for 1x P |
-| Ground Slam | Active | 8 (AS) | Radius 130: 4x P and a 60% slow for 3 s |
-| War Cry | Active | 12 (AS) | 5 s of 30% damage reduction and +30% swing speed. Goes out with a roar and a shockwave (for show, it hits nothing), and embers rise while it lasts |
+| Whirlwind | Active | 6.5 (AS) | Spin for 2 s while moving, hitting radius 75 every 0.25 s for 10 + 1x P |
+| Ground Slam | Active | 8 (AS) | Radius 130: 40 + 4x P and a 60% slow for 3 s |
+| War Cry | Active | 12 (AS) | 5 s of 30% damage reduction and 30% increased attack speed. Goes out with a roar and a shockwave (for show, it hits nothing), and embers rise while it lasts |
 | Deflect | Passive | - | Swings and Whirlwind destroy enemy shots in their area |
 | Whirling Backswing | Passive | - | The third swing of the combo is a full circle instead of the heavy slash |
 | Bloodthirst | Passive | - | Heal 2 per kill |
 | Juggernaut | Passive | - | +40 armor, and 10% of your armor counts as physical power |
-| Celestial Cloak, Portal Jump | Passive | - | As for the Wizard (offered to the Warrior as ordinary skills) |
 | Titanium Bioskeleton, Overclocked Servos | Passive | - | As for the Brawler (offered as ordinary skills) |
-| Executioner | Mastery | - | Double damage to enemies below 30% health |
+| Executioner | Mastery | - | 100% more damage to enemies below 30% health |
 | Iron Skin | Mastery | 8 (fixed) | Blocks one hit completely, including its monster effect. Not sped up by attack or cast speed; ready at each new round |
-| Last Stand | Mastery | - | After Carnage. Below 35% health: 30% damage reduction and 30% more damage |
-| Cleaving Wave | Mastery | - | Every fourth swing sends a wave 260 long and 70 wide for 2x P, destroying enemy shots in its path |
-| Berserk | Mastery | - | While Rage builds, each point on the meter gives 1% more damage and 0.5% damage reduction (see Rage below) |
+| Last Stand | Mastery | - | After Carnage. Below 35% health: 20% more damage and 20% less damage taken |
+| Cleaving Wave | Mastery | - | Every fourth swing sends a wave 260 long and 70 wide for 20 + 2x P, destroying enemy shots in its path |
+| Berserk | Mastery | - | While Rage builds, each point on the meter gives 1% increased damage and 0.5% damage reduction (see Rage below) |
 | Undying Rage | Mastery | - | Needs Berserk. Rage lasts 15 s instead of 7 |
 | Vampirism | Mastery | - | 3% lifesteal (see Lifesteal below) |
-| Carnage | Mastery | - | For every 10 health you are missing: +1% attack speed and +1 physical power |
+| Carnage | Mastery | - | For every 10 health you are missing: 1% increased attack speed and +1 physical power |
 
 ### Ranger (150 HP, 5% critical strike chance)
 
-The bow doesn't shoot by itself: click to loose an arrow, with a range of 400, at most one every 0.5 s (AS). Hold the left button to charge instead: letting go after 0.5 s fires an arrow with 1.5x damage, speed and range, or after 1 s with 2x of each. A medium arrow pierces, hitting up to 3 monsters; a full one pierces any number. With Chain Arrow, a medium arrow bounces after its third; a full one never does. Let go sooner and nothing extra is fired. You move 30% slower while holding, a charged shot still waits for your reload, and a freeze or pause drops the charge. A soft glow gathers on the arrow's point as each threshold is reached: yellow at half a second, a little bigger and orange at a full second. The Ranger is drawn from a sheet (tools/ranger_sheet.py) that shows the string drawn back and the release, and a charged shot goes with a puff of air.
+The bow doesn't shoot by itself: click to loose an arrow, with a range of 400, at most one every 0.5 s (AS). Hold the left button to charge instead: letting go after 0.5 s fires an arrow with 1.5x damage, speed and range, or after 1 s with 2x of each. A medium arrow pierces, hitting up to 3 monsters; a full one pierces any number. With Chain Arrow, a medium arrow bounces after its third; a full one never does. Let go sooner and nothing extra is fired. You have 30% less move speed while holding, a charged shot still waits for your reload, and a freeze or pause drops the charge. A soft glow gathers on the arrow's point as each threshold is reached: yellow at half a second, a little bigger and orange at a full second. The Ranger is drawn from a sheet (tools/ranger_sheet.py) that shows the string drawn back and the release, and a charged shot goes with a puff of air.
 
-Bow only. Also learns the shared skills (Celestial Cloak, Portal Jump, Titanium Bioskeleton, Overclocked Servos), like the Warrior.
+Bow only. Also learns the shared skills (Titanium Bioskeleton, Overclocked Servos), like the Warrior.
 
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
-| Explosive Arrow | Active | 3.5 (AS) | An arrow toward the cursor (1x P) that explodes on the enemy it hits: 2x P to everything within 70 |
-| Ice Arrow | Active | 5.6 (AS) | An arrow toward the cursor that hits the first enemy for 2.5x P, then bursts: 1.5x P to everything within 110. It leaves ice of that size for 10 s; enemies on it are 30% slower. One that misses bursts at the edge of the screen |
+| Explosive Arrow | Active | 3.5 (AS) | An arrow toward the cursor (10 + 1x P) that explodes on the enemy it hits: 20 + 2x P to everything within 70 |
+| Ice Arrow | Active | 5.6 (AS) | An arrow toward the cursor that hits the first enemy for 25 + 2.5x P, then bursts: 15 + 1.5x P to everything within 110. It leaves ice of that size for 10 s; enemies on it are 30% slower. One that misses bursts at the edge of the screen |
 | Multi-shot | Mastery | - | +2 projectiles to the bow and every projectile skill |
-| Rain of Arrows | Active | 6.3 (AS) | A volley into the air that rains on radius 90 around the cursor for 3 s: six hits of 0.8x P. Each extra projectile adds a hit |
-| Fire Arrow | Active | 4.9 (AS) | An arrow toward the cursor that hits the first enemy for 3x P, then bursts: 1.5x P to everything within 110. It leaves a ring of fire of that size for 6 s; enemies in it catch fire, taking 0.6x P every second until 4 s after leaving. Burning doesn't stack. One that misses bursts at the edge of the screen |
+| Rain of Arrows | Active | 6.3 (AS) | A volley into the air that rains on radius 90 around the cursor for 3 s: six hits of 8 + 0.8x P. Each extra projectile adds a hit |
+| Fire Arrow | Active | 4.9 (AS) | An arrow toward the cursor that hits the first enemy for 30 + 3x P, then bursts: 15 + 1.5x P to everything within 110. It leaves a ring of fire of that size for 6 s; enemies in it catch fire, taking 6 + 0.6x P every second until 4 s after leaving. Burning doesn't stack. One that misses bursts at the edge of the screen |
 | Chain Arrow | Mastery | - | Every arrow, from the bow or a skill, bounces once to the nearest other enemy after it hits, at full damage. Skill arrows explode, burn or leave ice again where they bounce to |
-| Precision | Mastery | - | +50% critical strike chance, and critical strikes deal 75% extra damage instead of 50% |
+| Precision | Mastery | - | +50% critical strike chance, and critical strikes deal 75% more damage instead of 50% |
 | Lucky Volley | Mastery | - | Needs any one of Precision, Multi-shot or Chain Arrow. Every arrow volley (bow or arrow skill) has a chance equal to your crit chance to fire 1 extra arrow. With Chain Arrow, each arrow also has that chance to bounce a second time |
 
 ### Golemancer (150 HP)
@@ -270,54 +278,54 @@ Focus only. Her skills each summon a golem. Only one of each kind can be out at 
 
 **Golems.** Each fights the enemies within 300 of it. Ranged golems back away from enemies that come within 120, edging toward her and still shooting. A golem that gets more than 380 from her walks back until it is close again (and one left far behind simply appears beside her). They attack as often as she does (her attack speed, plus the Wind Golem's bonus) and use her crit chance (plus the Gold Golem's bonus).
 
-- **Melee golems** (Stone, Fire, Gold) slam everything within 45 of their target for 1x of their power; area of effect bonuses widen the slam. They ignore projectile bonuses and have 50 armor of their own.
-- **Ranged golems** (Water, Wind) fire a bolt for 0.8x of their power (range 280), as many in a fan as her basic attack has projectiles. They have no armor of their own.
-- **Power and health.** Their power, for physical and magic alike, is her magic power, scaled by relics matching the skill's tags. Max HP is 120 plus 6 per point of her magic power.
-- Each has a health bar under it, and a copy on the left of the screen under the kill count. Monsters punch golems they reach when she is not in reach, and shots and boulders hit them too. At the start of each round living golems come along, healed.
+- **Melee golems** (Stone, Fire, Gold) slam everything within 45 of their target for 10 + 1x of their power; area of effect bonuses widen the slam. They ignore projectile bonuses and have 50 armor of their own.
+- **Ranged golems** (Water, Wind) fire a bolt for 8 + 0.8x of their power (range 280), as many in a fan as her basic attack has projectiles. They have 25 armor of their own.
+- **Power and health.** Their power, for physical and magic alike, is her magic power, which starts at 0 like hers. Their hits are scaled by relics matching the skill's tags. Max HP is 180 plus 6 per point of her magic power.
+- Each has a health bar under it, and a copy on the left of the screen under the status bar. Monsters punch golems they reach when she is not in reach, and shots and boulders hit them too. At the start of each round living golems come along, healed.
 
 While a golem lives, its buff goes to her and every golem:
 
 | Skill | Type | Cooldown | Golem | Buff while it lives |
 | --- | --- | --- | --- | --- |
 | Stone Golem | Active | 8 | Melee, physical | +50 armor |
-| Fire Golem | Active | 8 | Melee, magic | +25% damage (magic and physical) |
+| Fire Golem | Active | 8 | Melee, magic | +25% increased damage (magic and physical) |
 | Water Golem | Active | 8 | Ranged, magic | Regenerate 2% of max HP per second |
-| Wind Golem | Active | 8 | Ranged, physical | +20% attack speed and +15% move speed |
-| Gold Golem | Active | 8 | Melee, physical | +20% area of effect and +10% crit chance |
+| Wind Golem | Active | 8 | Ranged, physical | 20% increased attack speed and 15% increased move speed |
+| Gold Golem | Active | 8 | Melee, physical | 20% increased area of effect and +10% crit chance |
 | Elementalist | Mastery | - | - | Golem buffs are 10% stronger for each golem out. |
-| Rock Solid | Mastery | - | - | Golems take 25% less damage. |
-| Empowered Cores | Mastery | - | - | Golems deal 25% more damage. |
-| Volatile Golems | Mastery | - | - | An enemy a golem kills has a 25% chance to explode, dealing 1.5x M (magic) to every enemy within 80. Explosion kills don't explode again. |
+| Rock Solid | Mastery | - | - | Golems take 25% reduced damage. |
+| Empowered Cores | Mastery | - | - | Golems deal 25% increased damage. |
+| Volatile Golems | Mastery | - | - | An enemy a golem kills has a 25% chance to explode, dealing 15 + 1.5x M (magic) to every enemy within 80. Explosion kills don't explode again. |
 
 The run starts with a choice of 3 of the 5 golems. More come from boss rounds that pass over the mastery tree, and from the shop. The pause screen lists the golem buffs that are up.
 
 ### Priest (160 HP)
 
-Scepter only. The scepter's beam needs no aiming (see Basic attacks). The Priest also learns the Wizard's **Immolate**. "Allies" means the Priest: angels can't be hurt.
+Scepter only. The scepter's beam needs no aiming (see Basic attacks). The Priest also learns the Wizard's **Immolate**. Auras reach every hero inside them, the Priest included and a partner online too, and every golem inside them (a golem in Divinity takes less damage, in Transcendence hits harder, in Sanctity heals and moves faster). Two Priests' copies of the same aura don't add up. Holy Blessing and Cleanse reach a partner nearby too.
 
 | Skill | Type | Cooldown | Effect |
 | --- | --- | --- | --- |
-| Smite | Active | 6 | After 0.35 s, a holy blast at the cursor hits everything within 70 for 4x M |
-| Summon Angel | Active | 30 | 2 angels drift around you, 80 to 150 away, for the rest of the run (they carry over between rounds), each beaming the enemy closest to it (range 280) every 1 s (AS) for 0.6x M. Extra projectiles add angels; casting again replaces them |
-| Cleanse | Active | 16 | Removes every status effect from you and heals 5x M (damage bonuses raise the heal) |
-| Holy Blessing | Active | 12 | 30% damage reduction, fading to nothing over 2 s |
-| Immolate | Passive | - | As for the Wizard |
-| Divinity | Mastery | - | An aura (radius 150 around you) gives allies inside 20% damage reduction |
-| Transcendence | Mastery | - | An aura gives allies inside +10 physical and +10 magic power |
-| Sanctity | Mastery | - | An aura gives allies inside health regen of 0.5x M per second and +20% move speed |
-| Repentance | Mastery | - | After any aura. Enemies in Divinity take 20% more damage, enemies in Transcendence deal 20% less (punches, shots and boulders), and enemies in Sanctity take 0.5x M per second and are 20% slower |
-| Pious | Mastery | - | After any aura. Aura buffs and debuffs are 25% stronger |
+| Smite | Active | 6 | After 0.35 s, a holy blast at the cursor hits everything within 70 for 40 + 4x M |
+| Summon Angel | Active | 30 | 2 angels drift around you, 80 to 150 away, for the rest of the run (they carry over between rounds), each beaming the enemy closest to it (range 280) every 0.5 s (AS) for 3 + 0.6x M. Extra projectiles add angels; casting again replaces them |
+| Cleanse | Active | 16 | You and every partner within 220 lose every status effect and heal 50 + 1x M (the Priest's M; damage bonuses raise the heal) |
+| Holy Blessing | Active | 12 | You and every partner within 150 get 30% damage reduction, fading to nothing over 2 s |
+| Immolate | Active | 0.5 (fixed) | As for the Wizard |
+| Divinity | Mastery | - | An aura (radius 150 around you) gives you and allies inside 20% damage reduction |
+| Transcendence | Mastery | - | An aura gives you and allies inside +20 physical and +20 magic power |
+| Sanctity | Mastery | - | An aura gives you and allies inside health regen of 5 + 0.25x M per second and 20% more move speed |
+| Repentance | Mastery | - | After any aura. Enemies in any of your auras take 20% increased damage and deal 20% reduced damage (punches, shots and boulders). In Sanctity they also take 5 + 0.5x M per second and are 20% slower |
+| Pious | Mastery | - | After any aura. Aura buffs and debuffs are 25% stronger, and the auras are 25% wider (radius 187.5) |
 
-### Dwarf (200 HP, 30 armor, 20 physical power, slow)
+### Dwarf (200 HP, 30 armor, slow)
 
-Hammer only. The Dwarf starts with 20 physical power instead of 10 and moves at 170 (most classes move at 200). Its attack speed is fixed: attack speed boons and relics are never offered to it.
+Hammer only. The Dwarf hits hardest of all (its leaping smash has a base damage of 25) and moves at 170 (most classes move at 200). Its attack speed is fixed: attack speed boons and relics are never offered to it.
 
 | Skill | Type | Cooldown | Effect |
 | --- | --- | --- | --- |
-| Fissure | Active | 8 | Brings the hammer down toward the cursor: 4x P to everything in a 70° cone out to 200. Cracks stay in the cone for 2 s, slowing enemies on them by 40% and dealing 0.5x P every 0.5 s |
-| Earthquake | Active | 10 | Slams the ground: everything within 70 of you takes 2x P. It repeats 2 more times, 0.45 s apart and centred where you cast it. Each repeat is a ring from 15 inside the last one's edge out 40 further, hitting 1x P harder: 55 to 110 for 3x, then 95 to 150 for 4x. An enemy touching a ring is hit |
+| Fissure | Active | 8 | Brings the hammer down toward the cursor: 80 + 4x P to everything in a 70° cone out to 200. Cracks stay in the cone for 2 s, slowing enemies on them by 40% and dealing 10 + 0.5x P every 0.5 s |
+| Earthquake | Active | 10 | Slams the ground: everything within 70 of you takes 40 + 2x P. It repeats 2 more times, 0.45 s apart and centred where you cast it. Each repeat is a ring from 15 inside the last one's edge out 40 further, hitting 20 + 1x P harder: 55 to 110 for 60 + 3x P, then 95 to 150 for 80 + 4x P. An enemy touching a ring is hit |
 | Small Body, Big Heart | Mastery | - | +50 max HP. 10% of your max HP is added to your physical power |
-| Aftershock | Mastery | - | Skills go off again 0.5 s later. The second Fissure starts where the first did and aims at the closest enemy within 300 (1.5 reaches) outside the first cone, else the closest enemy, else the same way. Earthquake gets a third repeat (135 to 190 for 5x) instead |
+| Aftershock | Mastery | - | Skills go off again 0.5 s later. The second Fissure starts where the first did and aims at the closest enemy within 300 (1.5 reaches) outside the first cone, else the closest enemy, else the same way. Earthquake gets a third repeat (135 to 190 for 100 + 5x P) instead |
 
 ### Tags and augments
 
@@ -333,25 +341,25 @@ A cleared round, boss rounds included, has a 35% chance to hand you a random rel
 
 | Relic | Common | Rare | Epic |
 |---|---|---|---|
-| Magic damage | Ember Shard, +5% | Runed Crystal, +10% | Sorcerous Reactor, +15% |
-| Physical damage | Copper Casing, +5% | Tungsten Core, +10% | Titan Anvil, +15% |
-| Projectile damage | Bent Arrowhead, +5% | Ballistic Lens, +10% | Storm Quiver, +15% |
-| Melee damage | Whetstone, +5% | Brutal Gauntlet, +10% | Warlord Sigil, +15% |
-| Ranged damage | Fletching, +5% | Hawkeye Scope, +10% | Deadeye Monocle, +15% |
-| Shorter cooldowns | Loose Cog, 10% | Clockwork Heart, 15% | Chronometer, 20% |
+| Increased magic damage | Ember Shard, +5% | Runed Crystal, +10% | Sorcerous Reactor, +15% |
+| Increased physical damage | Copper Casing, +5% | Tungsten Core, +10% | Titan Anvil, +15% |
+| Increased projectile damage | Bent Arrowhead, +5% | Ballistic Lens, +10% | Storm Quiver, +15% |
+| Increased melee damage | Whetstone, +5% | Brutal Gauntlet, +10% | Warlord Sigil, +15% |
+| Increased ranged damage | Fletching, +5% | Hawkeye Scope, +10% | Deadeye Monocle, +15% |
+| Reduced cooldowns | Loose Cog, 10% | Clockwork Heart, 15% | Chronometer, 20% |
 | Increased area of effect | Cracked Lens, +10% | Resonator, +20% | World Lens, +30% |
 | Max HP | Old Charm, +15 | Plated Vial, +30 | Colossus Heart, +45 |
-| Move speed | Worn Boots, +5% | Windstep Anklet, +10% | Galeheart Treads, +15% |
+| Increased move speed | Worn Boots, +5% | Windstep Anklet, +10% | Galeheart Treads, +15% |
 | Armor | Riveted Plate, +10 | Tempered Bulwark, +20 | Aegis Core, +30 |
 | Health regen | Mending Moss, +1 HP/s | Troll Sinew, +2.5 HP/s | Undying Seed, +5 HP/s |
-| Attack speed | Quick Spring, +6% | Hummingbird Feather, +12% | Tempest Coil, +25% |
+| Increased attack speed | Quick Spring, +6% | Hummingbird Feather, +12% | Tempest Coil, +25% |
 | Critical strike chance | Lucky Coin, +5% | Weighted Dice, +10% | Fate Needle, +15% |
 | Max mana (mana users) | Mana Pearl, +15 | Azure Chalice, +30 | Astral Reservoir, +45 |
 | Mana regen (mana users) | Dripping Rune, +1/s | Wellspring Stone, +2/s | Eternal Spring, +3/s |
 
 Legendary relics:
 - **Splitter Prism** (projectile): +1 projectile to all projectile skills.
-- **Earthshaker Crown** (melee): +20% melee damage and +30% increased area of effect.
+- **Earthshaker Crown** (melee): +20% increased melee damage and +30% increased area of effect.
 - **Bastion Idol**: 10% damage reduction.
 
 **Scrap and the shop**
@@ -371,7 +379,7 @@ Click a ware or use **WASD** / the arrows and **Enter**. Prices you can't afford
 
 **Critical strikes**
 
-Every hit, including damage over time, has your critical strike chance to deal 50% extra damage. Critical hits show as yellow numbers with a "!". Everyone starts at 0% except the Ranger, who starts at 5%; chance past 100% does nothing. Sources: the Keen Eye boon (about +5%, not offered once you reach 100%), the Lucky Coin, Weighted Dice and Fate Needle relics, and the Ranger's Precision mastery.
+Every hit, including damage over time, has your critical strike chance to deal 50% more damage. Critical hits show as yellow numbers with a "!". Everyone starts at 0% except the Ranger, who starts at 5%; chance past 100% does nothing. Sources: the Keen Eye boon (about +5%, not offered once you reach 100%), the Lucky Coin, Weighted Dice and Fate Needle relics, and the Ranger's Precision mastery.
 
 **Lifesteal**
 
@@ -379,47 +387,47 @@ Lifesteal works like leech. Every hit you deal starts its own leech worth that h
 
 **Armor**
 
-Armor scales every hit down: a hit deals 100 / (100 + armor) of its damage, so 50 armor takes a third off and 100 armor halves it. Each point is worth a little less than the one before, so armor never makes you immune. Percent damage reduction (Celestial Cloak, Aegis, Titanium Bioskeleton and so on) applies on top. The Brawler starts with 40 armor and the Warrior with 50; the Wizard and Gunslinger start with none. The Warding boon gives about 12 armor.
+Armor scales every hit down: a hit deals 100 / (100 + armor) of its damage, so 50 armor takes a third off and 100 armor halves it. Each point is worth a little less than the one before, so armor never makes you immune. Percent damage reduction (Celestial Cloak, Aegis, Titanium Bioskeleton and so on) applies on top. The Brawler starts with 40 armor, the Warrior with 50 and the Dwarf with 30; the ranged classes (Wizard, Gunslinger, Ranger, Golemancer and Priest) start with 25. The Warding boon gives about 12 armor.
 
 **Enemies**
 
-- **Shooters** (purple, from round 3) keep their distance and fire slow shots you can dodge. Every 5 rounds they add a bullet to each volley, fanned out: 2 from round 6, 3 from 11, 4 from 16 and 5 from 21.
-- **Tanks** (large and red, from round 6) are slow, very tough and hit twice as hard. They call in grunts and throw boulders: move out of the red circle before it lands.
-- **Vampires** (caped, from round 12) keep their distance and summon swarms of very fast bats. The bats circle you, dive together, then circle again. A hit from a bat or vampire leeches you for 6 seconds, restarting on each new bite: all health you lose, from anything, goes to the vampire, even above its starting health. Killing the vampire ends the leech and its bats.
+- **Shooters** (purple, from round 3) keep their distance and fire slow shots you can dodge. Each new map adds a bullet to every volley, fanned out: 2 from round 7, 3 from 12, 4 from 17 and 5 from 22.
+- **Tanks** (large and red, from round 3) are slow, very tough and hit twice as hard. They call in grunts and throw boulders: move out of the red circle before it lands.
+- **Vampires** (caped, from round 13) keep their distance and summon swarms of very fast bats. The bats circle you, dive together, then circle again. A hit from a bat or vampire leeches you for 6 seconds, restarting on each new bite: all health you lose, from anything, goes to the vampire, even above its starting health. Killing the vampire ends the leech and its bats.
 
 Monsters don't hurt you just by touching you (bats do). One in reach stops, raises its arm and brings it down a quarter of a second later, which is when you are hit: step or dash away before then and it misses. A stun cancels the wind-up. Shooters glow before firing, tanks and bosses raise a rock before throwing, bosses show a closing ring before a volley, and bats flash red before they dive.
 
 **Dashing.** A dash leaves a quick whoosh of air behind your hero, with a few faint wisps of air peeling off both sides.
 
-**Hits.** A monster that is hit flashes white, then red, and sparks fly out of the far side from the blow, whatever struck it. The Warrior's swings, the Dwarf's hammer slam and the Brawler's punches send monsters sliding back (tanks and bosses stand firm). When you are hit you are knocked back too, and the screen shakes; it also shakes as the Warrior's swings and skills, the Brawler's blows or the Dwarf's slam connect (which also throws them back a little) and when a tank or boss falls. The last strike of the Warrior's combo bursts out of the far side of whatever it hits, with a roll of smoke. A monster that dies is thrown far back from the last blow, falls flat and then explodes.
+**Hits.** A monster that is hit flashes white, then red, and sparks fly out of the far side from the blow, whatever struck it. The Warrior's swings, the Dwarf's hammer and the Brawler's punches send monsters sliding back (tanks and bosses stand firm). When you are hit you are knocked back too, and the screen shakes; it also shakes as the Warrior's swings and skills, the Brawler's blows or the Dwarf's hammer connect (a sweep also throws him back a little) and when a tank or boss falls. The Ranger's arrows shake it as they strike too (harder the more the shot was charged), as do the Dwarf's skills. The last strike of the Warrior's combo bursts out of the far side of whatever it hits, with a roll of smoke. A monster that dies is thrown far back from the last blow, falls flat and then explodes.
 
 **Monster levels**
 
-Each map has only its own level of monster, and every 5 rounds the next map brings a tougher one. All enemy types except bats can have a level, shown by a pulsing glow. A vampire's level isn't passed on to its bats, so their hits never poison, burn, shock or freeze. From round 26 the steel arena mixes the shock, poison, burn and freeze levels in equal shares.
+Each map has only its own level of monster, and each boss opens the way to the next map, which brings a tougher one. The forest lasts six rounds and every map after it five. All enemy types except bats can have a level, shown by a pulsing glow. A vampire's level isn't passed on to its bats, so their hits never poison, burn, shock or freeze. From round 27 the steel arena mixes the shock, poison, burn and freeze levels in equal shares.
 
-**Sludges** join from round 11, the first poison round, and **Dark Mages** from round 14. The first four poison rounds are set: round 11 has at least 1 Sludge and no vampires, round 12 at least 1 Sludge and at most 1 vampire, round 13 at least 2 vampires, and round 14 at least 1 Dark Mage.
+**Sludges** join from round 12, the first poison round, and **Dark Mages** from round 15. The first four poison rounds are set: round 12 has at least 1 Sludge and no vampires, round 13 at least 1 Sludge and at most 1 vampire, round 14 at least 2 vampires, and round 15 at least 1 Dark Mage.
 
 - A Dark Mage comes in one version, with no level. It holds its range and every 2.5 s heals the most hurt monster on screen by 20% of its max health (3% for a boss), never another Dark Mage. Once only Dark Mages are left, it shoots every 2 s.
-- A Mecha Mage joins from round 16, in one version with no level. Monsters within 130 pixels of it deal 30% more damage and take 40% less (a boss takes 20% less). Mecha Mages do not strengthen each other, two auras do not add up, and a stun switches the aura off. Once only mages are left, it shoots every 2 s.
-- A Sludge is acid (poison), fire or ice, matching the map: acid in rounds 11-15, fire in 16-20, ice in 21-25, and any of the three from round 26. It crawls after you, hurts to touch, leaves puddles behind it, spits a blob at you every 3.5 s when within 350 pixels (the landing spot is marked) and bursts into a wide pool when it dies. Puddles and pools last 5 s, apply their effect while you stand in them, and can be dashed across.
+- A Mecha Mage joins from round 17, in one version with no level. Monsters within 130 pixels of it deal 30% more damage and take 40% less (a boss takes 20% less). Mecha Mages do not strengthen each other, two auras do not add up, and a stun switches the aura off. Once only mages are left, it shoots every 2 s.
+- A Sludge is acid (poison), fire or ice, matching the map: acid in rounds 12-16, fire in 17-21, ice in 22-26, and any of the three from round 27. It crawls after you, hurts to touch, leaves puddles behind it, spits a blob at you every 3.5 s when within 350 pixels (the landing spot is marked) and bursts into a wide pool when it dies. Puddles and pools last 5 s, apply their effect while you stand in them, and can be dashed across.
 
 Grunts, shooters, tanks and bosses look different at each level: Sentry Drone and Siege Mech (level 1), Chrome Trooper and The Overlord (shock), Scrap Ghoul and Iron Demon (poison), Furnace Imp and Magma Colossus (burn), Cryo Sentinel and Frost Warden (freeze). Shooters and tanks wear the grunt's design in purple and red.
 
 | Level | Rounds | Glow | Effect when it hits you |
 | --- | --- | --- | --- |
 | 1 | 1-5 | none | none |
-| 2 | 6-10, 26 on | yellow | Shock: deal half damage for 4 seconds. These enemies are also noticeably faster |
-| 3 | 11-15, 26 on | green | Poison: lose 3% of max HP a second for 4 seconds, and hits on you deal 1.25x damage |
-| 4 | 16-20, 26 on | red | Burn: lose 4% of max HP a second for 3 seconds, hits on you deal 1.25x damage, and you deal 25% less |
+| 2 | 6-10, 26 on | yellow | Shock: deal 50% less damage for 4 seconds. These enemies are also noticeably faster |
+| 3 | 11-15, 26 on | green | Poison: lose 3% of max HP a second for 4 seconds, and you take 25% increased damage from hits |
+| 4 | 16-20, 26 on | red | Burn: lose 4% of max HP a second for 3 seconds, you take 25% increased damage from hits, and you deal 25% less damage |
 | 5 | 21 on | ice blue | Freeze: you can't move, dash, attack or cast for 1 second, then crawl at move speed 5 for 5 seconds |
 
-Each poison, burn or shock hit adds its time again, up to 10 seconds, but the effects never get stronger. The extra damage you take doesn't add up either: being poisoned, burning or both makes hits deal 1.25x.
+Each poison, burn or shock hit adds its time again, up to 10 seconds, but the effects never get stronger. The extra damage you take doesn't add up either: being poisoned, burning or both gives 25% increased damage taken from hits.
 
 Poison and burn damage ignores armor (percent damage reduction still applies). After a freeze you can't be frozen again for a short while. Effects clear when a new round starts. A boss has the highest level of its round.
 
 **Maps**
 
-The arena changes with the monster level, and from round 26 the fight moves to a steel arena.
+The arena changes with the monster level, and from round 27 the fight moves to a steel arena.
 
 | Rounds | Map | Hazard |
 | --- | --- | --- |
@@ -430,19 +438,19 @@ The arena changes with the monster level, and from round 26 the fight moves to a
 | 21-25 | Ice Land | Ice sheets: you slide |
 | 26 on | Steel Arena | Shock plates: off for 4 seconds, flash a warning for 1, then shock you for 1.5 |
 
-**The forest** is grown afresh for every run. Rounds 1-5 each have their own area, joined into one long land that the camera follows you across: clearings, crescents, gorges, bends and twin glades, walled in by raised, rocky ledges with trees on top. When you have cleared a round and taken your reward, the vine gate ahead opens. Walk through it and the next round starts; the gate shuts behind you, and your partner comes along. The boss waits in the fifth area. Red arrows at the edge point to monsters out of view.
+**The forest** is grown afresh for every run. Rounds 1-6 each have their own area, joined into one long land that the camera follows you across: clearings, crescents, gorges, bends and twin glades, walled in by raised, rocky ledges with trees on top. When you have cleared a round and taken your reward, the vine gate ahead opens. Walk through it and the next round starts; the gate shuts behind you, and your partner comes along. The fourth area is the Poacher's Crossing, a thorn-ringed lake laid out the same every run, where the **Iron Archer**, a machine copy of the Ranger, holds the Ranger caged on its island. After a short scene it shoots bolts (reloading after every third), charges a piercing shot along a red line, rains arrows on a red circle, and leaps to crossbow perches, dropping snares that root you; break a perch or a snare by attacking it. The boss waits in the sixth area. Red arrows at the edge point to monsters out of view.
 
 - **Walls and trees** stop heroes, monsters and shots. You can walk behind or in front of trees, which turn see-through while they hide someone.
 - **Rivers** run through two or three areas. Wading halves your speed; a bridge crosses at full speed. Shots and bats pass over water, and monsters prefer a bridge when it is worth the walk.
 - **Hills** are climbed by their stairs. Walkers cannot cross a cliff; bats fly over. Shots and beams fired from up top go down over the edge, but from below they hit the cliff face. Melee only reaches your own level (stairs reach both), and blasts aimed with the cursor land on either.
-- **Vine thickets** block the way until struck three times by shots, swings or blasts, and grow back each round.
+- **Vine thickets** block the way until each piece is struck twice by shots, swings or blasts (once, for a hero with 10 or more attack or magic power). Every blow cuts a little wider than it hits. They grow back each round.
 - A wind rolls across the land, swaying tree crowns, grass, reeds and flowers.
 
 The same run seed always grows the same land, so replays and online play match. The land is made in `generate.lua` from hand-made pieces in `pieces.lua`, which you can edit or add to. `forest.lua` builds and draws it, collisions are in `collide.lua`, pathfinding in `nav.lua` and the camera in `world.lua`.
 
 Portals appear only when the map changes. Once you have chosen your rewards after the last round on a map, a portal opens in the arena and you have to walk into it. A screen then shows the new map and a warning about its hazard, and waits for **Enter**, **Space** or a click. Otherwise the next round starts straight away.
 
-**Desert monsters** (rounds 6-10 only, including the round 10 boss's escorts)
+**Desert monsters** (rounds 7-11 only, including the round 11 boss's escorts)
 
 - **Sand worms** travel underground as a mound of sand, where nothing can hit them. The ground cracks and a red circle shows where one is about to come up. It strikes as it bursts out, stays put for 2.5 seconds, when you can kill it, then digs down again. It leaves a hole that halves your speed, like quicksand, for 10 seconds.
 - **Mummies** run at you. One that gets close lights a 1.5 second fuse and keeps coming, pulsing red faster and faster, then explodes for five times a grunt's damage. Kill it while it is pulsing and it drops and explodes where it fell 1.2 seconds later. Killed before that, it just dies.
@@ -455,10 +463,10 @@ Each run starts in the castle's great hall, where all eight characters stand: **
 
 Every Warrior has it from the start. Each hit dealt or taken, including poison and burn damage, adds 1 point to the meter, up to 30. The meter carries over between rounds. Press **Shift** when it is full to rage for 7 seconds while the meter drains:
 
-- move twice as fast
-- 50% more attack speed
+- 50% increased move speed
+- 50% increased attack speed
 - can't drop below 1 health
-- double damage
+- 100% increased damage
 
 When Rage ends, the Warrior restores 1% of max health for each monster killed during it.
 
@@ -493,7 +501,7 @@ While running with `--dev`, nothing counts toward Accomplishments and the story 
 
 ## Music
 
-A short chime plays when a reward menu opens. You also grunt when you take damage. Sword swings, fireballs, hits on enemies and enemy deaths have their own sounds. The mute and volume keys control all of these too.
+A short chime plays when a reward menu opens. You also grunt when you take damage. Sword swings, fireballs, hits on enemies and enemy deaths have their own sounds. M mutes these too, and the sound effects volume in Options sets how loud they are.
 
 An enemy's body pulses red when you hit it, and it bursts apart when it dies.
 

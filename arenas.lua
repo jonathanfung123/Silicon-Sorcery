@@ -10,7 +10,7 @@ local Depth = require 'depth'
 
 local Arenas = {}
 
-Arenas.FINAL_ROUND = 26             -- the steel arena from this round on
+Arenas.FINAL_ROUND = 27             -- the steel arena from this round on
 Arenas.GRACE_TIME = 1.5             -- hazards do nothing this long into a round
 Arenas.APPLY_EVERY = 1              -- seconds between effects while standing in one
 Arenas.QUICKSAND_MULT = 0.5

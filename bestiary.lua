@@ -32,7 +32,7 @@ Bestiary.rows = {
     levelled("Vampires", "vampire",
         { "Count", "Storm Baron", "Nosferatu", "Blood Lord", "Frost Countess" }),
     levelled("Bosses", "boss",
-        { "Siege Mech", "The Overlord", "Iron Demon", "Magma Colossus", "Frost Warden" }),
+        { "Hollow Warden", "The Overlord", "Iron Demon", "Magma Colossus", "Frost Warden" }),
     { label = "Sludges",                -- acid, fire and ice: monster levels 3 to 5
       { id = "sludge.3", kind = "sludge", level = 3, name = "Acid Sludge", full = "Acid Sludge" },
       { id = "sludge.4", kind = "sludge", level = 4, name = "Fire Sludge", full = "Fire Sludge" },

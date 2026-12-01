@@ -10,6 +10,10 @@ local Collide = require 'collide'
 local Nav = require 'nav'
 local Heroes = require 'heroes'
 
+-- Every blow cuts thorns this much further out than it hits (kept here: constants.lua needs
+-- this module, through boss.lua)
+local THORN_CUT_REACH = 14
+
 local World = {}
 
 local VIEW_W, VIEW_H = 800, 600
@@ -54,18 +58,44 @@ function World.start(round)
     return VIEW_W / 2, VIEW_H / 2
 end
 
+-- The camera glides after its hero rather than being bolted to them, so a knockback or a
+-- dash doesn't jerk the whole screen: each second it closes all but e^-CAMERA_CATCHUP of
+-- the gap. A jump bigger than SNAP (a new round, a partner taking over) cuts straight there.
+local CAMERA_CATCHUP = 12
+local SNAP = 300
+local cam                           -- { x, y, t }: where it is, and when it got there
+
 -- The top left corner of what is on this computer's screen: centred on its own hero, or
 -- the partner while that one is down. For drawing and aiming only, since it differs from
 -- one computer to the other; anything in the fight uses World.view.
 function World.camera()
-    if not World.big then return 0, 0 end
+    if not World.big then
+        cam = nil
+        return 0, 0
+    end
     local mine = World.localHero and World.localHero() or 1
     local hero = Heroes.get(mine) or player
     local other = Heroes.get(3 - mine)
     if hero.down and other and not other.down then hero = other end
     local x = math.max(0, math.min(World.width - VIEW_W, hero.x - VIEW_W / 2))
     local y = math.max(0, math.min(World.height - VIEW_H, hero.y - VIEW_H / 2))
-    return math.floor(x + 0.5), math.floor(y + 0.5)
+    local now = love.timer.getTime()
+    if not cam or math.abs(x - cam.x) > SNAP or math.abs(y - cam.y) > SNAP then
+        cam = { x = x, y = y, t = now }
+    elseif now > cam.t then
+        local k = 1 - math.exp(-CAMERA_CATCHUP * math.min(0.1, now - cam.t))
+        cam.x, cam.y, cam.t = cam.x + (x - cam.x) * k, cam.y + (y - cam.y) * k, now
+    end
+    local cx, cy = cam.x, cam.y
+    -- a scene may take the camera elsewhere for a moment (see bossentrance.lua)
+    if World.focus then
+        local fx, fy, k = World.focus()
+        if fx then
+            cx = cx + (math.max(0, math.min(World.width - VIEW_W, fx - VIEW_W / 2)) - cx) * k
+            cy = cy + (math.max(0, math.min(World.height - VIEW_H, fy - VIEW_H / 2)) - cy) * k
+        end
+    end
+    return math.floor(cx + 0.5), math.floor(cy + 0.5)
 end
 
 -- The screen's corner when it is centred on this hero
@@ -97,6 +127,44 @@ function World.seen(x, y, inset)
         end
     end
     return false
+end
+
+-- One blow to the first thorn thicket met looking from (x, y) along `angle`. Returns
+-- where it landed, or nil if something else, or nothing, is met first.
+function World.burn(x, y, angle, range)
+    if not World.big then return end
+    local dx, dy = math.cos(angle) * range, math.sin(angle) * range
+    local t, solid = Collide.ray(x, y, x + dx, y + dy, 0, Collide.level(x, y), true)
+    if not (solid and solid.class == "vine") then return end
+    Collide.strike(solid, World.weight())
+    return x + dx * t, y + dy * t
+end
+
+-- A heavy or charged blow: every thorn thicket it reaches is shattered at once
+function World.crush(x, y, radius)
+    if World.big then Collide.strikeArea(x, y, radius, math.huge) end
+    if World.onCut then World.onCut(x, y, radius) end
+end
+
+-- Whether water is what is seen at (x, y), where that differs from where one can wade
+function World.surface(x, y)
+    if map and map.surface then return map.surface(x, y) end
+    return Collide.inWater(x, y)
+end
+
+-- Whether (x, y) is within a bridge's deck
+function World.onBridge(x, y)
+    return map ~= nil and map.onBridge ~= nil and map.onBridge(x, y)
+end
+
+-- Where there is water under a bridge
+function World.underBridge(x, y)
+    return map ~= nil and map.underBridge ~= nil and map.underBridge(x, y)
+end
+
+-- Whether a swimmer is under a bridge, rather than on it or in the open
+function World.beneath(a)
+    return a.wet == true and World.underBridge(a.x, a.y + 7)
 end
 
 -- Whether (x, y) is on this hero's screen
@@ -185,10 +253,12 @@ local function settle(a, radius, wade)
         a.x, a.y = World.open(a.x, a.y, radius)             -- new, or it jumped there
     else
         local tx, ty = a.x, a.y
-        if wade and Collide.inWater(fromX, fromY + radius * 0.5) then
+        local swimming = a.wet == true          -- a swimmer goes under bridges, rails and all
+        if wade and (Collide.inWater(fromX, fromY + radius * 0.5)
+            or (swimming and World.underBridge(fromX, fromY + radius * 0.5))) then
             tx, ty = fromX + (tx - fromX) * WATER_MULT, fromY + (ty - fromY) * WATER_MULT
         end
-        a.x, a.y = World.clamp(Collide.move(fromX, fromY, tx, ty, radius))
+        a.x, a.y = World.clamp(Collide.move(fromX, fromY, tx, ty, radius, a.warden ~= nil, swimming))  -- he tramples thorns
     end
     a.settledX, a.settledY = a.x, a.y
 end
@@ -212,7 +282,7 @@ function World.settle()
         for _, g in ipairs(golems()) do settle(g, g.radius * 0.7, true) end
     end)
     for _, e in ipairs(enemies) do
-        if e.kind ~= "bat" then settle(e, World.footprint(e), true) end
+        if e.kind ~= "bat" and not e.leap and not e.fixed then settle(e, World.footprint(e), true) end
     end
 end
 
@@ -239,13 +309,28 @@ end
 -- the way round. True if it did the moving.
 function World.chase(e, target, speed, dt)
     if not World.big or e.kind == "bat" then return false end
+    if e.wet and target.wet and Collide.ray(e.x, e.y, target.x, target.y, e.radius * 0.6, nil, true) == nil then
+        return false            -- both swimming: nothing stops at rails
+    end
     if Nav.clear(e.x, e.y, target.x, target.y, e.radius * 0.7) and Nav.dry(e.x, e.y, target.x, target.y) then
-        return false
+        -- by a rail, straight at them: curving in to flank would grind along it. Ranged
+        -- monsters keep their own ways.
+        if e.kind ~= "grunt" and e.kind ~= "tank" or not Nav.byRail(e.x, e.y, 56) then return false end
+        local dx, dy = target.x - e.x, target.y - e.y
+        local d = math.sqrt(dx * dx + dy * dy)
+        if d <= e.radius then return false end
+        e.x, e.y = e.x + dx / d * speed * dt, e.y + dy / d * speed * dt
+        return true
     end
     local dx, dy = Nav.direction(e.x, e.y, e.radius)
     if not dx then return false end
     e.x, e.y = e.x + dx * speed * dt, e.y + dy * speed * dt
     return true
+end
+
+-- How many blows' worth the hero whose turn it is deals to thorns (set by main.lua)
+function World.weight()
+    return World.heroWeight and World.heroWeight() or 1
 end
 
 -- Whether a shot has struck something. A vine it hits is damaged. A shot keeps the
@@ -254,21 +339,34 @@ end
 function World.shotStopped(shot)
     if not World.big then return false end
     if not shot.high then shot.high = Collide.level(shot.x, shot.y) end
-    local solid = Collide.at(shot.x, shot.y, 3, shot.high == 1 and "cliff" or nil, true)
+    local solid = Collide.at(shot.x, shot.y, 3, shot.high, true)
     if not solid then return false end
-    Collide.strike(solid)
+    if shot.seed and solid.class == "vine" then return false end   -- the Warden's own go over them
+    if shot.crush and solid.class == "vine" then        -- on through, taking all about it
+        Collide.strikeArea(shot.x, shot.y, 14, math.huge)
+        return false
+    end
+    -- thorns the Warden raised stand until a hero breaks them
+    if not (solid.grown and not shot.owner) then
+        Collide.strike(solid, shot.owner and World.weight() or 1)     -- a monster's shot is just a blow
+    end
     return true
 end
 
 -- True if nothing stands between a look or a beam from (x1, y1) and (x2, y2)
 function World.sight(x1, y1, x2, y2)
-    return not World.big or Collide.ray(x1, y1, x2, y2, 0, Collide.level(x1, y1) == 1 and "cliff" or nil, true) == nil
+    return not World.big or Collide.ray(x1, y1, x2, y2, 0, Collide.level(x1, y1), true) == nil
+end
+
+-- The same, but looking through thorn thickets: what a monster can see to go after
+function World.spies(x1, y1, x2, y2)
+    return not World.big or Collide.ray(x1, y1, x2, y2, 0, Collide.level(x1, y1), true, true) == nil
 end
 
 -- Where a beam from (x1, y1) toward (x2, y2) ends: at the first thing that stops it
 function World.beamEnd(x1, y1, x2, y2)
     if not World.big then return x2, y2 end
-    local t = Collide.ray(x1, y1, x2, y2, 0, Collide.level(x1, y1) == 1 and "cliff" or nil, true)
+    local t = Collide.ray(x1, y1, x2, y2, 0, Collide.level(x1, y1), true)
     if not t then return x2, y2 end
     return x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
 end
@@ -276,13 +374,15 @@ end
 -- Whether a blow can pass between two: same height, or either on the stairs
 function World.sameHeight(a, b)
     if not World.big then return true end
+    if World.beneath(a) ~= World.beneath(b) then return false end     -- the deck is between them
     local one, two = Collide.height(a.x, a.y), Collide.height(b.x, b.y)
     return one == two or one == 0.5 or two == 0.5
 end
 
 -- A swing or blast reaching this far also strikes the vines there
 function World.cut(x, y, radius)
-    if World.big then Collide.strikeArea(x, y, radius) end
+    if World.big then Collide.strikeArea(x, y, radius + THORN_CUT_REACH, World.weight()) end
+    if World.onCut then World.onCut(x, y, radius) end
 end
 
 return World
