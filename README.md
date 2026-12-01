@@ -54,7 +54,7 @@ Two players on two computers fight side by side against the same monsters.
 1. Both install [Tailscale](https://tailscale.com) and get onto the same network (or share one computer with the other from Tailscale's website). On the same Wi-Fi you don't need it.
 2. Both need the same version of the game. It won't connect otherwise.
 3. One chooses **Online → Host a game** and passes on the address shown. The other chooses **Online → Join a game** and types or pastes it. Allow incoming connections if macOS asks.
-4. Each picks a character. The guest presses **Ready**, then the host presses **Start**.
+4. You both arrive in the castle and can see each other. Each walks up to a character and confirms; the run starts once you've both chosen. You can change your mind until then.
 
 While playing:
 
@@ -65,7 +65,7 @@ While playing:
 - Either of you can pause, and either can resume.
 - If one of you leaves, the other carries on alone.
 
-Accomplishments aren't counted online, and there is no story or castle yet.
+Online runs have Accomplishments of their own: press **Tab** on that screen to switch between Solo and Co-op. They count for the character you played, while your partner is still there. The Hall of the Fallen doesn't count online runs, and there is no story yet.
 
 It uses UDP port 22122. Online play isn't offered in dev mode.
 

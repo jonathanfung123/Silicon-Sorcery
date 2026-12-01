@@ -4,6 +4,10 @@
 -- A doorway on the left leads to the achievements room, where a golden statue
 -- shows the Accomplishments screen. Following its carpet off the bottom of the screen
 -- leads on to the Hall of the Fallen, where an altar opens the record of monsters.
+--
+-- Online both walk the castle at once, each seeing the other. Confirming only notes the
+-- choice (online.lua sends it on, and starts the run once both have one): there is no
+-- summoning, and none of this is part of the game the two computers keep identical.
 
 local Anim = require 'anim'
 local Classes = require 'classes'
@@ -114,6 +118,7 @@ local masteryPage       -- the popup's character's mastery tree is shown over it
 local hover             -- the button the mouse is over
 local summon            -- { who, t, cue } while the summoning scene plays
 local openedAt, clock = 0, 0
+local together          -- online: { chosen, partner, theirs, status }, nil when alone
 local fonts, shots, travellerImage, swordImage
 
 local function load()
@@ -144,7 +149,8 @@ local function ready()
     return love.timer.getTime() - openedAt >= INPUT_DELAY
 end
 
-function Castle.open()
+function Castle.open(online)
+    together = online and {} or nil
     load()
     walker = { x = START_X, y = START_Y, radius = 16 }
     near, popup, hover, summon = nil, nil, nil, nil
@@ -169,6 +175,63 @@ end
 -- Where you are standing
 function Castle.walker()
     return walker
+end
+
+--
+-- Online: what is told to and heard from the partner
+--
+
+-- The character's id, as classes.lua has it
+function Castle.classId(i)
+    return CHARACTERS[i] and CHARACTERS[i].id
+end
+
+function Castle.className(id)
+    for _, c in ipairs(CHARACTERS) do
+        if c.id == id then return c.name end
+    end
+    return id
+end
+
+-- Online, the id of the character you confirmed, or nil
+function Castle.chosen()
+    return together and together.chosen and CHARACTERS[together.chosen].id
+end
+
+-- The partner is in `theirRoom` at (x, y)
+function Castle.setPartner(theirRoom, x, y)
+    if not together then return end
+    local p = together.partner
+    if not p or p.room ~= theirRoom then
+        p = { walker = { x = x, y = y, radius = 16 }, room = theirRoom }
+        together.partner = p
+    end
+    p.x, p.y = x, y
+end
+
+-- The id of the character the partner confirmed, or nil
+function Castle.setPartnerChoice(id)
+    if together then together.theirs = id end
+end
+
+function Castle.setStatus(text)
+    if together then together.status = text end
+end
+
+-- The partner walks toward where they were last heard to be
+local function updatePartner(dt)
+    local p = together and together.partner
+    if not p then return end
+    local w = p.walker
+    local dx, dy = p.x - w.x, p.y - w.y
+    local d = math.sqrt(dx * dx + dy * dy)
+    if d > 150 then
+        w.x, w.y = p.x, p.y
+    elseif d > 0 then
+        local step = math.min(d, WALK_SPEED * 1.6 * dt)
+        w.x, w.y = w.x + dx / d * step, w.y + dy / d * step
+    end
+    Anim.update(w, dt, math.abs(dx) > 1 and w.x + (dx > 0 and 100 or -100) or w.x)
 end
 
 local function findNear()
@@ -262,6 +325,11 @@ end
 
 local function startSummon(i)
     popup, hover = nil, nil
+    if together then            -- online: only noted, and can still be changed
+        together.chosen = i
+        Sfx.play("level")
+        return
+    end
     summon = { who = i, t = 0, cue = 0 }
     Sfx.play("swoosh", 0.6)
 end
@@ -286,6 +354,7 @@ end
 -- Returns the chosen character's number once its summoning has played out
 function Castle.update(dt)
     clock = clock + dt
+    updatePartner(dt)
     if summon then return updateSummon(dt) end
     if popup or viewing then return end
     walk(dt)
@@ -332,11 +401,8 @@ function Castle.keypressed(key)
     end
     local confirm = key == "return" or key == "kpenter" or key == "space"
     if viewing then
-        if room == "fallen" then
-            if Fallen.keypressed(key) == "close" then viewing = false end
-        elseif confirm or key == "escape" or key == "backspace" then
-            viewing = false
-        end
+        local screen = room == "fallen" and Fallen or Records
+        if screen.keypressed(key) == "close" then viewing = false end
         return
     end
     if room == "fallen" then
@@ -405,7 +471,8 @@ function Castle.mousepressed(x, y, button)
     if button ~= 1 or not ready() then return end
     if summon then return skipSummon() end
     if viewing then
-        if room ~= "fallen" or Fallen.mousepressed(x, y) == "close" then viewing = false end
+        local screen = room == "fallen" and Fallen or Records
+        if screen.mousepressed(x, y) == "close" then viewing = false end
         return
     end
     if room == "fallen" then
@@ -707,6 +774,18 @@ local function drawStation(i)
     rect(x - w / 2, y - 60, w, 22, 20, 16, 24, 0.85)     -- above, where you never stand over it
     if chosen then love.graphics.setColor(c.color) else color(220, 214, 224) end
     love.graphics.printf(c.name, x - 70, y - 58, 140, "center")
+
+    if not together then return end
+    -- who has confirmed this one
+    local mine = together.chosen == i
+    local theirs = together.theirs == c.id
+    if mine or theirs then
+        local text = mine and theirs and "You + Partner" or mine and "You" or "Partner"
+        local tw = fonts.plate:getWidth(text) + 14
+        rect(x - tw / 2, y + 52, tw, 20, 20, 16, 24, 0.9)
+        if mine then color(255, 224, 130) else color(150, 215, 255) end
+        love.graphics.printf(text, x - 70, y + 53, 140, "center")
+    end
 end
 
 local function button(r, label, font)
@@ -990,16 +1069,47 @@ local function drawScene(battlefield)
     love.graphics.setColor(1, 1, 1, 1)
 end
 
-local function drawYou()
+-- One of you walking about; online they are tinted and named apart
+local function drawWalker(who, name, tint)
     color(0, 0, 0, 0.3)
-    love.graphics.ellipse("fill", walker.x, walker.y + 22, 16, 5)
+    love.graphics.ellipse("fill", who.x, who.y + 22, 16, 5)
+    love.graphics.setColor(tint[1], tint[2], tint[3], 1)
+    Anim.draw(who, travellerImage, 1.6)
+    if together then
+        love.graphics.setFont(fonts.text)
+        color(0, 0, 0, 0.8)
+        love.graphics.printf(name, who.x - 39, who.y - 43, 80, "center")
+        love.graphics.setColor(tint[1], tint[2], tint[3], 1)
+        love.graphics.printf(name, who.x - 40, who.y - 44, 80, "center")
+    end
     love.graphics.setColor(1, 1, 1, 1)
-    Anim.draw(walker, travellerImage, 1.6)
+end
+
+-- You, and your partner if they are in this room. With `test`, only those it is true
+-- of, so that some can be drawn behind a thing and the rest in front.
+local function drawWalkers(test)
+    local p = together and together.partner
+    if p and p.room == room and (not test or test(p.walker)) then
+        drawWalker(p.walker, "Partner", { 0.6, 0.85, 1 })
+    end
+    if not test or test(walker) then
+        drawWalker(walker, "You", together and { 1, 0.92, 0.65 } or { 1, 1, 1 })
+    end
+end
+
+-- Online: how the choosing stands, in the corner
+local function drawStatus()
+    if not (together and together.status) or viewing then return end
+    love.graphics.setFont(fonts.text)
+    local w = fonts.text:getWidth(together.status) + 20
+    rect(790 - w, 10, w, 24, 0, 0, 0, 0.75)
+    color(255, 255, 255)
+    love.graphics.printf(together.status, 790 - w, 14, w, "center")
 end
 
 -- `aside` puts the hint at the right, clear of the stairs at the bottom
 local function drawFooter(hint, aside)
-    button(BACK, "Back", fonts.text)
+    button(BACK, together and "Leave" or "Back", fonts.text)
     love.graphics.setFont(fonts.text)
     local x = aside and 480 or 250
     rect(x, 574, 300, 22, 0, 0, 0, 0.6)
@@ -1107,14 +1217,14 @@ end
 
 local function drawFallenHall()
     drawFallenRoom()
-    -- you stand behind the altar when above it
-    local behind = walker.y < ALTAR.y + 10
-    if behind then drawYou() end
+    -- whoever is above the altar stands behind it
+    drawWalkers(function(who) return who.y < ALTAR.y + 10 end)
     drawAltar(overStatue or atStatue)
-    if not behind then drawYou() end
+    drawWalkers(function(who) return who.y >= ALTAR.y + 10 end)
     title("HALL OF THE FALLEN", "", 24)
     drawFooter(atStatue and "Press Enter or click the altar" or "Click the altar to see the fallen", true)
     if viewing then Fallen.draw() end
+    drawStatus()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
@@ -1137,9 +1247,10 @@ local function drawAchievements()
 
     -- the title goes over the statue's glow
     title("HALL OF GLORY", "")
-    drawYou()
+    drawWalkers()
     drawFooter((atStatue and "Press Enter or click the statue") or "Click the statue to see your deeds", true)
     if viewing then Records.draw() end
+    drawStatus()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
@@ -1152,20 +1263,16 @@ function Castle.draw(battlefield)
 
     -- back to front, with you among them
     for i = 1, BACK_ROW do drawStation(i) end
-    local drawn = false
-    local function you()
-        drawYou()
-        drawn = true
-    end
-    if walker.y < SPOTS[BACK_ROW + 1][2] then you() end
+    drawWalkers(function(who) return who.y < SPOTS[BACK_ROW + 1][2] end)
     for i = BACK_ROW + 1, #SPOTS do drawStation(i) end
-    if not drawn then you() end
+    drawWalkers(function(who) return who.y >= SPOTS[BACK_ROW + 1][2] end)
 
     drawFooter(near and ("Press Enter to talk to the " .. CHARACTERS[near].name)
         or "Walk with WASD or the arrows")
 
     if popup then drawPopup() end
     if popup and masteryPage then drawMasteryPage() end
+    drawStatus()
     love.graphics.setColor(1, 1, 1, 1)
 end
 

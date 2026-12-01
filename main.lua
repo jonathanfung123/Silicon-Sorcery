@@ -197,6 +197,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
         Sfx.play(e.kind == "boss" and "bossDeath" or "death", e.kind == "tank" and 0.75 or 1)
         score = score + 1
         Records.addKill(player.class.id)
+        sim.coopCount("coopKill")
         Records.monster(e.kind, e.level, "killed")
         Warrior.onKill()                -- counted while raging
         -- Bloodthirst
@@ -1696,7 +1697,10 @@ end
 -- Sets up the next wave
 local function startRound()
     round = round + 1
-    if round == 1 then Records.startRun(player.class.id) end
+    if round == 1 then
+        Records.startRun(player.class.id)
+        sim.coopCount("coopStart")
+    end
     -- the fallen get back up, and more monsters come when there are two to fight them
     for n = 1, Heroes.count() do
         local hero = Heroes.get(n)
@@ -2087,6 +2091,7 @@ end
 local function finishRound()
     if Dev.interceptClear() then return end
     Records.addRound(player.class.id)
+    sim.coopCount("coopRound")
     table.insert(pendingRewards, "minor")
     if math.random() < Relics.CHANCE then
         table.insert(pendingRewards, "relic")                         -- sometimes a random relic
@@ -2321,9 +2326,7 @@ function love.keypressed(key)
     end
  
     if love.update == love.records then
-        if key == "escape" or key == "return" or key == "kpenter" then
-            love.update = love.menu
-        end
+        if Records.keypressed(key) == "close" then love.update = love.menu end
         return
     end
  
@@ -2439,6 +2442,7 @@ function love.mousemoved(x, y)
     if love.update == love.skins then Skins.mousemoved(x, y) end
     if love.update == love.paused then pauseButtonHover(x, y) end
     if love.update == love.introDialogue and pickingClass then Castle.mousemoved(x, y) end
+    if love.update == love.online then Online.mousemoved(x, y) end
     if love.update == love.upgrade and pickingReward then rewardPicker.mousemoved(x, y) end
     if love.update == love.shop then Shop.mousemoved(x, y) end
 end
@@ -2464,7 +2468,7 @@ function love.mousepressed(x, y, button)
     elseif love.update == love.skins then
         runSkinAction(Skins.mousepressed(x, y, button))
     elseif love.update == love.records then
-        if button == 1 then love.update = love.menu end
+        if button == 1 and Records.mousepressed(x, y) == "close" then love.update = love.menu end
     elseif love.update == love.introDialogue and pickingClass then
         pickClass(Castle.mousepressed(x, y, button))
     elseif love.update == love.upgrade and pickingReward then
@@ -2987,6 +2991,14 @@ Heroes.register({
     fresh = function() return { {}, nil, false, nil, nil } end,
 })
 
+-- Counts toward the co-op Accomplishments of whoever is at this computer: online only,
+-- not on dev runs, and only while the partner is still there
+function sim.coopCount(what)
+    if sim.coop and sim.recordsWere == false and Heroes.partnered() then
+        Records[what](Heroes.get(sim.coop.localIndex).class.id)
+    end
+end
+
 -- A second hero, of this class
 function sim.addHero(classId, skins)
     local n = Heroes.add(sim.newPlayer())
@@ -2996,7 +3008,7 @@ function sim.addHero(classId, skins)
     player.x = player.x + 60
     Heroes.use(1)
     if sim.recordsWere == nil then
-        sim.recordsWere, Records.disabled = Records.disabled, true    -- records are for playing alone
+        sim.recordsWere, Records.disabled = Records.disabled == true, true    -- solo records are for playing alone
     end
 end
 
@@ -3169,6 +3181,7 @@ function resetGame()
     shootTimer = 0
  
     score = 0
+    Records.save()              -- anything from a run being left part way
     Records.newRun()
     pendingUpgrade = nil
     ignoreDash = false
@@ -3216,6 +3229,7 @@ end
  
 -- The Host / Join screen (see online.lua)
 function love.online(dt)
+    Online.update(dt)           -- the castle, once connected
 end
 
 function love.textinput(typed)

@@ -1,5 +1,6 @@
 -- Accomplishments: totals and the best single run, overall and for each class, kept
 -- in the game's save folder. main.lua reports runs, kills and cleared rounds.
+-- Co-op runs online have figures of their own, kept under "coop.".
 
 local Classes = require 'classes'
 local Skins = require 'skins'
@@ -18,6 +19,12 @@ local CLASS_KEYS = { "runs", "totalKills", "bestKills", "totalRounds", "bestRoun
 for _, id in ipairs(CLASS_IDS) do
     for _, key in ipairs(CLASS_KEYS) do table.insert(KEYS, id .. "." .. key) end
 end
+-- the same again for co-op
+for i = 1, #KEYS do table.insert(KEYS, "coop." .. KEYS[i]) end
+
+local view = ""             -- which figures the screen shows: "" alone, "coop." together
+local TABS = { { name = "Solo", view = "", x = 300 }, { name = "Co-op", view = "coop.", x = 404 } }
+local TAB_Y, TAB_W, TAB_H = 78, 96, 26
 
 local data = {}
 local runKills, runRounds = 0, 0
@@ -47,9 +54,10 @@ function Records.newRun()
     runKills, runRounds = 0, 0
 end
 
--- Adds to a total and raises a best, both overall and for the class
-local function count(classId, totalKey, bestKey, runValue)
-    for _, prefix in ipairs({ "", classId .. "." }) do
+-- Adds to a total and raises a best, both overall and for the class. `mode` is "" or "coop."
+local function count(classId, totalKey, bestKey, runValue, mode)
+    mode = mode or ""
+    for _, prefix in ipairs({ mode, mode .. classId .. "." }) do
         data[prefix .. totalKey] = data[prefix .. totalKey] + 1
         data[prefix .. bestKey] = math.max(data[prefix .. bestKey], runValue)
     end
@@ -78,6 +86,27 @@ function Records.addRound(classId)
     Records.save()
 end
 
+-- The same for a co-op run, which main.lua reports for the hero at this computer.
+-- Kills and rounds are the pair's, put down to the character you played. These don't
+-- look at Records.disabled, which is set to keep such runs out of the solo figures.
+function Records.coopStart(classId)
+    local key = "coop." .. classId .. ".runs"
+    data[key] = data[key] + 1
+    dirty = true
+    Records.save()
+end
+
+function Records.coopKill(classId)
+    runKills = runKills + 1
+    count(classId, "totalKills", "bestKills", runKills, "coop.")
+end
+
+function Records.coopRound(classId)
+    runRounds = runRounds + 1
+    count(classId, "totalRounds", "bestRounds", runRounds, "coop.")
+    Records.save()
+end
+
 -- The monster record (see bestiary.lua): `stat` is "seen", "killed" or "deaths"
 function Records.monster(kind, level, stat)
     if Records.disabled then return end
@@ -98,9 +127,9 @@ local ROWS = {
 
 -- Runs were only ever counted per class, so the overall figure is their sum
 local function overall(key)
-    if key ~= "runs" then return data[key] end
+    if key ~= "runs" then return data[view .. key] end
     local sum = 0
-    for _, id in ipairs(CLASS_IDS) do sum = sum + data[id .. ".runs"] end
+    for _, id in ipairs(CLASS_IDS) do sum = sum + data[view .. id .. ".runs"] end
     return sum
 end
 
@@ -223,7 +252,7 @@ end
 local function champion()
     local best, bestScore = nil, 0
     for _, id in ipairs(CLASS_IDS) do
-        local score = data[id .. ".bestRounds"] * 1000000 + data[id .. ".bestKills"]
+        local score = data[view .. id .. ".bestRounds"] * 1000000 + data[view .. id .. ".bestKills"]
         if score > bestScore then best, bestScore = id, score end
     end
     return best
@@ -231,7 +260,8 @@ end
 
 local function drawCard(id, x, isChampion)
     local look = LOOKS[id]
-    local played = data[id .. ".runs"] + data[id .. ".totalKills"] + data[id .. ".totalRounds"] > 0
+    local mine = view .. id .. "."
+    local played = data[mine .. "runs"] + data[mine .. "totalKills"] + data[mine .. "totalRounds"] > 0
     panel(x, CARD_TOP, CARD_W, CARD_H, isChampion)
 
     love.graphics.setColor(look.color)
@@ -255,9 +285,33 @@ local function drawCard(id, x, isChampion)
         color(190, 180, 200)
         text(fonts.small, row[3], x, y + 3, CARD_W)
         if played then color(255, 224, 130) else color(120, 110, 130) end
-        text(fonts.value, tostring(data[id .. "." .. row[2]]), x, y + 15, CARD_W)
+        text(fonts.value, tostring(data[mine .. row[2]]), x, y + 15, CARD_W)
         y = y + 36
     end
+end
+
+local function switch(to)
+    view = to or (view == "" and "coop." or "")
+end
+
+-- Returns "close" for the keys that leave the screen
+function Records.keypressed(key)
+    if key == "tab" or key == "a" or key == "d" or key == "left" or key == "right" then
+        switch()
+    elseif key == "escape" or key == "backspace" or key == "return" or key == "kpenter" or key == "space" then
+        return "close"
+    end
+end
+
+-- A click on a tab shows it; anywhere else returns "close"
+function Records.mousepressed(x, y)
+    for _, tab in ipairs(TABS) do
+        if x >= tab.x and x <= tab.x + TAB_W and y >= TAB_Y and y <= TAB_Y + TAB_H then
+            switch(tab.view)
+            return
+        end
+    end
+    return "close"
 end
 
 -- Draws the whole screen, background included
@@ -272,6 +326,13 @@ function Records.draw()
     text(fonts.title, "ACCOMPLISHMENTS", 3, 41, 800)
     color(255, 224, 130)
     text(fonts.title, "ACCOMPLISHMENTS", 0, 38, 800)
+
+    for _, tab in ipairs(TABS) do
+        local shown = view == tab.view
+        panel(tab.x, TAB_Y, TAB_W, TAB_H, shown)
+        if shown then color(255, 224, 130) else color(170, 160, 185) end
+        text(fonts.heading, tab.name, tab.x, TAB_Y + 4, TAB_W)
+    end
 
     -- overall figures
     for i, row in ipairs(ROWS) do
@@ -294,9 +355,10 @@ function Records.draw()
     end
 
     color(255, 255, 255, 0.55)
-    text(fonts.small, "Runs and character cards count only games played since class tracking was added.", 0, 531, 800)
+    text(fonts.small, view == "" and "Runs and character cards count only games played since class tracking was added."
+        or "Online runs with a partner. Kills and rounds are the two of yours together.", 0, 531, 800)
     color(255, 255, 255)
-    text(fonts.text, "Press Escape or click to return", 0, 567, 800)
+    text(fonts.text, "Tab switches between Solo and Co-op  -  Escape or click to return", 0, 567, 800)
     love.graphics.setColor(1, 1, 1, 1)
 end
 

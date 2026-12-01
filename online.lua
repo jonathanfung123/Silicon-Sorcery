@@ -1,4 +1,4 @@
--- Playing together online: the Host / Join screen, the lobby where each picks a
+-- Playing together online: the Host / Join screen, the castle where each picks a
 -- character, and the messages during a run. Both computers run the whole game and send
 -- each other only their controls (see lockstep.lua).
 
@@ -6,6 +6,7 @@ local Net = require 'net'
 local Lockstep = require 'lockstep'
 local Classes = require 'classes'
 local Skins = require 'skins'
+local Castle = require 'castle'
 
 local Online = {}
 
@@ -13,7 +14,8 @@ local ADDRESS_FILE = "last_host"
 local WAIT_NOTICE = 0.7         -- seconds stalled before saying we're waiting
 local PING_EVERY = 0.4          -- seconds between timing the connection
 local PING_KEPT = 9             -- how many timings the ping is the middle of
-local CLASS_IDS = { "wizard", "cyber", "brawler", "warrior", "ranger", "golemancer", "priest", "dwarf" }
+local SHARE_EVERY = 0.05        -- the least time between telling where we are in the castle
+local REPEAT_EVERY = 1          -- ...and the most, so nothing is missed for long
 
 local deps                      -- from main.lua: startCoop, coop, openMenu, show and so on
 local screen = "choose"         -- "choose", "host", "join" or "lobby"
@@ -21,8 +23,7 @@ local address = ""
 local message                   -- why something didn't work
 local addresses                 -- where the host can be reached
 local playing = false           -- a run with the partner is going
-local mine = 1                  -- the character picked, as its place in CLASS_IDS
-local ready = false             -- we have said we're ready
+local told = {}                 -- what the partner was last told in the castle, and when
 local theirs                    -- the partner's { class, skins }, once picked
 local fonts
 local timings, timedAt = {}, 0  -- recent round trips in ms, and when one was last sent
@@ -52,7 +53,7 @@ local function findAddresses()
 end
 
 local function forget()
-    playing, ready, theirs = false, false, nil
+    playing, theirs = false, nil
 end
 
 local function disconnect()
@@ -127,18 +128,20 @@ local function timing(text)
 end
 
 --
--- The lobby and the run
+-- The castle and the run
 --
 
-local function pickNote()
-    return CLASS_IDS[mine] .. " " .. Skins.choices()
+local function enterCastle()
+    screen, message, told = "lobby", nil, {}
+    Castle.open(true)
+    if theirs then Castle.setPartnerChoice(theirs.class) end
 end
 
 -- Back to choosing characters, still connected
 function Online.lobby()
     if not Net.connected then return Online.leave() end
     forget()
-    screen, message = "lobby", nil
+    enterCastle()
     deps.show()
 end
 
@@ -149,15 +152,18 @@ local function begin(seed, delay, c1, s1, c2, s2)
     deps.startCoop(seed, c1, s1, c2, s2, localIndex)
 end
 
--- The host's Start: enough delay for controls to cross the network in time
+-- Once both have chosen, the host starts: enough delay for controls to cross the
+-- network in time
 local function startRun()
-    if not (theirs and Net.connected) then return end
+    local mine = Castle.chosen()
+    if not (mine and theirs and Net.connected) then return end
     local delay = math.max(3, math.min(15, math.ceil((ping() or 100) / 2 / 1000 * 60) + 2))
     local seed = os.time() % 1000000 * 1000 + math.floor(love.timer.getTime() * 1000) % 1000
-    local c1, s1, c2, s2 = CLASS_IDS[mine], Skins.choices(), theirs.class, theirs.skins
-    Net.send(table.concat({ "start", seed, delay, c1, s1, c2, s2 }, " "))
-    begin(seed, delay, c1, s1, c2, s2)
+    local skins, c2, s2 = Skins.choices(), theirs.class, theirs.skins
+    Net.send(table.concat({ "start", seed, delay, mine, skins, c2, s2 }, " "))
+    begin(seed, delay, mine, skins, c2, s2)
 end
+
 
 local function receive(text)
     if timing(text) then return end
@@ -165,10 +171,12 @@ local function receive(text)
     local classId, skins = text:match("^pick (%a+) ([%d,]+)$")
     if classId and Classes.get(classId) then
         theirs = { class = classId, skins = skins }
+        if not playing then Castle.setPartnerChoice(classId) end
         return
     end
-    if text == "unpick" then
-        theirs = nil
+    local room, x, y = text:match("^at (%a+) (%d+) (%d+)$")
+    if room then
+        if not playing then Castle.setPartner(room, tonumber(x), tonumber(y)) end
         return
     end
     local seed, delay, c1, s1, c2, s2 = text:match("^start (%d+) (%d+) (%a+) ([%d,]+) (%a+) ([%d,]+)$")
@@ -185,8 +193,8 @@ end
 
 local function state(what)
     if what == "joined" then
-        timings, timedAt = {}, 0
-        screen, message, ready, theirs = "lobby", nil, false, nil
+        timings, timedAt, theirs = {}, 0, nil
+        enterCastle()
         return
     end
     if playing then
@@ -198,7 +206,7 @@ local function state(what)
         end
         return
     end
-    ready, theirs = false, nil
+    theirs = nil
     if Net.role == "host" then
         screen = "host"
         message = what == "version" and "Your partner has a different version of the game. You both need the latest."
@@ -256,6 +264,47 @@ function Online.status()
 end
 
 --
+-- The castle: walk about, choose, and tell each other
+--
+
+local function share()
+    local now = love.timer.getTime()
+    local function tell(kind, text)
+        local last = told[kind]
+        local since = last and now - last.at or math.huge
+        if since >= REPEAT_EVERY or since >= SHARE_EVERY and last.text ~= text then
+            Net.send(text)
+            told[kind] = { text = text, at = now }
+        end
+    end
+    local walker = Castle.walker()
+    tell("at", string.format("at %s %d %d", Castle.room(), walker.x, walker.y))
+    local mine = Castle.chosen()
+    if mine then tell("pick", "pick " .. mine .. " " .. Skins.choices()) end
+end
+
+local function castleStatus()
+    local mine = Castle.chosen()
+    if mine and theirs then return "Starting..." end
+    if mine then return "You: " .. Castle.className(mine) .. "  -  waiting for your partner" end
+    if theirs then return "Your partner chose " .. Castle.className(theirs.class) .. "  -  your turn" end
+    return "Walk up to a character and confirm"
+end
+
+function Online.update(dt)
+    if screen ~= "lobby" or playing or not Net.connected then return end
+    Castle.update(dt)
+    share()
+    Castle.setStatus(castleStatus())
+    -- not while the host is still reading about another
+    if Net.role == "host" and not Castle.popup() then startRun() end
+end
+
+function Online.mousemoved(x, y)
+    if screen == "lobby" then Castle.mousemoved(x, y) end
+end
+
+--
 -- The screen
 --
 
@@ -263,24 +312,11 @@ local function act(action)
     if action == "host" then startHosting()
     elseif action == "join" then screen, message = "join", nil
     elseif action == "connect" then startJoining()
-    elseif action == "ready" then
-        ready = not ready
-        Net.send(ready and "pick " .. pickNote() or "unpick")
-    elseif action == "play" then startRun()
     elseif action == "stop" then
         disconnect()
         screen, message = "choose", nil
     elseif action == "back" then Online.leave()
     end
-end
-
-local function choose(n)
-    mine = (n - 1) % #CLASS_IDS + 1
-    if ready then Net.send("pick " .. pickNote()) end
-end
-
-local function classRect(i)
-    return 120, 168 + (i - 1) * 34, 190, 30
 end
 
 local function layout()
@@ -294,13 +330,6 @@ local function layout()
         add("Back", "back", 370)
     elseif screen == "host" then
         add("Stop hosting", "stop", 430)
-    elseif screen == "lobby" then
-        if Net.role == "host" then
-            if theirs then add("Start", "play", 430, 400, 140) end
-        else
-            add(ready and "Change" or "Ready", "ready", 430, 400, 140)
-        end
-        add("Leave", "stop", 430, 550, 130)
     else
         if Net.role ~= "guest" then add("Connect", "connect", 328) end
         add(Net.role == "guest" and "Leave" or "Back", Net.role == "guest" and "stop" or "back", 404)
@@ -309,17 +338,16 @@ local function layout()
 end
 
 function Online.keypressed(key)
+    if screen == "lobby" then
+        if Castle.keypressed(key) == "back" then Online.leave() end
+        return
+    end
     if key == "escape" then
         if screen == "choose" then act("back") else act("stop") end
         return
     end
     local enter = key == "return" or key == "kpenter"
-    if screen == "lobby" then
-        if key == "w" or key == "up" then choose(mine - 1)
-        elseif key == "s" or key == "down" then choose(mine + 1)
-        elseif enter or key == "space" then act(Net.role == "host" and "play" or "ready")
-        end
-    elseif screen == "join" and Net.role ~= "guest" then
+    if screen == "join" and Net.role ~= "guest" then
         if key == "backspace" then
             address = address:sub(1, -2)
         elseif key == "v" and love.keyboard.isDown("lgui", "rgui", "lctrl", "rctrl") then
@@ -340,16 +368,11 @@ function Online.textinput(typed)
 end
 
 function Online.mousepressed(x, y, button)
-    if button ~= 1 then return end
     if screen == "lobby" then
-        for i = 1, #CLASS_IDS do
-            local rx, ry, w, h = classRect(i)
-            if x >= rx and x <= rx + w and y >= ry and y <= ry + h then
-                choose(i)
-                return
-            end
-        end
+        if Castle.mousepressed(x, y, button) == "back" then Online.leave() end
+        return
     end
+    if button ~= 1 then return end
     for _, b in ipairs(layout()) do
         if x >= b.x and x <= b.x + b.w and y >= b.y and y <= b.y + b.h then
             act(b.action)
@@ -364,40 +387,11 @@ local function line(font, text, y, r, g, b, x, w)
     love.graphics.printf(text, x or 110, y, w or 580, "center")
 end
 
--- A character's picture, in the skin they were picked with
-local function portrait(classId, skins, x, y)
-    local class = Classes.get(classId)
-    local sprite = Skins.sprites(skins)[class.sprite]
-    if not sprite then return end
-    love.graphics.setColor(1, 1, 1, 1)
-    love.graphics.draw(sprite.image, love.graphics.newQuad(0, 0, 32, 32, sprite.image:getDimensions()), x, y, 0, 3, 3, 16, 16)
-end
-
-local function drawLobby()
-    line(fonts.text, "W / S or click", 144, 0.85, 0.85, 0.9, 120, 190)
-    for i, id in ipairs(CLASS_IDS) do
-        local x, y, w, h = classRect(i)
-        love.graphics.setColor(0.45, 0.36, 0.75, i == mine and 0.85 or 0.2)
-        love.graphics.rectangle("fill", x, y, w, h, 6, 6)
-        line(fonts.text, Classes.get(id).name, y + 6, 1, 1, 1, x, w)
-    end
-    line(fonts.big, "You", 160, 1, 0.9, 0.5, 340, 150)
-    portrait(CLASS_IDS[mine], Skins.choices(), 415, 250)
-    line(fonts.text, Classes.get(CLASS_IDS[mine]).name, 310, 1, 1, 1, 340, 150)
-    line(fonts.big, "Partner", 160, 0.6, 0.85, 1, 510, 150)
-    if theirs then
-        portrait(theirs.class, theirs.skins, 585, 250)
-        line(fonts.text, Classes.get(theirs.class).name, 310, 1, 1, 1, 510, 150)
-    else
-        line(fonts.big, "?", 232, 0.5, 0.5, 0.6, 510, 150)
-        line(fonts.text, Net.role == "host" and "choosing..." or "the host", 310, 0.7, 0.7, 0.78, 510, 150)
-    end
-    local hint = Net.role == "host" and (theirs and "Press Start when you're ready." or "Waiting for your partner to be ready.")
-        or ready and "Ready. Waiting for the host to start." or "Press Ready when you've chosen."
-    line(fonts.text, hint, 380, 0.85, 0.85, 0.9, 340, 340)
-end
-
 function Online.draw()
+    if screen == "lobby" then
+        Castle.draw()
+        return
+    end
     fonts = fonts or { title = love.graphics.newFont(30), big = love.graphics.newFont(22),
                        text = love.graphics.newFont(15) }
     love.graphics.setColor(0.05, 0.04, 0.09, 0.94)
@@ -408,8 +402,6 @@ function Online.draw()
 
     if screen == "choose" then
         line(fonts.text, "Fight side by side with a partner on another computer.", 180, 0.85, 0.85, 0.9)
-    elseif screen == "lobby" then
-        drawLobby()
     elseif screen == "host" then
         local a = addresses or {}
         line(fonts.text, "Give your partner this address:", 160, 0.85, 0.85, 0.9)
