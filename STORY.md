@@ -50,7 +50,7 @@ volcano. Each of those became one of its generals.
 | 1 | 1-5 | The Whispering Wood (forest) | none | **The Hollow Warden** | King Null's first conversion |
 | 2 | 6-10 | The Sunken Sands (desert) | shock | **Ankhareth, the Storm Sphinx** | the Overlord, King Null's viceroy |
 | 3 | 11-15 | **Dracula's Castle** | poison (blood-rot) | **Count Dracula** | nobody: a holdout |
-| 4 | 16-20 | The Forgeheart (volcano) | burn | **Pyrrhavex, the Forge Dragon** | King Null's foundry |
+| 4 | 16-20 | Emberdeep, the Forgeheart (volcano) | burn | **Pyrrhavex, the Forge Dragon** | King Null's robot factory; the Dwarf is held here |
 | 5 | 21-25 | The Cold Vaults (ice) | freeze | **Vaelith, the Frozen Lich** | King Null's backups |
 | 6 | 26 on | The Silicon Throne (steel, electric) | all | **King Null** | the Demon King himself |
 
@@ -220,13 +220,49 @@ boss in the game, which should read at once.
 goes, he gives the player the key to the rest of the game: *"A thing that fears death
 keeps copies of itself. Look where it is coldest."* He's pointing at the Cold Vaults.
 
-### Act 4: The Forgeheart
+### Act 4: Emberdeep, the Forgeheart
 
-A volcano King Null turned into a foundry. Every machine body in the invasion is cast
-here. The Furnace Imps, fire sludges and magma pools fit as they are, and the **Magma
-Colossus** becomes the area's tank: one of the foundry's walking smelters. The story
-beat: the player sees the monsters being made, and old-world creatures being fed into
-the molds. The scale of the conversion becomes clear.
+The volcano was **Emberdeep**, the dwarves' ancient forge-hold, carved into the
+mountain over a thousand years. King Null took it and turned it into the place where
+**robots build new robots**: the dwarves' great halls are now assembly lines.
+
+- **The factory:** conveyor belts carry empty chassis past rows of robot arms that weld,
+  rivet and bolt on limbs; finished machines step off the end of the line and march
+  out. The dragon's fire (see the boss below) melts the metal; the robots do the rest.
+  Nobody built this army by hand. It builds itself, and it never stops.
+- **What it uses:** scrap from every battle in the earlier acts, the dwarves' own
+  carvings and tools melted down, and old-world creatures fed into the molds. The scale
+  of the conversion becomes clear.
+- **The monsters:** the Furnace Imps, fire sludges and magma pools fit as they are, and
+  the **Magma Colossus** becomes the area's tank: one of the factory's walking smelters.
+  Half-built robots can lurch off the line mid-fight.
+- **The arena:** lava channels between the conveyor belts, robot arms and hanging
+  chains in the background, molds glowing orange, and dwarven stonework (runes, statues
+  of old kings) half covered in steel plating.
+
+#### Saving the Dwarf
+
+The dwarves didn't all die when the machines came. King Null kept the best of them: a
+machine can copy a design, but it couldn't *improve* one, and dwarves are the finest
+smiths in the old world. The last master smith of Emberdeep, **Brokka Ironvein**, has
+been chained at the heart of the factory ever since, forced to perfect the robots that
+took her home. Every machine the player has fought since the forest is a little better
+because of her, and she hates it.
+
+The player finds her in a cage above the main line and breaks her out. Freed, she
+takes up the **great hammer** she was made to forge machines with and swears to smash
+every one of them. She also knows the factory: she tells the player the fire that runs
+the whole place isn't a furnace, it's a captive dragon, the creature the dwarves feared
+for a thousand years, now a prisoner like them. That sends the player to the boss.
+
+How this links to the playable Dwarf (an open question):
+
+- **She is the Dwarf.** The Dwarf class is Brokka, so playing her, act 4 is coming home
+  to take Emberdeep back, with her own lines in the story scenes.
+- **Unlock:** saving her in act 4 could unlock the Dwarf for later runs, if the game
+  ever wants unlockable classes.
+- **An ally:** in other classes' runs, she could fight beside the player for the rest
+  of the act.
 
 #### Boss: Pyrrhavex, the Forge Dragon
 
@@ -274,10 +310,12 @@ cast in her breath. Somewhere in the furnace, she is still awake, and very, very
 
 **When it dies:** the mechanical body overheats and bursts apart, and her fire, free of
 the machine, rises out of the wreck as the shape of a dragon made of flame. She turns
-on the forge, burns it to the ground and flies off over the volcano. The foundry goes
-dark, half-made bodies still in the molds. It's the first act where the player frees
-something instead of only destroying it, and it pays off the good ending, where
-everything the machines took is set loose.
+on the factory, burns it to the ground and flies off over the volcano, leaving the dwarves
+alone; Brokka watches the creature her people feared for a thousand years go without a
+glance at them. The assembly lines go dark, half-made robots
+still on the belts. It's the first act where the player frees something (two things:
+the dwarves and the dragon) instead of only destroying it, and it pays off the good
+ending, where everything the machines took is set loose.
 
 She replaces the Magma Colossus as the round 20 boss.
 
