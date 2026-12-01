@@ -232,9 +232,9 @@ C.LEAP_REACH = 180                   -- the farthest one leap carries, pixels
 C.LEAP_TIME = 0.3                    -- seconds in the air, plus a little for distance
 C.LEAP_HEIGHT = 34                   -- how high it goes (looks only)
 C.LEAP_REST = 0.4                    -- seconds after landing before it can leap again
--- A piece of thorn thicket takes 3 blows; a hero with more attack or magic power than
--- this breaks it in fewer: 2 at one and a half times it, 1 at three times
-C.THORN_TOUGHNESS_POWER = 10
+-- A piece of thorn thicket takes 2 blows; a hero with at least twice this much attack or
+-- magic power cuts it in 1
+C.THORN_TOUGHNESS_POWER = 5
 C.BIG_MAP_WAVE = 1.5                 -- times as many on a walled map, which has the room
 C.WAVE_SCALE = 0.85                  -- applied to the size the two above give
 C.MAX_ON_BOARD = 20                  -- slots; most enemies take 1 (see `slots` in ENEMY_TYPES)
@@ -622,6 +622,7 @@ C.PAUSE_TABS = {
     { id = "stats", name = "Stats", x = 36, w = 80 },
     { id = "tree", name = "Skill tree", x = 122, w = 100 },
     { id = "controls", name = "Controls", x = 228, w = 90 },
+    { id = "options", name = "Options", x = 324, w = 84 },
 }
 C.PAUSE_TAB_Y, C.PAUSE_TAB_H = 20, 24
  

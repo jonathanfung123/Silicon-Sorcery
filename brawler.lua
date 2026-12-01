@@ -508,8 +508,7 @@ function Brawler.shake()
     local strength
     if smash.phase == "charge" then strength = 6 * (smash.age / C.SMASH_CHARGE_TIME) ^ 2
     else strength = 38.4 * math.max(0, 1 - smash.age / 0.6) ^ 2 end
-    local t = smash.age + (smash.stop or 0)
-    return math.sin(t * 97) * strength, math.cos(t * 131) * strength
+    return Effects.sway(smash.age + (smash.stop or 0), strength)
 end
 
 -- Under everyone: the world dimming, the aim, and the ground the explosion breaks

@@ -10,6 +10,10 @@ local Collide = require 'collide'
 local Nav = require 'nav'
 local Heroes = require 'heroes'
 
+-- Every blow cuts thorns this much further out than it hits (kept here: constants.lua needs
+-- this module, through boss.lua)
+local THORN_CUT_REACH = 14
+
 local World = {}
 
 local VIEW_W, VIEW_H = 800, 600
@@ -54,18 +58,35 @@ function World.start(round)
     return VIEW_W / 2, VIEW_H / 2
 end
 
+-- The camera glides after its hero rather than being bolted to them, so a knockback or a
+-- dash doesn't jerk the whole screen: each second it closes all but e^-CAMERA_CATCHUP of
+-- the gap. A jump bigger than SNAP (a new round, a partner taking over) cuts straight there.
+local CAMERA_CATCHUP = 12
+local SNAP = 300
+local cam                           -- { x, y, t }: where it is, and when it got there
+
 -- The top left corner of what is on this computer's screen: centred on its own hero, or
 -- the partner while that one is down. For drawing and aiming only, since it differs from
 -- one computer to the other; anything in the fight uses World.view.
 function World.camera()
-    if not World.big then return 0, 0 end
+    if not World.big then
+        cam = nil
+        return 0, 0
+    end
     local mine = World.localHero and World.localHero() or 1
     local hero = Heroes.get(mine) or player
     local other = Heroes.get(3 - mine)
     if hero.down and other and not other.down then hero = other end
     local x = math.max(0, math.min(World.width - VIEW_W, hero.x - VIEW_W / 2))
     local y = math.max(0, math.min(World.height - VIEW_H, hero.y - VIEW_H / 2))
-    return math.floor(x + 0.5), math.floor(y + 0.5)
+    local now = love.timer.getTime()
+    if not cam or math.abs(x - cam.x) > SNAP or math.abs(y - cam.y) > SNAP then
+        cam = { x = x, y = y, t = now }
+    elseif now > cam.t then
+        local k = 1 - math.exp(-CAMERA_CATCHUP * math.min(0.1, now - cam.t))
+        cam.x, cam.y, cam.t = cam.x + (x - cam.x) * k, cam.y + (y - cam.y) * k, now
+    end
+    return math.floor(cam.x + 0.5), math.floor(cam.y + 0.5)
 end
 
 -- The screen's corner when it is centred on this hero
@@ -303,7 +324,7 @@ end
 
 -- A swing or blast reaching this far also strikes the vines there
 function World.cut(x, y, radius)
-    if World.big then Collide.strikeArea(x, y, radius, World.weight()) end
+    if World.big then Collide.strikeArea(x, y, radius + THORN_CUT_REACH, World.weight()) end
 end
 
 return World

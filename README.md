@@ -71,7 +71,9 @@ It uses UDP port 22122. Online play isn't offered in dev mode.
 
 ## How to play
 
-The main menu has **Start**, **Tutorial**, **Accomplishments**, **Skins**, **Replay story** (once you have seen the story) and **Quit**. Choose with **W** / **S** or the mouse, and confirm with **Enter**, **Space** or a click. **T** also opens the tutorial.
+The main menu has **Start**, **Tutorial**, **Accomplishments**, **Skins**, **Options**, **Replay story** (once you have seen the story) and **Quit**. Choose with **W** / **S** or the mouse, and confirm with **Enter**, **Space** or a click. **T** also opens the tutorial.
+
+**Options**, in the main menu and as a tab on the pause screen, sets the music volume, the sound effects volume and whether the screen shakes. Pick a row with **W** / **S** and change it with **A** / **D** (on the pause screen **Tab** moves between screens), or drag a slider and click the switch. The settings are remembered between games (in `music_settings` in LÖVE's save folder; see `options.lua`).
 
 The pause screen's skill tree tab lists your class's active skills on the left and shows its mastery tree on the right, gold where taken. Hover over a skill or a mastery to read what it does, its cooldown and tags, and for a locked mastery what it needs first.
 
@@ -117,8 +119,8 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Move a skill to another button while paused | Controls tab: click the skill, then the button |
 | Switch pause screens | Tab, Left / Right, A / D, or click the tabs |
 | Resume, restart or go to the main menu while paused | Click the button, or W / S then Enter |
-| Mute music | M |
-| Music volume down / up | - and = |
+| Mute all sound | M |
+| Music volume down / up | - and = (Options sets sound effects too) |
 | Continue dialogue / confirm a choice | Space, Enter or left click |
 | Pick a reward tile | Click it, or A / D then Enter or Space |
 | Pick a character in the castle hall | Walk up with WASD, then Enter |
@@ -316,7 +318,7 @@ Scepter only. The scepter's beam needs no aiming (see Basic attacks). The Priest
 
 ### Dwarf (200 HP, 30 armor, slow)
 
-Hammer only. The Dwarf hits hardest of all (its slam has a base damage of 25) and moves at 170 (most classes move at 200). Its attack speed is fixed: attack speed boons and relics are never offered to it.
+Hammer only. The Dwarf hits hardest of all (its leaping smash has a base damage of 25) and moves at 170 (most classes move at 200). Its attack speed is fixed: attack speed boons and relics are never offered to it.
 
 | Skill | Type | Cooldown | Effect |
 | --- | --- | --- | --- |
@@ -441,7 +443,7 @@ The arena changes with the monster level, and from round 26 the fight moves to a
 - **Walls and trees** stop heroes, monsters and shots. You can walk behind or in front of trees, which turn see-through while they hide someone.
 - **Rivers** run through two or three areas. Wading halves your speed; a bridge crosses at full speed. Shots and bats pass over water, and monsters prefer a bridge when it is worth the walk.
 - **Hills** are climbed by their stairs. Walkers cannot cross a cliff; bats fly over. Shots and beams fired from up top go down over the edge, but from below they hit the cliff face. Melee only reaches your own level (stairs reach both), and blasts aimed with the cursor land on either.
-- **Vine thickets** block the way until struck three times by shots, swings or blasts, and grow back each round.
+- **Vine thickets** block the way until each piece is struck twice by shots, swings or blasts (once, for a hero with 10 or more attack or magic power). Every blow cuts a little wider than it hits. They grow back each round.
 - A wind rolls across the land, swaying tree crowns, grass, reeds and flowers.
 
 The same run seed always grows the same land, so replays and online play match. The land is made in `generate.lua` from hand-made pieces in `pieces.lua`, which you can edit or add to. `forest.lua` builds and draws it, collisions are in `collide.lua`, pathfinding in `nav.lua` and the camera in `world.lua`.
@@ -499,7 +501,7 @@ While running with `--dev`, nothing counts toward Accomplishments and the story 
 
 ## Music
 
-A short chime plays when a reward menu opens. You also grunt when you take damage. Sword swings, fireballs, hits on enemies and enemy deaths have their own sounds. The mute and volume keys control all of these too.
+A short chime plays when a reward menu opens. You also grunt when you take damage. Sword swings, fireballs, hits on enemies and enemy deaths have their own sounds. M mutes these too, and the sound effects volume in Options sets how loud they are.
 
 An enemy's body pulses red when you hit it, and it bursts apart when it dies.
 

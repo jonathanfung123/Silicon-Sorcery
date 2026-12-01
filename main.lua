@@ -2473,7 +2473,9 @@ function love.keypressed(key)
     end
     if love.update == love.paused then
         local castKeys = leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS
-        if key == "tab" or key == "right" or key == "d" then
+        if pauseTab == "options" and key ~= "tab" then
+            Menu.options.keypressed(key)        -- A / D change a setting here; Tab moves on
+        elseif key == "tab" or key == "right" or key == "d" then
             switchPauseTab(1)
         elseif key == "left" or key == "a" then
             switchPauseTab(-1)
@@ -2546,7 +2548,10 @@ function love.mousemoved(x, y)
     if love.update == love.menu then Menu.mousemoved(x, y) end
     if love.update == love.devmenu then Dev.mousemoved(x, y) end
     if love.update == love.skins then Skins.mousemoved(x, y) end
-    if love.update == love.paused then pauseButtonHover(x, y) end
+    if love.update == love.paused then
+        pauseButtonHover(x, y)
+        if pauseTab == "options" then Menu.options.mousemoved(x, y) end
+    end
     if love.update == love.introDialogue and pickingClass then Castle.mousemoved(x, y) end
     if love.update == love.upgrade and pickingReward then rewardPicker.mousemoved(x, y) end
     if love.update == love.shop then Shop.mousemoved(x, y) end
@@ -2582,10 +2587,12 @@ function love.mousepressed(x, y, button)
         if button == 1 then openClassTiles() end
     elseif love.update == love.paused then
         if button == 1 then
+            local wasOptions = pauseTab == "options"
             clickPauseTab(x, y)
             if pauseTab == "controls" then
                 sim.changeSlots(function() Loadout.click(activeSkills(), x, y) end)
             end
+            if wasOptions and pauseTab == "options" then Menu.options.mousepressed(x, y) end
             runPauseAction(pauseButtonAt(x, y))
         end
     elseif love.update == love.gameplay then
@@ -2925,6 +2932,7 @@ function sim.coopKey(key)
     elseif love.update == love.paused then
         local castKeys = leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS
         if key == "escape" or key == "e" then sim.coopResume()
+        elseif pauseTab == "options" and key ~= "tab" then Menu.options.keypressed(key)
         elseif key == "tab" or key == "right" or key == "d" then switchPauseTab(1)
         elseif key == "left" or key == "a" then switchPauseTab(-1)
         elseif pauseTab == "controls" and castKeys[key] then
@@ -2956,8 +2964,10 @@ function sim.coopClick(x, y, button)
         if not coop.sent then buy(Shop.mousepressed(x, y, button)) end
     elseif love.update == love.paused then
         if button == 1 then
+            local wasOptions = pauseTab == "options"
             clickPauseTab(x, y)
             if pauseTab == "controls" then coopSlots(function() Loadout.click(activeSkills(), x, y) end) end
+            if wasOptions and pauseTab == "options" then Menu.options.mousepressed(x, y) end
             runPauseAction(pauseButtonAt(x, y))
         end
     elseif love.update == love.gameplay then
@@ -4551,6 +4561,16 @@ function drawPauseMenu()
     if pauseTab == "controls" then
         Loadout.draw(activeSkills(), castLabels(), boxX, boxY + 60, boxW)
         love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
+        return
+    end
+
+    if pauseTab == "options" then
+        local w = 480
+        Menu.options.draw(boxX + (boxW - w) / 2, boxY + 90, w, defaultFont)
+        love.graphics.setFont(defaultFont)
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.printf("Tab switches screens  -  W / S choose  -  A / D change  -  Escape or E resumes",
+            boxX, boxY + boxH - 22, boxW, "center")
         return
     end
 
