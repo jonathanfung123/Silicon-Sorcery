@@ -103,7 +103,8 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Cast skills (Gunslinger, Ranger and Warrior) | Right click or 1, then Q or 2, R or 3, F or 4, and 5 |
 | Dash | Space (toward the cursor) |
 | Fullscreen | Cmd or Alt with Enter, or F11 (Fn + F11 on a Mac) |
-| Final Smash (Brawler), when charged | Hold left click |
+| Punch, or hold for the five-hit combo (Brawler) | Left click |
+| Final Smash (Brawler), when charged | Hold Shift |
 | Rage (Warrior), when charged | Shift |
 | Cast active skills 1 and 2 | Left and right click, or 1 and 2 |
 | Cast active skills 3, 4 and 5 | Q, R and F, or 3, 4 and 5 |
@@ -146,7 +147,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mos
 | --- | --- |
 | Wizard | A fireball every 0.5 s (AS), 1x M |
 | Gunslinger | Not automatic: see Gunslinger weapons below |
-| Brawler | A punch every 0.25 s (AS), 0.9x P, reach 50, 80° arc. Every third punch does double damage and knocks back. The dash hits everything it passes for 2x P, and you can't be hit while charging |
+| Brawler | Left click punches toward the cursor: 1.0x P, the glove reaching 39 and a curved wave of fiery energy off it carrying the hit on to 105. A click is one punch, and clicks can follow each other every 0.2 s (AS). Holding the button runs a combo of five: right, left, right, left (0.24 s apart), then a swinging hook 0.29 s later for 2.5x the damage, reach 80 and a 160° arc that knocks monsters back 120. The next punch comes 0.36 s after the hook (all AS). The hit area travels with the arm and its wave. A blow that connects throws the Brawler back too (14, or 36 for the hook). The dash hits everything it passes for 2x P, and you can't be hit while charging |
 | Warrior | Left click swings toward the cursor: 1.2x P (two swings fell an early grunt), reach 80, 120° arc, knocking monsters back 100 (and himself 24 when it connects), A click is one slice, and clicks can follow each other every 0.28 s (AS), faster than holding (a click during the wait swings as soon as it can). Holding the button runs a combo of three: a forehand, a backhand, then a heavy overhead slash for 2x the damage, reach 96 and a 70° arc that knocks them back 180 (and himself 48). The backhand comes 0.46 s after the forehand, the slash 0.53 s after that, and the next swing 0.5 s after the slash (all AS). The combo carries on round again while held and starts over when you let go |
 | Ranger | An arrow every 0.5 s (AS), 1x P. Arrows fly faster than bullets |
 | Golemancer | A magic orb every 0.5 s (AS), 1x M |
@@ -216,7 +217,7 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 | Seismic Fist | Active | 6.5 (AS) | A 70° shockwave reaching 170: 3x P and a 60% slow for 2.5 s |
 | Overdrive | Active | 12 (AS) | 5 s of +60% attack speed; each punch that lands heals 1. Recharges after it ends |
 | EMP Blast | Active | 9.5 (AS) | As for the Gunslinger |
-| Shockwave Combo | Passive | - | Every third punch also hits radius 80 for 1.5x P |
+| Shockwave Combo | Passive | - | The hook ending the combo also hits radius 80 for 1.5x P |
 | Hydraulic Arms | Mastery | - | Punches reach 35% farther and knock back twice as far |
 | Reactive Plating | Mastery | - | When hit, bursts radius 90 for 2x P, at most once a second |
 | Titanium Bioskeleton | Mastery | - | +30% damage reduction, +50 max HP, and 10 physical power for every skill you have when you take it, counting this one but not your starting skill |
@@ -388,7 +389,7 @@ Monsters don't hurt you just by touching you (bats do). One in reach stops, rais
 
 **Dashing.** A dash leaves a quick whoosh of air behind your hero, with a few faint wisps of air peeling off both sides.
 
-**Hits.** A monster that is hit flashes white, then red, and sparks fly out of the far side from the blow, whatever struck it. The Warrior's swings, the Dwarf's hammer slam and the Brawler's Hydraulic Arms send monsters sliding back (tanks and bosses stand firm). When you are hit you are knocked back too, and the screen shakes; it also shakes as the Warrior's swing or the Dwarf's slam connects (which also throws them back a little) and when a tank or boss falls. The last strike of the Warrior's combo bursts out of the far side of whatever it hits, with a roll of smoke. A monster that dies is thrown far back from the last blow, falls flat and then explodes.
+**Hits.** A monster that is hit flashes white, then red, and sparks fly out of the far side from the blow, whatever struck it. The Warrior's swings, the Dwarf's hammer slam and the Brawler's punches send monsters sliding back (tanks and bosses stand firm). When you are hit you are knocked back too, and the screen shakes; it also shakes as the Warrior's swings and skills, the Brawler's blows or the Dwarf's slam connect (which also throws them back a little) and when a tank or boss falls. The last strike of the Warrior's combo bursts out of the far side of whatever it hits, with a roll of smoke. A monster that dies is thrown far back from the last blow, falls flat and then explodes.
 
 **Monster levels**
 
@@ -453,7 +454,7 @@ Flame erupts around the Warrior, whose eyes glow red, and fire surrounds them un
 
 **Final Smash** (Brawler)
 
-Every Brawler has it from the start. Dealing and taking damage fills a meter, which carries over between rounds; when it is full, **hold left click** for 0.7 seconds. A quick click still casts the skill on the left button. While you hold, the Brawler winds up: rooted and unhurtable, with the aim following your cursor. Let go early to call it off and keep the meter (you can try again a second later). Otherwise the punch lands with a huge explosion, hitting a narrow cone (35 degrees wide, 250 long). It kills every monster in it except bosses, which lose 35% of their max health, and wipes out enemy shots there. You can't be hurt for half a second afterwards.
+Every Brawler has it from the start. Dealing and taking damage fills a meter, which carries over between rounds; when it is full, **hold Shift** for 0.5 seconds. While you hold, the Brawler winds up: rooted and unhurtable, with the aim following your cursor. Let go early to call it off and keep the meter (you can try again a second later). Otherwise the punch lands with a huge explosion, hitting a narrow cone (35 degrees wide, 250 long). It kills every monster in it except bosses, which lose 35% of their max health, and wipes out enemy shots there. You can't be hurt for half a second afterwards.
 
 ## Dev tools
 
