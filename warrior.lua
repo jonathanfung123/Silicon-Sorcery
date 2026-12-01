@@ -20,13 +20,16 @@ local SWING_ARC = math.rad(120)
 local KNOCKBACK = 25                -- pixels; tanks and bosses don't budge
 local SWING_SHOW_TIME = 0.22        -- how long a swing is drawn, and can deflect shots
 local COMBO = 3                     -- swings in a held combo; the last is a heavy overhead slash
-local HEAVY_WAIT = 1.5              -- the combo's last swing comes this many times later
+-- The waits within a held combo, as shares of the time between swings
+local SECOND_WAIT = 0.65            -- before the second swing
+local HEAVY_WAIT = 0.75             -- before the last
+local AFTER_HEAVY_WAIT = 5 / 7      -- after the last, before the next swing of any kind (0.5 s)
 local HEAVY_DAMAGE_MULT = 2         -- the heavy slash, against an ordinary swing
 local HEAVY_ARC = math.rad(70)
 local HEAVY_REACH_MULT = 1.2
 local HEAVY_KNOCKBACK = 45
-local HEAVY_SHOW_TIME = 0.3
-local HEAVY_HOLD = 0.15             -- its pose stays this much longer, only for looks (no deflecting)
+local HEAVY_SHOW_TIME = 0.2
+local HEAVY_HOLD = 0.08             -- its pose stays this much longer, only for looks (no deflecting)
 -- Whirling Backswing: the combo's last swing is a full circle instead of the heavy slash
 
 local WHIRLWIND_TIME = 2
@@ -84,7 +87,7 @@ local SLASH_SPEED = 2.5             -- ...and sweeps the whole arc in this share
 local SLASH_SEGMENTS = 16
 local SLASH_ALPHA = 0.55
 local SLAM_TIP = 0.5                -- the sheet's heavy slash lands at this share of its reach
-local HEAVY_WINDUP_SHOW = 0.25      -- the heavy slash raises the sword for longer
+local HEAVY_WINDUP_SHOW = 0.125     -- the heavy slash raises the sword for a little longer
 local SKIN_EYES = { black_knight = { { 14, 10.5 }, { 18, 10.5 } } }
 
 Warrior.WARCRY_REDUCTION = 0.3
@@ -120,7 +123,7 @@ function Warrior.reset()
     cryAge = nil
     player.ironSkinTimer = 0        -- ready again each round
     player.swingCount = 0           -- the combo starts over
-    player.swingIdle = SWING_TIME * HEAVY_WAIT      -- ready to swing at once
+    player.swingIdle = SWING_TIME   -- ready to swing at once
     player.swingHeld = false
     player.swingQueued = false
     player.cleaveCount = 0
@@ -504,7 +507,11 @@ end
 
 -- Seconds after the last swing before `step` can come
 local function waitFor(step)
-    return Warrior.attackInterval() * (step == COMBO and HEAVY_WAIT or 1)
+    local share = 1
+    if step == COMBO then share = HEAVY_WAIT
+    elseif step > 1 then share = SECOND_WAIT
+    elseif player.swingCount == COMBO then share = AFTER_HEAVY_WAIT end
+    return Warrior.attackInterval() * share
 end
 
 -- The basic attack, each step of the fight: `held` is whether left click is down, and
