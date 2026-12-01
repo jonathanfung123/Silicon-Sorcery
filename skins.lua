@@ -76,6 +76,9 @@ local CLASSES = {
         oneSkin("Priest", "inquisitor", "Inquisitor", "priest_inquisitor"),
         oneSkin("Priest", "classic", "Priesto", "priest"),
     } },
+    { name = "Dwarf", skins = {
+        oneSkin("Dwarf", "original", "Original", "dwarf"),
+    } },
 }
 
 local WIDTH, HEIGHT, GAP = 170, 240, 20
