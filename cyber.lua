@@ -106,7 +106,7 @@ local function hitCircle(x, y, radius, damage, each)
         local e = enemies[i]
         if distance(x, y, e.x, e.y) < radius + e.radius then
             if each then each(e) end
-            damageEnemy(i, damage, "physical")
+            damageEnemy(i, damage, "physical", false, x, y)
         end
     end
 end
@@ -280,7 +280,8 @@ local function updateTurret(dt)
         local hit = touching(s, TURRET_SHOT_RADIUS)
         if hit then
             mark(enemies[hit])          -- for a grenade to detonate
-            damageEnemy(hit, s.damage, "physical")
+            damageEnemy(hit, s.damage, "physical", false,
+                enemies[hit].x - math.cos(s.angle), enemies[hit].y - math.sin(s.angle))
         end
         if hit or offScreen(s) then table.remove(turretShots, i) end
     end

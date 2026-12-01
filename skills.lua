@@ -191,7 +191,7 @@ Skills.list = {
     { id = "whirling_backswing", weapon = "sword", name = "Whirling Backswing", pool = "Warrior", type = "passive",
       tags = { "physical", "area", "melee" },
       text = "One swing flows into the next.",
-      desc = "Every third swing strikes in a full circle." },
+      desc = "The last swing of a held combo strikes in a full circle." },
     { id = "bloodthirst", weapon = "sword", name = "Bloodthirst", pool = "Warrior", type = "passive",
       tags = { "stat" }, statAugment = "+1 HP per kill",
       text = "Victory tastes sweet.",
