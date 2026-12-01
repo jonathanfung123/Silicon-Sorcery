@@ -388,8 +388,7 @@ Concepts in [design/act2](design/act2), drawn by `act2_concepts.py`,
   (`anim_simoom_burrow.gif`, only the ears above a mound that leaves a furrow); Sirocco's
   Arc Bolt (`anim_sirocco_bolt.gif`, thrown overhand like a pitch, the hand raised beside
   the head, then whipped forward and down, the bolt let go out in front and the arm
-  carried on across the body; the bolt flung
-  across) and a thrown tornado (`anim_sirocco_tornado.gif`); and the Haboob spinning like
+  carried on across the body) and a thrown tornado (`anim_sirocco_tornado.gif`); and the Haboob spinning like
   a top on its whirl until it becomes a tornado, then slowing back into the twins
   (`anim_haboob_spin.gif`)
 - The head options that were weighed: `twins_pairings.png` (the third was chosen)
