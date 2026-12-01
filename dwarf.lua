@@ -142,7 +142,7 @@ local function sweep(angle)
             if shoves(e) then Knock.shove(e, x, y, SWEEP_KNOCKBACK) end
         end, reach)
     if #struck > 0 then
-        Effects.shake(SWEEP_SHAKE)
+        Effects.hitShake(SWEEP_SHAKE)
         Knock.shove(player, x + math.cos(angle), y + math.sin(angle), RECOIL)
     end
 end
@@ -189,7 +189,7 @@ local function smash(angle)
             if shoves(e) then Knock.shove(e, x, y, SMASH_KNOCKBACK) end
         end, C.SMASH_AT + radius)
     World.crush(x, y, radius + 12)      -- the leaping smash shatters thorns
-    if #struck > 0 then Effects.shake(SMASH_SHAKE) end
+    if #struck > 0 then Effects.hitShake(SMASH_SHAKE) end
     table.insert(marks, { kind = "smash", x = x, y = y, radius = radius, cracks = shatter(radius),
                           timer = SMASH_MARK_TIME, life = SMASH_MARK_TIME })
     dust(x, y, radius * 0.5)
@@ -305,7 +305,7 @@ end
 local function fissureAt(x, y, angle, reach, mult)
     local struck = hitWhere(function(e) return inCone(e, x, y, angle, C.FISSURE_ARC, reach) end,
         getDamage(C.DAMAGE.fissure) * mult)
-    if #struck > 0 then Effects.shake(SKILL_SHAKE) end
+    if #struck > 0 then Effects.hitShake(SKILL_SHAKE) end
     table.insert(cracks, { x = x, y = y, angle = angle, reach = reach, timer = C.FISSURE_TIME,
                            tick = C.FISSURE_TICK, damage = getDamage(C.DAMAGE.fissure_cracks) * mult,
                            lines = crackLines(angle, reach) })
@@ -386,7 +386,7 @@ local function quake(step, mods, x, y)
         local d = math.sqrt((e.x - x)^2 + (e.y - y)^2)
         return d < outer + e.radius and d > inner - e.radius
     end, damage)
-    if #struck > 0 then Effects.shake(SKILL_SHAKE) end
+    if #struck > 0 then Effects.hitShake(SKILL_SHAKE) end
     table.insert(marks, { kind = "ring", x = x, y = y, inner = inner, outer = outer,
                           timer = MARK_TIME * 1.5, life = MARK_TIME * 1.5 })
     Sfx.play("explosion", 0.45 - 0.05 * step)

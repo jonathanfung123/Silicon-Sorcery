@@ -453,7 +453,7 @@ local function cleave(angle)
         local across = math.abs((e.x - player.x) * dy - (e.y - player.y) * dx)
         if along > 0 and along < CLEAVE_LENGTH + e.radius and across < width / 2 + e.radius then
             damageEnemy(i, damage, "physical")
-            Effects.shake(SKILL_SHAKE)
+            Effects.hitShake(SKILL_SHAKE)
         end
     end
     -- the wave cuts down enemy shots in its path too
@@ -555,7 +555,7 @@ function Warrior.swing(angle, step)
         end
     end
     if hitEnemies(getDamage(C.DAMAGE.sword) * damageMult * mods.damage, angle, arc, reach, struck) > 0 then
-        Effects.shake(step == COMBO and HEAVY_SHAKE or SWING_SHAKE)
+        Effects.hitShake(step == COMBO and HEAVY_SHAKE or SWING_SHAKE)
         -- back along the way he swung; a full circle has no one way to go
         if not spin then
             Knock.shove(player, player.x + math.cos(angle), player.y + math.sin(angle),
@@ -589,7 +589,7 @@ function Warrior.castGroundSlam()
         e.slowTimer = SLAM_SLOW_DURATION
         e.slowMult = SLAM_SLOW_MULT
     end)
-    if hits > 0 then Effects.shake(SKILL_SHAKE) end
+    if hits > 0 then Effects.hitShake(SKILL_SHAKE) end
     table.insert(blasts, { x = player.x, y = player.y, radius = radius,
                            timer = BLAST_TIME, color = { 0.85, 0.65, 0.3 } })
 end
@@ -675,7 +675,7 @@ function Warrior.update(dt)
             player.whirlwindTick = player.whirlwindTick + WHIRLWIND_TICK
             local damage = getDamage(C.DAMAGE.whirlwind) * Skills.mods(player, "whirlwind").damage
             Sfx.play("swing", 1.15)
-            if hitEnemies(damage, 0, 2 * math.pi, reach) > 0 then Effects.shake(SWING_SHAKE) end
+            if hitEnemies(damage, 0, 2 * math.pi, reach) > 0 then Effects.hitShake(SWING_SHAKE) end
             World.crush(player.x, player.y, reach)      -- Whirlwind mows thorns down
         end
         deflectShots(0, 2 * math.pi, reach)

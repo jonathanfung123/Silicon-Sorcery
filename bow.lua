@@ -137,7 +137,7 @@ local RAIN_SHAKE = 3            -- each volley of the rain that hits something
 function Bow.hit(b)
     local power = b.power or 1
     local full = b.kind ~= "arrow" or power >= C.BOW_MULT[3]
-    Effects.shake(full and FULL_SHAKE or power > 1 and CHARGED_SHAKE or SHAKE)
+    Effects.hitShake(full and FULL_SHAKE or power > 1 and CHARGED_SHAKE or SHAKE)
 end
 
 --
@@ -176,7 +176,7 @@ function Bow.updateRain(dt)
                 local reach = rain.radius + e.radius
                 if (e.x - rain.x)^2 + (e.y - rain.y)^2 < reach * reach then
                     damageEnemy(i, rain.damage, "physical", false, rain.x, rain.y)
-                    Effects.shake(RAIN_SHAKE)
+                    Effects.hitShake(RAIN_SHAKE)
                 end
             end
             Sfx.play("hit", 1.6)

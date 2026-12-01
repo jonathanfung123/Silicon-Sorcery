@@ -1068,7 +1068,7 @@ local function drawArrival(c, battlefield)
     local fall = progress(ARRIVE, LAND)
     local landed = progress(LAND, LAND + 0.5)
     local x, y = player.x, player.y
-    local shake = summon.t >= LAND and (1 - landed) * 7 or 0
+    local shake = summon.t >= LAND and (1 - landed) * 2 or 0
 
     love.graphics.push()
     love.graphics.translate((love.math.random() - 0.5) * shake, (love.math.random() - 0.5) * shake)

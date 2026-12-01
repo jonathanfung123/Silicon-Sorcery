@@ -14,6 +14,7 @@ local PARTICLES = 14
 
 local sparks = {}               -- knocked out of whatever was just hit
 local shake, clock = 0, 0
+local armed, quiet, firedAt = true, 0, nil     -- see Effects.hitShake
 local smoke = {}                -- clouds rolling out from a heavy blow
 local corpses = {}              -- the dead, still flying back, falling and lying
 local FLY_TIME, LIE_TIME = 0.34, 0.2
@@ -28,6 +29,10 @@ local SPARK_CONE = math.rad(35) -- either side of the way the blow was going
 local SHAKE_FADE = 7            -- share of the shake lost a second, so it eases out
 local SHAKE_SWAY = 11           -- how fast it sways, in noise steps a second
 local SHAKE_REACH = 1.6         -- noise sits near its middle, so this brings it out to full strength
+-- kept low, so that spamming hits doesn't disorient: every shake is turned down to this
+-- share of what is asked for, and never past the most
+local SHAKE_SCALE, SHAKE_MOST = 0.25, 2.5
+local SHAKE_REST = 5            -- seconds without a left click before a hit can shake again
 -- A dash's whoosh: tapered streaks of air from where it set off to the hero, which then
 -- chase after them and are gone. Wisps of air peel off both sides along the way.
 local dashes = setmetatable({}, { __mode = "k" })   -- hero -> the whoosh of its last dash
@@ -42,6 +47,7 @@ local STREAKS = { { 0, 11, 0, 0.85 }, { -15, 4, 0.2, 0.7 }, { 14, 4, 0.35, 0.7 }
 
 function Effects.reset()
     bursts, sparks, shake = {}, {}, 0
+    armed, quiet, firedAt = true, 0, nil
     smoke, corpses = {}, {}
     dashes = setmetatable({}, { __mode = "k" })
 end
@@ -99,6 +105,13 @@ function Effects.shake(strength)
     shake = math.max(shake, strength)
 end
 
+-- A hero's blow landing: only the first of a run of them shakes. The next may once the
+-- left button has been left alone for SHAKE_REST seconds. Looks only.
+function Effects.hitShake(strength)
+    if armed then armed, quiet, firedAt = false, 0, clock end
+    if firedAt == clock then Effects.shake(strength) end    -- the same blow's other shakes
+end
+
 function Effects.shaking()
     return shake > 0
 end
@@ -112,6 +125,7 @@ end
 -- Smash and the boss's entrance use it too). Nothing when the player has turned shake off.
 function Effects.sway(t, strength)
     if strength <= 0 or not Options.shake then return 0, 0 end
+    strength = math.min(strength * SHAKE_SCALE, SHAKE_MOST)
     local x = (love.math.noise(t * SHAKE_SWAY, 0.5) - 0.5) * 2 * SHAKE_REACH
     local y = (love.math.noise(t * SHAKE_SWAY, 7.5) - 0.5) * 2 * SHAKE_REACH
     return x * strength, y * strength
@@ -213,6 +227,8 @@ end
 
 function Effects.update(dt)
     clock = clock + dt
+    if love.mouse and love.mouse.isDown(1) then quiet = 0 else quiet = quiet + dt end
+    if quiet >= SHAKE_REST then armed = true end
     shake = shake * math.exp(-SHAKE_FADE * dt)
     if shake < 0.1 then shake = 0 end
     for hero, dash in pairs(dashes) do      -- looks only, so the order doesn't matter
