@@ -50,7 +50,7 @@ volcano. Each of those became one of its generals.
 | 1 | 1-5 | The Whispering Wood (forest) | none | **The Hollow Warden** | King Null's first conversion |
 | 2 | 6-10 | The Sunken Sands (desert) | shock | **Ankhareth, the Storm Sphinx** | the Overlord, King Null's viceroy |
 | 3 | 11-15 | **Dracula's Castle** | poison (blood-rot) | **Count Dracula** | nobody: a holdout |
-| 4 | 16-20 | The Forgeheart (volcano) | burn | **Pyrrhavex, the Chained Wyrm** | King Null's foundry |
+| 4 | 16-20 | The Forgeheart (volcano) | burn | **Pyrrhavex, the Forge Dragon** | King Null's foundry |
 | 5 | 21-25 | The Cold Vaults (ice) | freeze | **Vaelith, the Frozen Lich** | King Null's backups |
 | 6 | 26 on | The Silicon Throne (steel, electric) | all | **King Null** | the Demon King himself |
 
@@ -228,52 +228,56 @@ Colossus** becomes the area's tank: one of the foundry's walking smelters. The s
 beat: the player sees the monsters being made, and old-world creatures being fed into
 the molds. The scale of the conversion becomes clear.
 
-#### Boss: Pyrrhavex, the Chained Wyrm
+#### Boss: Pyrrhavex, the Forge Dragon
 
-The oldest dragon in the old world slept in the heart of this volcano. King Null didn't
-kill her; a dead dragon is just a big carcass. It **chained her** in the crater, put a
-harness of pipes and bellows on her, and made her breath the fire every machine body is
-cast in. Her flame is the foundry. She has been breathing on command for years, and
-she is very, very angry.
+The oldest fire dragon in the old world slept in the heart of this volcano. King Null
+wanted her flame, not her: a dragon's fire burns hotter than anything a machine can
+make. So it took her apart. Her scales, bones and wings were replaced piece by piece
+with steel, until all that's left of the dragon is the fire burning inside a
+**mechanical body**, and the fire is the foundry. Every machine in the invasion was
+cast in her breath. Somewhere in the furnace, she is still awake, and very, very angry.
 
 **What it looks like**
 
-- **Silhouette:** a long red-black dragon, wings half spread, neck reared up, filling
-  the top of the screen. Thick iron chains run from a collar and her ankles to off
-  screen, so she always looks held down.
-- **The harness:** a riveted iron frame strapped around her chest, with **bellows**
-  bolted to her ribs that pump when she breathes in, and pipes running from her throat
-  down into the ground to feed the forge.
-- **The face:** horned, with a steel muzzle-cage over her jaw (fire leaks through the
-  bars) and furious amber eyes. The eyes are still hers: unlike the other bosses, she
-  isn't controlled from the inside, just chained.
-- **The wings:** torn membranes patched with sheet metal, the patches bolted on and
-  glowing hot at the edges.
-- **Details:** cracks in her scales glow with magma, a broken chain link hangs from
-  one wrist (a sign she's been testing them), ash falls around her constantly.
-- **Palette:** black and deep crimson scales, magma orange and yellow in the cracks and
-  fire, dull iron for the chains, harness and muzzle. Hot orange is the "danger" colour
-  here; iron grey is what's been done to her.
+- **Silhouette:** a long, armored mecha dragon, wings half spread, neck reared up,
+  filling the top of the screen. Built heavy and angular: overlapping steel plates
+  instead of scales, so it reads "machine" at a glance but still moves like a dragon.
+- **The chest:** a **furnace** behind a grille in her chest, the brightest thing on the
+  sprite, glowing white-yellow at the centre. It flares when she's about to breathe.
+- **The joints:** pistons and hydraulic tubes at the shoulders, hips and every segment
+  of the neck and tail; glass tubes of magma run along her spine like veins.
+- **The head:** a horned steel skull with a jaw that opens like a furnace door, fire
+  inside, and vents along the cheeks that blow smoke. One eye is a red machine lens;
+  the other is still her own, amber and furious. The real dragon's last bit showing.
+- **The wings:** skeletal steel frames with heat-glowing panels for membranes, and
+  **jet thrusters** at the wrists that fire when she flies.
+- **Details:** riveted plates scorched black at the edges, smokestacks on her back
+  puffing in time with her breathing, sparks and ash falling around her constantly.
+- **Palette:** gunmetal and black steel, scorched bronze at the plate edges, magma
+  orange and yellow for the fire, furnace and tubes, and one red machine lens. Hot
+  orange is the "danger" colour; the amber eye is the only warm thing that's hers.
 
 **How it fights**
 
 1. **Forge Breath:** a wide cone of fire in front of her, with a clear wind-up (the
-   bellows pump and the muzzle glows), that sets the player **burning**. The aimed fan
-   of shots, turned into a cone.
-2. **Slag Rain:** she roars and molten slag falls from the cavern roof on marked spots,
+   chest furnace flares and the jaw opens), that sets the player **burning**. The aimed
+   fan of shots, turned into a cone.
+2. **Slag Rain:** she vents her smokestacks and molten slag falls on marked spots,
    leaving small lava puddles for a few seconds (the boulder volley).
-3. **Ember Ring:** a ring of embers shed from her wings (the ring of shots).
+3. **Ember Ring:** the vents along her body blast a ring of embers (the ring of shots).
 4. **Stoke the Forge:** Furnace Imps crawl out of the forge vents (the summon).
-5. **Below half health: Breaking Chains.** She snaps one chain and starts **taking
-   flight**: she lifts off screen, leaving only her shadow on the ground, and dives
-   down where the shadow stops, then lands. Her breath now sweeps sideways instead of
-   staying in a fixed cone.
+5. **Below half health: Overheat.** Armor plates blow off her chest, exposing the
+   furnace, and she starts **taking flight**: thrusters fire, she lifts off screen
+   leaving only her shadow on the ground, then dives down where the shadow stops. Her
+   breath now sweeps sideways instead of staying in a fixed cone. Optionally the
+   exposed furnace takes extra damage, like the Hollow Warden's core.
 
-**When it dies:** she doesn't die. The last chain snaps, she turns on the forge, burns
-it to the ground and flies off over the volcano. The foundry goes dark, half-made
-bodies still in the molds. It's the first act where the player frees something instead
-of destroying it, and it pays off the good ending, where everything the machines
-chained is set loose.
+**When it dies:** the mechanical body overheats and bursts apart, and her fire, free of
+the machine, rises out of the wreck as the shape of a dragon made of flame. She turns
+on the forge, burns it to the ground and flies off over the volcano. The foundry goes
+dark, half-made bodies still in the molds. It's the first act where the player frees
+something instead of only destroying it, and it pays off the good ending, where
+everything the machines took is set loose.
 
 She replaces the Magma Colossus as the round 20 boss.
 
