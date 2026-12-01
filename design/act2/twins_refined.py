@@ -351,7 +351,9 @@ def mound(c, cx, y, w, rng):
 
 # ------------------------------------------------------------------ Sirocco
 
-def sirocco(pose="idle", kind="face"):
+def sirocco(pose="idle", kind="face", hands=None, orbs=(True, True)):
+    """`hands` ((elbow, hand) left, then right) poses the arms; `orbs` says which hands
+    still hold their lightning (see twins_moves.py)."""
     c, rng = Canvas(160), random.Random(4)
     fall = pose == "fall"
     dy = {"fall": 28, "cast": -3, "idle": 0}[pose]
@@ -370,7 +372,8 @@ def sirocco(pose="idle", kind="face"):
     torso(c, cx, hy+22, SKYS)
     hands = {"idle": (((cx-34,hy+46), (cx-52,hy+36)), ((cx+34,hy+46), (cx+52,hy+36))),
              "cast": (((cx-40,hy+20), (cx-44,hy-14)), ((cx+40,hy+20), (cx+44,hy-14))),
-             "fall": (((cx-32,hy+52), (cx-40,hy+74)), ((cx+32,hy+52), (cx+40,hy+74)))}[pose]
+             "fall": (((cx-32,hy+52), (cx-40,hy+74)), ((cx+32,hy+52), (cx+40,hy+74)))}[pose] \
+        if hands is None else [((cx+e[0], hy+e[1]), (cx+h[0], hy+h[1])) for e, h in hands]
     hands = [((e[0], e[1]+wave(0.1*s, 1)), (h[0], h[1]+wave(0.15+0.1*s, 3))) for s, (e, h) in zip((-1, 1), hands)]
     for s, (elbow, hand) in zip((-1, 1), hands):
         arm(c, (cx+s*21,hy+24), elbow, hand, SKYS)
@@ -392,9 +395,11 @@ def sirocco(pose="idle", kind="face"):
     front = [(30,144,13), (52,141,16), (80,147,15), (108,141,16), (130,144,13)]
     if fall: front = [(24,142,16), (52,146,15), (84,148,17), (116,145,15), (140,142,13)]
     cloud(c, front, rng)
-    for s, (elbow, (x, y)) in zip((-1, 1), hands):
+    for s, (elbow, (x, y)), orb in zip((-1, 1), hands, orbs):
         if fall:
             open_hand(c, x, y, s, SKYS, up=False)
+        elif not orb:
+            open_hand(c, x, y, s, SKYS)
         else:
             c.glow(x, y-14, 17+wave(s*0.2, 2), CYANS[3], 120)
             open_hand(c, x, y, s, SKYS)
@@ -416,9 +421,13 @@ def wraps(c, cx, y, skin_mask_rows):
                LINEN, lit=1, dark=2)
         c.line([(cx-w+4,y+off+3), (cx+w-6,y+off-tilt+3)], LINEN[2])
 
-def simoom(pose="up", jackal=False):
+def simoom(pose="up", jackal=False, hands=None, lean=0, slash=None, snarl=False):
+    """`hands` ((elbow, hand) left, then right) poses the arms, `lean` tips the upper body
+    that many pixels sideways, `slash` ((four points of a curve, as the hands are given),
+    fade) draws the claws' trail along it, and `snarl` opens the jaws
+    (see twins_moves.py)."""
     c, rng = Canvas(160), random.Random(6)
-    cx = 80
+    cx, given = 80, hands
     if pose == "under":
         for a, b, tip, w in (((62,138), (56,118), (46,104), 8), ((80,136), (84,106), (92,88), 11),
                              ((98,138), (108,122), (120,110), 7)):
@@ -429,7 +438,7 @@ def simoom(pose="up", jackal=False):
         grains(c, (30, 84, 130, 134), 46, SANDS[4], rng)
         return c.im
     sweep = pose == "sweep"
-    hy = (52 if not sweep else 55) + wave(0, 2)
+    hy = (52 if not sweep else 55) + wave(0, 2) + abs(lean)//3
     hair(c, cx, hy, HAIRD, wild=8 if sweep else 0, top=not jackal)
     # a column of pouring sand for legs
     c.blob([(cx-13,hy+56), (cx+13,hy+56), (cx+19,hy+70), (cx+30,134), (cx+8,140), (cx-10,138),
@@ -443,11 +452,15 @@ def simoom(pose="up", jackal=False):
             c.line([(x, hy+68+run*0.9), (x+(x-cx)*0.05, hy+73+run*0.9)], SANDS[5])
     wraps(c, cx, hy, ((16,64,6), (19,72,-5), (23,80,7), (26,87,-4)))
     c.limb((cx+17,hy+68), (cx+34,hy+74), (cx+24,hy+88), (cx+40,126), 4, 1, LINEN, lit=1, dark=2)
+    base = cx
+    cx = base + lean                                     # the upper body leans; the column stays
     torso(c, cx, hy+22, SANDS)
     for off, tilt in ((38, 7), (47, -6)): wraps(c, cx, hy, ((14, off, tilt),))
     hands = (((cx-38,hy+38), (cx-50,hy+50)), ((cx+38,hy+38), (cx+50,hy+50)))
     if sweep:
         hands = (((cx-42,hy+22), (cx-56,hy+4)), ((cx+30,hy+50), (cx+10,hy+58)))
+    if given is not None:
+        hands = [((cx+e[0], hy+e[1]), (cx+h[0], hy+h[1])) for e, h in given]
     hands = [((e[0], e[1]+wave(0.1*s, 1)), (h[0], h[1]+wave(-0.12, 2))) for s, (e, h) in zip((-1, 1), hands)]
     for s, (elbow, hand) in zip((-1, 1), hands):
         arm(c, (cx+s*21,hy+24), elbow, hand, SANDS)
@@ -457,17 +470,30 @@ def simoom(pose="up", jackal=False):
         circlet(c, cx-17, cx+17, hy-15, [(cx, 2)])
     collar(c, cx, hy+24)
     if jackal:                                        # over the collar, so the muzzle clears it
-        jackal_head(c, cx, hy, mouth="open" if sweep else "calm", eyes="shut" if blinking(5) else "lit")
+        jackal_head(c, cx, hy, mouth="open" if sweep or snarl else "calm", eyes="shut" if blinking(5) else "lit")
         circlet(c, cx-14, cx+14, hy-15, [(cx, 0)])
     cable(c, (cx-10,hy+38), (cx-30,hy+44), (cx-20,hy+80), (cx-42,138))
     plug(c, cx-9, hy+38)
-    mound(c, cx, 134, 60, rng)
+    mound(c, base, 134, 60, rng)
     for s, (elbow, (x, y)) in zip((-1, 1), hands):
-        claws(c, x, y, s, SANDS, reach=22 if sweep else 18)
-    if sweep:
-        d = ImageDraw.Draw(c.im)
-        for k, col in enumerate((GLASS[5], GLASS[4], GLASS[3])):
-            d.arc((14+k*6, 36+k*6, 146-k*6, 156-k*6), 150-k*8, 236-k*14, fill=col, width=3-k)
+        claws(c, x, y, s, SANDS, reach=22 if sweep or slash else 18)
+    if slash:                                            # three streaks of glass where the claws raked
+        (p0, p1, p2, p3), fade = slash
+        at = lambda p: (cx + p[0], hy + p[1] + 16)       # the claw tips, below the hand
+        path = [bez(at(p0), at(p1), at(p2), at(p3), i/30) for i in range(31)]
+        trail = Image.new("RGBA", c.im.size)
+        d = ImageDraw.Draw(trail)
+        for k in (-6, 0, 6):
+            for i in range(1, len(path)):
+                (x0, y0), (x1, y1) = path[i-1], path[i]
+                t = i/30
+                n = math.hypot(x1-x0, y1-y0) or 1
+                ox, oy = -(y1-y0)/n*k*(0.4+0.6*t), (x1-x0)/n*k*(0.4+0.6*t)
+                seg = [(x0+ox, y0+oy), (x1+ox, y1+oy)]
+                alpha = int(255*fade*(0.25+0.75*t))
+                d.line(seg, fill=GLASS[3][:3] + (alpha,), width=int(2+4*t))
+                d.line(seg, fill=GLASS[5][:3] + (alpha,), width=int(1+2*t))
+        c.im.alpha_composite(trail)
     grains(c, (14, 92, 146, 146), 40, SANDS[4], rng)
     grains(c, (cx-30, hy+70, cx+30, 134), 30, SANDS[5], rng)
     return c.im
