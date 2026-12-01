@@ -4639,6 +4639,22 @@ end
 
 -- One monster, standing or (from its death animation) tumbling. `flash` runs 1 to 0
 -- after a hit.
+-- A thin red bar over each monster, showing the health it has left. A vampire has its
+-- own, wider bar (see Vampire.drawOverlay).
+function sim.drawHealthBars()
+    for _, e in ipairs(enemies) do
+        if e.kind ~= "vampire" then
+            local w, h = e.radius * 2, 3
+            local x, y = e.x - w / 2, math.max(2, e.y - e.radius * 1.5 - 5)
+            love.graphics.setColor(0, 0, 0, 0.65)
+            love.graphics.rectangle("fill", x - 1, y - 1, w + 2, h + 2)
+            love.graphics.setColor(0.88, 0.12, 0.14, 1)
+            love.graphics.rectangle("fill", x, y, w * math.max(0, math.min(1, e.enemy_hp / e.maxHp)), h)
+        end
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
 function sim.drawBody(e, flash)
     local r, g, b = 1, 1, 1
     if e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                    -- slowed: blue
@@ -4788,6 +4804,7 @@ local function drawScreen()
             end
         end
     end
+    sim.drawHealthBars()
     -- warnings go over every body, so none are hidden in a crowd
     for _, e in ipairs(enemies) do
         Anim.drawWarnings(e, Monsters.image(e))
