@@ -3862,7 +3862,7 @@ function sim.stepGame(dt, frames)
     World.settle()
     Heroes.standing(function() sim.thorns(dt) end)
     if World.big then           -- over the water's edge
-        Heroes.standing(function() Wading.step(player, World.heroRadius(player), dt, player.dashing) end)
+        Heroes.standing(function() Wading.step(player, World.heroRadius(player), dt, player.dashing or Dwarf.leaping()) end)
         for _, e in ipairs(enemies) do
             if e.kind ~= "bat" then Wading.step(e, World.footprint(e), dt, e.leap ~= nil) end
         end
@@ -4719,7 +4719,7 @@ function sim.drawHero()
         end
     end
     -- as the water has them, unless leaping across
-    Wading.body(player, World.heroRadius(player), 12, 17, 0, player.dashing, figure)
+    Wading.body(player, World.heroRadius(player), 12, 17, 0, player.dashing or Dwarf.leaping(), figure)
     Bow.draw()
     Bow.drawRain()
     Staff.draw()

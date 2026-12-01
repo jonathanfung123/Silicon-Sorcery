@@ -188,6 +188,7 @@ local function smash(angle)
         function(e)
             if shoves(e) then Knock.shove(e, x, y, SMASH_KNOCKBACK) end
         end, C.SMASH_AT + radius)
+    World.crush(x, y, radius + 12)      -- the leaping smash shatters thorns
     if #struck > 0 then Effects.shake(SMASH_SHAKE) end
     table.insert(marks, { kind = "smash", x = x, y = y, radius = radius, cracks = shatter(radius),
                           timer = SMASH_MARK_TIME, life = SMASH_MARK_TIME })
