@@ -315,12 +315,14 @@ def open_hand(c, x, y, s, skin, up=True):
         c.limb((x+dx*0.3, y+k*2), (x+dx*0.8, y+k*5), (x+dx, y+k*7), (x+dx, y+k*dy), 2, 1, skin, lit=1, dark=1)
     c.limb((x-s*3, y), (x-s*7, y+k), (x-s*9, y+k*3), (x-s*9, y+k*5), 2, 1, skin, lit=1, dark=1)
 
-def claws(c, x, y, s, skin, reach=18):
+def claws(c, x, y, s, skin, reach=18, up=False):
+    """Three claws of glass from a hand, hanging down, or raised pointing up if `up`."""
+    k = -1 if up else 1
     c.oval(x, y, 6, 6, skin, lit=2, dark=2)
     for i, dx in enumerate((-6, 0, 6)):
-        tip = (x+dx+s*7, y+reach-abs(dx)//2)
-        c.limb((x+dx*0.6, y+3), (x+dx+s*1, y+8), (x+dx+s*3, y+13), tip, 3, 0.6, GLASS, lit=2, dark=2)
-        c.oval(x+dx*0.7, y+3, 2, 2, skin, lit=1, dark=1)
+        tip = (x+dx+s*7, y+k*(reach-abs(dx)//2))
+        c.limb((x+dx*0.6, y+k*3), (x+dx+s*1, y+k*8), (x+dx+s*3, y+k*13), tip, 3, 0.6, GLASS, lit=2, dark=2)
+        c.oval(x+dx*0.7, y+k*3, 2, 2, skin, lit=1, dark=1)
 
 def cloud(c, puffs, rng):
     puffs = [(x, y+wave(i*0.19, 2), r) for i, (x, y, r) in enumerate(puffs)]
@@ -422,11 +424,12 @@ def wraps(c, cx, y, skin_mask_rows):
                LINEN, lit=1, dark=2)
         c.line([(cx-w+4,y+off+3), (cx+w-6,y+off-tilt+3)], LINEN[2])
 
-def simoom(pose="up", jackal=False, hands=None, lean=0, slash=None, snarl=False, wired=True):
+def simoom(pose="up", jackal=False, hands=None, lean=0, slash=None, snarl=False, wired=True,
+           claws_up=(False, False)):
     """`hands` ((elbow, hand) left, then right) poses the arms, `lean` tips the upper body
     that many pixels sideways, `slash` ((four points of a curve, as the hands are given),
     fade) draws the claws' trail along it, `snarl` opens the jaws, and without `wired` the
-    cable is left for the caller to draw
+    cable is left for the caller to draw; `claws_up` raises either hand's claws
     (see twins_moves.py)."""
     c, rng = Canvas(160), random.Random(6)
     cx, given = 80, hands
@@ -477,8 +480,8 @@ def simoom(pose="up", jackal=False, hands=None, lean=0, slash=None, snarl=False,
     if wired: cable(c, (cx-10,hy+38), (cx-30,hy+44), (cx-20,hy+80), (cx-42,138))
     plug(c, cx-9, hy+38)
     mound(c, base, 134, 60, rng)
-    for s, (elbow, (x, y)) in zip((-1, 1), hands):
-        claws(c, x, y, s, SANDS, reach=22 if sweep or slash else 18)
+    for s, (elbow, (x, y)), up in zip((-1, 1), hands, claws_up):
+        claws(c, x, y, s, SANDS, reach=22 if sweep or slash or up else 18, up=up)
     if slash:                                            # three streaks of glass where the claws raked
         (p0, p1, p2, p3), fade = slash
         at = lambda p: (cx + p[0], hy + p[1] + 16)       # the claw tips, below the hand

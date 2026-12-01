@@ -193,8 +193,8 @@ def rewire(art, turn, plug, bend1, bend2, end):
     out.alpha_composite(c.im)
     return out
 
-def simoom_turned(hands, body, snarl=False):
-    art = T.simoom("up", True, hands=hands, snarl=snarl, wired=False)
+def simoom_turned(hands, body, snarl=False, claws_up=(False, False)):
+    art = T.simoom("up", True, hands=hands, snarl=snarl, wired=False, claws_up=claws_up)
     turn = Turn(SIMOOM_PIVOT, body[0], body[1], body[2])
     hy = SIMOOM_HY
     art = turn.apply(art, SIMOOM_PIVOT[1], (80-14, 80+14, 132))
@@ -219,15 +219,17 @@ def swipe_frames():
         pose = (lambda p: p) if side == 1 else mirror_pose
         body = lambda b: (b[0]*side, b[1]*side, (b[2][0]*side, b[2][1]))
         wind, rake, follow = pose(WIND), pose(RAKE), pose(FOLLOW)
-        beats += [(pose(REST), STILL, None, False, 90), (pose(REST), STILL, None, False, 90),
-                  (wind, body(WIND_BODY), None, True, 110), (wind, body(WIND_BODY), None, True, 170),
-                  (rake, body(RAKE_BODY), (wind, body(WIND_BODY), 1.0), True, 60),
-                  (follow, body(FOLLOW_BODY), (wind, body(WIND_BODY), 0.9), True, 90),
-                  (follow, body(FOLLOW_BODY), (wind, body(WIND_BODY), 0.4), True, 110),
-                  (pose(REST), body(SETTLE_BODY), None, False, 90)]
-    for i, (hands, bodyp, trail, snarl, ms) in enumerate(beats):
+        raised = (False, True) if side == 1 else (True, False)     # the raking claws, wound up, point up
+        down = (False, False)
+        beats += [(pose(REST), STILL, None, False, down, 90), (pose(REST), STILL, None, False, down, 90),
+                  (wind, body(WIND_BODY), None, True, raised, 110), (wind, body(WIND_BODY), None, True, raised, 170),
+                  (rake, body(RAKE_BODY), (wind, body(WIND_BODY), 1.0), True, down, 60),
+                  (follow, body(FOLLOW_BODY), (wind, body(WIND_BODY), 0.9), True, down, 90),
+                  (follow, body(FOLLOW_BODY), (wind, body(WIND_BODY), 0.4), True, down, 110),
+                  (pose(REST), body(SETTLE_BODY), None, False, down, 90)]
+    for i, (hands, bodyp, trail, snarl, up, ms) in enumerate(beats):
         phase(i/len(beats))
-        art, turn = simoom_turned(hands, bodyp, snarl)
+        art, turn = simoom_turned(hands, bodyp, snarl, up)
         im = stage(176, 180)
         shadow(im, 88, 160, 66, 12)
         im.alpha_composite(art, (8, 8))
@@ -241,7 +243,8 @@ def swipe_frames():
             for k in range(31):
                 t = k/30
                 x, y = T.bez(a, c1, c2, b, t)
-                p = Turn(SIMOOM_PIVOT, *blend(start_body, bodyp, t)).point((80 + x, SIMOOM_HY + y + 16))
+                tips = -20 + 38*t                  # the claws turn from pointing up to raking down
+                p = Turn(SIMOOM_PIVOT, *blend(start_body, bodyp, t)).point((80 + x, SIMOOM_HY + y + tips))
                 path.append((p[0] + 8, p[1] + 8))
             claw_trail(im, path, fade)
         frames.append((im, ms))
@@ -285,15 +288,16 @@ def burrow_frames(count=28, width=420):
 SIROCCO_HY = 46
 SIROCCO_PIVOT = (80, SIROCCO_HY + 60)
 FLOAT = (((-34, 46), (-52, 36)), ((34, 46), (52, 36)))
-# thrown at a foe to its right: it turns away with the hand cocked back behind its head,
-# unwinds and flings the bolt with its arm straight out, and follows through, the arm
-# sweeping on down across its body and the body turned on past the throw
-COCK = (((-40, 20), (-64, 2)), ((12, -4), (-10, -36)))
-HURL = (((-40, 34), (-64, 46)), ((42, 22), (78, 18)))
-THROUGH = (((-42, 28), (-62, 12)), ((30, 46), (2, 70)))
-COCK_BODY = (-0.8, -14, (-8, -2))
-HURL_BODY = (0.6, 12, (8, 4))
-THROUGH_BODY = (0.9, 20, (14, 8))
+# thrown overhand at a foe to its right, like a pitch: the elbow up at the shoulder and
+# the hand raised beside the head, the body turned a little away; then the arm whips
+# forward and down, letting go out in front, and carries on down across the body to the
+# far hip, the shoulder and body turning over after it
+COCK = (((-40, 30), (-60, 16)), ((42, 12), (38, -20)))
+HURL = (((-38, 38), (-58, 48)), ((44, 24), (76, 30)))
+THROUGH = (((-40, 30), (-60, 18)), ((10, 50), (-28, 70)))
+COCK_BODY = (-0.5, -8, (-6, 0))
+HURL_BODY = (0.5, 10, (8, 4))
+THROUGH_BODY = (0.9, 18, (12, 8))
 EASE_BODY = (0.3, 6, (4, 2))
 
 def sirocco_turned(hands, body, orbs=(True, True)):
