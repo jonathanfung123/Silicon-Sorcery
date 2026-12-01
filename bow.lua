@@ -11,15 +11,16 @@ local World = require 'world'
 local Controls = require 'controls'
 local Levels = require 'levels'
 local Skills = require 'skills'
+local Stats = require 'stats'
 local Sfx = require 'sfx'
 
 local Bow = {}
 
-local damageEnemy, getPower         -- from main.lua
+local damageEnemy, getDamage        -- from main.lua
 local rains = {}                    -- Rains of Arrows still going
 
 function Bow.setup(deps)
-    damageEnemy, getPower = deps.damageEnemy, deps.getPower
+    damageEnemy, getDamage = deps.damageEnemy, deps.getDamage
 end
 
 function Bow.equipped()
@@ -74,16 +75,16 @@ function Bow.update(dt, fire)
     if not player.bowHold and player.bowReload <= 1e-6 then
         local mult = player.bowQueued or C.BOW_MULT[1]
         player.bowQueued = nil
-        player.bowReload = C.BASE_SHOOT_RATE / player.attackSpeed
+        player.bowReload = C.BASE_SHOOT_RATE / Stats.attackSpeed(player)
         fire(mult)
     end
 end
 
--- Move speed while holding; a quick click doesn't slow
-function Bow.speedMult()
-    local hold = Bow.equipped() and player.bowHold
-    return hold and hold >= C.BOW_SLOW_AFTER and C.BOW_MOVE_MULT or 1
-end
+-- Less move speed while holding; a quick click doesn't slow (see stats.lua)
+Stats.add("moveSpeed", "more", function(p)
+    local hold = p.weapon == "bow" and p.bowHold
+    return hold and hold >= C.BOW_SLOW_AFTER and C.BOW_MOVE_MULT - 1 or 0
+end)
 
 --
 -- Rain of Arrows
@@ -102,7 +103,7 @@ function Bow.castRain(aimX, aimY)
         x = aimX, y = aimY, fromX = player.x, fromY = player.y, radius = radius, arrows = arrows,
         age = 0, nextTick = C.RAIN_DELAY, ticksLeft = ticks,
         length = C.RAIN_DELAY + ticks * C.RAIN_TICK,
-        damage = getPower("attack") * C.RAIN_DAMAGE_PCT * mods.damage,
+        damage = getDamage(C.DAMAGE.rain_of_arrows) * mods.damage,
     })
     Sfx.play("swoosh", 2.2)
 end
@@ -165,7 +166,7 @@ end
 function Bow.pull()
     if player.bowQueued then return 1 end
     if not player.bowHold then      -- drawing back for the next automatic shot
-        return math.max(0, 1 - (player.bowReload or 0) * player.attackSpeed / C.BASE_SHOOT_RATE)
+        return math.max(0, 1 - (player.bowReload or 0) * Stats.attackSpeed(player) / C.BASE_SHOOT_RATE)
     end
     return 0.35 + 0.65 * math.min(1, player.bowHold / C.BOW_MAX_TIME)
 end

@@ -151,7 +151,7 @@ Classes.byId = {
         skillGroups = { "Dwarf" },
         fillSkillChoices = true,
         fixedAttackSpeed = true,    -- one slam every 1.5 seconds, always
-        stats = { maxHp = 200, defense = 30, speed = 170, attackPower = 20 },
+        stats = { maxHp = 200, defense = 30, speed = 170 },
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
         masteries = { "big_heart", "aftershock" },
         upgradeText = {

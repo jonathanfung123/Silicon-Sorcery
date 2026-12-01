@@ -23,7 +23,7 @@ local GRIP_X, GRIP_Y = 16, 30   -- the end of the handle in hammer.png
 local CRACK_LINES = 9           -- jagged lines in one Fissure
 local DUST = { 0.85, 0.65, 0.3 }
 
-local damageEnemy, getPower     -- from main.lua
+local damageEnemy, getDamage    -- from main.lua
 local hammerImage
 local swing = nil               -- the hammer's motion: { angle, phase, t, from }
 local marks = {}                -- struck areas being shown
@@ -37,7 +37,7 @@ local function loadHammer()
 end
 
 function Dwarf.setup(deps)
-    damageEnemy, getPower = deps.damageEnemy, deps.getPower
+    damageEnemy, getDamage = deps.damageEnemy, deps.getDamage
     loadHammer()
 end
 
@@ -128,7 +128,7 @@ local function land(angle)
     local length, width = C.HAMMER_LENGTH * mods.area, C.HAMMER_WIDTH * mods.area
     local x, y = player.x, player.y
     hitWhere(function(e) return inRect(e, x, y, angle, length, width) end,
-        getPower("attack") * C.HAMMER_PCT * mods.damage)
+        getDamage(C.DAMAGE.hammer) * mods.damage)
     table.insert(marks, { kind = "rect", x = x, y = y, angle = angle, length = length, width = width,
                           timer = MARK_TIME })
     dust(x + math.cos(angle) * length * 0.55, y + math.sin(angle) * length * 0.55, width * 0.45)
@@ -174,11 +174,11 @@ local function later(delay, run)
     table.insert(echoes, { timer = delay, run = run })
 end
 
--- The cone, and the cracks it leaves, from (x, y) along `angle`
-local function fissureAt(x, y, angle, reach, power)
-    hitWhere(function(e) return inCone(e, x, y, angle, C.FISSURE_ARC, reach) end, power * C.FISSURE_PCT)
+-- The cone, and the cracks it leaves, from (x, y) along `angle`. `mult` is the skill's damage modifier.
+local function fissureAt(x, y, angle, reach, mult)
+    hitWhere(function(e) return inCone(e, x, y, angle, C.FISSURE_ARC, reach) end, getDamage(C.DAMAGE.fissure) * mult)
     table.insert(cracks, { x = x, y = y, angle = angle, reach = reach, timer = C.FISSURE_TIME,
-                           tick = C.FISSURE_TICK, damage = power * C.FISSURE_TICK_PCT,
+                           tick = C.FISSURE_TICK, damage = getDamage(C.DAMAGE.fissure_cracks) * mult,
                            lines = crackLines(angle, reach) })
     for i = 1, 3 do
         local d = reach * i / 3.4
@@ -209,14 +209,13 @@ function Dwarf.castFissure(aimX, aimY)
     local mods = Skills.mods(player, "fissure")
     local angle = math.atan2(aimY - player.y, aimX - player.x)
     local reach = C.FISSURE_REACH * mods.area
-    local power = getPower("attack") * mods.damage
     local x, y = player.x, player.y
-    fissureAt(x, y, angle, reach, power)
+    fissureAt(x, y, angle, reach, mods.damage)
     -- the hammer comes down from overhead; `cast` stops it landing again as a slam
     swing = { angle = angle, phase = "strike", t = 0, from = -math.pi / 2, cast = true }
     if aftershock() then
         later(C.AFTERSHOCK_DELAY, function()
-            fissureAt(x, y, anotherAngle(x, y, angle, reach), reach, power)
+            fissureAt(x, y, anotherAngle(x, y, angle, reach), reach, mods.damage)
         end)
     end
 end
@@ -254,7 +253,7 @@ local function quake(step, mods, x, y)
     local outer = (C.QUAKE_RADIUS + C.QUAKE_GROWTH * step) * mods.area
     local inner = step == 0 and 0
         or math.max(0, (C.QUAKE_RADIUS + C.QUAKE_GROWTH * (step - 1) - C.QUAKE_OVERLAP) * mods.area)
-    local damage = getPower("attack") * mods.damage * (C.QUAKE_PCT + C.QUAKE_PCT_GROWTH * step)
+    local damage = (getDamage(C.DAMAGE.earthquake) + getDamage(C.DAMAGE.earthquake_growth) * step) * mods.damage
     hitWhere(function(e)        -- any part of the enemy inside the ring
         local d = math.sqrt((e.x - x)^2 + (e.y - y)^2)
         return d < outer + e.radius and d > inner - e.radius

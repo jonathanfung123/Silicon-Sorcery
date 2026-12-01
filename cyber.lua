@@ -16,31 +16,27 @@ local ROCKET_SPREAD = math.rad(12)      -- angle between rockets
 local ROCKET_SPEED = 380
 local ROCKET_RADIUS = 6
 local ROCKET_BLAST = 55
-local ROCKET_DAMAGE_PCT = 2.0           -- x physical power
 
 local TURRET_RADIUS = 14
 local TURRET_INTERVAL = 0.4
-local TURRET_DAMAGE_PCT = 0.8
 local TURRET_SHOT_SPEED = 520
 local TURRET_SHOT_RADIUS = 4
 
 local EMP_RADIUS = 140
-local EMP_DAMAGE_PCT = 1.5
 local EMP_STUN = 1.5                    -- seconds; bosses recover in half
 
 local LASER_WIDTH = 28
-local LASER_DAMAGE_PCT = 8.0
 local LASER_SHOW_TIME = 0.2
 
 local BLAST_TIME = 0.25                 -- matches the blast fade in main.lua
 
-local damageEnemy, getPower             -- from main.lua
+local damageEnemy, getDamage            -- from main.lua
 local mark, lob                         -- gun.lua's Gun.mark and Gun.lobTurret, handed in
 local rockets, turretShots = {}, {}
 local turret, beam = nil, nil
 
 function Cyber.setup(deps)
-    damageEnemy, getPower = deps.damageEnemy, deps.getPower
+    damageEnemy, getDamage = deps.damageEnemy, deps.getDamage
     mark, lob = deps.mark, deps.lob
 end
 
@@ -135,7 +131,7 @@ function Cyber.castRocketBarrage(aimX, aimY)
             x = player.x, y = player.y, angle = angle,
             left = travel,      -- explodes when it has gone this far
             blast = ROCKET_BLAST * mods.area,
-            damage = getPower("attack") * ROCKET_DAMAGE_PCT * mods.damage,
+            damage = getDamage(C.DAMAGE.rocket_barrage) * mods.damage,
         })
     end
     Sfx.play("swoosh", 1.3)
@@ -144,7 +140,7 @@ end
 function Cyber.castAutoTurret()
     -- one at a time: casting again replaces it with a fresh one here
     local hp = player.maxHp * C.TURRET_HP_PCT
-    if Skills.find(player, "turret_upgrade") then hp = hp * C.TURRET_UPGRADE_HP end
+    if Skills.find(player, "turret_upgrade") then hp = hp * (1 + C.TURRET_UPGRADE_HP) end     -- increased health
     turret = { x = player.x, y = player.y, radius = TURRET_RADIUS, timer = 0, angle = 0,
                hp = hp, maxHp = hp, invuln = 0, flash = 0, isTurret = true }
 end
@@ -152,7 +148,7 @@ end
 function Cyber.castEmpBlast()
     local mods = Skills.mods(player, "emp_blast")
     local radius = EMP_RADIUS * mods.area
-    hitCircle(player.x, player.y, radius, getPower("attack") * EMP_DAMAGE_PCT * mods.damage, function(e)
+    hitCircle(player.x, player.y, radius, getDamage(C.DAMAGE.emp_blast) * mods.damage, function(e)
         e.stunTimer = e.kind == "boss" and EMP_STUN / 2 or EMP_STUN
     end)
     for i = #enemyShots, 1, -1 do
@@ -169,7 +165,7 @@ function Cyber.castRailLaser(aimX, aimY)
     local dx, dy = math.cos(angle), math.sin(angle)
     local width = LASER_WIDTH * mods.area
     local length = distance(0, 0, World.width, World.height)    -- always reaches the edge
-    local damage = getPower("attack") * LASER_DAMAGE_PCT * mods.damage
+    local damage = getDamage(C.DAMAGE.rail_laser) * mods.damage
 
     for i = #enemies, 1, -1 do
         local e = enemies[i]
@@ -228,7 +224,7 @@ local function fireTurret()
         table.insert(turretShots, {
             x = turret.x, y = turret.y,
             angle = turret.angle + (i - (count + 1) / 2) * math.rad(8),
-            damage = getPower("attack") * TURRET_DAMAGE_PCT * mods.damage,
+            damage = getDamage(C.DAMAGE.auto_turret) * mods.damage,
         })
     end
     return true

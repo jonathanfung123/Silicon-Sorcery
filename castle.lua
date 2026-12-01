@@ -67,7 +67,7 @@ local CHARACTERS = {
         id = "dwarf", name = "Dwarf", skin = "Dwarf", color = { 0.85, 0.5, 0.3 },
         weapon = "Giant Hammer",
         weaponText = "Slams a rectangle in front of you every 1.5 seconds, never faster. Heavy physical damage.",
-        classText = "Slow and sturdy, with 20 physical power. Cracks the ground and shakes it in growing quakes.",
+        classText = "Slow and sturdy, and its hammer hits hardest of all. Cracks the ground and shakes it in growing quakes.",
     },
 }
 

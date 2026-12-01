@@ -6,6 +6,8 @@ local C = require 'constants'
 local World = require 'world'
 local Controls = require 'controls'
 local Skills = require 'skills'
+local Stats = require 'stats'
+local Buffs = require 'buffs'
 local Skins = require 'skins'
 local Anim = require 'anim'
 local Levels = require 'levels'
@@ -14,7 +16,6 @@ local Sfx = require 'sfx'
 local Brawler = {}
 
 local PUNCH_TIME = 0.25             -- seconds between punches
-local PUNCH_DAMAGE_PCT = 0.9        -- x physical power
 local PUNCH_REACH = 50              -- from the player to an enemy's edge (pixels)
 local PUNCH_ARC = math.rad(80)
 local COMBO_EVERY = 3               -- every third punch is the heavy one
@@ -22,30 +23,25 @@ local COMBO_DAMAGE_MULT = 2
 local KNOCKBACK = 30                -- pixels; tanks and bosses don't budge
 local PUNCH_SHOW_TIME = 0.18
 
-local DASH_DAMAGE_PCT = 2.0
 local DASH_MARGIN = 14              -- how close the dash has to pass an enemy
 
 local LUNGE_RANGE = 200
 local LUNGE_RADIUS = 70
-local LUNGE_DAMAGE_PCT = 4.0
 local SEISMIC_RANGE = 170
 local SEISMIC_ARC = math.rad(70)
-local SEISMIC_DAMAGE_PCT = 3.0
 local SEISMIC_SLOW_MULT = 0.4       -- 60% slower
 local SEISMIC_SLOW_DURATION = 2.5
 local OVERDRIVE_TIME = 5
-local OVERDRIVE_ATTACK_SPEED = 0.6
+local OVERDRIVE_ATTACK_SPEED = 0.6  -- increased
 local OVERDRIVE_HEAL = 1            -- per punch that lands
 local SHOCKWAVE_RADIUS = 80
-local SHOCKWAVE_DAMAGE_PCT = 1.5
-local HYDRAULIC_REACH = 1.35
+local HYDRAULIC_AREA = 0.35         -- increased area of effect (reach) for punches
 local HYDRAULIC_KNOCKBACK = 2
 local PLATING_RADIUS = 90
-local PLATING_DAMAGE_PCT = 2.0
 local PLATING_COOLDOWN = 1          -- seconds between bursts
 local BLAST_TIME = 0.25             -- matches the blast fade in main.lua
 
-local damageEnemy, getPower         -- from main.lua
+local damageEnemy, getDamage        -- from main.lua
 local punch = nil                   -- the punch being shown
 local smash = nil                   -- the Final Smash being charged or shown (see below)
 local holding = nil                 -- left click is down with the meter full: { age, tap }
@@ -53,7 +49,7 @@ local retry = 0                     -- seconds until a cancelled Final Smash can
 local dashHits = {}                 -- enemies already struck by the current dash
 
 function Brawler.setup(deps)
-    damageEnemy, getPower = deps.damageEnemy, deps.getPower
+    damageEnemy, getDamage = deps.damageEnemy, deps.getDamage
 end
 
 -- Clears anything still going when a round starts
@@ -108,23 +104,22 @@ end
 --
 
 function Brawler.attackInterval()
-    local speed = player.attackSpeed + (player.overdriveTimer > 0 and OVERDRIVE_ATTACK_SPEED or 0)
-    return PUNCH_TIME / speed
+    return PUNCH_TIME / Stats.attackSpeed(player)
 end
 
 function Brawler.punch(angle)
     player.punchCount = player.punchCount + 1
     local combo = player.punchCount % COMBO_EVERY == 0
 
-    local mods = Skills.mods(player, "basic")
+    -- Hydraulic Arms: increased area for punches, added to every other increase, plus its own augments
+    local hydraulic = Skills.on(player, "hydraulic_arms") and Skills.find(player, "hydraulic_arms")
+    local mods = Skills.mods(player, "basic", hydraulic
+        and { area = HYDRAULIC_AREA + Skills.AUGMENT_AREA * hydraulic.augments.area } or nil)
     local reach = PUNCH_REACH * mods.area
     local push = KNOCKBACK
-    if Skills.on(player, "hydraulic_arms") then
-        reach = reach * HYDRAULIC_REACH * Skills.mods(player, "hydraulic_arms").area
-        push = push * HYDRAULIC_KNOCKBACK
-    end
+    if hydraulic then push = push * HYDRAULIC_KNOCKBACK end
 
-    local damage = getPower("attack") * PUNCH_DAMAGE_PCT * mods.damage
+    local damage = getDamage(C.DAMAGE.fists) * mods.damage
     local knockBack
     if combo then
         damage = damage * COMBO_DAMAGE_MULT
@@ -141,7 +136,7 @@ function Brawler.punch(angle)
     if combo and Skills.on(player, "shockwave_combo") then
         local wave = Skills.mods(player, "shockwave_combo")
         local radius = SHOCKWAVE_RADIUS * wave.area
-        hits = hits + hitEnemies(getPower("attack") * SHOCKWAVE_DAMAGE_PCT * wave.damage, 0, 2 * math.pi, radius)
+        hits = hits + hitEnemies(getDamage(C.DAMAGE.shockwave_combo) * wave.damage, 0, 2 * math.pi, radius)
         showBlast(radius, { 0.55, 0.8, 1 })
     end
     if hits > 0 and player.overdriveTimer > 0 then
@@ -164,7 +159,7 @@ end
 -- Call after each step of a dash
 function Brawler.dashStrike()
     local mods = Skills.mods(player, "basic")
-    local damage = getPower("attack") * DASH_DAMAGE_PCT * mods.damage
+    local damage = getDamage(C.DAMAGE.brawler_dash) * mods.damage
     for i = #enemies, 1, -1 do
         local e = enemies[i]
         if not dashHits[e] and distanceTo(e) < e.radius + (player.radius + DASH_MARGIN) * mods.area then
@@ -192,7 +187,7 @@ function Brawler.castPistonLunge(aimX, aimY)
     player.invulnTimer = math.max(player.invulnTimer, 0.3)
 
     local radius = LUNGE_RADIUS * mods.area
-    hitEnemies(getPower("attack") * LUNGE_DAMAGE_PCT * mods.damage, 0, 2 * math.pi, radius)
+    hitEnemies(getDamage(C.DAMAGE.piston_lunge) * mods.damage, 0, 2 * math.pi, radius)
     showBlast(radius, { 1, 0.45, 0.3 })
     Sfx.play("explosion")
 end
@@ -201,7 +196,7 @@ function Brawler.castSeismicFist(aimX, aimY)
     local mods = Skills.mods(player, "seismic_fist")
     local angle = math.atan2(aimY - player.y, aimX - player.x)
     local range = SEISMIC_RANGE * mods.area
-    hitEnemies(getPower("attack") * SEISMIC_DAMAGE_PCT * mods.damage, angle, SEISMIC_ARC, range, function(e)
+    hitEnemies(getDamage(C.DAMAGE.seismic_fist) * mods.damage, angle, SEISMIC_ARC, range, function(e)
         e.slowTimer = SEISMIC_SLOW_DURATION
         e.slowMult = SEISMIC_SLOW_MULT
     end)
@@ -582,7 +577,7 @@ end
 local function plateBurst()
     local mods = Skills.mods(player, "reactive_plating")
     local radius = PLATING_RADIUS * mods.area
-    hitEnemies(getPower("attack") * PLATING_DAMAGE_PCT * mods.damage, 0, 2 * math.pi, radius)
+    hitEnemies(getDamage(C.DAMAGE.reactive_plating) * mods.damage, 0, 2 * math.pi, radius)
     showBlast(radius, { 1, 0.85, 0.3 })
 end
 
@@ -704,5 +699,15 @@ end
 function Brawler.fresh()
     return { nil, nil, nil, 0, {} }
 end
+
+-- Overdrive (see stats.lua)
+Stats.add("attackSpeed", "increased", function(p) return (p.overdriveTimer or 0) > 0 and OVERDRIVE_ATTACK_SPEED or 0 end)
+
+Buffs.add(function(p)
+    if (p.overdriveTimer or 0) <= 0 then return nil end
+    return { { name = "Overdrive", icon = "chevrons", color = { 0.45, 0.8, 1 }, time = p.overdriveTimer,
+               text = math.floor(OVERDRIVE_ATTACK_SPEED * 100 + 0.5) .. "% increased attack speed, and each punch that lands heals "
+                   .. OVERDRIVE_HEAL .. "." } }
+end)
 
 return Brawler
