@@ -33,7 +33,18 @@ function Collide.version()
     return version
 end
 
+-- The point of a rail (a thick line from ax,ay to bx,by) nearest to (x, y)
+local function nearest(s, x, y)
+    local dx, dy = s.bx - s.ax, s.by - s.ay
+    local t = math.max(0, math.min(1, ((x - s.ax) * dx + (y - s.ay) * dy) / (dx * dx + dy * dy)))
+    return s.ax + dx * t, s.ay + dy * t
+end
+
 local function bounds(s)
+    if s.ax then
+        return math.min(s.ax, s.bx) - s.r, math.min(s.ay, s.by) - s.r,
+            math.max(s.ax, s.bx) + s.r, math.max(s.ay, s.by) + s.r
+    end
     if s.r then return s.x - s.r, s.y - s.r, s.x + s.r, s.y + s.r end
     return s.x, s.y, s.x + s.w, s.y + s.h
 end
@@ -103,7 +114,9 @@ end
 -- How far and which way a circle must move to clear a solid, or nil if clear
 local function overlap(s, x, y, r)
     if s.r then
-        local dx, dy = x - s.x, y - s.y
+        local cx, cy = s.x, s.y
+        if s.ax then cx, cy = nearest(s, x, y) end
+        local dx, dy = x - cx, y - cy
         local d = math.sqrt(dx * dx + dy * dy)
         if d >= r + s.r then return end
         if d == 0 then return 0, r + s.r end
@@ -127,11 +140,26 @@ local function overlap(s, x, y, r)
     return 0, down
 end
 
--- The first solid a circle overlaps, or nil; `skip` is a class to look past
-function Collide.at(x, y, r, skip)
+-- The first solid a circle overlaps, or nil; `skip` is a class to look past, and
+-- `overLow` passes over low things (bridge rails), which stop walkers only
+function Collide.at(x, y, r, skip, overLow)
     return near(x - r, y - r, x + r, y + r, function(s)
-        if s.class ~= skip and overlap(s, x, y, r) then return s end
+        if s.class ~= skip and not (overLow and s.low) and overlap(s, x, y, r) then return s end
     end)
+end
+
+-- Which way is away from the thorns (a vine thicket or a shut gate's hedge) a circle
+-- reaches, as a unit vector, or nil if it reaches none
+function Collide.thorns(x, y, r)
+    local awayX, awayY = 0, 0
+    near(x - r, y - r, x + r, y + r, function(s)
+        if s.class == "vine" or s.class == "gate" then
+            local dx, dy = overlap(s, x, y, r)
+            if dx then awayX, awayY = awayX + dx, awayY + dy end
+        end
+    end)
+    local d = math.sqrt(awayX * awayX + awayY * awayY)
+    if d > 0 then return awayX / d, awayY / d end
 end
 
 function Collide.free(x, y, r)
@@ -163,16 +191,26 @@ function Collide.move(x, y, tx, ty, r)
 end
 
 -- How far along the line (0 to 1) it first meets a solid grown by `pad`, and the solid.
--- `skip` is a class to look past.
-function Collide.ray(x1, y1, x2, y2, pad, skip)
+-- `skip` and `overLow` as for Collide.at.
+function Collide.ray(x1, y1, x2, y2, pad, skip, overLow)
     pad = pad or 0
     local dx, dy = x2 - x1, y2 - y1
     local best, hit
     near(math.min(x1, x2) - pad, math.min(y1, y2) - pad, math.max(x1, x2) + pad, math.max(y1, y2) + pad,
         function(s)
-            if s.class == skip then return end
+            if s.class == skip or (overLow and s.low) then return end
             local t
-            if s.r then
+            if s.ax then
+                -- where the look crosses the rail's line, give or take its thickness
+                local ex, ey = s.bx - s.ax, s.by - s.ay
+                local cross = dx * ey - dy * ex
+                if cross ~= 0 then
+                    local u = ((s.ax - x1) * ey - (s.ay - y1) * ex) / cross
+                    local v = ((s.ax - x1) * dy - (s.ay - y1) * dx) / cross
+                    local slack = (s.r + pad) / math.sqrt(ex * ex + ey * ey)
+                    if u >= 0 and u <= 1 and v >= -slack and v <= 1 + slack then t = u end
+                end
+            elseif s.r then
                 local fx, fy = x1 - s.x, y1 - s.y
                 local a, b, c = dx * dx + dy * dy, 2 * (fx * dx + fy * dy), fx * fx + fy * fy - (s.r + pad) ^ 2
                 local disc = b * b - 4 * a * c

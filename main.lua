@@ -1756,6 +1756,7 @@ local function startRound()
     Heroes.each(function() Foes.reset() end)
     enemySpawnTimer = math.huge   -- the first enemy appears right away
     Enemies.resetCrowd()
+    sim.horde.reset()
     Heroes.each(function()
         shootTimer = 0
         Warrior.reset()
@@ -2939,6 +2940,8 @@ function love.load(args)
     Golems.setup({ damageEnemy = damageEnemy, getDistance = getDistance, getPower = getPower })
     Priest.setup({ damageEnemy = damageEnemy, getPower = getPower })
     World.localHero = function() return sim.coop and sim.coop.localIndex or 1 end
+    sim.horde = require 'horde'
+    sim.hurtPlayer = hurtPlayer
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder, room = Enemies.room })
     Desert.setup({ hurtPlayer = hurtPlayer })
     Foes.setup({ hurtPlayer = hurtPlayer })
@@ -3611,6 +3614,20 @@ function sim.heroMove(dt)
     player.walkX, player.walkY = moveX * moveSpeed, moveY * moveSpeed
 end
 
+-- Thorns prick a hero who is up against them and throw them back, but not once the way
+-- onward is open
+function sim.thorns(dt)
+    player.thornTimer = math.max(0, (player.thornTimer or 0) - dt)
+    if player.thornTimer > 0 or player.invulnTimer > 0 or Portal.isOpen() then return end
+    local awayX, awayY = World.pricked(player, C.THORN_REACH)
+    if not awayX then return end
+    player.thornTimer = C.THORN_INTERVAL
+    sim.knock.shove(player, player.x - awayX, player.y - awayY, C.THORN_KNOCKBACK)
+    player.dashing = false          -- a dash into them ends there
+    player.lastHurtBy = nil         -- no monster's doing
+    sim.hurtPlayer(C.THORN_DAMAGE, 1)
+end
+
 -- One hero's golems, beams and attacks
 function sim.heroAttacks(dt)
     local mouseX, mouseY = Controls.aim()
@@ -3709,9 +3726,11 @@ function sim.stepGame(dt, frames)
 
     Pickups.update(dt)
  
-    -- Spawn the rest of this wave
+    -- Spawn the rest of this wave: all over a walled map, or in from the sides of a screen
     enemySpawnTimer = enemySpawnTimer + dt
-    if toSpawn > 0 and Enemies.waveReady(spawnQueue[#spawnQueue] or "grunt", enemySpawnTimer) then
+    if World.big then
+        sim.horde.update(dt)
+    elseif toSpawn > 0 and Enemies.waveReady(spawnQueue[#spawnQueue] or "grunt", enemySpawnTimer) then
         enemySpawnTimer = 0
         toSpawn = toSpawn - 1
  
@@ -3723,9 +3742,7 @@ function sim.stepGame(dt, frames)
         local enemyType = C.ENEMY_TYPES[kind]
         local margin = 14 + enemyType.radius   -- far enough out that big enemies don't pop into view
  
-        if World.big then       -- on open ground just out of sight
-            spawnX, spawnY = World.spawnPoint(enemyType.radius)
-        elseif side == 1 then   -- Top (a boss never comes this way: see bossentrance.lua)
+        if side == 1 then   -- Top (a boss never comes this way: see bossentrance.lua)
             spawnX = math.random(0, screenWidth)
             spawnY = -margin
         elseif side == 2 then   -- Bottom
@@ -3762,12 +3779,15 @@ function sim.stepGame(dt, frames)
         end
 
         e.lure = Cyber.lure(e)         -- the Gunslinger's turret draws monsters near it
+        if e.lure then e.asleep = false end
         local knocked = sim.knock.slide(e, dt)
         local stunned = (e.stunTimer or 0) > 0
         if stunned then
             e.stunTimer = e.stunTimer - dt      -- EMP Blast: neither moves nor attacks
         elseif knocked then
             -- sliding back from a blow
+        elseif e.asleep then
+            sim.horde.wander(e, dt)     -- no one in view yet (see horde.lua)
         elseif e.kind == "worm" then
             -- rooted where it came up
         elseif Melee.holds(e) then
@@ -3803,12 +3823,14 @@ function sim.stepGame(dt, frames)
     Heroes.use(1)
     Enemies.separate()
     World.settle()
+    Heroes.standing(function() sim.thorns(dt) end)
  
     -- Punches, and bats touching
     Melee.update(dt, hurtPlayer)
     for _, e in ipairs(enemies) do
         Heroes.target(e.x, e.y)
-        Anim.update(e, dt, e.lure and e.lure.x or player.x)
+        -- one that is only strolling looks where it is going
+        Anim.update(e, dt, e.asleep and (e.goalX or e.x) or e.lure and e.lure.x or player.x)
     end
     Heroes.use(1)
     Heroes.standing(function() Anim.update(player, dt, (Controls.aim())) end)
@@ -4705,6 +4727,7 @@ function sim.drawStanding()
     for _, e in ipairs(enemies) do
         list[#list + 1] = { y = e.y + e.radius, what = e, draw = sim.drawEnemy }
     end
+    sim.horde.standing(list, sim.drawBody)
     Depth.draw(list)
 end
 
@@ -4937,6 +4960,7 @@ local function drawScreen()
         Desert.drawGround()
         Desert.drawBombs()
         Foes.drawGround()
+        sim.horde.drawGround()  -- summoning circles
         sim.drawStanding()      -- heroes, monsters, walls and trees, farther ones first
     else
         Heroes.each(sim.drawHero)

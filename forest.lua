@@ -34,6 +34,7 @@ local land                      -- the generated grid and areas, for this seed
 local things                    -- what stands in it: walls, vines, trees, gates
 local images, wallArt = {}, {}
 local art = {}                  -- area number -> its painted pictures
+local underfoot = {}            -- area number -> what the ground is, pixel by pixel
 local waterShader, windShader
 
 -- A run's forest comes from its seed. Setting a new one throws the old land away.
@@ -66,11 +67,70 @@ function Forest.areaAt(x)
     return Generate.AREAS
 end
 
+--
+-- Bridges: a deck that bows upward across its cells, a little wider than they are, with a
+-- rail along each side that nobody can walk through (shots and sight pass over)
+--
+
+local BOW = 15              -- how far the middle of the deck rises from its ends
+local WIDER = 11            -- how far the deck reaches past its cells, above and below
+local RAIL, RAIL_STEP = 4, 32     -- its thickness each side, and the length of its pieces
+
+-- Each bridge as one rectangle of map pixels: joined bridge cells
+local function spans(L)
+    if L.bridges then return L.bridges end
+    L.bridges = {}
+    local seen = {}
+    for row = 0, ROWS - 1 do
+        for col = 0, L.cols - 1 do
+            if Generate.at(L, col, row) == "bridge" and not seen[row * 1000 + col] then
+                local queue, head = { { col, row } }, 1
+                local c1, c2, r1, r2 = col, col, row, row
+                seen[row * 1000 + col] = true
+                while queue[head] do
+                    local c, r = queue[head][1], queue[head][2]
+                    head = head + 1
+                    c1, c2, r1, r2 = math.min(c1, c), math.max(c2, c), math.min(r1, r), math.max(r2, r)
+                    for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+                        local x, y = c + d[1], r + d[2]
+                        if Generate.at(L, x, y) == "bridge" and not seen[y * 1000 + x] then
+                            seen[y * 1000 + x] = true
+                            queue[#queue + 1] = { x, y }
+                        end
+                    end
+                end
+                table.insert(L.bridges, { x1 = c1 * CELL, x2 = (c2 + 1) * CELL, top = r1 * CELL, bottom = (r2 + 1) * CELL })
+            end
+        end
+    end
+    return L.bridges
+end
+
+-- The deck's two edges at a point across a bridge
+local function edges(b, x)
+    local rise = BOW * math.sin(math.pi * math.max(0, math.min(1, (x - b.x1) / (b.x2 - b.x1))))
+    return b.top - WIDER - rise, b.bottom + WIDER - rise
+end
+
+local function onDeck(x, y)
+    for _, b in ipairs(spans(ensureLand())) do
+        if x >= b.x1 and x < b.x2 then
+            local top, bottom = edges(b, x)
+            if y >= top and y <= bottom then return true end
+        end
+    end
+    return false
+end
+
 local function cell(x, y)
     return Generate.at(ensureLand(), math.floor(x / CELL), math.floor(y / CELL))
 end
 
-local function isWater(x, y) return cell(x, y) == "water" end
+-- Water to wade in: not on a bridge's deck, but under one where its curve leaves a gap
+local function isWater(x, y)
+    local kind = cell(x, y)
+    return (kind == "water" or kind == "bridge") and not onDeck(x, y)
+end
 local function heightAt(x, y)
     local _, high = cell(x, y)
     return high
@@ -216,6 +276,67 @@ local function arrange(L)
     return t
 end
 
+-- How far a hill's drawn edge of earth reaches out from its high ground: its sides and
+-- back, and the face seen from the front (see the terrain shaders below)
+local LEDGE, FACE = 12, 52
+
+-- Rectangles run together where they line up: `a`, `b` the side they must share, and
+-- `from`, `to` the way they join
+local function join(list, a, b, from, to)
+    table.sort(list, function(p, q)
+        if p[a] ~= q[a] then return p[a] < q[a] end
+        if p[b] ~= q[b] then return p[b] < q[b] end
+        return p[from] < q[from]
+    end)
+    local out = {}
+    for _, r in ipairs(list) do
+        local last = out[#out]
+        if last and last[a] == r[a] and last[b] == r[b] and r[from] <= last[to] then
+            last[to] = math.max(last[to], r[to])
+        else
+            out[#out + 1] = r
+        end
+    end
+    return out
+end
+
+-- What a hill's edge blocks: only as much of each cliff cell as the drawing covers, so
+-- heroes can walk right up to it
+local function cliffs(L)
+    local list = {}
+    for row = 0, ROWS - 1 do
+        for col = 0, L.cols - 1 do
+            if Generate.at(L, col, row) == "cliff" then
+                local own = {}
+                for dr = -2, 1 do
+                    for dc = -1, 1 do
+                        local _, high = Generate.at(L, col + dc, row + dr)
+                        if high == 1 then
+                            local x, y = (col + dc) * CELL, (row + dr) * CELL
+                            local r = { x1 = math.max(col * CELL, x - LEDGE), x2 = math.min((col + 1) * CELL, x + CELL + LEDGE),
+                                        y1 = math.max(row * CELL, y - LEDGE), y2 = math.min((row + 1) * CELL, y + CELL + FACE) }
+                            if r.x1 < r.x2 and r.y1 < r.y2 then own[#own + 1] = r end
+                        end
+                    end
+                end
+                -- leave out any that another covers already
+                for i, r in ipairs(own) do
+                    local covered = false
+                    for j, o in ipairs(own) do
+                        if i ~= j and not o.dropped and o.x1 <= r.x1 and o.x2 >= r.x2 and o.y1 <= r.y1 and o.y2 >= r.y2 then
+                            covered = true
+                        end
+                    end
+                    r.dropped = covered
+                    if not covered then list[#list + 1] = r end
+                end
+            end
+        end
+    end
+    list = join(list, "x1", "x2", "y1", "y2")
+    return join(list, "y1", "y2", "x1", "x2")
+end
+
 local standingWalls, standingVines, gateSolids = {}, {}, {}
 
 -- Fresh solids: at the start of every round, so cut vines have grown back and every
@@ -227,9 +348,9 @@ function Forest.build()
     runs(L, "void", function(c, r, w, h)
         Collide.add({ class = "wood", x = c * CELL, y = r * CELL, w = w * CELL, h = h * CELL })
     end)
-    runs(L, "cliff", function(c, r, w, h)
-        Collide.add({ class = "cliff", x = c * CELL, y = r * CELL, w = w * CELL, h = h * CELL })
-    end)
+    for _, c in ipairs(cliffs(L)) do
+        Collide.add({ class = "cliff", x = c.x1, y = c.y1, w = c.x2 - c.x1, h = c.y2 - c.y1 })
+    end
     for _, w in ipairs(things.walls) do
         standingWalls[#standingWalls + 1] = Collide.add({ class = "wall", x = w.x, y = w.y, w = w.w, h = w.h })
     end
@@ -241,6 +362,16 @@ function Forest.build()
     end
     for i, g in ipairs(things.gates) do
         gateSolids[i] = Collide.add({ class = "gate", x = g.x, y = g.y, w = g.w, h = g.h })
+    end
+    for _, b in ipairs(spans(L)) do
+        local steps = math.ceil((b.x2 - b.x1) / RAIL_STEP)
+        for i = 1, steps do
+            local from, to = b.x1 + (b.x2 - b.x1) * (i - 1) / steps, b.x1 + (b.x2 - b.x1) * i / steps
+            local top1, bottom1 = edges(b, from)
+            local top2, bottom2 = edges(b, to)
+            Collide.add({ class = "rail", low = true, r = RAIL, ax = from, ay = top1, bx = to, by = top2 })
+            Collide.add({ class = "rail", low = true, r = RAIL, ax = from, ay = bottom1, bx = to, by = bottom2 })
+        end
     end
     Collide.setGround(isWater, heightAt)
 end
@@ -264,7 +395,7 @@ end
 local function picture(name)
     if not images[name] then
         images[name] = love.graphics.newImage("sprites/forest/" .. name .. ".png")
-        images[name]:setFilter("linear", "linear")
+        images[name]:setFilter(name == "plants" and "nearest" or "linear", name == "plants" and "nearest" or "linear")
     end
     return images[name]
 end
@@ -397,10 +528,10 @@ local TEETH = { 2, 3, 4, 3, 2, 4, 5, 3 }
 -- The ground's colors: few and flat, so it reads calm under the fighting
 local INK = {
     grass     = { 114, 178, 142 },
-    patch     = { 105, 170, 139 },
+    patch     = { 99, 163, 135 },
     shade     = { 92, 154, 126 },       -- under a ledge
     high      = { 123, 187, 147 },      -- grass on raised land
-    highPatch = { 115, 180, 144 },
+    highPatch = { 110, 174, 140 },
     blade     = { 88, 152, 122 },
     bladeLit  = { 146, 205, 160 },
     rim       = { 136, 198, 154 },       -- the lit brink of raised grass
@@ -415,20 +546,27 @@ local INK = {
     bank      = { 150, 134, 98 },
 }
 
--- Little marks in the grass, one letter to each 2 pixel square: d dark, l light
+-- Faint clumps of leaves painted into the ground: l pale, d the shadow at the root
 local TUFTS = {
-    { "d...d",
-      "dd.dd",
-      ".ddd." },
-    { "..l....",
-      "l.ld.l.",
-      "ld.d.ld",
-      ".ddddd." },
-    { ".ll...",
-      "lldd..",
-      ".d..ll",
-      "...lld",
-      "....d." },
+    { "....ll.....",
+      "....ll.....",
+      "ll..lld..ll",
+      "lld.lld.lld",
+      ".lld.ld.ld.",
+      ".llddldlld.",
+      "..ddddddd..",
+      "...ddddd..." },
+    { "ll.....ll",
+      "lld...lld",
+      ".lld.lld.",
+      ".llddldd.",
+      "..ddddd..",
+      "...ddd..." },
+    { "..ll...",
+      "..ll.ll",
+      "ll.lldd",
+      "llddld.",
+      ".dddd.." },
 }
 
 -- The ground is painted by the graphics card, at one pixel to each 2 on the map: the
@@ -448,6 +586,12 @@ local NOISE = [[
         f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
                    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+    // -1, 0 or 1: darker and lighter flecks, in short sideways dashes
+    number grain(vec2 g) {
+        vec2 i = floor(vec2((g.x + floor(g.y / 2.0) * 3.0) / 3.0, g.y / 2.0));
+        number h = hash(i * 1.31 + 5.0);
+        return h < 0.13 ? -1.0 : h > 0.89 ? 1.0 : 0.0;
     }
 ]]
 
@@ -492,9 +636,13 @@ local SORT = NOISE .. [[
                 vec2 g = vec2(p.x + left, p.y);
                 number reach = 18.0 + noise(g / 45.0) * 28.0 + noise(g / 11.0) * 12.0;
                 if (cellAt(p).b * 255.0 < reach) kind = 1.0;
+                if (noise(g / vec2(46.0, 34.0) + 17.0) + noise(g / 16.0) * 0.16 > 0.83) kind = 1.0;
             }
         }
-        return vec4(kind / 3.0, 0.0, 0.0, 1.0);
+        // green marks the darker grass
+        vec2 q = vec2(p.x + left, p.y);
+        number dark = noise(q / vec2(36.0, 27.0)) + noise(q / 13.0) * 0.18 > 0.76 ? 1.0 : 0.0;
+        return vec4(kind / 3.0, dark, 0.0, 1.0);
     }
 ]]
 
@@ -534,6 +682,7 @@ local SHADE = NOISE .. [[
     }
 
     bool open(vec2 p) { return kindAt(p) < 2.0; }
+    bool darker(vec2 p) { return Texel(sorted, (p + vec2(]] .. PAD .. [[.0)) / size).g > 0.5; }
 
     vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
         vec2 p = floor(screen) + 0.5;
@@ -541,14 +690,29 @@ local SHADE = NOISE .. [[
         number kind = kindAt(p);
         // scallops along an edge, whichever way it runs
         number tooth = teeth(floor((g.x + g.y) / 2.0));
-        bool patched = noise(g / vec2(23.0, 17.0)) > 0.74;
+        bool patched = darker(p);
+        // how far inside the darker grass, up to 8
+        number inside = 8.0;
+        if (patched) {
+            for (int y = -7; y <= 7; y++) {
+                for (int x = -7; x <= 7; x++) {
+                    vec2 o = vec2(float(x), float(y));
+                    if (!darker(p + o)) inside = min(inside, length(o));
+                }
+            }
+        }
+        // the path's ragged fringe
+        number ragged = teeth(floor((g.x + g.y) / 3.0)) + floor(noise(g / 3.5) * 5.0) - 3.0;
+        bool brim = patched && inside <= ragged - 1.0;                   // grass reaching in
+        bool line = patched && !brim && inside <= ragged + 1.0;      // its shadow
+        number fleck = grain(g);
         vec3 c;
         if (kind == 3.0) {
             number d = depth(p, 3.0);
             if (d <= 1.0) c = edge;
             else if (d <= tooth) c = blade;
             else if (d <= tooth + 1.5) c = rim;
-            else c = patched ? highPatch : high;
+            else c = (line ? blade : patched && !brim ? highPatch : high) + fleck * 0.022;
         } else if (kind == 2.0) {
             number d = 8.0;             // to the grass on top
             for (int y = -4; y <= 4; y++) {
@@ -574,21 +738,36 @@ local SHADE = NOISE .. [[
         } else if (kind == 1.0) {
             number d = depth(p, 1.0);
             number jag = teeth(floor((g.x + g.y) / 3.0)) + floor(noise(g / 3.5) * 5.0) - 3.0;
-            if (d >= 8.0) c = noise(g / vec2(15.0, 11.0) + 40.0) > 0.7 ? pathPatch : path;   // well inside
+            if (d >= 8.0) c = (noise(g / vec2(15.0, 11.0) + 40.0) > 0.7 ? pathPatch : path) + fleck * 0.028;   // well inside
             else if (d <= jag) c = grass;
             else if (d <= jag + 1.0) c = blade;
             else if (d <= jag + 2.5) c = pathShade;
             else c = noise(g / vec2(15.0, 11.0) + 40.0) > 0.7 ? pathPatch : path;
+            if (c == path || c == pathPatch) c += fleck * 0.028;
         } else {
             // the shadow a ledge throws to the south and east
             if (kindAt(p - vec2(0.0, 4.0)) >= 2.0 || kindAt(p - vec2(3.0, 2.0)) >= 2.0) c = shade;
-            else c = patched ? patchInk : grass;
+            else c = (line ? blade * 0.85 + patchInk * 0.15 : patched && !brim ? patchInk : grass) + fleck * 0.022;
         }
         return vec4(c, 1.0);
     }
 ]]
 
 local sortShader, shadeShader
+
+-- The color of the ground at a point of an area (map pixels), or nil where no grass
+-- grows. `kinds` is the sorted picture: red the kind of ground, green the darker grass.
+local function groundInk(kinds, x, y)
+    local w, h = kinds:getDimensions()
+    local r, g = kinds:getPixel(math.max(0, math.min(w - 1, math.floor(x / 2) + PAD)),
+                                math.max(0, math.min(h - 1, math.floor(y / 2) + PAD)))
+    local kind, dark = math.floor(r * 3 + 0.5), g > 0.5
+    if kind == 0 then return dark and INK.patch or INK.grass end
+    if kind == 3 then return dark and INK.highPatch or INK.high end
+end
+
+-- Sets the color to a lighter or darker shade of an ink
+local function shadeOf(ink, by) rgb(ink[1] * by, ink[2] * by, ink[3] * by) end
 
 local function paintTerrain(a)
     sortShader = sortShader or love.graphics.newShader(SORT)
@@ -629,13 +808,14 @@ local function paintTerrain(a)
 
     -- the earthen bank round the water (drawn live over it, see paintWater), and tufts
     local kinds = sorted:newImageData()
+    underfoot[a.index] = kinds
     local function kindOf(x, y) return math.floor(kinds:getPixel(x + PAD, y + PAD) * 3 + 0.5) end
     local previous = love.graphics.getCanvas()
     love.graphics.push("all")
     love.graphics.reset()
     love.graphics.setCanvas(terrain)
-    local function dot(x, y, ink, size)
-        rgb(ink[1], ink[2], ink[3])
+    local function dot(x, y, ink, size, by)
+        shadeOf(ink, by or 1)
         love.graphics.rectangle("fill", x, y, size or 1, size or 1)
     end
     shoreBlocks(a, function(x, y)
@@ -654,12 +834,13 @@ local function paintTerrain(a)
                     for _, o in ipairs({ { -7, -7 }, { 12, -7 }, { -7, 11 }, { 12, 11 } }) do
                         fits = fits and kindOf(x + o[1], y + o[2]) == on
                     end
-                    if fits and (on == 0 or on == 3) then
+                    local ground = groundInk(kinds, x * 2, y * 2)
+                    if fits and ground then
                         for row, line in ipairs(tuft) do
                             for col = 1, #line do
                                 local mark = line:sub(col, col)
-                                if mark == "d" then dot(x + col - 1, y + row - 1, INK.blade)
-                                elseif mark == "l" then dot(x + col - 1, y + row - 1, INK.bladeLit) end
+                                if mark == "d" then dot(x + col - 1, y + row - 1, ground, 1, 0.9)
+                                elseif mark == "l" then dot(x + col - 1, y + row - 1, ground, 1, 1.12) end
                             end
                         end
                     end
@@ -731,30 +912,161 @@ local function paintWater(a)
     return image
 end
 
--- Plank bridges, with a rail along each side
-local function paintBridges(a, rng)
-    cells(a, function(c, r, kind)
-        if kind ~= "bridge" then return end
-        local x, y = c * CELL, r * CELL
-        love.graphics.setColor(0, 0, 0, 0.3)
-        love.graphics.rectangle("fill", x, y + 8, CELL, CELL)
-        for i = 0, 3 do
-            local k = rng:random(-12, 12)
-            rgb(166 + k, 120 + k, 70 + k) love.graphics.rectangle("fill", x + i * 8, y, 7, CELL)
-            rgb(92, 62, 36) love.graphics.rectangle("fill", x + i * 8 + 7, y, 1, CELL)
+-- A rugged footbridge: uneven weathered planks laid round the curve, on two rough
+-- beams, with crooked posts and sagging rope along each side. Painted at one pixel to
+-- each 2 on the map, following the same curve the rails stand on.
+local PAD = 20                          -- map pixels of room round the deck
+local WOODS = { { 150, 108, 66 }, { 134, 96, 58 }, { 164, 122, 76 }, { 142, 108, 74 }, { 122, 88, 56 } }
+local BARK = { 66, 44, 28 }
+
+local function paintBridge(b, rng)
+    local left, top = b.x1 - PAD, b.top - WIDER - BOW - PAD
+    local W = math.floor((b.x2 - b.x1 + PAD * 2) / 2)
+    local H = math.floor((b.bottom - b.top + WIDER * 2 + BOW + PAD * 2) / 2)
+    local data = love.image.newImageData(W, H)
+    local function set(x, y, ink, alpha)
+        if x >= 0 and y >= 0 and x < W and y < H then
+            data:setPixel(x, y, ink[1] / 255, ink[2] / 255, ink[3] / 255, alpha or 1)
         end
-    end)
-    cells(a, function(c, r, kind)
-        if kind ~= "bridge" then return end
-        local x, y = c * CELL, r * CELL
-        for _, side in ipairs({ { -1, y - 2 }, { 1, y + CELL - 6 } }) do
-            if kindAt(a, c, r + side[1]) ~= "bridge" then
-                rgb(104, 70, 40) love.graphics.rectangle("fill", x, side[2], CELL, 8)
-                rgb(186, 142, 86) love.graphics.rectangle("fill", x, side[2], CELL, 3)
-                rgb(70, 46, 28) love.graphics.rectangle("fill", x + 12, side[2] - 4, 8, 14)
+    end
+    local function tint(ink, k) return { math.min(255, ink[1] + k), math.min(255, ink[2] + k), math.min(255, ink[3] + k * 0.6) } end
+    local first, last = PAD / 2, W - PAD / 2 - 1       -- the deck's ends, in art pixels
+    -- the deck's edges down an art column
+    local function span(x)
+        local up, down = edges(b, left + x * 2 + 1)
+        return math.floor((up - top) / 2 + 0.5), math.floor((down - top) / 2 + 0.5)
+    end
+
+    for x = first, last do                              -- the shadow on the water
+        local up, down = span(x)
+        for y = up + 5, down + 6 do set(x, y, { 8, 24, 40 }, 0.3) end
+    end
+
+    -- planks: each its own width, wood, length and lean
+    local at = first
+    while at <= last do
+        local wide = math.min(rng:random(5, 8), last - at + 1)
+        if last - at - wide < 3 then wide = last - at + 1 end
+        -- the crest catches the light and the ends fall away into shade
+        local height = math.sin(math.pi * (at - first + wide / 2) / (last - first + 1))
+        local wood = tint(WOODS[rng:random(#WOODS)], rng:random(-8, 8) + height * 30 - 18)
+        local lean = (rng:random() - 0.5) * 0.09
+        local upper, lower = rng:random(-2, 2), rng:random(-2, 2)
+        local up, down = span(math.min(last, at + math.floor(wide / 2)))
+        up, down = up + upper, down + lower
+        local middle = (up + down) / 2
+        local grain = { rng:random(1, math.max(1, wide - 2)), rng:random(1, math.max(1, wide - 2)) }
+        local from, long = rng:random(up, down), rng:random(8, 22)
+        local knotX, knotY = rng:random(1, math.max(1, wide - 3)), rng:random(up + 8, down - 8)
+        local knot = rng:random() < 0.35
+        for y = up, down do
+            local slide = math.floor((y - middle) * lean + 0.5)
+            local ragged = (y == up or y == down) and 1 or 0
+            for i = ragged, wide - 1 - ragged do
+                local ink = wood
+                if i == 0 then ink = tint(wood, 20)
+                elseif i == wide - 1 then ink = BARK                          -- the gap to the next
+                elseif y <= up + 1 or y >= down - 1 then ink = tint(wood, -34)    -- the cut ends
+                elseif i == grain[1] and y >= from and y < from + long then ink = tint(wood, -22)
+                elseif i == grain[2] and (y * 3 + at) % 17 < 5 then ink = tint(wood, -16)
+                elseif rng:random() < 0.06 then ink = tint(wood, rng:random() < 0.5 and -14 or 12)
+                end
+                set(at + i + slide, y, ink)
             end
         end
-    end)
+        if knot then
+            local slide = math.floor((knotY - middle) * lean + 0.5)
+            for _, d in ipairs({ { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }) do
+                set(at + knotX + d[1] + slide, knotY + d[2], tint(wood, -46))
+            end
+        end
+        if wide > 3 then                                  -- iron nails over the beams
+            for _, y in ipairs({ up + 4, down - 4 }) do
+                local x = at + math.floor(wide / 2) + math.floor((y - middle) * lean + 0.5) - 1
+                set(x, y, { 52, 46, 44 })
+                set(x, y - 1, { 196, 184, 164 })
+            end
+        end
+        if rng:random() < 0.18 then                       -- a split from one end
+            local x, y, step = at + rng:random(1, math.max(1, wide - 2)), up, 1
+            if rng:random() < 0.5 then y, step = down, -1 end
+            for k = 0, rng:random(4, 9) do set(x + math.floor(k / 4), y + k * step, BARK) end
+        end
+        if rng:random() < 0.14 then                       -- moss
+            local x, y = at + rng:random(0, wide - 1), rng:random() < 0.5 and up + 2 or down - 3
+            for _ = 1, 9 do
+                set(x + rng:random(-2, 2), y + rng:random(-1, 2), rng:random() < 0.5 and INK.blade or INK.rim)
+            end
+        end
+        at = at + wide
+    end
+
+    -- the rails: posts of uneven height with rope hanging slack between them
+    for side = 1, 2 do
+        local posts, x = {}, first
+        while x < last - 8 do
+            posts[#posts + 1] = x
+            x = x + rng:random(15, 21)
+        end
+        if last - posts[#posts] < 10 then posts[#posts] = last - 1 else posts[#posts + 1] = last - 1 end
+        local tops = {}
+        for i, px in ipairs(posts) do
+            local ends = i == 1 or i == #posts
+            local foot = select(side, span(px)) + 2
+            tops[i] = foot - (ends and 12 or rng:random(8, 10))
+        end
+        for x = first, last do                            -- the rough beam along the edge
+            local y = select(side, span(x))
+            local rough = (x * 7 + side * 3) % 11 < 2 and 1 or 0
+            set(x, y - 2 + rough, BARK)
+            set(x, y - 1 + rough, { 150, 106, 62 })
+            set(x, y, { 112, 76, 46 })
+            set(x, y + 1, { 94, 62, 38 })
+            set(x, y + 2, BARK)
+        end
+        for i = 1, #posts - 1 do
+            local x1, x2 = posts[i], posts[i + 1]
+            local sag = rng:random(2, 4)
+            for x = x1, x2 do
+                local t = (x - x1) / (x2 - x1)
+                local y = math.floor(tops[i] + (tops[i + 1] - tops[i]) * t + math.sin(math.pi * t) * sag + 2.5)
+                set(x, y, (x % 3 == 0) and { 150, 122, 78 } or { 198, 170, 116 })
+                set(x, y + 1, { 104, 80, 50 })
+            end
+        end
+        for i, px in ipairs(posts) do
+            local foot = select(side, span(px)) + 2
+            local half = (i == 1 or i == #posts) and 2 or 1
+            local lean = rng:random(-1, 1)
+            for y = tops[i], foot do
+                local slide = math.floor(lean * (foot - y) / 8 + 0.5)
+                for d = -half - 1, half + 1 do
+                    local edge = d == -half - 1 or d == half + 1 or y == foot
+                    set(px + d + slide, y, edge and BARK or d < 0 and { 170, 124, 74 } or { 120, 82, 48 })
+                end
+            end
+            local slide = math.floor(lean * (foot - tops[i]) / 8 + 0.5)
+            for d = -half, half do
+                set(px + d + slide, tops[i] - 1, BARK)
+                set(px + d + slide, tops[i], { 196, 154, 100 })
+            end
+        end
+    end
+
+    local image = love.graphics.newImage(data)
+    image:setFilter("nearest", "nearest")
+    return image, left, top
+end
+
+local function paintBridges(a, rng)
+    for _, b in ipairs(spans(ensureLand())) do
+        if b.x1 >= a.left and b.x1 < a.right then
+            local own = { x1 = b.x1, x2 = b.x2, top = b.top, bottom = b.bottom }
+            local image, left, top = paintBridge(own, rng)
+            love.graphics.setColor(1, 1, 1, 1)
+            love.graphics.draw(image, left - a.left, top, 0, 2, 2)
+        end
+    end
 end
 
 -- One wind for everything: a long gust rolling across the map with a flutter on it.
@@ -763,45 +1075,57 @@ local function wind(x, y, time)
     return math.sin(time * 1.5 - x * 0.011 - y * 0.005) * 0.75 + math.sin(time * 3.4 - x * 0.031 + y * 0.017) * 0.25
 end
 
--- Bends each plant from its root: the higher the point, the further it moves
+-- Bends each blade from its root: the higher the point, the further it moves. Root is
+-- the blade's own foot, its own place in the swing and how much it gives (0 or 1).
+-- A stir is where someone has just walked: its place and how strong it still is.
+local STIRS = 16
 local BEND = [[
+    attribute vec4 Root;
     extern number time;
+    extern number reach;
+    extern number rustle;
+    extern vec4 stirs[16];
     vec4 position(mat4 projection, vec4 vertex) {
-        float gust = sin(time * 1.5 - vertex.x * 0.011 - vertex.y * 0.005) * 0.75
-                   + sin(time * 3.4 - vertex.x * 0.031 + vertex.y * 0.017) * 0.25;
-        float up = 1.0 - VertexTexCoord.y;
-        vertex.x += gust * up * up * 7.0;
+        float own = Root.z * 6.2832;
+        float gust = sin(time * 1.5 - Root.x * 0.011 - Root.y * 0.005 + Root.z * 2.0) * 0.6
+                   + sin(time * (2.2 + Root.z * 1.6) + own) * 0.4;
+        float shove = 0.0, away = 0.0;
+        for (int i = 0; i < 16; i++) {
+            vec2 off = Root.xy - stirs[i].xy;
+            float near = stirs[i].z * (1.0 - smoothstep(10.0, 30.0, length(off * vec2(1.0, 1.4))));
+            if (near > shove) {
+                shove = near;
+                away = clamp(off.x / 10.0, -1.0, 1.0);
+            }
+        }
+        float up = (1.0 - VertexTexCoord.y) * Root.w;
+        float shake = sin(time * (15.0 + Root.z * 6.0) + own);
+        vertex.x += up * up * (gust * reach + shove * rustle * (away * 4.0 + shake * 4.0));
         return projection * vertex;
     }
 ]]
 
-local PLANT_W, PLANT_H, KINDS = 8, 12, 6        -- plants.png: 2 grasses, reeds, 3 flowers
-
--- The small plants' picture, with the leaves and stems of grass and flowers recolored
--- to sit quietly on the ground
-local function plantPicture()
-    if not images.plantsSoft then
-        local data = love.image.newImageData("sprites/forest/plants.png")
-        data:mapPixel(function(_, _, r, g, b, alpha)
-            if g > r and g > b then
-                local ink = g > 0.55 and INK.bladeLit or g > 0.35 and INK.blade or INK.edge
-                return ink[1] / 255, ink[2] / 255, ink[3] / 255, alpha
-            end
-            return r, g, b, alpha
-        end)
-        images.plantsSoft = love.graphics.newImage(data)
-        images.plantsSoft:setFilter("linear", "linear")
-    end
-    return images.plantsSoft
-end
+local PLANT_W, PLANT_H = 16, 20
+-- plants.png: each blade of the 2 grasses and the reeds is a frame of its own, followed
+-- by the foot they share; then 3 blossoms. For each kind of plant, its first frame and
+-- where each blade is rooted across it (false: the foot, which stays still).
+local PLANTS = {
+    { first = 0, 5, 7, 8, false },
+    { first = 4, 5, 8, false },
+    { first = 7, 4, 6, 8, 9, false },
+    { first = 12, 8 }, { first = 13, 8 }, { first = 14, 8 },
+}
+local FRAMES = 15
 
 -- Strews an area's small plants: grass nearly everywhere, flowers in patches, reeds by
 -- the water, none on the path, the stairs or in the water. Looks only.
 local function sow(a, image)
     local rng = love.math.newRandomGenerator(seed % 2147483, 100 + a.index)
-    local batch = love.graphics.newSpriteBatch(image, 2000, "static")
+    local batch = love.graphics.newSpriteBatch(image, 4000, "static")
+    local flowers = love.graphics.newSpriteBatch(image, 500, "static")
+    local roots = { [batch] = {}, [flowers] = {} }     -- Root, for each corner of each sprite
     local quads = {}
-    for i = 0, KINDS - 1 do
+    for i = 0, FRAMES - 1 do
         quads[i + 1] = love.graphics.newQuad(i * PLANT_W, 0, PLANT_W, PLANT_H, image:getDimensions())
     end
     local function grows(x, y)
@@ -828,8 +1152,44 @@ local function sow(a, image)
         if bank and rng:random() < 0.4 then plant(3, c * CELL + rng:random(6, 26), r * CELL + rng:random(16, 30)) end
     end)
     table.sort(list, function(a, b) return a.y < b.y end)       -- nearer ones over farther
-    for _, p in ipairs(list) do batch:add(quads[p.kind], p.x, p.y, 0, 2, 2, PLANT_W / 2, PLANT_H) end
-    return batch
+    for _, p in ipairs(list) do
+        local into = p.kind >= 4 and flowers or batch
+        local ink = groundInk(underfoot[a.index], p.x, p.y - 2)
+        if p.kind >= 4 then
+            into:setColor(1, 1, 1, 1)
+        else
+            -- none hanging over onto the dirt
+            for _, dx in ipairs({ -12, 0, 12 }) do
+                for _, dy in ipairs({ -2, -16, -28 }) do
+                    if not groundInk(underfoot[a.index], p.x + dx, p.y + dy) then ink = nil end
+                end
+            end
+            ink = ink or (p.kind == 3 and INK.grass)        -- reeds stand on the banks
+            if ink then
+                into:setColor(ink[1] * 1.18 / 255, ink[2] * 1.18 / 255, ink[3] * 1.18 / 255, 1)
+            end
+        end
+        -- none poking up through a bridge
+        local covered = onDeck(a.left + p.x, p.y) or onDeck(a.left + p.x, p.y - 16) or onDeck(a.left + p.x, p.y - 32)
+            or onDeck(a.left + p.x - 12, p.y - 8) or onDeck(a.left + p.x + 12, p.y - 8)
+        if not covered and (p.kind >= 4 or ink) then
+            local plant = PLANTS[p.kind]
+            for k, root in ipairs(plant) do
+                into:add(quads[plant.first + k], p.x, p.y, 0, 2, 2, PLANT_W / 2, PLANT_H)
+                local x = p.x + ((root or PLANT_W / 2) - PLANT_W / 2) * 2
+                -- each blade's own place in the swing, settled by where it stands
+                local phase = (p.x * 0.37 + p.y * 0.61 + k * 0.29) % 1
+                for _ = 1, 4 do table.insert(roots[into], { x, p.y, phase, root and 1 or 0 }) end
+            end
+        end
+    end
+    for into, list in pairs(roots) do
+        if #list > 0 then
+            local mesh = love.graphics.newMesh({ { "Root", "float", 4 } }, list, "triangles", "static")
+            into:attachAttribute("Root", mesh)
+        end
+    end
+    return batch, flowers
 end
 
 -- Lily pads on still water, away from bridges
@@ -855,9 +1215,9 @@ local function pictures(a)
             ground = paint(W, H, function() paintGround(a, rng(300)) end),
             water = paintWater(a),
             bridges = paint(W, H, function() paintBridges(a, rng(400)) end),
-            plants = sow(a, plantPicture()),
             pads = floatPads(a),
         }
+        art[a.index].plants, art[a.index].flowers = sow(a, picture("plants"))
     end
     return art[a.index]
 end
@@ -1003,6 +1363,38 @@ local WATER = [[
     }
 ]]
 
+-- Where heroes have lately walked, for the grass to rustle there. Looks only.
+local trail, lastStep = {}, {}
+local STIR_TIME, STIR_STEP = 0.9, 14
+
+local function tread(time)
+    for i = #trail, 1, -1 do
+        if time - trail[i].born > STIR_TIME then table.remove(trail, i) end
+    end
+    for n = 1, Heroes.count() do
+        local hero = Heroes.get(n)
+        local x, y = hero.x, hero.y + 12               -- the feet
+        local was = lastStep[n]
+        if not was then
+            lastStep[n] = { x = x, y = y }
+        elseif (x - was.x) ^ 2 + (y - was.y) ^ 2 >= STIR_STEP ^ 2 then
+            was.x, was.y = x, y
+            table.insert(trail, { x = x, y = y, born = time })
+            if #trail > STIRS then table.remove(trail, 1) end
+        end
+    end
+end
+
+-- The trail as the shader wants it, measured from an area's left edge
+local function stirs(time, left)
+    local list = {}
+    for i = 1, STIRS do
+        local s = trail[i]
+        list[i] = s and { s.x - left, s.y, math.max(0, 1 - (time - s.born) / STIR_TIME), 0 } or { 0, 0, 0, 0 }
+    end
+    return list
+end
+
 -- Throws away painted pictures, which a change of window can wipe
 function Forest.forget()
     art, wallArt = {}, {}
@@ -1017,6 +1409,7 @@ function Forest.drawGround(left)
     windShader = windShader or love.graphics.newShader(BEND)
     local time = love.timer.getTime()
     for _, a in ipairs(L.areas) do pictures(a) end
+    tread(time)
     for _, a in ipairs(L.areas) do
         if a.right > left - 48 and a.left < left + SCREEN + 48 then
             local p = pictures(a)
@@ -1045,7 +1438,13 @@ function Forest.drawGround(left)
             -- the wind is reckoned across the whole land, so it carries over the joins
             windShader:send("time", (time - a.left * 0.011 / 1.5) % 3600)
             love.graphics.setShader(windShader)
+            windShader:send("stirs", unpack(stirs(time, a.left)))
+            windShader:send("reach", 2.5)
+            windShader:send("rustle", 1)
             love.graphics.draw(p.plants)
+            windShader:send("reach", 1.5)
+            windShader:send("rustle", 0)               -- fallen blossom lies still underfoot
+            love.graphics.draw(p.flowers)
             love.graphics.setShader()
             love.graphics.pop()
         end
@@ -1063,32 +1462,49 @@ local function drawWall(w)
     love.graphics.draw(wallArt[key], w.x - SPILL, w.y - RISE - SPILL, 0, 2, 2)
 end
 
--- Arches of thorn along the thicket, set in a zigzag so each keeps its shape, fainter
--- with every blow they have taken
+-- The woody stem a thicket's arches grow from, twisting along its length. It is
+-- reckoned from places on the map, so neighbouring pieces join up.
+local function drawStem(v, upright, jitter, alpha)
+    local from, length = upright and v.y or v.x, upright and v.h or v.w
+    for _, layer in ipairs({ { 34, 44, 40, 14, 14 }, { 82, 98, 76, 10, 10 }, { 116, 134, 100, 6, 4 } }) do
+        rgb(layer[1], layer[2], layer[3], alpha)
+        for at = from, from + length - 1, 2 do
+            local bend = math.floor(math.sin(at * 0.11) * 3) * 2
+            local x, y
+            if upright then x, y = v.x + v.w / 2 + bend, at
+            else x, y = at, v.y + v.h - 14 + bend end
+            love.graphics.rectangle("fill", math.floor(x - layer[4] / 2 + jitter), math.floor(y - layer[5] / 2),
+                                    upright and layer[4] or 2, upright and 2 or layer[5])
+        end
+    end
+end
+
+-- A thicket: arches of thorn crowded into one long wall, fainter with every blow the
+-- piece has taken
 local function drawVine(v)
     if v.struck and v.shown ~= v.struck then
         v.shakeUntil, v.shown = love.timer.getTime() + 0.2, v.struck
     end
     local jitter = (v.shakeUntil or 0) > love.timer.getTime() and math.sin(love.timer.getTime() * 80) * 2 or 0
     local upright = v.h > v.w
-    local across = upright and 1 or math.max(1, math.floor(v.w / 46 + 0.5))
-    local down = upright and math.max(1, math.floor(v.h / 46 + 0.5)) or 1
+    local length = upright and v.h or v.w
+    local arches = math.max(1, math.floor(length / 24 + 0.5))
     local alpha = 0.55 + 0.45 * v.hp / 3
-    for row = 0, down - 1 do
-        for col = 0, across - 1 do
-            local pick = math.floor(v.x / 7 + v.y / 5) + col + row
-            local image = picture("vine_" .. (pick % 3 + 1))
-            local zig = (math.floor((v.x + v.y) / 56) + col + row) % 2 == 0 and -1 or 1
-            local x = v.x + (col + 0.5) * v.w / across + (upright and zig * 8 or 0)
-            local y = v.y + (row + 1) * v.h / down + (upright and 2 or zig * 7)
-            local flip = pick % 2 == 0 and 1 or -1
-            love.graphics.setColor(0, 0.12, 0.08, 0.2 * alpha)
-            love.graphics.ellipse("fill", x, y - 3, 22, 7)
-            love.graphics.setColor(1, 1, 1, alpha)
-            Anim.crisp(image, function()
-                love.graphics.draw(image, x + jitter, y, 0, 2 * flip, 2, 12, 24)
-            end)
-        end
+    love.graphics.setColor(0, 0.12, 0.08, 0.2 * alpha)
+    love.graphics.rectangle("fill", v.x + 2, v.y + 8, v.w + 4, v.h - 4, 10, 10)
+    drawStem(v, upright, jitter, alpha)
+    love.graphics.setColor(1, 1, 1, alpha)
+    for i = 0, arches - 1 do
+        local at = (upright and v.y or v.x) + (i + 0.5) * length / arches
+        local step = math.floor(at / 24)
+        local image = picture("vine_" .. (step % 3 + 1))
+        local zig = step % 2 == 0 and -1 or 1
+        local x = upright and v.x + v.w / 2 + zig * 4 or at
+        local y = upright and at + 18 or v.y + v.h - 2 + zig * 3
+        local flip = step % 4 < 2 and 1 or -1
+        Anim.crisp(image, function()
+            love.graphics.draw(image, x + jitter, y, 0, 2 * flip, 2, 12, 24)
+        end)
     end
     love.graphics.setColor(1, 1, 1, 1)
 end

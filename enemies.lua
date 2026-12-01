@@ -99,6 +99,7 @@ end
 
 function Enemies.slotsUsed()
     local used = Desert.burrowed()      -- only worms burrow, 1 slot each
+    if Enemies.pending then used = used + Enemies.pending() end      -- still rising (horde.lua)
     for _, e in ipairs(enemies) do used = used + slots(e.kind) end
     return used
 end
@@ -334,7 +335,7 @@ end
 function Enemies.updateTanks(dt)
     local summoners = {}
     for _, e in ipairs(enemies) do
-        if e.kind == "tank" and (e.stunTimer or 0) <= 0 then
+        if e.kind == "tank" and not e.asleep and (e.stunTimer or 0) <= 0 then
             Heroes.target(e.x, e.y)
             e.onScreen = e.onScreen or World.seen(e.x, e.y)
             if e.onScreen then

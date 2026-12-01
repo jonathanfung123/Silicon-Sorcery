@@ -99,6 +99,18 @@ function World.seen(x, y, inset)
     return false
 end
 
+-- Whether (x, y) is on this hero's screen
+function World.onScreen(hero, x, y)
+    if not World.big then return World.seen(x, y) end
+    local left, top = viewOf(hero)
+    return x >= left and x <= left + VIEW_W and y >= top and y <= top + VIEW_H
+end
+
+-- For a hero up against thorns, which way is away from them; otherwise nil
+function World.pricked(hero, reach)
+    if World.big then return Collide.thorns(hero.x, hero.y, World.heroRadius(hero) + reach) end
+end
+
 -- Kept on the map
 function World.clamp(x, y, radius)
     radius = radius or 0
@@ -242,7 +254,7 @@ end
 function World.shotStopped(shot)
     if not World.big then return false end
     if not shot.high then shot.high = Collide.level(shot.x, shot.y) end
-    local solid = Collide.at(shot.x, shot.y, 3, shot.high == 1 and "cliff" or nil)
+    local solid = Collide.at(shot.x, shot.y, 3, shot.high == 1 and "cliff" or nil, true)
     if not solid then return false end
     Collide.strike(solid)
     return true
@@ -250,13 +262,13 @@ end
 
 -- True if nothing stands between a look or a beam from (x1, y1) and (x2, y2)
 function World.sight(x1, y1, x2, y2)
-    return not World.big or Collide.ray(x1, y1, x2, y2, 0, Collide.level(x1, y1) == 1 and "cliff" or nil) == nil
+    return not World.big or Collide.ray(x1, y1, x2, y2, 0, Collide.level(x1, y1) == 1 and "cliff" or nil, true) == nil
 end
 
 -- Where a beam from (x1, y1) toward (x2, y2) ends: at the first thing that stops it
 function World.beamEnd(x1, y1, x2, y2)
     if not World.big then return x2, y2 end
-    local t = Collide.ray(x1, y1, x2, y2, 0, Collide.level(x1, y1) == 1 and "cliff" or nil)
+    local t = Collide.ray(x1, y1, x2, y2, 0, Collide.level(x1, y1) == 1 and "cliff" or nil, true)
     if not t then return x2, y2 end
     return x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
 end

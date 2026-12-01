@@ -227,7 +227,9 @@ function Foes.update(dt)
     updateAuras()
     for _, e in ipairs(enemies) do
         Heroes.target(e.x, e.y)
-        if e.kind == "sludge" then
+        if e.asleep then
+            -- waits until a hero comes near (see horde.lua)
+        elseif e.kind == "sludge" then
             updateSludge(e, dt)
         elseif e.kind == "darkmage" and e.entered and (e.stunTimer or 0) <= 0 then
             updateMage(e, dt)

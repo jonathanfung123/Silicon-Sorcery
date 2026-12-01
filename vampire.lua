@@ -148,7 +148,7 @@ function Vampire.update(dt)
     for _, v in ipairs(vampires) do
         Heroes.target(v.x, v.y)
         v.onScreen = v.onScreen or World.seen(v.x, v.y)
-        if v.onScreen and (v.stunTimer or 0) <= 0 then
+        if v.onScreen and not v.asleep and (v.stunTimer or 0) <= 0 then
             v.summonTimer = v.summonTimer - dt * (v.attackRate or 1)
             if v.summonTimer <= 0 and v.summonsLeft > 0 then
                 v.summonTimer = C.VAMPIRE_SUMMON_INTERVAL
