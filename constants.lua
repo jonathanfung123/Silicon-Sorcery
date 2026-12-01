@@ -226,6 +226,12 @@ C.LEAP_REST = 0.4                    -- seconds after landing before it can leap
 -- A piece of thorn thicket takes 3 blows; a hero with more attack or magic power than
 -- this breaks it in fewer: 2 at one and a half times it, 1 at three times
 C.THORN_TOUGHNESS_POWER = 10
+C.THORN_SHATTER = 99                 -- blows' worth that breaks a piece at once: heavy and charged attacks
+-- Walled maps' water lies below the ground: going over the edge is a fall into it
+C.PLUNGE_TIME = 0.4                  -- seconds from the edge to getting one's feet: no walking
+C.PLUNGE_CARRY = 76                  -- pixels the fall carries on past the edge (wading halves it)
+C.HOP_TIME = 0.42                    -- seconds of the jump back out, from the water onto the bank
+C.CLIMB_TIME = 0.14                  -- ...and of the knees bending as it lands (looks only)
 C.BIG_MAP_WAVE = 1.5                 -- times as many on a walled map, which has the room
 C.WAVE_SCALE = 0.85                  -- applied to the size the two above give
 C.MAX_ON_BOARD = 20                  -- slots; most enemies take 1 (see `slots` in ENEMY_TYPES)
@@ -241,7 +247,16 @@ C.THORN_DAMAGE = 8                   -- before armor
 C.THORN_INTERVAL = 0.8               -- seconds between pricks while still touching
 C.THORN_REACH = 4                    -- pixels from the thorns that counts as touching
 C.THORN_KNOCKBACK = 60               -- pixels a prick throws the hero back
-C.WAVE_CLEARANCE = 330               -- none is summoned closer to a hero than this
+-- A round's first wave comes up anywhere over the area, to be searched for
+C.SEARCH_NEAR = 420                  -- none of it closer to a hero than this
+C.SEARCH_APART = 140                 -- nor this close to one another, if there is room
+C.SEARCH_HUNT_AFTER = 45             -- seconds unnoticed before one of it comes looking
+-- Later waves come up about the hero farthest along: on screen or just out of view
+C.SPAWN_NEAR = 230                   -- none closer to a hero than this
+C.SPAWN_FAR_X, C.SPAWN_FAR_Y = 540, 420    -- none farther across, or up and down
+C.SPAWN_BEHIND = 140                 -- ...nor farther back the way they came, if it can be helped
+C.SPAWN_APART = 56                   -- room between two of them
+C.HUNT_AFTER = 12                    -- seconds unnoticed before one comes looking regardless
 C.RISE_TIME = 1.2                    -- seconds to climb out of the ground
 C.BASE_SPAWNS_PER_SECOND = 2         -- spawn rate in round 1
 C.SPAWN_RATE_PER_ROUND = 0.08        -- extra spawns per second each round
@@ -333,7 +348,7 @@ C.ENEMY_TYPES = {
     shooter = { hp = 0.8, damage = 1, speed = 120, radius = 16, tint = { 0.85, 0.45, 1 },
                 firstRound = 3, share = 0.10, shareStep = 0.02, maxShare = 0.25 },
     tank    = { slots = 3, hp = 12,  damage = 2, speed = 60,  radius = 36, tint = { 0.8, 0.35, 0.35 },
-                firstRound = 6, share = 0.05, shareStep = 0.01, maxShare = 0.15 },
+                firstRound = 3, share = 0.05, shareStep = 0.01, maxShare = 0.15 },
     boss    = Boss.TYPE,    -- leads every 5th round
     -- from the poison rounds; see foes.lua
     darkmage = { slots = 2, hp = 3,  damage = 1.2, speed = 80, radius = 18, tint = { 0.45, 0.2, 0.65 },

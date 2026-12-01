@@ -146,7 +146,7 @@ function Staff.updateSlam(dt)
         slam.x, slam.y = player.x, player.y
         if slam.age >= DROP_TIME then
             Effects.shake(slam.shake)
-            World.cut(slam.x, slam.y, slam.radius)     -- and the vines
+            World.crush(slam.x, slam.y, slam.radius)     -- thorns are shattered
             Sfx.play("explosion", slam.tier == 2 and 0.8 or 1.5)
         end
     end

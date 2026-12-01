@@ -875,7 +875,8 @@ local function fireVolley(aimAngle, power, fromX, fromY)   -- from the player, u
             and (power >= C.BOW_MULT[3] and math.huge or C.BOW_PIERCE_MEDIUM) or nil
         addProjectile(Classes.weapons[player.weapon].projectile, fromX or player.x, fromY or player.y, a, speed, 5,
             mods.damage * power, { range = range, travelRemaining = range, power = power,
-                                   pierceLeft = pierce, hitEnemies = pierce and {} or nil })
+                                   pierceLeft = pierce, hitEnemies = pierce and {} or nil,
+                                   crush = bow and power > 1 or nil })     -- shatters thorns
     end
     if player.weapon == "wand" then Sfx.play("swoosh") end     -- once per volley
     if bow then Sfx.play("swoosh", 1.8 / math.sqrt(power)) end
@@ -1743,6 +1744,7 @@ local function startRound()
         player.status = Levels.newStatus()      -- effects don't carry into the next round
         player.lastHurtBy = nil
         player.smokeUsed, player.smokeTimer = false, 0     -- Smoke Bomb is ready again
+        player.wet, player.plunge, player.climb, player.hop, player.lastX = nil, nil, nil, nil, nil    -- a new place to stand
     end)
     bossSlain = false
     toSpawn = waveSize
@@ -2953,6 +2955,10 @@ function love.load(args)
     Priest.setup({ damageEnemy = damageEnemy, getPower = getPower })
     World.localHero = function() return sim.coop and sim.coop.localIndex or 1 end
     World.heroWeight = function()
+        -- with the round won, thorns give way at a touch
+        if sim.walking or Portal.isOpen() or (toSpawn <= 0 and #enemies == 0 and Desert.pending() == 0) then
+            return C.THORN_SHATTER
+        end
         return math.max(1, math.max(getPower("attack"), getPower("magic")) / C.THORN_TOUGHNESS_POWER)
     end
     sim.horde = require 'horde'
@@ -3554,6 +3560,7 @@ function sim.heroMove(dt)
         moveX = moveX / moveLength
         moveY = moveY / moveLength
     end
+    if (player.plunge or 0) > 0 or player.hop then moveX, moveY = 0, 0 end       -- into water, or out
  
     -- 0 while frozen, a crawl while slowed afterwards
     -- the map can slow the walk (quicksand) or make it slide (ice)
@@ -3579,7 +3586,7 @@ function sim.heroMove(dt)
         ignoreDash = true       -- no dashing mid-charge, nor straight after with the key still down
     end
  
-    if Controls.down("dash") and not ignoreDash
+    if Controls.down("dash") and not ignoreDash and (player.plunge or 0) <= 0 and not player.hop
         and not Levels.frozen(player.status) and not Brawler.charging() and not Sorcery.rooted()
         and not player.dashing and player.dashCooldown <= 0 then
         local dx, dy = mouseX - player.x, mouseY - player.y
@@ -3810,6 +3817,8 @@ function sim.stepGame(dt, frames)
             e.stunTimer = e.stunTimer - dt      -- EMP Blast: neither moves nor attacks
         elseif knocked then
             -- sliding back from a blow
+        elseif (e.plunge or 0) > 0 or e.hop then
+            -- falling into the water, or jumping out of it
         elseif e.asleep then
             sim.horde.wander(e, dt)     -- no one in view yet (see horde.lua)
         elseif e.kind == "worm" then
@@ -3850,6 +3859,12 @@ function sim.stepGame(dt, frames)
     Enemies.separate()
     World.settle()
     Heroes.standing(function() sim.thorns(dt) end)
+    if World.big then           -- over the water's edge
+        Heroes.standing(function() Wading.step(player, World.heroRadius(player), dt, player.dashing) end)
+        for _, e in ipairs(enemies) do
+            if e.kind ~= "bat" then Wading.step(e, World.footprint(e), dt, e.leap ~= nil) end
+        end
+    end
  
     -- Punches, and bats touching
     Melee.update(dt, hurtPlayer)
@@ -4700,12 +4715,8 @@ function sim.drawHero()
             Anim.drawWeapon(Bow.equipped() and Bow.pull() or 0, Gun.equipped() and { Gun.muzzle() } or nil)
         end
     end
-    -- wading, unless leaping across
-    if not player.dashing and Wading.at(player.x, player.y, World.heroRadius(player)) then
-        Wading.draw(player.x, player.y, 12, 17, 0, figure)
-    else
-        figure()
-    end
+    -- as the water has them, unless leaping across
+    Wading.body(player, World.heroRadius(player), 12, 17, 0, player.dashing, figure)
     Bow.draw()
     Bow.drawRain()
     Staff.draw()
@@ -4742,13 +4753,8 @@ function sim.drawEnemy(e)
         love.graphics.pop()
         return
     end
-    if e.kind ~= "bat" and Wading.at(e.x, e.y, World.footprint(e)) then
-        Wading.draw(e.x, e.y, e.radius * 0.7, e.radius * 1.05, e.x * 0.05 + (e.maxHp or 0), function()
-            sim.drawBody(e)
-        end)
-    else
-        sim.drawBody(e)
-    end
+    Wading.body(e, World.footprint(e), e.radius * 0.7, e.radius * 1.05, e.x * 0.05 + (e.maxHp or 0), e.kind == "bat",
+        function() sim.drawBody(e) end)
 end
 
 -- On a walled map everyone and everything upright is drawn in order of their feet

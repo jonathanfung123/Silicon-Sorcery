@@ -110,6 +110,17 @@ function World.burn(x, y, angle, range)
     return x + dx * t, y + dy * t
 end
 
+-- A heavy or charged blow: every thorn thicket it reaches is shattered at once
+function World.crush(x, y, radius)
+    if World.big then Collide.strikeArea(x, y, radius, math.huge) end
+end
+
+-- Whether water is what is seen at (x, y), where that differs from where one can wade
+function World.surface(x, y)
+    if map and map.surface then return map.surface(x, y) end
+    return Collide.inWater(x, y)
+end
+
 -- Whether (x, y) is on this hero's screen
 function World.onScreen(hero, x, y)
     if not World.big then return World.seen(x, y) end
@@ -251,7 +262,14 @@ end
 function World.chase(e, target, speed, dt)
     if not World.big or e.kind == "bat" then return false end
     if Nav.clear(e.x, e.y, target.x, target.y, e.radius * 0.7) and Nav.dry(e.x, e.y, target.x, target.y) then
-        return false
+        -- by a rail, straight at them: curving in to flank would grind along it. Ranged
+        -- monsters keep their own ways.
+        if e.kind ~= "grunt" and e.kind ~= "tank" or not Nav.byRail(e.x, e.y, 56) then return false end
+        local dx, dy = target.x - e.x, target.y - e.y
+        local d = math.sqrt(dx * dx + dy * dy)
+        if d <= e.radius then return false end
+        e.x, e.y = e.x + dx / d * speed * dt, e.y + dy / d * speed * dt
+        return true
     end
     local dx, dy = Nav.direction(e.x, e.y, e.radius)
     if not dx then return false end
@@ -272,6 +290,10 @@ function World.shotStopped(shot)
     if not shot.high then shot.high = Collide.level(shot.x, shot.y) end
     local solid = Collide.at(shot.x, shot.y, 3, shot.high, true)
     if not solid then return false end
+    if shot.crush and solid.class == "vine" then        -- on through, taking all about it
+        Collide.strikeArea(shot.x, shot.y, 14, math.huge)
+        return false
+    end
     Collide.strike(solid, shot.owner and World.weight() or 1)     -- a monster's shot is just a blow
     return true
 end

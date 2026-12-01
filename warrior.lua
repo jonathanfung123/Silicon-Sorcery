@@ -578,6 +578,10 @@ function Warrior.swing(angle, step)
                         step == COMBO and HEAVY_RECOIL or RECOIL)
         end
     end
+    if step == COMBO then       -- the heavy end of the combo shatters thorns
+        local ahead = spin and 0 or reach / 2
+        World.crush(player.x + math.cos(angle) * ahead, player.y + math.sin(angle) * ahead, reach - ahead + 12)
+    end
     deflectShots(angle, arc, reach)
     -- timer runs down past 0 for the hold, while the pose shows but the swing does nothing
     swing = { angle = angle, arc = arc, reach = reach, timer = show, show = show, step = step,
@@ -688,6 +692,7 @@ function Warrior.update(dt)
             local damage = getPower("attack") * WHIRLWIND_DAMAGE_PCT * Skills.mods(player, "whirlwind").damage
             Sfx.play("swing", 1.15)
             if hitEnemies(damage, 0, 2 * math.pi, reach) > 0 then Effects.shake(SWING_SHAKE) end
+            World.crush(player.x, player.y, reach)      -- Whirlwind mows thorns down
         end
         deflectShots(0, 2 * math.pi, reach)
         player.whirlwindTimer = player.whirlwindTimer - dt

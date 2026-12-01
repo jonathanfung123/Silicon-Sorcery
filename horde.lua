@@ -1,8 +1,8 @@
--- Waves on a walled map. Instead of walking in from the sides, a wave is spread evenly
--- over the round's area and summoned up out of the ground, as many as the board holds.
--- They stroll about where they rose until one is on a hero's screen with a clear view
--- between them (or is hurt). The next wave comes once the board is clear, until the
--- round's monsters are used up.
+-- Waves on a walled map. Instead of walking in from the sides, a wave is summoned up
+-- out of the ground around the hero farthest along, as many as the board holds. They
+-- stroll about where they rose until one is on a hero's screen with a clear view between
+-- them, is hurt, or has waited long enough. The next wave comes once the board is clear,
+-- until the round's monsters are used up.
 -- Uses the globals `enemies`, `spawnQueue`, `levelQueue`, `toSpawn` and `player` from
 -- main.lua.
 
@@ -19,13 +19,14 @@ local Sfx = require 'sfx'
 local Horde = {}
 
 local STAGGER = 0.04            -- seconds between one starting to rise and the next
-local SPACING = 48              -- how finely the area is searched for places
+local SPACING = 40              -- how finely the area is searched for places
 local EDGE = 48
 
 local rising = {}               -- { e, t }: summoned, but not yet out of the ground
+local opening = true            -- the round's first wave is still to come
 
 function Horde.reset()
-    rising = {}
+    rising, opening = {}, true
 end
 
 local function slots(kind)
@@ -100,75 +101,65 @@ local function places()
     return list
 end
 
-local function squared(a, b)
-    return (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2
+-- The standing hero farthest along the way, whom waves come up around
+local function leader()
+    local best
+    for n = 1, Heroes.count() do
+        local hero = Heroes.get(n)
+        if not hero.down and (not best or hero.x > best.x) then best = hero end
+    end
+    return best or player
 end
 
--- `count` points spread evenly over the places: start as far apart as can be, then move
--- each to the middle of the ground nearest to it, a few times over
-local function spread(list, count)
-    local middles, nearest = {}, {}
-    local pick = list[math.random(#list)]
-    for i = 1, math.min(count, #list) do
-        middles[i] = { x = pick.x, y = pick.y }
-        local best = -1
-        for k, p in ipairs(list) do
-            nearest[k] = math.min(nearest[k] or math.huge, squared(p, middles[i]))
-            if nearest[k] > best then best, pick = nearest[k], p end
-        end
-    end
-    for _ = 1, 6 do
-        local sums = {}
-        for _, p in ipairs(list) do
-            local mine, best = 1, math.huge
-            for i, m in ipairs(middles) do
-                local d = squared(p, m)
-                if d < best then mine, best = i, d end
-            end
-            local s = sums[mine] or { x = 0, y = 0, n = 0 }
-            s.x, s.y, s.n = s.x + p.x, s.y + p.y, s.n + 1
-            sums[mine] = s
-        end
-        for i, m in ipairs(middles) do
-            local s = sums[i]
-            if s then m.x, m.y = s.x / s.n, s.y / s.n end
-        end
-    end
-    return middles
-end
-
--- Gives each monster of a wave a place of its own, near its spread point
-local function arrange(wave)
+-- Gives each monster of a wave a place of its own at random. The round's first (`search`)
+-- is strewn anywhere over the area; later ones come up close to the leading hero and
+-- mostly ahead, so that there is no doubling back for them.
+local function arrange(wave, search)
     local all = places()
-    local clear = {}                    -- out of waking reach of every hero
-    for _, p in ipairs(all) do
-        if p.far >= C.WAVE_CLEARANCE then clear[#clear + 1] = p end
+    local lead = leader()
+    -- wider and wider looks, should there not be room close by
+    local looks = {
+        { behind = C.SPAWN_BEHIND, wide = 1, near = C.SPAWN_NEAR },
+        { behind = math.huge, wide = 1, near = C.SPAWN_NEAR },
+        { behind = math.huge, wide = 1.6, near = C.SPAWN_NEAR },
+        { behind = math.huge, wide = math.huge, near = 0 },
+    }
+    local spacing = C.SPAWN_APART
+    if search then
+        looks = {
+            { behind = math.huge, wide = math.huge, near = C.SEARCH_NEAR },
+            { behind = math.huge, wide = math.huge, near = C.SPAWN_NEAR },
+            { behind = math.huge, wide = math.huge, near = 0 },
+        }
+        spacing = C.SEARCH_APART
     end
-    if #clear < #wave then              -- hardly any room: the farthest there is
-        table.sort(all, function(a, b)
-            if a.far ~= b.far then return a.far > b.far end
-            if a.x ~= b.x then return a.x < b.x end
-            return a.y < b.y
-        end)
-        clear = {}
-        for i = 1, math.min(#all, #wave * 2) do clear[i] = all[i] end
+    local chosen = {}
+    local function apart(p)
+        for _, q in ipairs(chosen) do
+            if (p.x - q.x) ^ 2 + (p.y - q.y) ^ 2 < spacing ^ 2 then return false end
+        end
+        return true
     end
-    local middles = #clear > 0 and spread(clear, #wave) or {}
-    -- shuffled, so that kinds aren't laid out in the order they were drawn
-    for i = #middles, 2, -1 do
-        local j = math.random(i)
-        middles[i], middles[j] = middles[j], middles[i]
-    end
-    for i, e in ipairs(wave) do
-        local middle, found, best = middles[i], nil, math.huge
-        local room = math.min(e.radius, 40)
-        for _, p in ipairs(clear) do
-            if middle and not p.taken and squared(p, middle) < best and Collide.free(p.x, p.y, room) then
-                found, best = p, squared(p, middle)
+    for _, e in ipairs(wave) do
+        local room, found = math.min(e.radius, 40), nil
+        for _, look in ipairs(looks) do
+            local fit = {}
+            for _, p in ipairs(all) do
+                if p.far >= look.near and p.x >= lead.x - look.behind
+                    and math.abs(p.x - lead.x) <= C.SPAWN_FAR_X * look.wide
+                    and math.abs(p.y - lead.y) <= C.SPAWN_FAR_Y * look.wide
+                    and apart(p) and Collide.free(p.x, p.y, room) then
+                    fit[#fit + 1] = p
+                end
+            end
+            if #fit > 0 then
+                found = fit[math.random(#fit)]
+                break
             end
         end
+        if not found and search then spacing = C.SPAWN_APART end    -- a crowded area
         if found then
-            found.taken = true
+            chosen[#chosen + 1] = found
             e.x, e.y = found.x, found.y
             e.settledX, e.settledY = e.x, e.y   -- stays there, even beyond a barrier
         else
@@ -195,14 +186,16 @@ local function summonWave()
         end
     end
     if #wave == 0 then return end
-    arrange(wave)
+    arrange(wave, opening)
     for i, e in ipairs(wave) do
         e.asleep = true
+        e.huntAfter = opening and C.SEARCH_HUNT_AFTER or C.HUNT_AFTER
         e.homeX, e.homeY = e.x, e.y
         e.rest = math.random() * 1.5            -- so they don't all set off together
         Anim.update(e, 0, player.x)
         rising[i] = { e = e, t = -(i - 1) * STAGGER }
     end
+    opening = false
     Sfx.play("rumble")
 end
 
@@ -223,10 +216,12 @@ local function spotted(e)
     return false
 end
 
-local function wake()
+local function wake(dt)
     for _, e in ipairs(enemies) do
         if e.asleep then
-            if e.enemy_hp < e.maxHp or e.slowTimer > 0 or (e.stunTimer or 0) > 0 or e.burnTime or spotted(e) then
+            e.waited = (e.waited or 0) + dt     -- one that has been passed by comes after them
+            if e.waited >= (e.huntAfter or C.HUNT_AFTER) or e.enemy_hp < e.maxHp or e.slowTimer > 0 or (e.stunTimer or 0) > 0
+                or e.burnTime or spotted(e) then
                 e.asleep, e.goalX = false, nil
             end
         end
@@ -294,7 +289,7 @@ function Horde.update(dt)
             i = i + 1
         end
     end
-    wake()
+    wake(dt)
     if #rising == 0 and toSpawn > 0 and cleared() then summonWave() end
 end
 

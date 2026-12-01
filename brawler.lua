@@ -262,6 +262,7 @@ function Brawler.punch(angle, step)
     -- cuts the vines where it reaches: all round for the hook, out ahead for a punch
     local ahead = hook and 0 or p.reach / 2
     World.cut(player.x + math.cos(angle) * ahead, player.y + math.sin(angle) * ahead, p.reach - ahead)
+    if hook then World.crush(player.x, player.y, p.reach) end     -- the hook shatters thorns
     Sfx.play("swing", hook and 0.8 or 1.35)
     strike(p)
 
@@ -471,6 +472,7 @@ local function release()
         local shot = enemyShots[i]
         if inArc({ x = shot.x, y = shot.y, radius = C.ENEMY_SHOT_RADIUS }, angle, C.SMASH_ARC, radius) then table.remove(enemyShots, i) end
     end
+    World.crush(player.x + math.cos(angle) * radius / 2, player.y + math.sin(angle) * radius / 2, radius / 2)
     player.invulnTimer = math.max(player.invulnTimer, C.SMASH_INVULN_TIME)
     Anim.attack(player)
 

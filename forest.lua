@@ -548,6 +548,16 @@ end
 
 local function ripple(x, y) return math.sin(x * 0.09 + y * 0.05) * 0.04 + math.sin(y * 0.13 - x * 0.04) * 0.04 end
 
+-- Whether water is what is drawn at a point of the map: the shore as painted, its
+-- corners rounded off, which the cells only roughly follow
+function Forest.surface(x, y)
+    local a = ensureLand().areas[Forest.areaAt(x)]
+    local px, py = math.floor((x - a.left) / 4) * 4 + 2, math.floor(y / 4) * 4 + 2
+    if kindAt(a, math.floor(px / CELL), math.floor(py / CELL)) == "void" then return false end
+    return wetness(a, px, py, 0) + ripple(px - 2, py - 2) > 0.42 and not onDeck(x, y)
+end
+
+
 -- A circle in the art's own 2 pixel squares
 local function disc(cx, cy, r)
     for y = math.floor((cy - r) / 2) * 2, cy + r, 2 do
@@ -866,7 +876,7 @@ local function paintTerrain(a)
     end
     local terrain = pass(W, H, shadeShader, inks)
 
-    -- the earthen bank round the water (drawn live over it, see paintWater), and tufts
+    -- tufts (the banks round the water are painted apart, see paintBanks)
     local kinds = sorted:newImageData()
     underfoot[a.index] = kinds
     local function kindOf(x, y) return math.floor(kinds:getPixel(x + PAD, y + PAD) * 3 + 0.5) end
@@ -878,9 +888,6 @@ local function paintTerrain(a)
         shadeOf(ink, by or 1)
         love.graphics.rectangle("fill", x, y, size or 1, size or 1)
     end
-    shoreBlocks(a, function(x, y)
-        if wetness(a, x + 2, y + 2, 0) + ripple(x, y) > 0.3 then dot(x / 2, y / 2, INK.bank, 2) end
-    end)
     -- tufts, each only where it fits on one kind of ground
     local SPOT = 40                             -- art pixels
     for sy = 0, math.floor(H / SPOT) do
@@ -970,6 +977,94 @@ local function paintWater(a)
     local image = love.graphics.newImage(data)
     image:setFilter("nearest", "nearest")
     return image
+end
+
+-- The drop from the ground to the water, which lies well below it: a face of earth
+-- seen from the front along the far shore, narrow walls of it down the sides, grass
+-- hanging over every edge and the shadow the bank throws on the water. Painted from
+-- the water's own shape, and drawn over it.
+local BANK = [[
+    extern Image wet;               // the water's picture: solid where there is water
+    extern vec2 size;               // of the picture being painted, in art pixels
+    extern vec3 blade, rim, edge, earth, earthLit, earthDim, outline;
+
+    const number FACE = 20.0;       // the height of the bank seen from the front
+    const number SIDE = 5.0;
+
+    bool land(vec2 p) { return Texel(wet, p / size).a < 0.5; }
+
+    number tooth(number i) {
+        i = mod(i, 8.0);
+        if (i < 1.0) return 2.0;
+        if (i < 2.0) return 3.0;
+        if (i < 3.0) return 4.0;
+        if (i < 4.0) return 3.0;
+        if (i < 5.0) return 2.0;
+        if (i < 6.0) return 3.0;
+        if (i < 7.0) return 4.0;
+        return 2.0;
+    }
+
+    vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+        vec2 p = floor(screen) + 0.5;
+        if (land(p)) return vec4(0.0);
+        number below = 99.0;        // how far below the ground's edge to the north
+        for (int k = 1; k <= 26; k++) {
+            if (land(p - vec2(0.0, float(k)))) { below = float(k); break; }
+        }
+        number beside = 99.0;       // how far from ground to the left or right
+        for (int k = 7; k >= 1; k--) {
+            if (land(p - vec2(float(k), 0.0)) || land(p + vec2(float(k), 0.0))) beside = float(k);
+        }
+        number front = 99.0;        // how far from ground to the south
+        for (int k = 4; k >= 1; k--) {
+            if (land(p + vec2(0.0, float(k)))) front = float(k);
+        }
+        number teeth = tooth(floor((p.x + p.y) / 2.0));
+        vec3 c;
+        if (below <= FACE) {
+            // the same layers as a cliff's face, going darker as it goes down
+            if (below <= teeth + 1.0) c = blade;                // grass hanging over
+            else if (below <= teeth + 2.0) c = edge;
+            else if (below <= 8.0) c = earthLit;
+            else if (below >= FACE - 1.0) c = outline;          // where it meets the water
+            else if (mod(p.x + floor(below / 6.0) * 5.0, 11.0) < 1.0) c = outline;
+            else if (below <= 11.0) c = earth;
+            else c = below > FACE - 5.0 ? earthDim * 0.76 : earthDim;
+            return vec4(c, 1.0);
+        }
+        if (beside <= SIDE) {
+            if (beside <= teeth - 1.0) c = blade;
+            else if (beside >= SIDE) c = outline;
+            else c = beside >= SIDE - 1.0 ? earthDim : earth;
+            return vec4(c, 1.0);
+        }
+        if (front <= 3.0) {                                     // the near lip, seen from above
+            c = front <= teeth - 2.0 ? blade : front >= 3.0 ? outline : front <= 1.0 ? edge : earthDim;
+            return vec4(c, 1.0);
+        }
+        // the bank's shadow lying on the water
+        if (below <= FACE + 6.0 || beside <= SIDE + 2.0) return vec4(0.03, 0.09, 0.2, below <= FACE + 3.0 ? 0.5 : 0.3);
+        return vec4(0.0);
+    }
+]]
+
+local bankShader
+
+local function paintBanks(a, water)
+    bankShader = bankShader or love.graphics.newShader(BANK)
+    local W, H = a.w * CELL / 2, ROWS * CELL / 2
+    return paint(W, H, function()
+        love.graphics.setBlendMode("replace", "premultiplied")
+        bankShader:send("wet", water)
+        bankShader:send("size", { W, H })
+        for _, name in ipairs({ "blade", "rim", "edge", "earth", "earthLit", "earthDim", "outline" }) do
+            local ink = INK[name]
+            if bankShader:hasUniform(name) then bankShader:send(name, { ink[1] / 255, ink[2] / 255, ink[3] / 255 }) end
+        end
+        love.graphics.setShader(bankShader)
+        love.graphics.rectangle("fill", 0, 0, W, H)
+    end)
 end
 
 -- A rugged footbridge: uneven weathered planks laid round the curve, on two rough
@@ -1265,7 +1360,9 @@ local function floatPads(a)
         for dr = -2, 2 do
             if kindAt(a, c, r + dr) == "bridge" then return end
         end
-        if kindAt(a, c - 1, r) == "water" and kindAt(a, c + 1, r) == "water" then
+        -- clear of the far bank's face
+        if kindAt(a, c - 1, r) == "water" and kindAt(a, c + 1, r) == "water" and kindAt(a, c, r - 1) == "water"
+            and kindAt(a, c, r - 2) == "water" then
             list[#list + 1] = { x = c * CELL + 16, y = r * CELL + 16, phase = rng:random() * 6.3 }
         end
     end)
@@ -1283,6 +1380,7 @@ local function pictures(a)
             pads = floatPads(a),
         }
         art[a.index].plants, art[a.index].flowers = sow(a, picture("plants"))
+        art[a.index].banks = paintBanks(a, art[a.index].water)
     end
     return art[a.index]
 end
@@ -1488,6 +1586,8 @@ function Forest.drawGround(left)
             love.graphics.setShader(waterShader)
             love.graphics.draw(p.water, 0, 0, 0, 4, 4)
             love.graphics.setShader()
+            love.graphics.setColor(1, 1, 1, 1)
+            love.graphics.draw(p.banks, 0, 0, 0, 2, 2)
 
             for _, pad in ipairs(p.pads) do
                 local x = pad.x + math.sin(time * 0.5 + pad.phase) * 3
