@@ -64,29 +64,38 @@ steel arena to round 31.
 
 ### Heroes: who you start with, and who joins
 
-Two heroes are always available; the rest are unlocked one per act, as the player
-takes the world back and meets them.
+Two heroes are always available; the rest are unlocked one per act. Each one is being
+held, and the player has to **beat a mini boss to save them**: usually a **mechanical
+copy of that hero**, sometimes whoever is holding them.
 
-| Where | Hero unlocked | Who they are in the story |
-| --- | --- | --- |
-| Start | **Wizard**, **Brawler** | Wizardo, who cast the ritual; and a fighter who had machine arms bolted on and kept them |
-| Act 1: the forest | **Ranger** | a hunter of the Whispering Wood who watched the Warden fall |
-| Act 2: the desert | **Priest** | an acolyte of the Oracle, who has kept her temple through the dig |
-| Act 3: Dracula's Castle | **Warrior**, as the Dark Knight | a knight in black armour found in the castle |
-| Act 4: Emberdeep | **Dwarf** | Brokka Ironvein, freed from the robot factory |
-| Act 5: the Cold Vaults | **Golemancer** | someone who wakes the vaults' frozen elements to fight |
-| Act 6: the Silicon Throne | **Gunslinger** | a rebel from the machine world |
+**Why machine copies:** King Null captures the old world's heroes to scan them. A
+machine can copy a design but can't improve one (the reason it keeps Brokka, below),
+so it copies people: their weapons, their moves, their fighting style, rebuilt in steel
+and sent against the player. Beating the copy breaks the scan, and the hero walks free.
+
+| Where | Hero | Mini boss to beat | How it fights |
+| --- | --- | --- | --- |
+| Start | **Wizard**, **Brawler** | none | |
+| Act 1: forest | **Ranger** | **The Stalker**, a machine copy of the Ranger | keeps its distance like the Ranger and fires bolts from a crossbow turret, with a charged shot the player must sidestep; she's held in a cage of the Warden's roots |
+| Act 2: desert | **Priest** | **The Overlord**, the dig's viceroy | holds the Oracle's acolyte to force the temple open; shocks and calls in drones (the old round 10 boss, back as a mini boss) |
+| Act 3: Dracula's Castle | **Warrior**, as the Dark Knight | **The Thrall Knight**: the knight himself, under Dracula's spell | swings a long blade like the Warrior; beating him breaks the spell. The one rescue with no machine, as it's Dracula's house |
+| Act 4: Emberdeep | **Dwarf** | **Ironvein Mk II**, a giant machine copy of Brokka built from her own designs | slams a piston hammer like the Dwarf, with shockwaves |
+| Act 5: Cold Vaults | **Golemancer** | **The Golem Engine**, a machine copy of the Golemancer | raises four steel golems (the class's stone, flame, water and wind, in metal) and hides behind them |
+| Act 6: Silicon Throne | **Gunslinger** | **The Null Enforcer**, a machine copy of the Gunslinger | bullets and grenades like the Gunslinger, and King Null's personal guard |
+
+**When:** a mini boss leads a round partway through its act (the third round, say:
+rounds 3, 8, 13, 18, 23 and 28), so it doesn't clash with the act's main boss. Beating it
+unlocks the hero for every run after, and the scene of the hero walking free plays
+then.
+
+**Copying the heroes' own moves** means a mini boss can reuse that class's weapon code
+against the player, so the copies should be cheaper to build than all-new bosses.
 
 **The Gunslinger last** is the story's final temptation. The Gunslinger comes from the
 machine world itself: they fought King Null on its own side of the breach long before
-it crossed, lost, and followed it here. The player finds them in the citadel, still
-fighting with the machines' own weapons. They're the one hero who says outright that
-the way to beat the machine is to *use* it, right where the Oracle's warning matters
-most, and they become playable for later runs.
-
-Unlocking happens the first time the player reaches that point in a run (beats the
-act's boss; for the Gunslinger, reaches the steel arena or beats King Null) and lasts
-for every run after.
+it crossed, lost, and followed it here, where it captured them and made the Null
+Enforcer from them. Freed, they're the one hero who says outright that the way to beat
+the machine is to *use* it, right where the Oracle's warning matters most.
 
 ### Act 1: The Whispering Wood
 
@@ -315,9 +324,10 @@ been chained at the heart of the factory ever since, forced to perfect the robot
 took her home. Every machine the player has fought since the forest is a little better
 because of her, and she hates it.
 
-The player finds her in a cage above the main line and breaks her out. Freed, she
-takes up the **great hammer** she was made to forge machines with and swears to smash
-every one of them. She also knows the factory: she tells the player the fire that runs
+The player finds her in a cage above the main line, guarded by her own design:
+**Ironvein Mk II**, a giant robot copy of Brokka the factory built from her plans, with
+a piston hammer for an arm. Beating it breaks her out. Freed, she takes up the **great
+hammer** she was made to forge machines with and swears to smash every one of them. She also knows the factory: she tells the player the fire that runs
 the whole place isn't a furnace, it's a captive dragon, the creature the dwarves feared
 for a thousand years, now a prisoner like them. That sends the player to the boss.
 
@@ -468,9 +478,8 @@ army home.
 - **Unlocks in the game:** every class is open from the start now (the castle hall and
   `scripts/intro.ink` offer all eight). Locking them needs a saved record of what's
   unlocked, locked characters shown greyed out in the hall, and the intro's choices
-  limited to the unlocked ones. Is the Dark Knight unlock the Warrior class itself
-  (assumed here) or only its Black Knight skin? And does the Gunslinger unlock on
-  reaching the steel arena or on beating King Null?
+  limited to the unlocked ones, plus the six mini bosses. Is the Dark Knight unlock the
+  Warrior class itself (assumed here) or only its Black Knight skin?
 - **The Ranger, Warrior and Golemancer's stories** in the table above are one-line
   placeholders.
 
