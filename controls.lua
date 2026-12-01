@@ -2,7 +2,7 @@
 -- this, never the keyboard or mouse, so a run can be recorded and played back (and
 -- later sent to another computer).
 --
--- A frame is { up, down, left, right, dash, fire, slot1 .. slot5, aimX, aimY, events }:
+-- A frame is { up, down, left, right, dash, fire, slot1 .. slot5, shift, aimX, aimY, events }:
 -- the keys and left button held, which skill slots are held down, where the cursor is,
 -- and what was pressed since the last step.
 -- An event is { name, number }, the number being a skill slot or mouse button.
@@ -10,7 +10,7 @@
 local Controls = {}
 
 -- new names go at the end, so older recordings still read
-local HELD = { "up", "down", "left", "right", "dash", "fire", "slot1", "slot2", "slot3", "slot4", "slot5" }
+local HELD = { "up", "down", "left", "right", "dash", "fire", "slot1", "slot2", "slot3", "slot4", "slot5", "shift" }
 
 local function idle()
     return { aimX = 400, aimY = 300, events = {} }
@@ -33,6 +33,7 @@ function Controls.sample(slotHeld)
         up = down("w", "up"), down = down("s", "down"),
         left = down("a", "left"), right = down("d", "right"),
         dash = down("space"), fire = love.mouse.isDown(1),
+        shift = down("lshift", "rshift"),
         aimX = math.floor(x + 0.5), aimY = math.floor(y + 0.5),
         events = queue,
     }
