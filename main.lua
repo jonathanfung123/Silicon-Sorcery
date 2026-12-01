@@ -11,6 +11,7 @@ local Castle = require 'castle'
 local Classes = require 'classes'
 local Warrior = require 'warrior'
 local Brawler = require 'brawler'
+local Staff = require 'staff'
 local Cyber = require 'cyber'
 local C = require 'constants'
 local Enemies = require 'enemies'
@@ -23,6 +24,10 @@ local Portal = require 'portal'
 local Vampire = require 'vampire'
 local Desert = require 'desert'
 local Foes = require 'foes'
+local World = require 'world'
+local Forest = require 'forest'
+local Depth = require 'depth'
+local Wading = require 'wading'
 local Anim = require 'anim'
 local CharSheet = require 'charsheet'
 local Monsters = require 'monsters'
@@ -609,6 +614,7 @@ local function updateStrikes(dt)
                 -- Impact: damage everything in the blast radius
                 s.landed = true
                 s.blastTimer = C.ORBITAL_BLAST_TIME
+                World.cut(s.x, s.y, s.radius)
                 local damage = getPower("attack") * C.ORBITAL_DAMAGE_PCT * s.damageMult
                 for e_idx = #enemies, 1, -1 do
                     local e = enemies[e_idx]
@@ -629,6 +635,7 @@ local function portalBlast()
     local mods = Skills.mods(player, "portal_jump")
     local radius = C.PORTAL_RADIUS * mods.area
     local damage = getPower("magic") * C.PORTAL_DAMAGE_PCT * mods.damage
+    World.cut(player.x, player.y, radius)
     for i = #enemies, 1, -1 do
         local e = enemies[i]
         if getDistance(player.x, player.y, e.x, e.y) < radius + e.radius then
@@ -754,6 +761,7 @@ end
 
 -- What an arrow skill does where it hits, on top of the arrow's own damage
 local function arrowImpact(b)
+    World.cut(b.x, b.y, b.blastRadius or 30)
     local function damage(pct) return getPower("attack") * pct * b.blastDamageMult end
     if b.kind == "explosive_arrow" then
         arrowBurst(b.x, b.y, b.blastRadius, damage(C.EXPLOSIVE_ARROW_DAMAGE_PCT), { 1, 0.55, 0.2 })
@@ -873,6 +881,13 @@ local function fireVolley(aimAngle, power, fromX, fromY)   -- from the player, u
     if bow then Sfx.play("swoosh", 1.8 / math.sqrt(power)) end
 end
 
+-- The Wizard's orb, toward the cursor
+function sim.throwOrb()
+    local mouseX, mouseY = Controls.aim()
+    Anim.attack(player)
+    fireVolley(math.atan2(mouseY - player.y, mouseX - player.x), 1)
+end
+
 local function looseArrows(power)
     local mouseX, mouseY = Controls.aim()
     Anim.attack(player)
@@ -885,10 +900,10 @@ local function gunShot(angle, power, x, y)
     fireVolley(angle, power, x, y)
 end
 
--- The Ranger, the Gunslinger, the Warrior and the Brawler attack with the left button, so
--- their skills start on the right
+-- The Wizard, Ranger, Gunslinger, Warrior and Brawler attack with the left button, so their
+-- skills start on the right
 local function leftShoots()
-    return Bow.equipped() or Gun.equipped() or Warrior.equipped() or Brawler.equipped()
+    return Bow.equipped() or Gun.equipped() or Warrior.equipped() or Brawler.equipped() or Staff.equipped()
 end
 
 local function castLabels()
@@ -1693,6 +1708,14 @@ end
 -- Rounds ---------------------------------------------------------------------
 --
  
+-- Opens the way into the next area of a walled map; the round starts on arrival (see
+-- sim.stepGame)
+function sim.walkOn()
+    sim.walking = true
+    Heroes.each(function() player.status = Levels.newStatus() end)
+    Forest.openGate(round)
+end
+
 -- Sets up the next wave
 local function startRound()
     round = round + 1
@@ -1723,7 +1746,17 @@ local function startRound()
     bossSlain = false
     toSpawn = waveSize
     BossEntrance.reset()
+    local lastMap = World.map()
     Arenas.reset(round)           -- this round's map and its hazards
+    local newMap = round == 1 or World.map() ~= lastMap
+    sim.walking = false
+    if World.big then sim.gatherHeroes(newMap)
+    elseif newMap and lastMap then
+        Heroes.each(function()
+            player.x, player.y = screenWidth / 2 + (Heroes.current() - 1) * 60, screenHeight / 2
+        end)
+    end
+    World.unsettle()
     local footing = Arenas.export()
     Heroes.each(function() Arenas.import(footing) end)
     Portal.reset()
@@ -1731,12 +1764,14 @@ local function startRound()
     Heroes.each(function() Foes.reset() end)
     enemySpawnTimer = math.huge   -- the first enemy appears right away
     Enemies.resetCrowd()
+    sim.horde.reset()
     Heroes.each(function()
         shootTimer = 0
         Warrior.reset()
         Dwarf.reset()
         Brawler.reset()
         Bow.reset()
+        Staff.reset()
         Gun.reset()
         Sorcery.reset()
         Cyber.startRound()
@@ -1921,6 +1956,8 @@ local function nextReward()
             shopOffer = nil         -- fresh wares for this visit
             Portal.openShop(player)
         end
+    elseif World.big and round > 0 then
+        sim.walkOn()
     else
         startRound()
     end
@@ -2197,6 +2234,7 @@ local function finishIntro()
     -- from here on the same controls and choices give the same run
     local seed = os.time() % 1000000 * 1000 + math.floor(love.timer.getTime() * 1000) % 1000
     math.randomseed(seed)
+    Forest.setSeed(seed)        -- the same seed grows the same forest
     Controls.clear()
     sim.accumulator = 0
     local partner = sim.partnerClass
@@ -2492,6 +2530,7 @@ end
 -- Sets up the run a recording is about to feed in
 function sim.startRun(seed, classId, skins, partner)
     resetGame()
+    Forest.setSeed(seed)
     Classes.apply(player, classId)
     playerSprites = Skins.sprites(skins)
     math.randomseed(seed)
@@ -2580,6 +2619,8 @@ local function afterMenus()
                 Heroes.each(function() shopOffer = nil end)
                 Portal.openShop(player)
             end
+        elseif World.big and round > 0 then
+            sim.walkOn()
         else
             startRound()
         end
@@ -2853,9 +2894,7 @@ end
 
 function love.load(args)
     Screen.setup()     -- first, so everything after sees an 800x600 screen
-    sti = require 'libraries/sti'
     narrator = require 'libraries/narrator'
-    camera = require 'libraries/camera'
  
     math.randomseed(os.time())
  
@@ -2864,14 +2903,10 @@ function love.load(args)
     Music.load()
     Records.load()
  
-    cam = camera()
  
     -- Get the screen dimensions so we know where to spawn things
     screenWidth = love.graphics.getWidth()
     screenHeight = love.graphics.getHeight()
- 
-    gameMap = sti('maps/testMap.lua')
-    gameMap:resize(love.graphics.getWidth() * 2, love.graphics.getHeight())
  
     -- Set custom cursor
     local customCursor = love.mouse.newCursor("sprites/cursor.png", 16, 16)
@@ -2907,15 +2942,21 @@ function love.load(args)
     Dwarf.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Brawler.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Bow.setup({ damageEnemy = damageEnemy, getPower = getPower })
+    Staff.setup({ damageEnemy = damageEnemy, getPower = getPower,
+                  reloadTime = function() return C.BASE_SHOOT_RATE / (player.attackSpeed + Golems.attackSpeedBonus()) end })
     Cyber.setup({ damageEnemy = damageEnemy, getPower = getPower, mark = Gun.mark, lob = Gun.lobTurret })
     Sorcery.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Gun.setup({ damageEnemy = damageEnemy, getPower = getPower, shoot = gunShot })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
     Golems.setup({ damageEnemy = damageEnemy, getDistance = getDistance, getPower = getPower })
     Priest.setup({ damageEnemy = damageEnemy, getPower = getPower })
+    World.localHero = function() return sim.coop and sim.coop.localIndex or 1 end
+    sim.horde = require 'horde'
+    sim.hurtPlayer = hurtPlayer
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder, room = Enemies.room })
     Desert.setup({ hurtPlayer = hurtPlayer })
     Foes.setup({ hurtPlayer = hurtPlayer })
+    World.setup({ golems = Golems.list })
     Vampire.setup({ spawnEnemy = Enemies.spawn, showHeal = function(x, y, amount)
         table.insert(damageNumbers, { x = x, y = y, text = "+" .. math.floor(amount), stat = "heal", timer = 0 })
     end })
@@ -2968,7 +3009,7 @@ end
  
 --Resets everything that changes during a run
 -- The parts that keep something about each hero (see heroes.lua)
-for _, part in ipairs({ Warrior, Brawler, Bow, Gun, Cyber, Golems, Sorcery, Priest, Dwarf, Arenas, Foes }) do
+for _, part in ipairs({ Warrior, Brawler, Bow, Staff, Gun, Cyber, Golems, Sorcery, Priest, Dwarf, Arenas, Foes }) do
     Heroes.register(part)
 end
 Heroes.register({
@@ -2986,6 +3027,25 @@ Heroes.register({
 })
 
 -- A second hero, of this class
+-- Puts every hero in the round's area. One who walked there stays put; the others are
+-- brought to them, or all start at the way in.
+function sim.gatherHeroes(newMap)
+    local there
+    for n = 1, Heroes.count() do
+        local hero = Heroes.get(n)
+        if not newMap and hero.x > World.left + 60 and hero.x < World.right then there = there or hero end
+    end
+    local x, y = World.start(round)
+    for n = 1, Heroes.count() do
+        local hero = Heroes.get(n)
+        local inside = not newMap and hero.x > World.left + 60 and hero.x < World.right
+        if not inside then
+            hero.x = (there and there.x or x) + (n - 1) * (there and 30 or 60)
+            hero.y = there and there.y or y
+        end
+    end
+end
+
 function sim.addHero(classId, skins)
     local n = Heroes.add(sim.newPlayer())
     Heroes.use(n)
@@ -3125,9 +3185,12 @@ function resetGame()
     Replay.finish()
     Controls.clear()
     sim.accumulator = 0
+    sim.walking = false
     -- Set up the player
     player = sim.newPlayer()
     Heroes.setup(player)
+    enemies = {}
+    Arenas.reset(1)         -- the forest stands ready, for the screens before round 1
     if sim.recordsWere ~= nil then      -- a run with a partner didn't count
         Records.disabled, sim.recordsWere = sim.recordsWere, nil
     end
@@ -3337,6 +3400,7 @@ function sim.applyEvent(name, number)
         sim.setSlots(number)
     elseif name == "cancel" then            -- pausing lets go of a drawn string or held trigger
         Bow.cancel()
+        Staff.cancel()
         Gun.cancel()
     elseif name == "resume" then
         ignoreDash = true
@@ -3356,7 +3420,7 @@ function sim.applyEvent(name, number)
         if leftShoots() then            -- left shoots, right casts the first skill
             if number == 1 then
                 if Bow.equipped() then Bow.press() elseif Gun.equipped() then Gun.press()
-                else Warrior.press() Brawler.queue() end     -- each only takes its own
+                else Warrior.press() Brawler.queue() Staff.press() end     -- each only takes its own
             elseif number == 2 then
                 castSlot(1)
             end
@@ -3384,8 +3448,7 @@ local function walkDuringEntrance(dt)
     if length > 0 then moveX, moveY = moveX / length, moveY / length end
     local speed = Levels.moveSpeed(player.status, player.speed) * (1 + Golems.moveSpeedBonus())
     local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, speed, dt)
-    player.x = math.max(0, math.min(player.x + velocityX * dt, screenWidth - player.radius))
-    player.y = math.max(0, math.min(player.y + velocityY * dt, screenHeight - player.radius))
+    player.x, player.y = World.clamp(player.x + velocityX * dt, player.y + velocityY * dt, player.radius)
 
     local mouseX, mouseY = Controls.aim()
     player.rotation = math.atan2(mouseY - player.y, mouseX - player.x)
@@ -3394,6 +3457,7 @@ end
 
 local function watchEntrance(dt)
     Heroes.standing(function() walkDuringEntrance(dt) end)
+    World.settle()
     updateBlasts(dt)
     updateDamageNumbers(dt)
 
@@ -3423,6 +3487,7 @@ function sim.updateSkillEffects(dt)
     Sorcery.update(dt)
     updateArrowPatches(dt)
     Bow.updateRain(dt)
+    Staff.updateSlam(dt)
     updateLeech(dt)
     Warrior.update(dt)
     Dwarf.update(dt)
@@ -3459,13 +3524,13 @@ function sim.heroMove(dt)
     if player.portalBuffTimer > 0 then player.portalBuffTimer = player.portalBuffTimer - dt end
 
     -- Health regeneration, but none while a portal waits, or standing about would heal fully
-    if player.regen > 0 and not Skills.on(player, "soul_siphon") and not Portal.isOpen() then
+    if player.regen > 0 and not Skills.on(player, "soul_siphon") and not Portal.isOpen() and not sim.walking then
         player.hp = math.min(player.maxHp, player.hp + player.regen * dt)
     end
-    if Golems.regenPct() > 0 and not Portal.isOpen() and player.hp > 0 then     -- Water Golem
+    if Golems.regenPct() > 0 and not Portal.isOpen() and not sim.walking and player.hp > 0 then     -- Water Golem
         player.hp = math.min(player.maxHp, player.hp + player.maxHp * Golems.regenPct() * dt)
     end
-    if Priest.regen() > 0 and not Portal.isOpen() and player.hp > 0 then         -- Sanctity
+    if Priest.regen() > 0 and not Portal.isOpen() and not sim.walking and player.hp > 0 then         -- Sanctity
         player.hp = math.min(player.maxHp, player.hp + Priest.regen() * dt)
     end
  
@@ -3488,7 +3553,7 @@ function sim.heroMove(dt)
  
     -- 0 while frozen, a crawl while slowed afterwards
     -- the map can slow the walk (quicksand) or make it slide (ice)
-    local moveSpeed = Levels.moveSpeed(player.status, player.speed) * Warrior.speedMult() * Bow.speedMult()
+    local moveSpeed = Levels.moveSpeed(player.status, player.speed) * Warrior.speedMult() * Bow.speedMult() * Staff.speedMult()
         * (1 + Golems.moveSpeedBonus())        -- Wind Golem
         * (1 + Priest.moveSpeedBonus())        -- Sanctity
     local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed, dt)
@@ -3497,8 +3562,7 @@ function sim.heroMove(dt)
     player.x = player.x + velocityX * dt
     player.y = player.y + velocityY * dt
     if sim.knock.slide(player, dt) then
-        player.x = math.max(0, math.min(player.x, screenWidth - player.radius))
-        player.y = math.max(0, math.min(player.y, screenHeight - player.radius))
+        player.x, player.y = World.clamp(player.x, player.y, player.radius)
     end
  
     -- Dash toward the mouse, stopping at the cursor if it's closer than the max distance
@@ -3507,6 +3571,8 @@ function sim.heroMove(dt)
     end
     if not Controls.down("dash") then
         ignoreDash = false
+    elseif Staff.charging() then
+        ignoreDash = true       -- no dashing mid-charge, nor straight after with the key still down
     end
  
     if Controls.down("dash") and not ignoreDash
@@ -3524,8 +3590,8 @@ function sim.heroMove(dt)
                 -- teleport straight to the cursor (or the max distance toward it)
                 player.mana = player.mana - portalCost
                 ignoreDash = true       -- no cooldown, but each teleport needs its own press
-                player.x = math.max(0, math.min(player.x + dx / dist * travel, screenWidth - player.radius))
-                player.y = math.max(0, math.min(player.y + dy / dist * travel, screenHeight - player.radius))
+                player.x, player.y = World.clamp(player.x + dx / dist * travel, player.y + dy / dist * travel, player.radius)
+                World.cut(player.x, player.y, 40)
                 player.dashCooldown = Skills.dashCooldown(player)
                 portalBlast()
                 if hasSkill("rapid_boots") then fireBulletVolley() end
@@ -3558,12 +3624,25 @@ function sim.heroMove(dt)
         end
     end
  
-    -- Keep player on screen
-    player.x = math.max(0, math.min(player.x, screenWidth - player.radius))
-    player.y = math.max(0, math.min(player.y, screenHeight - player.radius))
+    -- Keep player on the map
+    player.x, player.y = World.clamp(player.x, player.y, player.radius)
 
     -- how they are walking, for grunts that cut them off
     player.walkX, player.walkY = moveX * moveSpeed, moveY * moveSpeed
+end
+
+-- Thorns prick a hero who is up against them and throw them back, but not once the way
+-- onward is open
+function sim.thorns(dt)
+    player.thornTimer = math.max(0, (player.thornTimer or 0) - dt)
+    if player.thornTimer > 0 or player.invulnTimer > 0 or Portal.isOpen() then return end
+    local awayX, awayY = World.pricked(player, C.THORN_REACH)
+    if not awayX then return end
+    player.thornTimer = C.THORN_INTERVAL
+    sim.knock.shove(player, player.x - awayX, player.y - awayY, C.THORN_KNOCKBACK)
+    player.dashing = false          -- a dash into them ends there
+    player.lastHurtBy = nil         -- no monster's doing
+    sim.hurtPlayer(C.THORN_DAMAGE, 1)
 end
 
 -- One hero's golems, beams and attacks
@@ -3578,6 +3657,7 @@ function sim.heroAttacks(dt)
     local interval = isHammer and Dwarf.attackInterval()                        -- never faster
         or C.BASE_SHOOT_RATE / (player.attackSpeed + Golems.attackSpeedBonus())   -- Wind Golem
     Bow.update(dt, looseArrows)            -- the bow looses its own arrows, on clicks
+    Staff.update(dt, sim.throwOrb, Sorcery.rooted())    -- ...and the Wizard's staff
     Gun.update(dt, mouseX, mouseY)         -- ...and so do the Gunslinger's weapons
     if Warrior.equipped()                  -- ...and the sword swings on left click
         and Warrior.attack(Controls.down("fire"), math.atan2(mouseY - player.y, mouseX - player.x), Sorcery.rooted()) then
@@ -3639,7 +3719,7 @@ function sim.stepGame(dt, frames)
     -- a boss next in line makes an entrance first
     if toSpawn > 0 and spawnQueue[#spawnQueue] == "boss" and not BossEntrance.active() then
         BossEntrance.start(levelQueue[#levelQueue])
-        Heroes.standing(function() Bow.cancel() end)
+        Heroes.standing(function() Bow.cancel() Staff.cancel() end)
     end
     if BossEntrance.active() then
         watchEntrance(dt)
@@ -3659,12 +3739,16 @@ function sim.stepGame(dt, frames)
     Effects.update(dt)
     updateDamageNumbers(dt)
     Heroes.standing(function() sim.heroMove(dt) end)
+    World.settle()
+    World.step()
 
     Pickups.update(dt)
  
-    -- Spawn the rest of this wave
+    -- Spawn the rest of this wave: all over a walled map, or in from the sides of a screen
     enemySpawnTimer = enemySpawnTimer + dt
-    if toSpawn > 0 and Enemies.waveReady(spawnQueue[#spawnQueue] or "grunt", enemySpawnTimer) then
+    if World.big then
+        sim.horde.update(dt)
+    elseif toSpawn > 0 and Enemies.waveReady(spawnQueue[#spawnQueue] or "grunt", enemySpawnTimer) then
         enemySpawnTimer = 0
         toSpawn = toSpawn - 1
  
@@ -3676,7 +3760,7 @@ function sim.stepGame(dt, frames)
         local enemyType = C.ENEMY_TYPES[kind]
         local margin = 14 + enemyType.radius   -- far enough out that big enemies don't pop into view
  
-        if side == 1 then       -- Top (a boss never comes this way: see bossentrance.lua)
+        if side == 1 then   -- Top (a boss never comes this way: see bossentrance.lua)
             spawnX = math.random(0, screenWidth)
             spawnY = -margin
         elseif side == 2 then   -- Bottom
@@ -3713,16 +3797,21 @@ function sim.stepGame(dt, frames)
         end
 
         e.lure = Cyber.lure(e)         -- the Gunslinger's turret draws monsters near it
+        if e.lure then e.asleep = false end
         local knocked = sim.knock.slide(e, dt)
         local stunned = (e.stunTimer or 0) > 0
         if stunned then
             e.stunTimer = e.stunTimer - dt      -- EMP Blast: neither moves nor attacks
         elseif knocked then
             -- sliding back from a blow
+        elseif e.asleep then
+            sim.horde.wander(e, dt)     -- no one in view yet (see horde.lua)
         elseif e.kind == "worm" then
             -- rooted where it came up
         elseif Melee.holds(e) then
             -- planted while it winds up a punch
+        elseif World.chase(e, e.lure or player, e.speed * speedMult, dt) then
+            -- going round a wall
         elseif e.kind == "shooter" or e.kind == "vampire" or e.kind == "darkmage" or e.kind == "mechamage" then
             Enemies.updateShooter(e, dt, e.speed * speedMult)
         elseif e.kind == "bat" then
@@ -3741,8 +3830,8 @@ function sim.stepGame(dt, frames)
                 / (C.ENEMY_FLANK_DIST - C.ENEMY_COMMIT_DIST)
             spread = math.max(0, math.min(1, spread))
  
-            local targetX = math.max(0, math.min(screenWidth, player.x + playerVX * e.lead * spread))
-            local targetY = math.max(0, math.min(screenHeight, player.y + playerVY * e.lead * spread))
+            local targetX, targetY = World.clamp(player.x + playerVX * e.lead * spread,
+                                                 player.y + playerVY * e.lead * spread)
             local angle = math.atan2(targetY - e.y, targetX - e.x) + e.flank * spread
             e.x = e.x + math.cos(angle) * e.speed * speedMult * dt
             e.y = e.y + math.sin(angle) * e.speed * speedMult * dt
@@ -3751,12 +3840,15 @@ function sim.stepGame(dt, frames)
  
     Heroes.use(1)
     Enemies.separate()
+    World.settle()
+    Heroes.standing(function() sim.thorns(dt) end)
  
     -- Punches, and bats touching
     Melee.update(dt, hurtPlayer)
     for _, e in ipairs(enemies) do
         Heroes.target(e.x, e.y)
-        Anim.update(e, dt, e.lure and e.lure.x or player.x)
+        -- one that is only strolling looks where it is going
+        Anim.update(e, dt, e.asleep and (e.goalX or e.x) or e.lure and e.lure.x or player.x)
     end
     Heroes.use(1)
     Heroes.standing(function() Anim.update(player, dt, (Controls.aim())) end)
@@ -3776,6 +3868,7 @@ function sim.stepGame(dt, frames)
     for b_idx = #bullets, 1, -1 do
         local b = bullets[b_idx]
         Heroes.use(b.owner)
+        local walled = World.shotStopped(b)             -- a wall, a trunk, a vine or a cliff
  
         if b.kind == "giant_fireball" then
             -- Move, but never past the point the mouse was at
@@ -3795,10 +3888,10 @@ function sim.stepGame(dt, frames)
             end
  
             -- Burst when it reaches the target point or the edge of the screen
-            local atEdge = b.x <= 0 or b.x >= screenWidth or b.y <= 0 or b.y >= screenHeight
-            if b.travelRemaining <= 0 or atEdge then
-                b.x = math.max(0, math.min(screenWidth, b.x))   -- keep the ring on screen
-                b.y = math.max(0, math.min(screenHeight, b.y))
+            local atEdge = b.x <= 0 or b.x >= World.width or b.y <= 0 or b.y >= World.height
+            if walled then b.x, b.y = b.x - b.dx * 16, b.y - b.dy * 16 end    -- burst this side of it
+            if b.travelRemaining <= 0 or atEdge or walled then
+                b.x, b.y = World.clamp(b.x, b.y)                -- keep the ring on the map
                 spawnFireballRing(b, nil)
                 if Skills.find(player, "cluster_bomb") then Sorcery.cluster(b.x, b.y) end
                 table.remove(bullets, b_idx)
@@ -3820,8 +3913,8 @@ function sim.stepGame(dt, frames)
                 end
             end
  
-            local offScreen = b.x < 0 or b.x > screenWidth or b.y < 0 or b.y > screenHeight
-            if b.travelRemaining <= 0 or offScreen then
+            local offScreen = b.x < 0 or b.x > World.width or b.y < 0 or b.y > World.height
+            if b.travelRemaining <= 0 or offScreen or walled then
                 table.remove(bullets, b_idx)
             end
         else
@@ -3830,13 +3923,13 @@ function sim.stepGame(dt, frames)
             if b.travelRemaining then b.travelRemaining = b.travelRemaining - b.speed * dt end
  
             -- Remove bullet if it goes off screen, or has flown its range
-            if b.x < 0 or b.x > screenWidth or b.y < 0 or b.y > screenHeight
+            if b.x < 0 or b.x > World.width or b.y < 0 or b.y > World.height or walled
                 or (b.travelRemaining and b.travelRemaining <= 0) then
                 -- a Fire or Ice Arrow that missed everything still goes off, at the edge it
                 -- reached (a chained one has already gone off where it hit)
                 if (b.kind == "fire_arrow" or b.kind == "ice_arrow") and b.chainsLeft == nil then
-                    b.x = math.max(0, math.min(screenWidth, b.x))
-                    b.y = math.max(0, math.min(screenHeight, b.y))
+                    if walled then b.x, b.y = b.x - b.dx * 16, b.y - b.dy * 16 end
+                    b.x, b.y = World.clamp(b.x, b.y)
                     arrowImpact(b)
                 end
                 table.remove(bullets, b_idx)
@@ -3850,6 +3943,7 @@ function sim.stepGame(dt, frames)
                         and not (b.hitEnemies and b.hitEnemies[e])
                         and getDistance(b.x, b.y, e.x, e.y) < b.radius + e.radius then
                         -- Pulse Cannon: bullets split into 2 fireballs on impact
+                        if b.kind == "wizard_orb" then Staff.orbHit() end      -- the screen shakes
                         if b.kind == "bullet" then Gun.mark(e) end     -- for a grenade to detonate
                         if b.kind == "bullet" and Skills.on(player, "pulse_cannon") then
                             spawnPulseFireballs(b, e)
@@ -3915,12 +4009,21 @@ function sim.stepGame(dt, frames)
     end
  
     Heroes.use(mine)
+    World.settle()      -- nobody is left inside a wall by a knockback or a blast
 
     -- Killing the boss ends the fight, whatever is left of its escorts
     if bossSlain and Heroes.anyStanding() then dismissEscorts() end
 
+    -- Walking to the next area: the round starts once someone is well inside it
+    if sim.walking then
+        enemyShots, boulders = {}, {}
+        local left = Forest.area(round + 1)
+        local arrived = false
+        Heroes.standing(function() arrived = arrived or player.x > left + 90 end)
+        if arrived then startRound() end
+
     -- Wave cleared (a player who died on this frame gets the game over screen instead)
-    if Heroes.anyStanding() and toSpawn == 0 and #enemies == 0 and Desert.pending() == 0 then
+    elseif Heroes.anyStanding() and toSpawn == 0 and #enemies == 0 and Desert.pending() == 0 then
         local smashing, travel = false, false
         Heroes.standing(function() smashing = smashing or Brawler.smashing() end)
         local function cleanse() Heroes.standing(function() player.status = Levels.newStatus() end) end
@@ -4036,7 +4139,7 @@ local function drawTutorial()
  
     heading("CONTROLS")
     entry("Move", "WASD.")
-    entry("Aim and attack", "Aim with the mouse. Most attack toward it automatically. Ranger: click to shoot, hold to charge a shot. Brawler and Warrior: click for one blow, hold for a combo. Gunslinger: click or hold to fire, Shift or scroll swaps weapons, grenades detonate bullet marks. Skills for all of these: right click, Q, R, F.")
+    entry("Aim and attack", "Aim with the mouse. Most attack toward your cursor automatically. Wizard: click to throw an orb, hold to raise the staff and let go to slam. Ranger: click to shoot, hold to charge a shot. Brawler and Warrior: click for one blow, hold for a combo. Gunslinger: click or hold to fire, Shift or scroll swaps weapons, grenades detonate bullet marks. Skills for all of these: right click, Q, R, F.")
     entry("Dash", "Space dashes to your cursor. Brawler: hold Shift for Final Smash. Warrior: Shift for Rage.")
     entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana, no cooldowns.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
@@ -4049,7 +4152,7 @@ local function drawTutorial()
     entry("Skills", "Choose a first skill as you start. Bosses reward a mastery or an active. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
     entry("Monster levels", "Each new map is tougher: yellow (shock), green (poison), red (burn) and ice (freeze). Vampires leech: damage heals them. Mages heal or buff; Sludges spill pools.")
-    entry("Maps", "After a boss, walk into the portal. New maps have hazards: dash to cross them.")
+    entry("Maps", "The forest changes every run: rivers, bridges, hills and vines. Later maps have hazards.")
  
     y = y + 8
     heading("STATS")
@@ -4575,20 +4678,29 @@ function sim.drawHero()
     -- the Gunslinger's sheet shows whichever weapon is in hand
     local look = Gun.equipped() and Gun.look()
     if look then sprite = playerSprites[player.spriteKey .. "_" .. look] or sprite end
-    -- a skin with a sheet is drawn from it, in every direction; otherwise a swing or punch
-    -- moves the sprite's own arm
-    if not CharSheet.drawHero(sprite) then
-        Anim.draw(player, sprite.image, 1.5, Warrior.armPose())
+    local function figure()
+        -- a skin with a sheet is drawn from it, in every direction; otherwise a swing or
+        -- punch moves the sprite's own arm
+        if not CharSheet.drawHero(sprite) then
+            Anim.draw(player, sprite.image, 1.5, Warrior.armPose())
+        end
+        love.graphics.setColor(1, 1, 1, 1)
+        Warrior.drawEyes()                  -- red while raging
+        drawSmoke()
+        -- a Ranger drawn from a sheet has the bow in the art
+        if not player.down and not (Bow.equipped() and CharSheet.drewHero()) then
+            Anim.drawWeapon(Bow.equipped() and Bow.pull() or 0, Gun.equipped() and { Gun.muzzle() } or nil)
+        end
     end
-    love.graphics.setColor(1, 1, 1, 1)
-    Warrior.drawEyes()                  -- red while raging
-    drawSmoke()
-    -- a Ranger drawn from a sheet has the bow in the art
-    if not player.down and not (Bow.equipped() and CharSheet.drewHero()) then
-        Anim.drawWeapon(Bow.equipped() and Bow.pull() or 0, Gun.equipped() and { Gun.muzzle() } or nil)
+    -- wading, unless leaping across
+    if not player.dashing and Wading.at(player.x, player.y, World.heroRadius(player)) then
+        Wading.draw(player.x, player.y, 12, 17, 0, figure)
+    else
+        figure()
     end
     Bow.draw()
     Bow.drawRain()
+    Staff.draw()
     Warrior.draw()
     Dwarf.draw()            -- the hammer and what it struck
     Brawler.draw()
@@ -4607,6 +4719,81 @@ function sim.drawHero()
     end
 
     drawArrowPatches()       -- on the ground, under the enemies
+end
+
+-- One monster's picture, wading if it stands in water (bats fly over it)
+function sim.drawEnemy(e)
+    if e.kind ~= "bat" and Wading.at(e.x, e.y, World.footprint(e)) then
+        Wading.draw(e.x, e.y, e.radius * 0.7, e.radius * 1.05, e.x * 0.05 + (e.maxHp or 0), function()
+            sim.drawBody(e)
+        end)
+    else
+        sim.drawBody(e)
+    end
+end
+
+-- On a walled map everyone and everything upright is drawn in order of their feet
+function sim.drawStanding()
+    local left, top = World.camera()
+    local list = {}
+    World.map().standing(list, left, top, screenWidth, screenHeight)
+    for n = 1, Heroes.count() do
+        local hero = Heroes.get(n)
+        list[#list + 1] = { y = hero.y + 18, what = n, draw = function(which)
+            local was = Heroes.current()
+            Heroes.use(which)
+            sim.drawHero()
+            Heroes.use(was)
+        end }
+    end
+    for _, e in ipairs(enemies) do
+        list[#list + 1] = { y = e.y + e.radius, what = e, draw = sim.drawEnemy }
+    end
+    sim.horde.standing(list, sim.drawBody)
+    Depth.draw(list)
+end
+
+-- Small arrows at the edge of the screen toward monsters out of view, and the way on
+function sim.drawBeyond()
+    if not World.big or love.update ~= love.gameplay then return end
+    local left, top = World.camera()
+    local cx, cy = screenWidth / 2, screenHeight / 2
+    local ex, ey = Forest.exit(round)
+    if sim.walking and ex then
+        local x, y = ex - left, ey - top
+        local bob = math.sin(love.timer.getTime() * 5) * 5
+        local a = math.atan2(y - cy, x - cx)
+        if x > 30 and x < screenWidth - 30 and y > 30 and y < screenHeight - 30 then
+            x, y, a = x - 40 + bob, y, 0                -- pointing through the open gate
+        else
+            local reach = math.min((cx - 30) / math.max(1e-6, math.abs(math.cos(a))),
+                                   (cy - 30) / math.max(1e-6, math.abs(math.sin(a))))
+            x, y = cx + math.cos(a) * (reach + bob - 5), cy + math.sin(a) * (reach + bob - 5)
+        end
+        love.graphics.setColor(1, 0.9, 0.35, 1)
+        love.graphics.polygon("fill", x + math.cos(a) * 20, y + math.sin(a) * 20,
+            x + math.cos(a + 2.4) * 18, y + math.sin(a + 2.4) * 18,
+            x + math.cos(a - 2.4) * 18, y + math.sin(a - 2.4) * 18)
+        love.graphics.setColor(0, 0, 0, 0.8)
+        love.graphics.printf("The way on is open", 2, 112, screenWidth, "center")
+        love.graphics.setColor(1, 0.92, 0.6, 1)
+        love.graphics.printf("The way on is open", 0, 110, screenWidth, "center")
+    end
+    for _, e in ipairs(enemies) do
+        local x, y = e.x - left, e.y - top
+        if x < -e.radius or x > screenWidth + e.radius or y < -e.radius or y > screenHeight + e.radius then
+            local a = math.atan2(y - cy, x - cx)
+            local reach = math.min((cx - 14) / math.max(1e-6, math.abs(math.cos(a))),
+                                   (cy - 14) / math.max(1e-6, math.abs(math.sin(a))))
+            local ax, ay = cx + math.cos(a) * reach, cy + math.sin(a) * reach
+            local size = e.kind == "boss" and 15 or 8
+            love.graphics.setColor(e.kind == "boss" and 1 or 0.95, e.kind == "boss" and 0.75 or 0.25, 0.15, 0.9)
+            love.graphics.polygon("fill", ax + math.cos(a) * size, ay + math.sin(a) * size,
+                ax + math.cos(a + 2.4) * size, ay + math.sin(a + 2.4) * size,
+                ax + math.cos(a - 2.4) * size, ay + math.sin(a - 2.4) * size)
+        end
+    end
+    love.graphics.setColor(1, 1, 1, 1)
 end
 
 function sim.drawStrikes()
@@ -4645,8 +4832,6 @@ function sim.drawPartnerBar()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
--- One monster, standing or (from its death animation) tumbling. `flash` runs 1 to 0
--- after a hit.
 -- A thin red bar over each monster, showing the health it has left. A vampire has its
 -- own, wider bar (see Vampire.drawOverlay).
 function sim.drawHealthBars()
@@ -4663,7 +4848,10 @@ function sim.drawHealthBars()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
+-- One monster, standing or (from its death animation) tumbling. `flash` runs 1 to 0
+-- after a hit.
 function sim.drawBody(e, flash)
+    flash = flash or e.hitFlash / C.ENEMY_HIT_FLASH_TIME
     local r, g, b = 1, 1, 1
     if e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                    -- slowed: blue
     if e.burnTime then r, g, b = 1, 0.55, 0.25 end                        -- on fire: orange
@@ -4748,32 +4936,33 @@ local function drawScreen()
  
     love.graphics.setColor(1, 1, 1, 1)
  
-    local function meadow()
-        cam:attach()
-            gameMap:drawLayer(gameMap.layers["Ground"])
-            gameMap:drawLayer(gameMap.layers["Trees"])
-        cam:detach()
-    end
     if love.update == love.introDialogue and pickingClass then
-        Castle.draw(function() Arenas.draw(1, meadow) end)     -- round 1's map, for the summoning
+        Castle.draw(function() Arenas.draw(1) end)     -- round 1's map, for the summoning
         return
     end
     if love.update == love.transition then
-        Portal.drawTravel(menuFont, meadow)
+        Portal.drawTravel(menuFont)
         return
     end
-    if Brawler.smashing() or BossEntrance.active() or Effects.shaking() then Arenas.draw(round, meadow) end   -- no blank edges while shaking
+    if Brawler.smashing() or BossEntrance.active() or Effects.shaking() then    -- no blank edges while shaking
+        love.graphics.push()
+        World.attach()
+        Arenas.draw(round, true)
+        love.graphics.pop()
+    end
     love.graphics.push()
     love.graphics.translate(Brawler.shake())     -- Final Smash jolts the world, not the HUD
     love.graphics.translate(BossEntrance.shake())
     love.graphics.translate(Effects.offset())
-    Arenas.draw(round, meadow)
+    World.attach()
+    Arenas.draw(round, true)
     Arenas.drawHoles()
     Portal.draw(menuFont)
     BossEntrance.drawGround()
     Heroes.each(function()
         Brawler.drawGround()
         Sorcery.drawGround()
+        Staff.drawGround()
     end)
  
     -- Boulder landing spots, filling in as the rock comes down
@@ -4790,15 +4979,20 @@ local function drawScreen()
     Heroes.each(sim.drawUnderHero)
     Pickups.draw()
  
-    Heroes.each(sim.drawHero)
-    Desert.drawGround()
-    Desert.drawBombs()
-    Foes.drawGround()
-
-    -- Draw enemies (light blue while slowed, flashing when hit)
-    for _, e in ipairs(enemies) do
-        sim.drawBody(e, e.hitFlash / C.ENEMY_HIT_FLASH_TIME)
+    if World.big then
+        Desert.drawGround()
+        Desert.drawBombs()
+        Foes.drawGround()
+        sim.horde.drawGround()  -- summoning circles
+        sim.drawStanding()      -- heroes, monsters, walls and trees, farther ones first
+    else
+        Heroes.each(sim.drawHero)
+        Desert.drawGround()
+        Desert.drawBombs()
+        Foes.drawGround()
+        for _, e in ipairs(enemies) do sim.drawEnemy(e) end
     end
+
     -- little flames on anything burning
     for _, e in ipairs(enemies) do
         if e.burnTime then
@@ -4853,6 +5047,8 @@ local function drawScreen()
     BossEntrance.drawBoss()
     love.graphics.pop()
     Brawler.drawShout(menuFont)
+    love.graphics.push()
+    World.attach()          -- shots, blasts and numbers are on the map too
  
     -- Draw bullets (yellow)
     love.graphics.setColor(1, 1, 1, 1)
@@ -4878,6 +5074,8 @@ local function drawScreen()
             end
             arrowAnimation:draw(arrowImage, b.x, b.y, b.angle, s, s, arrowW / 2, arrowH / 2)
             love.graphics.setColor(1, 1, 1, 1)
+        elseif b.kind == "wizard_orb" then
+            Staff.drawOrb(b)
         elseif b.kind == "orb" then
             orbAnimation:draw(orbImage, b.x, b.y, 0, 1, 1, orbW / 2, orbH / 2)
         else
@@ -4911,6 +5109,9 @@ local function drawScreen()
     end
     love.graphics.setFont(defaultFont)
     love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.pop()
+    Portal.drawText(menuFont)
+    sim.drawBeyond()        -- arrows toward monsters off the screen
  
     -- Red flash when hit, stronger at critical health (under the HUD, so HP stays readable)
     if player.screenFlashTimer > 0 and love.update == love.gameplay then
@@ -4932,6 +5133,8 @@ local function drawScreen()
  
     -- Damage taken and healing: large, outlined, and drawn over the flash
     love.graphics.setFont(playerDamageFont)
+    love.graphics.push()
+    World.attach()
     for _, n in ipairs(damageNumbers) do
         if n.stat == "player" or n.stat == "heal" then
             local color = n.stat == "heal" and C.HEAL_NUMBER_COLOR or C.PLAYER_NUMBER_COLOR
@@ -4948,6 +5151,7 @@ local function drawScreen()
             love.graphics.printf(n.text, x, y, 100, "center")
         end
     end
+    love.graphics.pop()
  
     -- Draw UI/text: black, or white with a shadow on the dark maps
     love.graphics.setFont(hudFont)

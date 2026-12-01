@@ -95,12 +95,14 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Action | Control |
 | --- | --- |
 | Move | WASD or arrow keys |
-| Aim | Mouse (attacks fire automatically toward the cursor; the Gunslinger, Ranger and Warrior attack on click) |
+| Aim | Mouse (some classes attack automatically toward the cursor; the Wizard, Gunslinger, Brawler, Ranger and Warrior attack on click) |
 | Fire, or hold to keep firing (Gunslinger) | Left click |
 | Swap gun and grenade launcher (Gunslinger) | Shift or scroll |
 | Charge a bow shot (Ranger) | Hold left click, then let go |
+| Throw an orb (Wizard) | Left click |
+| Raise the staff and slam (Wizard) | Hold left click, then let go |
 | Slice, or hold for the three-swing combo (Warrior) | Left click |
-| Cast skills (Gunslinger, Ranger and Warrior) | Right click or 1, then Q or 2, R or 3, F or 4, and 5 |
+| Cast skills (Wizard, Gunslinger, Ranger, Warrior and Brawler) | Right click or 1, then Q or 2, R or 3, F or 4, and 5 |
 | Dash | Space (toward the cursor) |
 | Fullscreen | Cmd or Alt with Enter, or F11 (Fn + F11 on a Mac) |
 | Punch, or hold for the five-hit combo (Brawler) | Left click |
@@ -121,7 +123,7 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 
 Every 5th round a boss drops from the sky and is introduced by name. The fight waits while it arrives: you can walk, and **Space**, **Enter** or a click skips it.
 
-The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds, even after a boss (the shop sells healing), and health regen stops while a portal is waiting for you: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. The board holds at most 20 monsters (tanks and vampires count as 3, Dark Mages, Mecha Mages and Sludges as 2, bats don't count). When it is full, the rest of the wave waits until there is room for 5, then rushes in together; grunts summoned by tanks and bosses follow the same limit. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. Killing the boss ends the round, even with other enemies still standing, and after the first four boss rounds you also take a node on your class's mastery tree, or a new active skill instead. Your health is the glass globe in the bottom left corner, filled to the share you have left (it pulses when health is critical). The filling is red, or shows what a monster has done to you: green and bubbling when poisoned, yellow and crackling when shocked, orange and burning when on fire, and icy blue when frozen. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
+The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds, even after a boss (the shop sells healing), and health regen stops while a portal is waiting for you: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. The board holds at most 20 monsters (tanks and vampires count as 3, Dark Mages, Mecha Mages and Sludges as 2, bats don't count). When it is full, the rest of the wave waits until there is room for 5, then rushes in together; grunts summoned by tanks and bosses follow the same limit. In the forest, monsters don't come in from the sides: a wave of up to that limit is spread over the area and summoned out of the ground, where it strolls about until it is on a hero's screen with a clear view between them, or is hurt, and the next wave rises once the board is clear. Thorns there hurt you and knock you back if you touch them. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. Killing the boss ends the round, even with other enemies still standing, and after the first four boss rounds you also take a node on your class's mastery tree, or a new active skill instead. Your health is the glass globe in the bottom left corner, filled to the share you have left (it pulses when health is critical). The filling is red, or shows what a monster has done to you: green and bubbling when poisoned, yellow and crackling when shocked, orange and burning when on fire, and icy blue when frozen. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
 
 Every monster has a thin red bar above it showing the health it has left (a vampire's is wider, and the boss has a second, large one at the top of the screen).
 
@@ -145,7 +147,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mos
 
 | Class | Attack |
 | --- | --- |
-| Wizard | A fireball every 0.5 s (AS), 1x M |
+| Wizard | A click throws an orb toward the cursor (1x M), at most one every 0.5 s (AS). Holding the left button raises the staff, walking at 60%, and letting go slams it down in a shockwave round the Wizard: from 0.45 s a weak one (1.2x M, radius 48, knocking back 40), at 1.2 s the full one (1.5x M, radius 88, knocking back 130). The Wizard can't dash (or Portal Jump) while the button is down. Being hit doesn't stop the charge, being frozen does. The screen shakes when an orb hits and as a slam lands |
 | Gunslinger | Not automatic: see Gunslinger weapons below |
 | Brawler | Left click punches toward the cursor: 1.0x P, the glove reaching 39 and a curved wave of fiery energy off it carrying the hit on to 105. A click is one punch, and clicks can follow each other every 0.2 s (AS). Holding the button runs a combo of five: right, left, right, left (0.24 s apart), then a swinging hook 0.29 s later for 2.5x the damage, reach 80 and a 160° arc that knocks monsters back 120. The next punch comes 0.36 s after the hook (all AS). The hit area travels with the arm and its wave. A blow that connects throws the Brawler back too (14, or 36 for the hook). The dash hits everything it passes for 2x P, and you can't be hit while charging |
 | Warrior | Left click swings toward the cursor: 1.2x P (two swings fell an early grunt), reach 80, 120° arc, knocking monsters back 100 (and himself 24 when it connects), A click is one slice, and clicks can follow each other every 0.28 s (AS), faster than holding (a click during the wait swings as soon as it can). Holding the button runs a combo of three: a forehand, a backhand, then a heavy overhead slash for 2x the damage, reach 96 and a 70° arc that knocks them back 180 (and himself 48). The backhand comes 0.46 s after the forehand, the slash 0.53 s after that, and the next swing 0.5 s after the slash (all AS). The combo carries on round again while held and starts over when you let go |
@@ -156,7 +158,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mos
 
 Tanks and bosses are never knocked back.
 
-### Wizard (150 HP, 100 mana)
+### Wizard (150 HP, 100 mana, 8 magic power)
 
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
@@ -421,12 +423,22 @@ The arena changes with the monster level, and from round 26 the fight moves to a
 
 | Rounds | Map | Hazard |
 | --- | --- | --- |
-| 1-5 | Meadow | none |
+| 1-5 | Forest | See below: rivers, hills, walls and vines |
 | 6-10 | Desert | Quicksand: you move at half speed |
 | 11-15 | Wasteland | Poison pools: poison you |
 | 16-20 | Volcano | Lava: burns you |
 | 21-25 | Ice Land | Ice sheets: you slide |
 | 26 on | Steel Arena | Shock plates: off for 4 seconds, flash a warning for 1, then shock you for 1.5 |
+
+**The forest** is grown afresh for every run. Rounds 1-5 each have their own area, joined into one long land that the camera follows you across: clearings, crescents, gorges, bends and twin glades, walled in by raised, rocky ledges with trees on top. When you have cleared a round and taken your reward, the vine gate ahead opens. Walk through it and the next round starts; the gate shuts behind you, and your partner comes along. The boss waits in the fifth area. Red arrows at the edge point to monsters out of view.
+
+- **Walls and trees** stop heroes, monsters and shots. You can walk behind or in front of trees, which turn see-through while they hide someone.
+- **Rivers** run through two or three areas. Wading halves your speed; a bridge crosses at full speed. Shots and bats pass over water, and monsters prefer a bridge when it is worth the walk.
+- **Hills** are climbed by their stairs. Walkers cannot cross a cliff; bats fly over. Shots and beams fired from up top go down over the edge, but from below they hit the cliff face. Melee only reaches your own level (stairs reach both), and blasts aimed with the cursor land on either.
+- **Vine thickets** block the way until struck three times by shots, swings or blasts, and grow back each round.
+- A wind rolls across the land, swaying tree crowns, grass, reeds and flowers.
+
+The same run seed always grows the same land, so replays and online play match. The land is made in `generate.lua` from hand-made pieces in `pieces.lua`, which you can edit or add to. `forest.lua` builds and draws it, collisions are in `collide.lua`, pathfinding in `nav.lua` and the camera in `world.lua`.
 
 Portals appear only when the map changes. Once you have chosen your rewards after the last round on a map, a portal opens in the arena and you have to walk into it. A screen then shows the new map and a warning about its hazard, and waits for **Enter**, **Space** or a click. Otherwise the next round starts straight away.
 
@@ -437,7 +449,7 @@ Portals appear only when the map changes. Once you have chosen your rewards afte
 
 Hazards affect only you, and a dash crosses them safely. Poison, lava and live plates apply their effect as you step on and again every second, building up their time like monster hits. Hazards do nothing in a round's first 1.5 seconds. Cacti, trees, rocks and pillars are scenery you can walk through.
 
-Each run starts in the castle's great hall, where all eight characters stand: **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage), **Golemancer** (focus, magic damage), **Priest** (scepter, magic damage, 160 HP) and **Dwarf** (giant hammer, physical damage, 200 HP). Walk with **WASD** or the arrows, stand by one and press **Enter** to read about it, change its skin and confirm. **Masteries** (or **Tab**) in that popup shows the character's whole mastery tree; hover over a mastery to read what it does and what it needs first. A short scene then summons it onto the battlefield; **Enter** or a click skips it. **Back** or **Escape** returns to the main menu. Walk out of the doorway on the left to the **Hall of Glory**, where clicking the golden statue (or pressing **Enter** in front of it) shows your Accomplishments; walk back through the doorway or press **Escape** to return. From the Hall of Glory, walk down the stairs at the foot of the carpet to the **Hall of the Fallen**: its altar opens a record of every monster, greyed out until you have met it. Pick one to see how many you have seen and killed, how often it has ended a run, and its bronze, silver and gold medals (10, 100 and 500 kills; 1, 5 and 25 for bosses). Each monster's card also says what it does and tells a little of its story (the text is in lore.lua). Dev-tool runs aren't recorded. The opening story plays before the hall only the first time. To see the story again, choose **Replay story** on the main menu.
+Each run starts in the castle's great hall, where all eight characters stand: **Wizard** (wand, magic damage), **Gunslinger** (gun, physical damage), **Brawler** (fists, physical damage, 190 HP), **Warrior** (sword, physical damage, 220 HP), **Ranger** (bow, physical damage), **Golemancer** (focus, magic damage), **Priest** (scepter, magic damage, 160 HP) and **Dwarf** (giant hammer, physical damage, 200 HP). Walk with **WASD** or the arrows (**Space** dashes toward the cursor, here and in the two rooms beyond), stand by one and press **Enter** to read about it, change its skin and confirm. **Masteries** (or **Tab**) in that popup shows the character's whole mastery tree; hover over a mastery to read what it does and what it needs first. A short scene then summons it onto the battlefield; **Enter** or a click skips it. **Back** or **Escape** returns to the main menu. Walk out of the doorway on the left to the **Hall of Glory**, where clicking the golden statue (or pressing **Enter** in front of it) shows your Accomplishments; walk back through the doorway or press **Escape** to return. From the Hall of Glory, walk down the stairs at the foot of the carpet to the **Hall of the Fallen**: its altar opens a record of every monster, greyed out until you have met it. Pick one to see how many you have seen and killed, how often it has ended a run, and its bronze, silver and gold medals (10, 100 and 500 kills; 1, 5 and 25 for bosses). Each monster's card also says what it does and tells a little of its story (the text is in lore.lua). Dev-tool runs aren't recorded. The opening story plays before the hall only the first time. To see the story again, choose **Replay story** on the main menu.
 
 **Rage** (Warrior)
 

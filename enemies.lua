@@ -10,6 +10,7 @@ local Levels = require 'levels'
 local Vampire = require 'vampire'
 local Desert = require 'desert'
 local Arenas = require 'arenas'
+local World = require 'world'
 local Golems = require 'golems'
 local Cyber = require 'cyber'
 
@@ -74,12 +75,8 @@ function Enemies.separate()
     -- An enemy that has walked fully on screen stays there, whether it moves, is pushed
     -- or is knocked back, so it can always be seen and reached
     for _, e in ipairs(walkers) do
-        e.entered = e.entered or (e.x >= e.radius and e.x <= screenWidth - e.radius
-            and e.y >= e.radius and e.y <= screenHeight - e.radius)
-        if e.entered then
-            e.x = math.max(e.radius, math.min(screenWidth - e.radius, e.x))
-            e.y = math.max(e.radius, math.min(screenHeight - e.radius, e.y))
-        end
+        e.entered = e.entered or World.seen(e.x, e.y, e.radius)
+        if e.entered then e.x, e.y = World.clamp(e.x, e.y, e.radius) end
     end
 end
 
@@ -102,6 +99,7 @@ end
 
 function Enemies.slotsUsed()
     local used = Desert.burrowed()      -- only worms burrow, 1 slot each
+    if Enemies.pending then used = used + Enemies.pending() end      -- still rising (horde.lua)
     for _, e in ipairs(enemies) do used = used + slots(e.kind) end
     return used
 end
@@ -139,8 +137,7 @@ end
 -- Vampires move the same way but don't fire.
 function Enemies.updateShooter(e, dt, speed)
     if not e.entered then
-        e.entered = e.x >= e.radius and e.x <= screenWidth - e.radius
-            and e.y >= e.radius and e.y <= screenHeight - e.radius
+        e.entered = World.seen(e.x, e.y, e.radius)
     end
 
     local target = e.lure or player    -- a shooter may go for the turret instead
@@ -150,7 +147,8 @@ function Enemies.updateShooter(e, dt, speed)
 
     if not e.entered then
         -- head for the middle of the screen, which is sure to bring it into view
-        angle = math.atan2(screenHeight / 2 - e.y, screenWidth / 2 - e.x)
+        -- (on a bigger map, for its target)
+        angle = World.big and toPlayer or math.atan2(screenHeight / 2 - e.y, screenWidth / 2 - e.x)
     elseif dist < C.SHOOTER_RETREAT_RANGE then
         angle = toPlayer + math.pi
     elseif dist > C.SHOOTER_RANGE then
@@ -166,7 +164,8 @@ function Enemies.updateShooter(e, dt, speed)
     if not e.entered or e.kind ~= "shooter" then return end
     e.fireTimer = e.fireTimer - dt * (e.attackRate or 1)
     -- Smoke Bomb: it holds fire while it can't see the player
-    if e.fireTimer <= 0 and not (target == player and player.smokeTimer > 0) then
+    if e.fireTimer <= 0 and not (target == player and player.smokeTimer > 0)
+        and World.sight(e.x, e.y, target.x, target.y) then
         e.fireTimer = C.SHOOTER_FIRE_INTERVAL
         local aim = math.atan2(target.y - e.y, target.x - e.x)
         for i = 1, Enemies.shotCount(round) do
@@ -206,7 +205,8 @@ function Enemies.updateShots(dt)
         elseif golem then               -- golems block shots too
             Golems.hurt(golem, shot.damage)
             table.remove(enemyShots, i)
-        elseif shot.x < 0 or shot.x > screenWidth or shot.y < 0 or shot.y > screenHeight then
+        elseif shot.x < 0 or shot.x > World.width or shot.y < 0 or shot.y > World.height
+            or World.shotStopped(shot) then
             table.remove(enemyShots, i)
         end
     end
@@ -335,9 +335,9 @@ end
 function Enemies.updateTanks(dt)
     local summoners = {}
     for _, e in ipairs(enemies) do
-        if e.kind == "tank" and (e.stunTimer or 0) <= 0 then
+        if e.kind == "tank" and not e.asleep and (e.stunTimer or 0) <= 0 then
             Heroes.target(e.x, e.y)
-            e.onScreen = e.onScreen or (e.x >= 0 and e.x <= screenWidth and e.y >= 0 and e.y <= screenHeight)
+            e.onScreen = e.onScreen or World.seen(e.x, e.y)
             if e.onScreen then
                 e.throwTimer = e.throwTimer - dt * (e.attackRate or 1)
                 if e.throwTimer <= 0 and player.smokeTimer <= 0 then     -- not into Smoke Bomb

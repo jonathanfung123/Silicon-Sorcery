@@ -14,7 +14,7 @@ local Classes = {}
 -- What each weapon fires and which damage type it counts as.
 -- projectile is a key of C.PROJECTILES; the sword doesn't shoot.
 Classes.weapons = {
-    wand  = { projectile = "fireball", damageType = "magic" },
+    wand  = { projectile = "wizard_orb", damageType = "magic" },
     gun   = { projectile = "bullet",   damageType = "physical" },
     bow   = { projectile = "arrow",    damageType = "physical" },
     sword = { damageType = "physical" },
@@ -34,7 +34,7 @@ Classes.byId = {
         usesMana = true,            -- the only class whose skills cost mana
         skillGroups = { "Wizard" },
         fillSkillChoices = true,    -- offer 2 skills from the one group
-        stats = { maxMana = 100, manaRegen = 5 },
+        stats = { maxMana = 100, manaRegen = 5, magicPower = 8 },     -- everyone else starts at 10
         masteries = { "celestial_cloak", "portal_jump", "mana_siphon", "soul_siphon", "tranquility",
                       "mana_barrier", "backlash", "meteor", "cluster_bomb",
                       "tranquil_draw" },
