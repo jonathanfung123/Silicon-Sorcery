@@ -126,6 +126,7 @@ def bolt(c, a, b, rng, forks=2, w=2):
 # ------------------------------------------------------------------ the parts they share
 
 SWAY = 0.75             # how far Simoom's hair and ears move with the loop and the body
+EAR_SWAY = SWAY*0.6     # ...the ears less than the hair
 
 def hair(c, cx, cy, r, side=None, wild=0, top=True, drag=(0, 0)):
     """Locks streaming out and up. `side` -1 or 1 keeps them to one side. Each lock
@@ -177,8 +178,8 @@ def jackal_ears(c, cx, cy, wild=0, skin=SANDS, dark=HAIRD, drag=(0, 0)):
     pushed back by `drag` (x, y) when the head moves."""
     for s in (-1, 1):
         flick = 4 if PHASE is not None and s == 1 and int(PHASE*FRAMES) in (9, 10) else 0
-        tx = s*wild + round(SWAY*(s*(wave(0.17 + 0.41*(s > 0), 2) + flick) + drag[0]))   # the tip, turned out or in
-        ty = round(SWAY*(wave(0.42 + 0.29*(s > 0), 2) + flick/2 + drag[1]))
+        tx = s*wild + round(EAR_SWAY*(s*(wave(0.17 + 0.41*(s > 0), 2) + flick) + drag[0]))   # the tip, turned out or in
+        ty = round(EAR_SWAY*(wave(0.42 + 0.29*(s > 0), 2) + flick/2 + drag[1]))
         c.poly([(cx+s*5,cy-10), (cx+s*15+tx,cy-44+ty), (cx+s*20+tx,cy-36+ty), (cx+s*19,cy-4)], skin, lit=3, dark=4)
         c.poly([(cx+s*9,cy-12), (cx+s*15+tx,cy-35+ty), (cx+s*16,cy-10)], dark, lit=1, dark=2)
         c.line([(cx+s*12,cy-14), (cx+s*15+tx,cy-29+ty)], dark[0])
