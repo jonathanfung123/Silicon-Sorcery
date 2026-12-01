@@ -72,7 +72,7 @@ local holes = {}                    -- left by sand worms; they slow like quicks
 -- Call as each round starts
 function Arenas.reset(round)
     theme = Arenas.themes[Arenas.forRound(round)]
-    World.load(theme.source)            -- walls and vines are fresh each round
+    World.load(theme.source, round)     -- walls, vines and gates are fresh each round
     clock, cooldown = 0, 0
     slideX, slideY = 0, 0
     holes = {}
@@ -446,13 +446,14 @@ function Arenas.draw(round, inWorld)
     love.graphics.setColor(1, 1, 1, 1)
     if source then
         if inWorld then
-            source.drawGround()
+            source.drawGround((World.camera()))
             return
         end
-        local left, top = (source.width - WIDTH) / 2, (source.height - HEIGHT) / 2
+        local from, to = source.area(1)             -- the middle of the first area
+        local left, top = math.floor((from + to - WIDTH) / 2), (source.height - HEIGHT) / 2
         love.graphics.push()
         love.graphics.translate(-left, -top)
-        source.drawGround()
+        source.drawGround(left)
         local list = {}
         source.standing(list, left, top, WIDTH, HEIGHT)
         Depth.draw(list)

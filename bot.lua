@@ -42,6 +42,12 @@ function Bot.frame(n)
         if distance < keep then goX, goY = me.x - target.x, me.y - target.y
         elseif melee then goX, goY = target.x - me.x, target.y - me.y end
     end
+    -- between rounds on a walled map, head for the way on
+    if #enemies == 0 and World.big and World.map().exit then
+        local round = World.map().areaAt(me.x)
+        local ex, ey = World.map().exit(round)
+        if ex and math.abs(partner.x - me.x) < 130 then goX, goY = ex + 120 - me.x, ey - me.y end
+    end
     if goX > 20 then frame.right = true elseif goX < -20 then frame.left = true end
     if goY > 20 then frame.down = true elseif goY < -20 then frame.up = true end
 

@@ -80,7 +80,7 @@ local function hitWhere(inside, amount, each)
     World.cut(player.x, player.y, 90)
     local struck = {}
     for _, e in ipairs(enemies) do
-        if inside(e) then table.insert(struck, e) end
+        if inside(e) and World.sameHeight(player, e) then table.insert(struck, e) end
     end
     for _, e in ipairs(struck) do
         if each then each(e) end

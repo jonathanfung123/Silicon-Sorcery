@@ -5,6 +5,7 @@
 local C = require 'constants'
 local Heroes = require 'heroes'
 local Golems = require 'golems'
+local World = require 'world'
 
 local Melee = {}
 
@@ -14,6 +15,7 @@ function Melee.holds(e)
 end
 
 local function within(e, extra)
+    if not World.sameHeight(e, player) then return false end     -- nothing reaches across a cliff
     local reach = player.radius + e.radius + extra
     return (player.x - e.x)^2 + (player.y - e.y)^2 < reach * reach
 end

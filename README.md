@@ -402,14 +402,22 @@ The arena changes with the monster level, and from round 26 the fight moves to a
 
 | Rounds | Map | Hazard |
 | --- | --- | --- |
-| 1-5 | Forest | See below: walls, water, vines and trees |
+| 1-5 | Forest | See below: rivers, hills, walls and vines |
 | 6-10 | Desert | Quicksand: you move at half speed |
 | 11-15 | Wasteland | Poison pools: poison you |
 | 16-20 | Volcano | Lava: burns you |
 | 21-25 | Ice Land | Ice sheets: you slide |
 | 26 on | Steel Arena | Shock plates: off for 4 seconds, flash a warning for 1, then shock you for 1.5 |
 
-**The forest** is bigger than the screen (1600 x 1200, four screens). The camera follows you, and red arrows at the edge point to monsters out of view. Ruined walls and tree trunks stop heroes, monsters and shots. Water halves walking speed; shots and bats pass over it. Vine thickets block the way until struck three times by shots, swings or blasts, and grow back each round. You can walk behind or in front of trees, which turn see-through while they hide someone. A wind rolls across the map, swaying tree crowns, grass, reeds and flowers. Monsters walk round walls to reach you. The map is built from the object layers in `maps/forest.lua` (`maps/forest.tmx` opens in Tiled); collisions are in `collide.lua`, pathfinding in `nav.lua` and the camera in `world.lua`.
+**The forest** is grown afresh for every run. Rounds 1-5 each have their own area, joined into one long land that the camera follows you across: clearings, crescents, gorges, bends and twin glades, walled in by raised, rocky ledges with trees on top. When you have cleared a round and taken your reward, the vine gate ahead opens. Walk through it and the next round starts; the gate shuts behind you, and your partner comes along. The boss waits in the fifth area. Red arrows at the edge point to monsters out of view.
+
+- **Walls and trees** stop heroes, monsters and shots. You can walk behind or in front of trees, which turn see-through while they hide someone.
+- **Rivers** run through two or three areas. Wading halves your speed; a bridge crosses at full speed. Shots and bats pass over water, and monsters prefer a bridge when it is worth the walk.
+- **Hills** are climbed by their stairs. Walkers cannot cross a cliff; bats fly over. Shots and beams fired from up top go down over the edge, but from below they hit the cliff face. Melee only reaches your own level (stairs reach both), and blasts aimed with the cursor land on either.
+- **Vine thickets** block the way until struck three times by shots, swings or blasts, and grow back each round.
+- A wind rolls across the land, swaying tree crowns, grass, reeds and flowers.
+
+The same run seed always grows the same land, so replays and online play match. The land is made in `generate.lua` from hand-made pieces in `pieces.lua`, which you can edit or add to. `forest.lua` builds and draws it, collisions are in `collide.lua`, pathfinding in `nav.lua` and the camera in `world.lua`.
 
 Portals appear only when the map changes. Once you have chosen your rewards after the last round on a map, a portal opens in the arena and you have to walk into it. A screen then shows the new map and a warning about its hazard, and waits for **Enter**, **Space** or a click. Otherwise the next round starts straight away.
 

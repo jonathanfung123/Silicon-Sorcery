@@ -4,20 +4,24 @@
 -- the same input always gives the same fight (see CONTRIBUTING.md).
 --
 -- A solid is { class, x, y, w, h } for a rectangle or { class, x, y, r } for a circle.
--- Classes: "wall" and "trunk" never change; "vine" has hp and can be cut away.
--- Water is not solid: it is kept apart and only asked about.
+-- Classes: "wall", "trunk" and "wood" (the thick forest round a map) never change;
+-- "vine" has hp and can be cut away; "gate" is taken down when its way opens; "cliff"
+-- stops walkers, and shots or sight coming from below it.
+-- Water and height are not solid: the map is asked about them.
 
 local Collide = {}
 
 local CELL = 64
 local VINE_HP = 3
 
-local solids, waters, grid = {}, {}, {}
+local solids, grid = {}, {}
+local waterAt, heightAt            -- the map's answers, by point
 local stamp = 0
 local version = 0               -- goes up whenever what blocks the way changes
 
 function Collide.clear()
-    solids, waters, grid = {}, {}, {}
+    solids, grid = {}, {}
+    waterAt, heightAt = nil, nil
     version = version + 1
 end
 
@@ -50,20 +54,29 @@ function Collide.add(s)
     return s
 end
 
--- Water: a rectangle { x, y, w, h } or an ellipse { x, y, rx, ry }
-function Collide.addWater(w)
-    table.insert(waters, w)
+-- How the map answers whether a point is water, and how high it is (0, 0.5 on
+-- stairs, 1 on a hilltop)
+function Collide.setGround(water, height)
+    waterAt, heightAt = water, height
 end
 
 function Collide.inWater(x, y)
-    for _, w in ipairs(waters) do
-        if w.rx then
-            if ((x - w.x) / w.rx) ^ 2 + ((y - w.y) / w.ry) ^ 2 <= 1 then return true end
-        elseif x >= w.x and x <= w.x + w.w and y >= w.y and y <= w.y + w.h then
-            return true
-        end
-    end
-    return false
+    return waterAt ~= nil and waterAt(x, y)
+end
+
+function Collide.height(x, y)
+    return heightAt and heightAt(x, y) or 0
+end
+
+-- Which level a shot or a look from here is on: stairs count as up
+function Collide.level(x, y)
+    return Collide.height(x, y) > 0 and 1 or 0
+end
+
+-- Takes a solid away for good
+function Collide.remove(s)
+    s.gone = true
+    version = version + 1
 end
 
 -- Calls fn(solid) for each standing solid near the box, once, in a fixed order.
@@ -114,10 +127,10 @@ local function overlap(s, x, y, r)
     return 0, down
 end
 
--- The first solid a circle overlaps, or nil
-function Collide.at(x, y, r)
+-- The first solid a circle overlaps, or nil; `skip` is a class to look past
+function Collide.at(x, y, r, skip)
     return near(x - r, y - r, x + r, y + r, function(s)
-        if overlap(s, x, y, r) then return s end
+        if s.class ~= skip and overlap(s, x, y, r) then return s end
     end)
 end
 
@@ -149,13 +162,15 @@ function Collide.move(x, y, tx, ty, r)
     return x, y
 end
 
--- How far along the line (0 to 1) it first meets a solid grown by `pad`, and the solid
-function Collide.ray(x1, y1, x2, y2, pad)
+-- How far along the line (0 to 1) it first meets a solid grown by `pad`, and the solid.
+-- `skip` is a class to look past.
+function Collide.ray(x1, y1, x2, y2, pad, skip)
     pad = pad or 0
     local dx, dy = x2 - x1, y2 - y1
     local best, hit
     near(math.min(x1, x2) - pad, math.min(y1, y2) - pad, math.max(x1, x2) + pad, math.max(y1, y2) + pad,
         function(s)
+            if s.class == skip then return end
             local t
             if s.r then
                 local fx, fy = x1 - s.x, y1 - s.y

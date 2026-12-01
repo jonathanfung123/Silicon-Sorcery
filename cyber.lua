@@ -99,7 +99,7 @@ end
 
 local function offScreen(thing)
     return thing.x < 0 or thing.x > World.width or thing.y < 0 or thing.y > World.height
-        or World.shotStopped(thing.x, thing.y)
+        or World.shotStopped(thing)
 end
 
 -- Damages every enemy within `radius` of a point, running `each` on it first
@@ -170,14 +170,20 @@ function Cyber.castRailLaser(aimX, aimY)
     local width = LASER_WIDTH * mods.area
     local length = distance(0, 0, World.width, World.height)    -- always reaches the edge
     local damage = getPower("attack") * LASER_DAMAGE_PCT * mods.damage
+    -- it ends at the first wall, trunk or cliff face in the way
+    local endX, endY = World.beamEnd(player.x, player.y, player.x + dx * length, player.y + dy * length)
+    local reach = distance(player.x, player.y, endX, endY)
 
     for i = #enemies, 1, -1 do
         local e = enemies[i]
         local along = (e.x - player.x) * dx + (e.y - player.y) * dy
         local across = math.abs((e.x - player.x) * dy - (e.y - player.y) * dx)
-        if along > 0 and across < width / 2 + e.radius then damageEnemy(i, damage, "physical") end
+        if along > 0 and along < reach + e.radius and across < width / 2 + e.radius then
+            damageEnemy(i, damage, "physical")
+        end
     end
-    beam = { x = player.x, y = player.y, x2 = player.x + dx * length, y2 = player.y + dy * length,
+    World.cut(endX, endY, 24)
+    beam = { x = player.x, y = player.y, x2 = endX, y2 = endY,
              width = width, left = LASER_SHOW_TIME }
     Sfx.play("laser")
 end

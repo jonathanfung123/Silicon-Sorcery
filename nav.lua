@@ -12,7 +12,11 @@ local ROOM = { small = 18, big = 40 }   -- the clearance each grid keeps from so
 local BIG_FROM = 28                     -- monsters of this radius use the big grid
 local EVERY = 12                        -- fight steps between rebuilds
 
+local WATER_COST = 2        -- wading takes twice as long, so bridges are worth a detour
+
 local cols, rows = 0, 0
+local left = 0              -- where the grid starts, across the map
+local wet = {}              -- cell -> true if it is water
 local open = {}             -- size -> cell -> true if a monster can stand there
 local field = {}            -- size -> cell -> steps to the nearest hero
 local goals = {}
@@ -21,7 +25,7 @@ local steps, built = 0, -1
 local NEIGHBORS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { -1, 1 }, { 1, -1 }, { -1, -1 } }
 
 local function index(x, y)
-    local cx = math.max(0, math.min(cols - 1, math.floor(x / CELL)))
+    local cx = math.max(0, math.min(cols - 1, math.floor((x - left) / CELL)))
     local cy = math.max(0, math.min(rows - 1, math.floor(y / CELL)))
     return cy * cols + cx, cx, cy
 end
@@ -31,7 +35,8 @@ local function chart()
         local cells = {}
         for cy = 0, rows - 1 do
             for cx = 0, cols - 1 do
-                cells[cy * cols + cx] = Collide.free((cx + 0.5) * CELL, (cy + 0.5) * CELL, room)
+                cells[cy * cols + cx] = Collide.free(left + (cx + 0.5) * CELL, (cy + 0.5) * CELL, room)
+                wet[cy * cols + cx] = Collide.inWater(left + (cx + 0.5) * CELL, (cy + 0.5) * CELL)
             end
         end
         open[size] = cells
@@ -39,38 +44,48 @@ local function chart()
     built = Collide.version()
 end
 
-function Nav.load(width, height)
+-- The grid covers the part of the map starting `from` pixels across
+function Nav.load(from, width, height)
+    left, wet = from, {}
     cols, rows = math.ceil(width / CELL), math.ceil(height / CELL)
     goals, field, steps = {}, {}, 0
     chart()
 end
 
+-- Cheapest way from each cell to a hero. Costs are 1 or 2 a step, so the cells wait in
+-- a bucket for each total and are taken in order.
 local function flood(size)
-    local cells, dist, queue = open[size], {}, {}
+    local cells, dist, buckets = open[size], {}, { [0] = {} }
     for _, goal in ipairs(goals) do
         local i = index(goal[1], goal[2])
         if not dist[i] then
             dist[i] = 0
-            queue[#queue + 1] = i
+            table.insert(buckets[0], i)
         end
     end
-    local head = 1
-    while queue[head] do
-        local i = queue[head]
-        head = head + 1
-        local cx, cy = i % cols, math.floor(i / cols)
-        for _, n in ipairs(NEIGHBORS) do
-            local x, y = cx + n[1], cy + n[2]
-            if x >= 0 and y >= 0 and x < cols and y < rows then
-                local j = y * cols + x
-                -- no cutting a corner between two solid cells
-                if not dist[j] and cells[j]
-                    and (n[1] == 0 or n[2] == 0 or (cells[cy * cols + x] and cells[y * cols + cx])) then
-                    dist[j] = dist[i] + 1
-                    queue[#queue + 1] = j
+    local d, last = 0, 0
+    while d <= last do
+        for _, i in ipairs(buckets[d] or {}) do
+            if dist[i] == d then
+                local cx, cy = i % cols, math.floor(i / cols)
+                for _, n in ipairs(NEIGHBORS) do
+                    local x, y = cx + n[1], cy + n[2]
+                    if x >= 0 and y >= 0 and x < cols and y < rows then
+                        local j = y * cols + x
+                        local cost = d + (wet[j] and WATER_COST or 1)
+                        -- no cutting a corner between two solid cells
+                        if cells[j] and (not dist[j] or cost < dist[j])
+                            and (n[1] == 0 or n[2] == 0 or (cells[cy * cols + x] and cells[y * cols + cx])) then
+                            dist[j] = cost
+                            buckets[cost] = buckets[cost] or {}
+                            table.insert(buckets[cost], j)
+                            if cost > last then last = cost end
+                        end
+                    end
                 end
             end
         end
+        d = d + 1
     end
     return dist
 end
@@ -91,6 +106,16 @@ end
 -- True if something of this radius can walk straight there
 function Nav.clear(x1, y1, x2, y2, radius)
     return Collide.ray(x1, y1, x2, y2, radius * 0.9) == nil
+end
+
+-- True if the straight way there is dry, or nearly
+function Nav.dry(x1, y1, x2, y2)
+    local steps = math.floor(math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2) / CELL)
+    local waded = 0
+    for i = 1, steps do
+        if Collide.inWater(x1 + (x2 - x1) * i / (steps + 1), y1 + (y2 - y1) * i / (steps + 1)) then waded = waded + 1 end
+    end
+    return waded <= 2
 end
 
 -- Whether a hero can be reached on foot from here, or from the next cell over
@@ -128,7 +153,7 @@ function Nav.direction(x, y, radius, size)
         if not size and sizeFor(radius) == "big" then return Nav.direction(x, y, radius, "small") end
         return
     end
-    local dx, dy = (bx + 0.5) * CELL - x, (by + 0.5) * CELL - y
+    local dx, dy = left + (bx + 0.5) * CELL - x, (by + 0.5) * CELL - y
     local length = math.sqrt(dx * dx + dy * dy)
     if length == 0 then return end
     return dx / length, dy / length

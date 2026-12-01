@@ -205,7 +205,7 @@ function Enemies.updateShots(dt)
             Golems.hurt(golem, shot.damage)
             table.remove(enemyShots, i)
         elseif shot.x < 0 or shot.x > World.width or shot.y < 0 or shot.y > World.height
-            or World.shotStopped(shot.x, shot.y) then
+            or World.shotStopped(shot) then
             table.remove(enemyShots, i)
         end
     end

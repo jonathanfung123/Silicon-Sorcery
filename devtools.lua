@@ -11,6 +11,7 @@ local Classes = require 'classes'
 local Enemies = require 'enemies'
 local Desert = require 'desert'
 local World = require 'world'
+local Forest = require 'forest'
 local Foes = require 'foes'
 local Levels = require 'levels'
 local Relics = require 'relics'
@@ -120,6 +121,7 @@ end
 -- Starts (or restarts) a run with the menu's settings
 function Dev.start()
     deps.resetGame()
+    Forest.setSeed(love.math.random(1, 1000000))     -- a fresh forest each time
     Dev.running = true
     Classes.apply(player, CLASSES[set.class].id)
     if set.upgrades then giveUpgrades(set.round) end

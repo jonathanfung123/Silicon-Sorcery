@@ -31,7 +31,9 @@ local function spots(player)
     if not World.big then return SPOTS end
     local list = {}
     for _, off in ipairs({ { 0, -180 }, { -220, 40 }, { 220, 40 } }) do
-        local x, y = World.open(player.x + off[1], player.y + off[2], Portal.RADIUS + 12)
+        -- within the area being fought in, clear of its gates
+        local px = math.max(World.left + 90, math.min(World.right - 90, player.x + off[1]))
+        local x, y = World.open(px, player.y + off[2], Portal.RADIUS + 12)
         list[#list + 1] = { x, y }
     end
     return list

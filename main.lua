@@ -24,6 +24,7 @@ local Vampire = require 'vampire'
 local Desert = require 'desert'
 local Foes = require 'foes'
 local World = require 'world'
+local Forest = require 'forest'
 local Depth = require 'depth'
 local Wading = require 'wading'
 local Anim = require 'anim'
@@ -1698,14 +1699,13 @@ local function startRound()
     local lastMap = World.map()
     Arenas.reset(round)           -- this round's map and its hazards
     local newMap = round == 1 or World.map() ~= lastMap
-    Heroes.each(function()
-        if newMap and World.big then
-            local x, y = World.start()
-            player.x, player.y = x + (Heroes.current() - 1) * 60, y
-        elseif newMap and lastMap then
+    sim.walking = false
+    if World.big then sim.gatherHeroes(newMap)
+    elseif newMap and lastMap then
+        Heroes.each(function()
             player.x, player.y = screenWidth / 2 + (Heroes.current() - 1) * 60, screenHeight / 2
-        end
-    end)
+        end)
+    end
     World.unsettle()
     local footing = Arenas.export()
     Heroes.each(function() Arenas.import(footing) end)
@@ -1902,6 +1902,11 @@ local function nextReward()
             shopOffer = nil         -- fresh wares for this visit
             Portal.openShop(player)
         end
+    elseif World.big and round > 0 then
+        -- walk on into the next area; the round starts on arrival (see sim.stepGame)
+        sim.walking = true
+        player.status = Levels.newStatus()
+        Forest.openGate(round)
     else
         startRound()
     end
@@ -2156,6 +2161,7 @@ local function finishIntro()
     -- from here on the same controls and choices give the same run
     local seed = os.time() % 1000000 * 1000 + math.floor(love.timer.getTime() * 1000) % 1000
     math.randomseed(seed)
+    Forest.setSeed(seed)        -- the same seed grows the same forest
     Controls.clear()
     sim.accumulator = 0
     local partner = sim.partnerClass
@@ -2444,6 +2450,7 @@ end
 -- Sets up the run that a recording, or a partner online, is about to feed in
 function sim.startRun(seed, classId, skins, partner)
     resetGame()
+    Forest.setSeed(seed)
     Classes.apply(player, classId)
     playerSprites = Skins.sprites(skins)
     math.randomseed(seed)
@@ -2579,6 +2586,25 @@ Heroes.register({
 Heroes.register(Controls)
 
 -- A second hero, of this class
+-- Puts every hero in the round's area. One who walked there stays put; the others are
+-- brought to them, or all start at the way in.
+function sim.gatherHeroes(newMap)
+    local there
+    for n = 1, Heroes.count() do
+        local hero = Heroes.get(n)
+        if not newMap and hero.x > World.left + 60 and hero.x < World.right then there = there or hero end
+    end
+    local x, y = World.start(round)
+    for n = 1, Heroes.count() do
+        local hero = Heroes.get(n)
+        local inside = not newMap and hero.x > World.left + 60 and hero.x < World.right
+        if not inside then
+            hero.x = (there and there.x or x) + (n - 1) * (there and 30 or 60)
+            hero.y = there and there.y or y
+        end
+    end
+end
+
 function sim.addHero(classId, skins)
     local n = Heroes.add(sim.newPlayer())
     Heroes.use(n)
@@ -2711,6 +2737,7 @@ function resetGame()
     Replay.finish()
     Controls.clear()
     sim.accumulator = 0
+    sim.walking = false
     -- Set up the player
     player = sim.newPlayer()
     Heroes.setup(player)
@@ -3042,13 +3069,13 @@ function sim.heroMove(dt)
     if player.portalBuffTimer > 0 then player.portalBuffTimer = player.portalBuffTimer - dt end
 
     -- Health regeneration, but none while a portal waits, or standing about would heal fully
-    if player.regen > 0 and not Skills.on(player, "soul_siphon") and not Portal.isOpen() then
+    if player.regen > 0 and not Skills.on(player, "soul_siphon") and not Portal.isOpen() and not sim.walking then
         player.hp = math.min(player.maxHp, player.hp + player.regen * dt)
     end
-    if Golems.regenPct() > 0 and not Portal.isOpen() and player.hp > 0 then     -- Water Golem
+    if Golems.regenPct() > 0 and not Portal.isOpen() and not sim.walking and player.hp > 0 then     -- Water Golem
         player.hp = math.min(player.maxHp, player.hp + player.maxHp * Golems.regenPct() * dt)
     end
-    if Priest.regen() > 0 and not Portal.isOpen() and player.hp > 0 then         -- Sanctity
+    if Priest.regen() > 0 and not Portal.isOpen() and not sim.walking and player.hp > 0 then         -- Sanctity
         player.hp = math.min(player.maxHp, player.hp + Priest.regen() * dt)
     end
  
@@ -3354,7 +3381,7 @@ function sim.stepGame(dt, frames)
     for b_idx = #bullets, 1, -1 do
         local b = bullets[b_idx]
         Heroes.use(b.owner)
-        local walled = World.shotStopped(b.x, b.y)      -- a wall, a trunk or a vine
+        local walled = World.shotStopped(b)             -- a wall, a trunk, a vine or a cliff
  
         if b.kind == "giant_fireball" then
             -- Move, but never past the point the mouse was at
@@ -3499,8 +3526,16 @@ function sim.stepGame(dt, frames)
     -- Killing the boss ends the fight, whatever is left of its escorts
     if bossSlain and Heroes.anyStanding() then dismissEscorts() end
 
+    -- Walking to the next area: the round starts once someone is well inside it
+    if sim.walking then
+        enemyShots, boulders = {}, {}
+        local left = Forest.area(round + 1)
+        local arrived = false
+        Heroes.standing(function() arrived = arrived or player.x > left + 90 end)
+        if arrived then startRound() end
+
     -- Wave cleared (a player who died on this frame gets the game over screen instead)
-    if Heroes.anyStanding() and toSpawn == 0 and #enemies == 0 and Desert.pending() == 0 then
+    elseif Heroes.anyStanding() and toSpawn == 0 and #enemies == 0 and Desert.pending() == 0 then
         local smashing, travel = false, false
         Heroes.standing(function() smashing = smashing or Brawler.smashing() end)
         local function cleanse() Heroes.standing(function() player.status = Levels.newStatus() end) end
@@ -3631,7 +3666,7 @@ local function drawTutorial()
     entry("Skills", "Choose a first skill as you start. Bosses reward a mastery or an active. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
     entry("Monster levels", "Each new map is tougher: yellow (shock), green (poison), red (burn) and ice (freeze). Vampires leech: damage heals them. Mages heal or buff; Sludges spill pools.")
-    entry("Maps", "The forest has walls, water that slows and vines to cut. Later maps have hazards.")
+    entry("Maps", "The forest changes every run: rivers, bridges, hills and vines. Later maps have hazards.")
  
     y = y + 8
     heading("STATS")
@@ -4249,11 +4284,32 @@ function sim.drawStanding()
     Depth.draw(list)
 end
 
--- Small arrows at the edge of the screen toward monsters out of view
+-- Small arrows at the edge of the screen toward monsters out of view, and the way on
 function sim.drawBeyond()
     if not World.big or love.update ~= love.gameplay then return end
     local left, top = World.camera()
     local cx, cy = screenWidth / 2, screenHeight / 2
+    local ex, ey = Forest.exit(round)
+    if sim.walking and ex then
+        local x, y = ex - left, ey - top
+        local bob = math.sin(love.timer.getTime() * 5) * 5
+        local a = math.atan2(y - cy, x - cx)
+        if x > 30 and x < screenWidth - 30 and y > 30 and y < screenHeight - 30 then
+            x, y, a = x - 40 + bob, y, 0                -- pointing through the open gate
+        else
+            local reach = math.min((cx - 30) / math.max(1e-6, math.abs(math.cos(a))),
+                                   (cy - 30) / math.max(1e-6, math.abs(math.sin(a))))
+            x, y = cx + math.cos(a) * (reach + bob - 5), cy + math.sin(a) * (reach + bob - 5)
+        end
+        love.graphics.setColor(1, 0.9, 0.35, 1)
+        love.graphics.polygon("fill", x + math.cos(a) * 20, y + math.sin(a) * 20,
+            x + math.cos(a + 2.4) * 18, y + math.sin(a + 2.4) * 18,
+            x + math.cos(a - 2.4) * 18, y + math.sin(a - 2.4) * 18)
+        love.graphics.setColor(0, 0, 0, 0.8)
+        love.graphics.printf("The way on is open", 2, 112, screenWidth, "center")
+        love.graphics.setColor(1, 0.92, 0.6, 1)
+        love.graphics.printf("The way on is open", 0, 110, screenWidth, "center")
+    end
     for _, e in ipairs(enemies) do
         local x, y = e.x - left, e.y - top
         if x < -e.radius or x > screenWidth + e.radius or y < -e.radius or y > screenHeight + e.radius then

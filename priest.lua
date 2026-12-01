@@ -66,7 +66,7 @@ local function closest(x, y, range, count)
     local found = {}
     for _, e in ipairs(enemies) do
         local d = distance(x, y, e.x, e.y) - e.radius
-        if d <= range then table.insert(found, { e = e, d = d }) end
+        if d <= range and World.sight(x, y, e.x, e.y) then table.insert(found, { e = e, d = d }) end
     end
     table.sort(found, function(a, b) return a.d < b.d end)
     local list = {}

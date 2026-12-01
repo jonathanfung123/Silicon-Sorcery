@@ -18,6 +18,8 @@ local JUMP = 60                 -- a move longer than this in one step is a tele
 
 World.width, World.height = VIEW_W, VIEW_H
 World.big = false
+-- the part of the map being fought on: monsters come and go within it
+World.left, World.right = 0, VIEW_W
 
 local map                       -- the walled map loaded, or nil
 local golems                    -- from main.lua: the list of the current hero's golems
@@ -26,16 +28,19 @@ function World.setup(deps)
     golems = deps.golems
 end
 
--- `source` is a walled map's module (see forest.lua), or nil for a one screen map
-function World.load(source)
+-- `source` is a walled map's module (see forest.lua), or nil for a one screen map.
+-- A walled map is a chain of areas, and `round` says which one the fight is in.
+function World.load(source, round)
     Collide.clear()
     map = source
     World.big = source ~= nil
     World.width, World.height = VIEW_W, VIEW_H
+    World.left, World.right = 0, VIEW_W
     if source then
-        World.width, World.height = source.width, source.height
         source.build()
-        Nav.load(World.width, World.height)
+        World.width, World.height = source.width, source.height
+        World.left, World.right = source.area(round)
+        Nav.load(World.left, World.right - World.left, World.height)
     end
 end
 
@@ -43,9 +48,10 @@ function World.map()
     return map
 end
 
--- Where a run's heroes stand as this map begins
-function World.start()
-    return World.width / 2, World.height / 2
+-- Where a hero stands on arriving in this round's area
+function World.start(round)
+    if map then return map.start(round) end
+    return VIEW_W / 2, VIEW_H / 2
 end
 
 -- The top left corner of what is on screen: centred on the first hero still standing
@@ -93,52 +99,63 @@ function World.clamp(x, y, radius)
            math.max(radius, math.min(World.height - radius, y))
 end
 
--- A spot on open ground as near (x, y) as can be
+-- A spot on open ground as near (x, y) as can be, and one that can be walked to. A
+-- point of this area stays in it: nothing may be left beyond a shut gate.
 function World.open(x, y, radius)
     x, y = World.clamp(x, y, radius)
     if not World.big then return x, y end
-    x, y = Collide.push(x, y, radius)
-    if Collide.free(x, y, radius - 0.5) then return World.clamp(x, y, radius) end
-    for ring = 1, 20 do
+    local here = x >= World.left and x <= World.right
+    local function good(tx, ty)
+        if not Collide.free(tx, ty, radius - 0.5) then return false end
+        if here and (tx < World.left + radius or tx > World.right - radius) then return false end
+        return not here or Nav.reachable(tx, ty, radius)
+    end
+    local px, py = Collide.push(x, y, radius)
+    if good(px, py) then return World.clamp(px, py, radius) end
+    for ring = 1, 30 do
         for i = 0, 15 do
             local a = i * math.pi / 8
             local tx, ty = World.clamp(x + math.cos(a) * ring * 24, y + math.sin(a) * ring * 24, radius)
-            if Collide.free(tx, ty, radius) then return tx, ty end
+            if good(tx, ty) then return tx, ty end
         end
     end
-    return x, y
+    return px, py
 end
 
--- Where a monster of this radius comes into a walled map: open ground just off a
--- hero's screen, from which that hero can be reached
+-- Where a monster of this radius comes into a walled map: open ground of this area
+-- just off a hero's screen, from which that hero can be reached
 function World.spawnPoint(radius)
     local standing = {}
     for n = 1, Heroes.count() do
         if not Heroes.get(n).down then standing[#standing + 1] = Heroes.get(n) end
     end
     local hero = standing[math.random(#standing)] or player
-    for attempt = 1, 60 do
+    local room = math.min(radius, 40)
+    local function fits(x, y)
+        return x >= World.left + radius and x <= World.right - radius and y >= radius and y <= World.height - radius
+            and Collide.free(x, y, room) and Nav.reachable(x, y, radius)
+    end
+    for attempt = 1, 50 do
         local left, top = viewOf(hero)
-        local margin = radius + 14 + (attempt > 30 and math.random(0, 300) or 0)
+        local margin = radius + 14 + (attempt > 25 and math.random(0, 400) or 0)
         local side, x, y = math.random(1, 4), nil, nil
         if side == 1 then x, y = left + math.random(0, VIEW_W), top - margin
         elseif side == 2 then x, y = left + math.random(0, VIEW_W), top + VIEW_H + margin
         elseif side == 3 then x, y = left - margin, top + math.random(0, VIEW_H)
         else x, y = left + VIEW_W + margin, top + math.random(0, VIEW_H) end
-        if x >= radius and x <= World.width - radius and y >= radius and y <= World.height - radius
-            and Collide.free(x, y, radius) and Nav.reachable(x, y, radius) and not World.seen(x, y, -radius) then
-            return x, y
+        if fits(x, y) and not World.seen(x, y, -radius) then return x, y end
+    end
+    -- a small area may be all in view: out of the trees, as far from the hero as can be
+    local best, bx, by = -1, nil, nil
+    for _ = 1, 80 do
+        local x, y = math.random(World.left, World.right), math.random(0, World.height)
+        if fits(x, y) then
+            local d = (x - hero.x) ^ 2 + (y - hero.y) ^ 2
+            if d > best then best, bx, by = d, x, y end
         end
     end
-    -- nowhere off screen would do: the open corner farthest from the hero
-    local best, bx, by = -1, World.start()
-    for _, corner in ipairs({ { 90, 90 }, { World.width - 90, 90 }, { 90, World.height - 90 },
-                              { World.width - 90, World.height - 90 } }) do
-        local x, y = World.open(corner[1], corner[2], radius)
-        local d = (x - hero.x) ^ 2 + (y - hero.y) ^ 2
-        if d > best and Nav.reachable(x, y, radius) then best, bx, by = d, x, y end
-    end
-    return bx, by
+    if bx then return bx, by end
+    return World.open(hero.x, hero.y - 200, radius)
 end
 
 -- Moves a walker from where it last settled to where it now wants to be, stopped by
@@ -199,9 +216,11 @@ function World.step()
     Nav.update(targets)
 end
 
--- A monster that can't see its target takes the way round. True if it did the moving.
+-- A monster that can't walk straight at its target, or would have to wade far, takes
+-- the way round. True if it did the moving.
 function World.chase(e, target, speed, dt)
-    if not World.big or e.kind == "bat" or Nav.clear(e.x, e.y, target.x, target.y, e.radius * 0.7) then
+    if not World.big or e.kind == "bat" then return false end
+    if Nav.clear(e.x, e.y, target.x, target.y, e.radius * 0.7) and Nav.dry(e.x, e.y, target.x, target.y) then
         return false
     end
     local dx, dy = Nav.direction(e.x, e.y, e.radius)
@@ -210,18 +229,36 @@ function World.chase(e, target, speed, dt)
     return true
 end
 
--- Whether a shot at (x, y) has struck something. A vine it hits is damaged.
-function World.shotStopped(x, y)
+-- Whether a shot has struck something. A vine it hits is damaged. A shot keeps the
+-- height it was loosed from: from a hill it goes down over the cliff, from below it
+-- breaks against the cliff face.
+function World.shotStopped(shot)
     if not World.big then return false end
-    local solid = Collide.at(x, y, 3)
+    if not shot.high then shot.high = Collide.level(shot.x, shot.y) end
+    local solid = Collide.at(shot.x, shot.y, 3, shot.high == 1 and "cliff" or nil)
     if not solid then return false end
     Collide.strike(solid)
     return true
 end
 
--- True if nothing solid stands between the two
+-- True if nothing stands between a look or a beam from (x1, y1) and (x2, y2)
 function World.sight(x1, y1, x2, y2)
-    return not World.big or Collide.ray(x1, y1, x2, y2) == nil
+    return not World.big or Collide.ray(x1, y1, x2, y2, 0, Collide.level(x1, y1) == 1 and "cliff" or nil) == nil
+end
+
+-- Where a beam from (x1, y1) toward (x2, y2) ends: at the first thing that stops it
+function World.beamEnd(x1, y1, x2, y2)
+    if not World.big then return x2, y2 end
+    local t = Collide.ray(x1, y1, x2, y2, 0, Collide.level(x1, y1) == 1 and "cliff" or nil)
+    if not t then return x2, y2 end
+    return x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+end
+
+-- Whether a blow can pass between two: same height, or either on the stairs
+function World.sameHeight(a, b)
+    if not World.big then return true end
+    local one, two = Collide.height(a.x, a.y), Collide.height(b.x, b.y)
+    return one == two or one == 0.5 or two == 0.5
 end
 
 -- A swing or blast reaching this far also strikes the vines there

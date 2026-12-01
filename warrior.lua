@@ -357,7 +357,7 @@ local function hitEnemies(damage, angle, arc, reach, each)
     -- backwards, since a kill removes the enemy
     for i = #enemies, 1, -1 do
         local e = enemies[i]
-        if inArc(e, e.radius, angle, arc, reach) then
+        if inArc(e, e.radius, angle, arc, reach) and World.sameHeight(player, e) then
             if each then each(e) end
             damageEnemy(i, damage, "physical")
         end
