@@ -1,4 +1,4 @@
--- The Hollow Warden, the forest's boss (round 5): the old guardian with a machine heart.
+-- The Hollow Warden, the forest's boss (round 6): the old guardian with a machine heart.
 -- He sleeps in the grove's hollow looking like one more tree, and nothing else comes
 -- until a hero is halfway across the grove. Then he wakes (a scene, see bossentrance.lua),
 -- calls his minions and fights with seeds, spores, drones from the trees, a sweep of his
@@ -24,7 +24,7 @@ local BossEntrance = require 'bossentrance'
 
 local Warden = {}
 
-Warden.ROUND = 5
+Warden.ROUND = 6
 
 local SPEED = 35
 local WAKE_AT = 0.5             -- how far across the grove a hero gets before he wakes

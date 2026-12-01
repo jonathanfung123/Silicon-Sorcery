@@ -1,4 +1,4 @@
--- Builds a run's forest from its seed: five areas side by side, each an irregular shape,
+-- Builds a run's forest from its seed: six areas side by side, each an irregular shape,
 -- joined by gated passages, with rivers and bridges, lakes, cliffs stacked in tiers with
 -- stairs up each, thorn walls, and hand-made pieces (pieces.lua) strewn in. The same seed always gives the same land, which replays
 -- and online play rely on, so only the generator made here is asked for chance.
@@ -9,12 +9,14 @@
 
 local Pieces = require 'pieces'
 local Grove = require 'grove'
+local Crossing = require 'crossing'
 
 local Generate = {}
 
 local CELL = 32
 local ROWS = 38
-local AREAS = 5
+local AREAS = 6
+local CROSSING = 4          -- the area laid out by hand for the Stalker (see crossing.lua)
 
 Generate.CELL, Generate.ROWS, Generate.AREAS = CELL, ROWS, AREAS
 
@@ -662,9 +664,10 @@ function Generate.land(seed)
     local gates = {}
     for i = 0, AREAS do gates[i] = rng:random(15, ROWS - 16) end
     gates[AREAS - 1] = Grove.GATE      -- the last passage leads into the grove's way in
-    -- the second and fourth areas have the river; of the first and third, one gets a lake
-    -- and the other a great cliff in tiers. The boss's ground has neither.
-    local rivers = { [2] = true, [4] = true }
+    gates[CROSSING - 1], gates[CROSSING] = Crossing.GATE, Crossing.GATE
+    -- the second and fifth areas have the river; of the first and third, one gets a lake
+    -- and the other a great cliff in tiers. The hand-built ground takes neither.
+    local rivers = { [2] = true, [5] = true }
     local lakes = {}
     local watery = rng:random() < 0.5 and 3 or 1
     lakes[watery] = true
@@ -673,8 +676,8 @@ function Generate.land(seed)
     for index = 1, AREAS do
         local shape = index == AREAS and "clearing" or order[index]
         local pair = { gates[index - 1], gates[index] }
-        -- the last area, the boss's, is laid out by hand (see grove.lua)
-        local area = index == AREAS and Grove.area() or nil
+        -- the boss's area and the mini boss's are laid out by hand (see grove.lua, crossing.lua)
+        local area = index == AREAS and Grove.area() or index == CROSSING and Crossing.area() or nil
         for attempt = 1, area and 0 or 60 do
             local plain = { attempt = attempt, fewer = attempt > 40 and 1 or 0 }
             local features = { river = rivers[index], lake = lakes[index], great = index == great }

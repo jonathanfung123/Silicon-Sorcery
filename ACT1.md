@@ -4,24 +4,25 @@ First design. Nothing here is in the game yet, and all numbers are starting poin
 play-testing. Story, and the Warden's full look, are in [STORY.md](STORY.md).
 
 Both fights get a **hand-built arena** instead of a generated area: the Stalker's takes
-the place of area 3 (round 3) and the Warden's of area 5 (round 5). It is the same every
+the place of area 4 (round 4, a round of its own) and the Warden's of area 6 (round 6). It is the same every
 run, so it can be learned. HP and damage are multiples of the round's grunt.
 
 | Round | Fight | Arena | HP | Damage | Speed | Radius |
 | --- | --- | --- | --- | --- | --- | --- |
-| 3 | The Stalker | The Poacher's Crossing, 30 x 22 cells | 18 | 1.5 | 160 | 20 |
-| 5 | The Hollow Warden | The Heartwood Grove, 36 x 30 cells | 60 | 3 | 35 | 64 |
+| 4 | The Stalker | The Poacher's Crossing, 30 x 22 cells | 18 | 1.5 | 160 | 20 |
+| 6 | The Hollow Warden | The Heartwood Grove, 36 x 30 cells | 60 | 3 | 35 | 64 |
 
 A cell is 32 px. Letters: `.` ground, `F` thick forest, `W` stone, `V` thorns, `T` tree,
 `~` water, `=` bridge. New ones are listed under each map.
 
-## The Poacher's Crossing (round 3)
+## The Poacher's Crossing (round 4)
 
 **The idea:** a hunt to an island. A lake sits in the middle of a clearing ringed
 entirely by thorns. The Stalker starts on the island beside the Ranger's cage, in sight
 from the way in.
 
-- **The way in** (south) grows shut with thorns behind you.
+- **The way in** (west) is shut with thorns behind you. The way out (east) opens when the
+  round is won.
 - **The edge** is thorns the whole way round, so there is nowhere to back into.
 - **The lake:** two bridges, west and east. Wading is possible but slow and has no cover.
 - **The island:** the cage, and two short walls to hide from bolts once you are across.
@@ -36,13 +37,13 @@ FFFVVV..................VVVFFF
 FFVV......................VVFF
 FVV.P.T...~~~~~~~~~~...T.P.VVF
 FV.......~~~~~~~~~~~~.......VF
-FV.....~~~~~~GGGG~~~~~~.....VF
-FV.....~~~~~.GGGG.~~~~~.....VF
-FV..W.~~~~~........~~~~~.W..VF
-FV..W.====..........====.W..VF
-FV.S..====..........====..S.VF
-FV..W.~~~~~WW....WW~~~~~.W..VF
-FV..W..~~~~~......~~~~~..W..VF
+FV.S...~~~~~~GGGG~~~~~~...S.VF
+.......~~~~~.GGGG.~~~~~.......
+....W.~~~~~........~~~~~.W....
+....W.====..........====.W....
+......====..........====......
+....W.~~~~~WW....WW~~~~~.W....
+....W..~~~~~......~~~~~..W....
 FV.....~~~~~~~~~~~~~~~~.....VF
 FV.......~~~~~~~~~~~~.......VF
 FV........~~~~~~~~~~........VF
@@ -50,8 +51,8 @@ FV..P....................P..VF
 FVV....WWW.S......S.WWW....VVF
 FFVV......................VVFF
 FFFVVV..................VVVFFF
-FFFFFVVVVVVVV....VVVVVVVVFFFFF
-FFFFFFFFFFFFF....FFFFFFFFFFFFF
+FFFFFVVVVVVVVVVVVVVVVVVVVFFFFF
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
 ```
 
 - **Snares (`S`):** visible loops. Stepping in one roots you for 1 s. The Stalker steps
@@ -62,7 +63,9 @@ FFFFFFFFFFFFF....FFFFFFFFFFFFF
 
 ### The Stalker
 
-A machine copy of the Ranger: her hood and bow in black steel, one red lens.
+A machine copy of the Ranger, **the iron archer**: broad black steel plate, a crested helm
+with one red lens, a red core in the chest, two quivers of red-tipped bolts and a great bow
+taller than it is.
 
 | Move | Tell | What happens | Answer |
 | --- | --- | --- | --- |
@@ -78,7 +81,7 @@ three bolts it reloads for 1.5 s, every time. A copy never changes its count.
 
 **The Warden's look:** the canopy bearer (see STORY.md).
 
-## The Heartwood Grove (round 5)
+## The Heartwood Grove (round 6)
 
 **The idea:** the Warden's own home, still beautiful, with the machine's pipes driven
 into it. The way in closes with thorns behind you.
@@ -147,7 +150,7 @@ He speaks his line about the crown and the Oracle (see STORY.md).
 ## Building it
 
 - A hand-built area: a map as rows of letters, loaded by `generate.lua` in place of
-  areas 3 and 5.
+  areas 4 and 6.
 - New things: root taps, snares, perches, the cage, thorns that grow mid-fight, and
   floor warnings (circle, line, cracks).
 - The fight must stay deterministic for online play (see `CONTRIBUTING.md`).
@@ -155,5 +158,4 @@ He speaks his line about the crown and the Oracle (see STORY.md).
 
 ## To decide
 
-- Are rounds 1, 2 and 4 still generated forest? (Assumed yes.)
 - Do the root taps come back if the fight is lost and retried? (Assumed yes.)

@@ -2210,7 +2210,7 @@ local function finishRound()
         table.insert(pendingRewards, "relic")                         -- sometimes a random relic
     end
     -- after every boss round, up to 4 times
-    if round % C.MASTERY_EVERY_ROUNDS == 0 and round <= C.MASTERY_EVERY_ROUNDS * C.MASTERY_MAX then
+    if Boss.isBossRound(round) and Levels.act(round) <= C.MASTERY_MAX then
         table.insert(pendingRewards, "mastery")
     end
     damageNumbers = {}
@@ -2684,7 +2684,7 @@ function sim.coopRewards()
         if not player.gone then
             pendingRewards = { "minor" }
             if math.random() < Relics.CHANCE then table.insert(pendingRewards, "relic") end
-            if round % C.MASTERY_EVERY_ROUNDS == 0 and round <= C.MASTERY_EVERY_ROUNDS * C.MASTERY_MAX then
+            if Boss.isBossRound(round) and Levels.act(round) <= C.MASTERY_MAX then
                 table.insert(pendingRewards, "mastery")
             end
             nextReward()
@@ -4282,7 +4282,7 @@ local function drawTutorial()
  
     y = y + 8
     heading("UPGRADES")
-    entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Potions sometimes drop and soon vanish. Every 5th round is a boss: kill it to win, then choose a mastery.")
+    entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Potions sometimes drop and soon vanish. Each map ends in a boss: kill it to win, then choose a mastery.")
     entry("Skills", "Choose a first skill as you start. Bosses reward a mastery or an active. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
     entry("Monster levels", "Each new map is tougher: yellow (shock), green (poison), red (burn) and ice (freeze). Vampires leech: damage heals them. Mages heal or buff; Sludges spill pools.")

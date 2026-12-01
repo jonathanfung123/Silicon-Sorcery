@@ -1,4 +1,4 @@
--- The Heartwood Grove: the Hollow Warden's arena, the last area of the forest (round 5).
+-- The Heartwood Grove: the Hollow Warden's arena, the last area of the forest (round 6).
 -- Unlike the other areas it is laid out by hand, the same every run, so it can be learned.
 -- See ACT1.md for the design. One letter to a 32 pixel cell:
 --   F  thick forest      .  ground         W  standing stone    V  thorns

@@ -1,15 +1,15 @@
--- The boss that leads every 5th round: a giant cyborg that fires volleys,
+-- The boss that leads the last round of each act (see Levels.act): a giant cyborg that fires volleys,
 -- lobs boulders and calls in grunts.
 -- Uses the globals `player`, `enemies`, `enemyShots`, `blasts`, `waveSize`,
 -- `screenWidth` and `screenHeight` from main.lua.
 
 local Heroes = require 'heroes'
+local Levels = require 'levels'
 
 local World = require 'world'
 
 local Boss = {}
 
-Boss.EVERY_ROUNDS = 5
 Boss.ESCORT_SHARE = 0.5             -- escorts, as a share of a normal wave
 
 -- Stats. hp and damage multiply the round's grunt values, like the other enemy types.
@@ -35,7 +35,7 @@ function Boss.setup(deps)
 end
 
 function Boss.isBossRound(round)
-    return round % Boss.EVERY_ROUNDS == 0
+    return Levels.act(round + 1) ~= Levels.act(round)
 end
 
 -- Fields a newly spawned boss needs on top of the usual enemy ones

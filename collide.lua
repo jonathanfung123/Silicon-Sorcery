@@ -5,7 +5,8 @@
 --
 -- A solid is { class, x, y, w, h } for a rectangle or { class, x, y, r } for a circle.
 -- Classes: "wall", "trunk" and "wood" (the thick forest round a map) never change;
--- "vine" has hp and can be cut away; "gate" is taken down when its way opens; "cliff"
+-- "vine" has hp and can be cut away; "tap", "perch" and "cage" belong
+-- to the hand-built areas; "gate" is taken down when its way opens; "cliff"
 -- stops walkers, and shots or sight coming from below it.
 -- Water and height are not solid: the map is asked about them.
 

@@ -130,9 +130,9 @@ function Enemies.waveReady(kind, waited)
     return waited >= (batching and C.BATCH_INTERVAL or Enemies.getSpawnInterval())
 end
 
--- Bullets in a shooter's volley: 1 in rounds 1-5, 2 in rounds 6-10, and so on
+-- Bullets in a shooter's volley: 1 in the first act, 2 in the second, and so on
 function Enemies.shotCount(atRound)
-    return math.min(C.SHOOTER_MAX_SHOTS, 1 + math.floor((atRound - 1) / C.SHOOTER_ROUNDS_PER_SHOT))
+    return math.min(C.SHOOTER_MAX_SHOTS, Levels.act(atRound))
 end
 
 -- Shooters walk on screen, hold their range while drifting sideways, and fire at the player.
