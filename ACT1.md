@@ -85,6 +85,11 @@ three bolts it reloads for 1.5 s, every time. A copy never changes its count.
 
 **The Warden's look:** the canopy bearer (see STORY.md).
 
+**A redesign in progress** (art only; the game still draws the tree): a knot of thorn
+vines with a great red machine eye in the middle of it, the eye's iris of steel blades
+shut while it sleeps as one more thicket. See `design/act1/warden_vines.png` and the idle
+loop `anim_warden_vines.gif`, drawn by `design/act1/warden_vines.py` (Python with Pillow).
+
 ## The Heartwood Grove (round 6)
 
 **The idea:** the Warden's own home, still beautiful, with the machine's pipes driven
