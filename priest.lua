@@ -8,6 +8,7 @@
 local C = require 'constants'
 local Skills = require 'skills'
 local Wave = require 'wave'
+local World = require 'world'
 local Levels = require 'levels'
 local Golems = require 'golems'
 local Anim = require 'anim'
@@ -65,7 +66,7 @@ local function closest(x, y, range, count)
     local found = {}
     for _, e in ipairs(enemies) do
         local d = distance(x, y, e.x, e.y) - e.radius
-        if d <= range then table.insert(found, { e = e, d = d }) end
+        if d <= range and World.sight(x, y, e.x, e.y) then table.insert(found, { e = e, d = d }) end
     end
     table.sort(found, function(a, b) return a.d < b.d end)
     local list = {}
@@ -85,6 +86,7 @@ end
 
 -- Hits every enemy in a circle, choosing them first since kills shorten the list
 local function hitArea(x, y, radius, amount)
+    World.cut(x, y, radius)
     local inside = {}
     for _, e in ipairs(enemies) do
         if distance(x, y, e.x, e.y) < radius + e.radius then table.insert(inside, e) end

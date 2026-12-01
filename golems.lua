@@ -9,6 +9,8 @@ local Skills = require 'skills'
 local Sfx = require 'sfx'
 local Cyber = require 'cyber'     -- its turret is a target like a golem
 
+local World = require 'world'
+
 local Golems = {}
 
 local list = {}         -- living golems
@@ -213,7 +215,11 @@ local function nearestEnemy(g, reach)
     local best, bestD = nil, reach
     for i, e in ipairs(enemies) do
         local d = getDistance(g.x, g.y, e.x, e.y) - e.radius
-        if d < bestD then best, bestD = i, d end
+        -- a slam can't cross a cliff, and a bolt wants a clear line
+        local reachable
+        if Golems.TYPES[g.id].melee then reachable = World.sameHeight(g, e)
+        else reachable = World.sight(g.x, g.y, e.x, e.y) end
+        if d < bestD and reachable then best, bestD = i, d end
     end
     return best, bestD
 end
@@ -221,6 +227,7 @@ end
 -- Volatile Golems: an enemy a golem kills may burst, hurting the enemies around it.
 -- The burst's own kills don't burst again.
 local function explode(x, y)
+    World.cut(x, y, C.VOLATILE_RADIUS)
     local damage = power() * C.VOLATILE_DAMAGE_PCT
     for i = #enemies, 1, -1 do
         local e = enemies[i]
@@ -412,10 +419,8 @@ local function separate()
             end
         end
     end
-    local w, h = love.graphics.getDimensions()
     for _, g in ipairs(list) do
-        g.x = math.max(g.radius, math.min(w - g.radius, g.x))
-        g.y = math.max(g.radius, math.min(h - g.radius, g.y))
+        g.x, g.y = World.clamp(g.x, g.y, g.radius)
     end
 end
 
