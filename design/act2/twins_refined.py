@@ -351,9 +351,10 @@ def mound(c, cx, y, w, rng):
 
 # ------------------------------------------------------------------ Sirocco
 
-def sirocco(pose="idle", kind="face", hands=None, orbs=(True, True)):
+def sirocco(pose="idle", kind="face", hands=None, orbs=(True, True), wired=True):
     """`hands` ((elbow, hand) left, then right) poses the arms; `orbs` says which hands
-    still hold their lightning (see twins_moves.py)."""
+    still hold their lightning, and without `wired` the cable is left for the caller to
+    draw (see twins_moves.py)."""
     c, rng = Canvas(160), random.Random(4)
     fall = pose == "fall"
     dy = {"fall": 28, "cast": -3, "idle": 0}[pose]
@@ -389,7 +390,7 @@ def sirocco(pose="idle", kind="face", hands=None, orbs=(True, True)):
     elif kind == "falcon":
         falcon_head(c, cx, hy, mouth, eyes)
         circlet(c, cx-14, cx+14, hy-16, [(cx, 0)])
-    cable(c, (cx+10,hy+38), (cx+30,hy+44), (cx+22,hy+82), (cx+44,128), live=not fall)
+    if wired: cable(c, (cx+10,hy+38), (cx+30,hy+44), (cx+22,hy+82), (cx+44,128), live=not fall)
     plug(c, cx+9, hy+38, live=not fall)
     # the cloud in front
     front = [(30,144,13), (52,141,16), (80,147,15), (108,141,16), (130,144,13)]
@@ -421,10 +422,11 @@ def wraps(c, cx, y, skin_mask_rows):
                LINEN, lit=1, dark=2)
         c.line([(cx-w+4,y+off+3), (cx+w-6,y+off-tilt+3)], LINEN[2])
 
-def simoom(pose="up", jackal=False, hands=None, lean=0, slash=None, snarl=False):
+def simoom(pose="up", jackal=False, hands=None, lean=0, slash=None, snarl=False, wired=True):
     """`hands` ((elbow, hand) left, then right) poses the arms, `lean` tips the upper body
     that many pixels sideways, `slash` ((four points of a curve, as the hands are given),
-    fade) draws the claws' trail along it, and `snarl` opens the jaws
+    fade) draws the claws' trail along it, `snarl` opens the jaws, and without `wired` the
+    cable is left for the caller to draw
     (see twins_moves.py)."""
     c, rng = Canvas(160), random.Random(6)
     cx, given = 80, hands
@@ -472,7 +474,7 @@ def simoom(pose="up", jackal=False, hands=None, lean=0, slash=None, snarl=False)
     if jackal:                                        # over the collar, so the muzzle clears it
         jackal_head(c, cx, hy, mouth="open" if sweep or snarl else "calm", eyes="shut" if blinking(5) else "lit")
         circlet(c, cx-14, cx+14, hy-15, [(cx, 0)])
-    cable(c, (cx-10,hy+38), (cx-30,hy+44), (cx-20,hy+80), (cx-42,138))
+    if wired: cable(c, (cx-10,hy+38), (cx-30,hy+44), (cx-20,hy+80), (cx-42,138))
     plug(c, cx-9, hy+38)
     mound(c, base, 134, 60, rng)
     for s, (elbow, (x, y)) in zip((-1, 1), hands):

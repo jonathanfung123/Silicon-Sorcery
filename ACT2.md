@@ -382,10 +382,11 @@ Concepts in [design/act2](design/act2), drawn by `act2_concepts.py`,
   `twin_sanctum.png`
 - Idle loops: `anim_sirocco.gif`, `anim_simoom.gif`, `anim_haboob.gif`, and all three
   in `anim_twins.gif`
-- Their moves, drawn by `twins_moves.py`: Simoom's Claw Sweep (`anim_simoom_swipe.gif`,
-  a rake with each claw, the body leaning in) and its run under the sand
+- Their moves, drawn by `twins_moves.py`, each thrown with the whole body (coiled away,
+  unwound through the blow, and turned on past it): Simoom's Claw Sweep
+  (`anim_simoom_swipe.gif`, a rake with each claw) and its run under the sand
   (`anim_simoom_burrow.gif`, only the ears above a mound that leaves a furrow); Sirocco's
-  Arc Bolt (`anim_sirocco_bolt.gif`, the hand drawn back overhead, then the bolt flung
+  Arc Bolt (`anim_sirocco_bolt.gif`, the hand cocked behind the head, then the bolt flung
   across) and a thrown tornado (`anim_sirocco_tornado.gif`); and the Haboob spinning like
   a top on its whirl until it becomes a tornado, then slowing back into the twins
   (`anim_haboob_spin.gif`)

@@ -104,37 +104,146 @@ def tornado(c, cx, top, bottom, width, turn, sky=True, sand=True, sparks=None, b
     m = c.mask(lambda dd: [dd.ellipse((x - r, y - r*0.7, x + r, y + r*0.7), fill=255) for x, y, r in dust])
     c.shade(m, DUNE, lit=3, dark=4)
 
+# ------------------------------------------------------------------ the whole body in the move
+
+class Turn:
+    """The upper body bent at the waist round `pivot`: `twist` (-1 to 1) turns it toward
+    the viewer's left or right, the far side narrowing and the head going with it;
+    `lean` tips it that many degrees (positive, the top to the right); `shift` moves it."""
+    def __init__(self, pivot, twist=0, lean=0, shift=(0, 0)):
+        self.pivot, self.twist, self.lean = pivot, twist, lean
+        self.kl = 1 - 0.4*max(-twist, 0) + 0.1*max(twist, 0)
+        self.kr = 1 - 0.4*max(twist, 0) + 0.1*max(-twist, 0)
+        self.shift = shift                                # the whole figure moves this much
+        self.dx, self.dy = shift[0] + twist*5, shift[1]     # ...and the upper body this much
+
+    def point(self, p):
+        px, py = self.pivot
+        dx, dy = p[0] - px, p[1] - py
+        dx *= self.kl if dx < 0 else self.kr
+        a = math.radians(self.lean)
+        return (px + dx*math.cos(a) - dy*math.sin(a) + self.dx,
+                py + dx*math.sin(a) + dy*math.cos(a) + self.dy)
+
+    def apply(self, art, split, column):
+        """Bends everything above `split` (and the narrow `column` (x0, x1, y) below it,
+        the waist and what hangs from it); what is lower stays where it stands."""
+        w, h = art.size
+        px = int(self.pivot[0])
+        upper = Image.new("L", art.size)
+        d = ImageDraw.Draw(upper)
+        d.rectangle((0, 0, w, split), fill=255)
+        d.rectangle((column[0], split, column[1], column[2]), fill=255)
+        top = Image.new("RGBA", art.size)
+        top.paste(art, (0, 0), ImageChops.multiply(art.getchannel("A"), upper))
+        lower = art.copy()
+        lower.putalpha(ImageChops.subtract(art.getchannel("A"), upper))
+        bottom = Image.new("RGBA", art.size)
+        bottom.paste(lower, (round(self.shift[0]), round(self.shift[1])), lower)
+        twisted = Image.new("RGBA", art.size)
+        lw, rw = max(1, round(px*self.kl)), max(1, round((w - px)*self.kr))
+        left = top.crop((0, 0, px, h)).resize((lw, h), Image.NEAREST)
+        right = top.crop((px, 0, w, h)).resize((rw, h), Image.NEAREST)
+        twisted.paste(left, (px - lw, 0), left)
+        twisted.paste(right, (px, 0), right)
+        turned = twisted.rotate(-self.lean, resample=Image.NEAREST, center=self.pivot,
+                                translate=(round(self.dx), round(self.dy)))
+        bottom.alpha_composite(turned)
+        return bottom
+
+def blend(a, b, t):
+    """Partway from one body (twist, lean, shift) to the next."""
+    return (a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t,
+            (a[2][0] + (b[2][0]-a[2][0])*t, a[2][1] + (b[2][1]-a[2][1])*t))
+
+STILL = (0, 0, (0, 0))
+
+def claw_trail(im, path, fade):
+    """Three streaks of glass along a path of screen points, brightest at the newest end."""
+    trail = Image.new("RGBA", im.size)
+    d = ImageDraw.Draw(trail)
+    n = len(path) - 1
+    for k in (-6, 0, 6):
+        for i in range(1, len(path)):
+            (x0, y0), (x1, y1) = path[i-1], path[i]
+            t = i/n
+            l = math.hypot(x1-x0, y1-y0) or 1
+            ox, oy = -(y1-y0)/l*k*(0.4+0.6*t), (x1-x0)/l*k*(0.4+0.6*t)
+            seg = [(x0+ox, y0+oy), (x1+ox, y1+oy)]
+            alpha = int(255*fade*(0.2+0.8*t))
+            d.line(seg, fill=GLASS[3][:3] + (alpha,), width=int(2+4*t))
+            d.line(seg, fill=GLASS[5][:3] + (alpha,), width=int(1+2*t))
+    im.alpha_composite(trail)
+
 # ------------------------------------------------------------------ Simoom: claw swipes
 
-REST = (((-38, 38), (-50, 50)), ((38, 38), (50, 50)))
-# the right claw: drawn back high, raked across and down, carried through to the far side
-WIND = (((-34, 34), (-44, 44)), ((40, 12), (56, -8)))
-RAKE = (((-34, 36), (-44, 46)), ((14, 46), (-16, 58)))
-FOLLOW = (((-36, 38), (-46, 48)), ((-24, 46), (-54, 50)))
 
-# where the right claw travels: from wound up, raked across, and on through
-RAKE_PATH = ((56, -8), (80, 40), (34, 82), (-16, 58))
-FOLLOW_PATH = ((56, -8), (84, 52), (4, 90), (-54, 50))
+SIMOOM_HY = 52
+SIMOOM_PIVOT = (80, SIMOOM_HY + 60)
+
+def rewire(art, turn, plug, bend1, bend2, end):
+    """The cable from the chest plug, wherever the body has turned it, down to where it
+    goes into the ground or the cloud (which moved with the whole figure)."""
+    c = Canvas(art.width)
+    lift = lambda p: (p[0] + turn.shift[0], p[1] + turn.shift[1])
+    T.cable(c, turn.point(plug), turn.point(bend1), lift(bend2), lift(end))
+    x, y = turn.point(plug)
+    T.plug(c, int(round(x)) - 1, int(round(y)), live=True)      # back over the cable's end
+    out = art.copy()
+    out.alpha_composite(c.im)
+    return out
+
+def simoom_turned(hands, body, snarl=False):
+    art = T.simoom("up", True, hands=hands, snarl=snarl, wired=False)
+    turn = Turn(SIMOOM_PIVOT, body[0], body[1], body[2])
+    hy = SIMOOM_HY
+    art = turn.apply(art, SIMOOM_PIVOT[1], (80-14, 80+14, 132))
+    return rewire(art, turn, (70, hy+38), (50, hy+44), (60, hy+80), (38, 136)), turn
+
+REST = (((-38, 38), (-50, 50)), ((38, 38), (50, 50)))
+# the right claw: the whole body coiled away to the right with the claw high behind,
+# then unwinding through the rake, and on round until it has turned right past it
+WIND = (((-28, 34), (-6, 50)), ((44, 4), (66, -24)))
+RAKE = (((-44, 24), (-62, 6)), ((12, 46), (-26, 58)))
+FOLLOW = (((-46, 16), (-58, -4)), ((-28, 42), (-66, 46)))
+WIND_BODY = (0.8, 11, (6, 2))
+RAKE_BODY = (-0.5, -12, (-6, 6))
+FOLLOW_BODY = (-0.9, -20, (-12, 10))
+SETTLE_BODY = (-0.3, -6, (-4, 3))
 
 def swipe_frames():
-    """A rake with the right claw, then the left: wound up, raked, carried through."""
-    beats = []
+    """A rake with the right claw, then the left: the body coils away with the claw
+    drawn back high, unwinds through the rake, and carries on round past it."""
+    frames, beats = [], []
     for side in (1, -1):
         pose = (lambda p: p) if side == 1 else mirror_pose
-        path = lambda pts: pts if side == 1 else tuple((-x, y) for x, y in pts)
-        beats += [(pose(REST), 0, None, False, 90), (pose(REST), 0, None, False, 90),
-                  (pose(WIND), 4*side, None, True, 110), (pose(WIND), 5*side, None, True, 160),
-                  (pose(RAKE), -6*side, (path(RAKE_PATH), 1.0), True, 60),
-                  (pose(FOLLOW), -9*side, (path(FOLLOW_PATH), 0.85), True, 90),
-                  (pose(FOLLOW), -8*side, (path(FOLLOW_PATH), 0.4), True, 100),
-                  (pose(REST), -3*side, None, False, 90)]
-    frames = []
-    for i, (hands, lean, slash, snarl, ms) in enumerate(beats):
+        body = lambda b: (b[0]*side, b[1]*side, (b[2][0]*side, b[2][1]))
+        wind, rake, follow = pose(WIND), pose(RAKE), pose(FOLLOW)
+        beats += [(pose(REST), STILL, None, False, 90), (pose(REST), STILL, None, False, 90),
+                  (wind, body(WIND_BODY), None, True, 110), (wind, body(WIND_BODY), None, True, 170),
+                  (rake, body(RAKE_BODY), (wind, body(WIND_BODY), 1.0), True, 60),
+                  (follow, body(FOLLOW_BODY), (wind, body(WIND_BODY), 0.9), True, 90),
+                  (follow, body(FOLLOW_BODY), (wind, body(WIND_BODY), 0.4), True, 110),
+                  (pose(REST), body(SETTLE_BODY), None, False, 90)]
+    for i, (hands, bodyp, trail, snarl, ms) in enumerate(beats):
         phase(i/len(beats))
-        art = T.simoom("up", True, hands=hands, lean=lean, slash=slash, snarl=snarl)
+        art, turn = simoom_turned(hands, bodyp, snarl)
         im = stage(176, 180)
         shadow(im, 88, 160, 66, 12)
         im.alpha_composite(art, (8, 8))
+        if trail:                                   # where the raking claw's tips went
+            start_hands, start_body, fade = trail
+            s = 1 if hands[1][1][0] < start_hands[1][1][0] else -1      # which claw raked
+            a = start_hands[1][1] if s == 1 else start_hands[0][1]
+            b = hands[1][1] if s == 1 else hands[0][1]
+            c1, c2 = (a[0] + s*30, a[1] + 56), (b[0] + s*44, b[1] + 34)
+            path = []
+            for k in range(31):
+                t = k/30
+                x, y = T.bez(a, c1, c2, b, t)
+                p = Turn(SIMOOM_PIVOT, *blend(start_body, bodyp, t)).point((80 + x, SIMOOM_HY + y + 16))
+                path.append((p[0] + 8, p[1] + 8))
+            claw_trail(im, path, fade)
         frames.append((im, ms))
     return frames
 
@@ -173,13 +282,31 @@ def burrow_frames(count=28, width=420):
 
 # ------------------------------------------------------------------ Sirocco: lightning
 
+SIROCCO_HY = 46
+SIROCCO_PIVOT = (80, SIROCCO_HY + 60)
 FLOAT = (((-34, 46), (-52, 36)), ((34, 46), (52, 36)))
-RAISE = (((-34, 48), (-50, 38)), ((40, 8), (32, -26)))         # the right hand drawn back overhead
-HURL = (((-36, 48), (-52, 40)), ((44, 26), (74, 22)))          # ...and flung out toward the foe
+# thrown at a foe to its right: it turns away with the hand cocked back behind its head,
+# unwinds and flings the bolt with its arm straight out, and follows through, the arm
+# sweeping on down across its body and the body turned on past the throw
+COCK = (((-40, 20), (-64, 2)), ((12, -4), (-10, -36)))
+HURL = (((-40, 34), (-64, 46)), ((42, 22), (78, 18)))
+THROUGH = (((-42, 28), (-62, 12)), ((30, 46), (2, 70)))
+COCK_BODY = (-0.8, -14, (-8, -2))
+HURL_BODY = (0.6, 12, (8, 4))
+THROUGH_BODY = (0.9, 20, (14, 8))
+EASE_BODY = (0.3, 6, (4, 2))
 
-def sirocco_on(im, pose, x, y, orbs=(True, True), cast=False):
-    art = T.sirocco("cast" if cast else "idle", "falcon", hands=pose, orbs=orbs)
-    im.alpha_composite(art, (x, y))
+def sirocco_turned(hands, body, orbs=(True, True)):
+    art = T.sirocco("idle", "falcon", hands=hands, orbs=orbs, wired=False)
+    turn = Turn(SIROCCO_PIVOT, body[0], body[1], body[2])
+    hy = SIROCCO_HY
+    art = turn.apply(art, SIROCCO_PIVOT[1], (80-12, 80+12, hy + 84))
+    return rewire(art, turn, (90, hy+38), (110, hy+44), (102, hy+82), (124, 130)), turn
+
+def at(turn, rel, origin):
+    """Where a point given as the hands are (from the head's middle) is on the stage."""
+    x, y = turn.point((80 + rel[0], SIROCCO_HY + rel[1]))
+    return (x + origin[0], y + origin[1])
 
 def long_bolt(c, a, b, rng, w=3, jag=8):
     """A bolt across a long way: many zigzags, a wide glow and a white-hot core, forking."""
@@ -211,101 +338,123 @@ def strike(c, a, b, rng, size):
     c.glow(a[0], a[1], 12, CYANS[3], 150)
 
 def bolt_frames():
-    """Floating, the right hand rises with its lightning held high, then throws it: the
-    bolt cracks across to the foe, flashes, and leaves the sand scorched."""
+    """It turns away with the right hand cocked behind its head, the charge crackling
+    bigger, then unwinds and throws: the bolt cracks across to the foe as the arm
+    follows through down across its body. The strike flashes and scorches the sand."""
     w, h = 420, 212
     target = (360, 180)
-    beats = (["float"]*4 + ["raise"]*3 + ["hurl", "flash", "flash2", "after", "after", "after"]
+    beats = (["float"]*3 + ["cock"]*3 + ["hurl", "through", "through2", "ease", "after", "after"]
              + ["regrow"]*3 + ["float"]*2)
-    times = {"float": 90, "raise": 110, "hurl": 60, "flash": 60, "flash2": 70, "after": 90, "regrow": 90}
-    frames = []
+    times = {"float": 90, "cock": 120, "hurl": 60, "through": 70, "through2": 80, "ease": 90,
+             "after": 90, "regrow": 90}
+    poses = {"float": (FLOAT, STILL), "cock": (COCK, COCK_BODY), "hurl": (HURL, HURL_BODY),
+             "through": (THROUGH, THROUGH_BODY), "through2": (THROUGH, THROUGH_BODY),
+             "ease": (FLOAT, EASE_BODY), "after": (FLOAT, STILL), "regrow": (FLOAT, STILL)}
+    frames, struck = [], None
     for i, beat in enumerate(beats):
         phase(i/len(beats))
         lift = int(round(4*math.sin(2*math.pi*i/len(beats))))
+        origin = (8, 26 + lift)
         im = stage(w, h)
         shadow(im, 88, 194, 50 + lift, 9)
-        if beat in ("after", "flash2", "regrow") or beat == "flash":
-            age = {"flash": 0, "flash2": 1}.get(beat, 2 + max(0, i - beats.index("after")))
-            d = ImageDraw.Draw(im)                  # scorched, fused sand where it struck
+        if beat not in ("float", "cock"):           # scorched, fused sand where it struck
+            age = max(0, i - beats.index("hurl") - 1)
+            d = ImageDraw.Draw(im)
             r = 18 - min(6, age)
             d.ellipse((target[0]-r*1.6, target[1]-r*0.5, target[0]+r*1.6, target[1]+r*0.5), fill=C("6d5536"))
             d.ellipse((target[0]-r, target[1]-r*0.3, target[0]+r, target[1]+r*0.3), fill=C("4a3a26"))
-        pose = {"float": FLOAT, "raise": RAISE, "hurl": HURL, "flash": HURL, "flash2": HURL,
-                "after": FLOAT, "regrow": FLOAT}[beat]
-        orbs = (True, beat in ("float", "raise"))
-        sirocco_on(im, pose, 8, 26 + lift, orbs, cast=beat == "raise")
+        hands, body = poses[beat]
+        orbs = (True, beat in ("float", "cock"))
+        art, turn = sirocco_turned(hands, body, orbs)
+        im.alpha_composite(art, origin)
         c = Canvas(w)
         rng = random.Random(70 + i)
-        hand = (8 + 80 + 74, 26 + lift + 46 + 22 - 14)
-        if beat == "raise":                         # the gathered charge, crackling bigger
-            x, y = 8 + 80 + 32, 26 + lift + 46 - 26 - 14
-            k = i - beats.index("raise") + 1
+        if beat == "cock":                          # the gathered charge, crackling bigger
+            k = i - beats.index("cock") + 1
+            x, y = at(turn, (COCK[1][1][0], COCK[1][1][1] - 14), origin)
             c.glow(x, y, 16 + 6*k, CYANS[3], 160)
-            c.oval(x, y, 4 + 2*k, 4 + 2*k, CYANS, lit=2, dark=2)
+            c.oval(int(x), int(y), 4 + 2*k, 4 + 2*k, CYANS, lit=2, dark=2)
             for end in ((x-16-3*k, y-18), (x+18+3*k, y-14), (x+4, y-24-3*k), (x-10, y+14)):
                 bolt(c, (x, y), end, rng, forks=1, w=1)
-        if beat in ("hurl", "flash"):
-            strike(c, hand, target, rng, 16 if beat == "hurl" else 22)
-        if beat == "flash2":
-            long_bolt(c, hand, target, rng, w=2, jag=6)
+        if beat == "hurl":                          # thrown from the hand as the arm straightens
+            struck = at(turn, HURL[1][1], origin)
+            strike(c, struck, target, rng, 16)
+        if beat == "through":                       # still crackling as the arm follows through
+            strike(c, struck, target, rng, 22)
+        if beat == "through2":
+            long_bolt(c, struck, target, rng, w=2, jag=6)
             c.glow(target[0], target[1], 26, CYANS[3], 90)
-        if beat in ("flash", "flash2", "after"):    # sparks thrown off the strike
+        if beat in ("through", "through2", "ease", "after"):    # sparks thrown off the strike
             spray = random.Random(i)
-            for _ in range(10 if beat != "after" else 4):
+            for _ in range(10 if beat.startswith("through") else 4):
                 a = spray.uniform(math.pi, 2*math.pi)
                 r = spray.uniform(6, 28)
                 c.dot(int(target[0] + math.cos(a)*r), int(target[1] + math.sin(a)*r*0.6), CYANS[5], 2)
         if beat == "regrow":                        # a new spark in the empty hand
-            x, y = 8 + 80 + 52, 26 + lift + 46 + 36 - 14
+            x, y = at(turn, (FLOAT[1][1][0], FLOAT[1][1][1] - 14), origin)
             k = i - beats.index("regrow") + 1
             c.glow(x, y, 4 + 4*k, CYANS[3], 120)
-            c.oval(x, y, 1 + k*2, 1 + k*2, CYANS, lit=1, dark=1)
+            c.oval(int(x), int(y), 1 + k*2, 1 + k*2, CYANS, lit=1, dark=1)
         im.alpha_composite(c.im.crop((0, 0, w, h)))
         frames.append((im, times[beat]))
     return frames
 
 # ------------------------------------------------------------------ Sirocco: tornados
 
-GATHER = (((-40, 20), (-20, 10)), ((-6, 36), (-26, 24)))        # both hands swept to one side, winding the air
-FLING = (((-6, 40), (30, 30)), ((40, 24), (70, 14)))           # ...and flung out together
+# both hands carry the wind round from far behind on its left to a wide fling at the foe,
+# the whole body turning with them, and on round after it
+GATHER = (((-44, 30), (-68, 40)), ((-2, 40), (-36, 48)))
+FLING = (((8, 36), (46, 30)), ((44, 18), (80, 6)))
+SWEEP = (((18, 42), (54, 46)), ((46, 32), (80, 44)))
+GATHER_BODY = (-0.9, -14, (-10, 0))
+FLING_BODY = (0.7, 14, (10, 2))
+SWEEP_BODY = (0.95, 20, (14, 6))
 
 def tornado_frames():
-    """Both hands gather the wind to one side, then fling it: a tornado spins up at its
-    hands and runs out across the sand, growing, until it blows itself out."""
+    """It turns right round to gather the wind behind it on its left, then swings both
+    arms through in one wide fling: a tornado spins up where its hands let go and runs
+    out across the sand, growing, until it blows itself out."""
     w, h = 420, 200
-    beats = ["float"]*3 + ["gather"]*4 + ["fling"] + ["run"]*14 + ["float"]*2
-    times = {"float": 90, "gather": 100, "fling": 70, "run": 70}
-    frames = []
-    run = 0
+    beats = ["float"]*3 + ["gather"]*4 + ["fling", "sweep", "sweep"] + ["run"]*12 + ["float"]*2
+    times = {"float": 90, "gather": 110, "fling": 60, "sweep": 80, "run": 70}
+    frames, run, start = [], 0, None
     for i, beat in enumerate(beats):
         phase(i/len(beats))
         lift = int(round(4*math.sin(2*math.pi*i/len(beats))))
+        origin = (8, 14 + lift)
         im = stage(w, h)
         shadow(im, 88, 182, 50 + lift, 9)
-        c = Canvas(w)
-        if beat == "run":
+        if beat in ("fling", "sweep", "run"):
             run += 1
-            f = run/14
-            x = 175 + f*220
-            size = 26 + f*34
-            fade = 1 if f < 0.75 else 1 - (f - 0.75)/0.25
+        if beat == "gather":
+            k = i - beats.index("gather") + 1
+            hands, body = GATHER, blend(STILL, GATHER_BODY, min(1, k/2))
+        elif beat == "fling": hands, body = FLING, FLING_BODY
+        elif beat == "sweep": hands, body = SWEEP, SWEEP_BODY
+        elif beat == "run" and run < 6: hands, body = FLOAT, blend(SWEEP_BODY, STILL, (run - 3)/3)
+        else: hands, body = FLOAT, STILL
+        orbs = (beat == "float" or (beat == "run" and run >= 6),) * 2
+        art, turn = sirocco_turned(hands, body, orbs)
+        c = Canvas(w)
+        if beat == "fling":
+            start = at(turn, FLING[1][1], origin)
+        if run:                                     # the tornado, running out from where it was let go
+            f = run/15
+            x = start[0] + 20 + f*(380 - start[0])
+            size = 22 + f*38
+            fade = 1 if f < 0.75 else max(0, 1 - (f - 0.75)/0.25)
             shadow(im, int(x), 186, int(size*0.45), 6)
-            tornado(c, int(x), int(186 - size*2.3), 186, size*1.5, f*4, sky=True, sand=f > 0.25)
+            tornado(c, int(x), int(186 - size*2.3), 186, size*1.5, f*4, sky=True, sand=f > 0.2)
             if fade < 1:
                 c.im.putalpha(c.im.getchannel("A").point(lambda a: int(a*fade)))
-        pose = {"float": FLOAT, "gather": GATHER, "fling": FLING, "run": FLING if run < 3 else FLOAT}[beat]
-        orbs = (beat == "float" or (beat == "run" and run >= 3),) * 2
-        sirocco_on(im, pose, 8, 14 + lift, orbs)
+        im.alpha_composite(art, origin)
         if beat == "gather":                        # the wind wound up between the hands
-            k = i - beats.index("gather") + 1
-            cx, cy = 8 + 80 - 22, 14 + lift + 46 + 18
+            cx, cy = at(turn, (-52, 34), origin)
             d = ImageDraw.Draw(c.im)
-            for j in range(k + 1):
+            for j in range(k + 2):
                 r = 6 + j*5
                 a = (i*70 + j*90) % 360
                 d.arc((cx-r, cy-r*0.6, cx+r, cy+r*0.6), a, a+200, fill=CLOUD[4 if j % 2 else 5], width=2)
-        if beat == "fling":
-            tornado(c, 170, 150, 186, 30, 0, sky=True, sand=False)
         im.alpha_composite(c.im.crop((0, 0, w, h)))
         frames.append((im, times[beat]))
     return frames
