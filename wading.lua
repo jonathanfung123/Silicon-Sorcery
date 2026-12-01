@@ -16,9 +16,17 @@ local DROP = 34         -- how far below the ground the water lies, pixels
 local BOB = 2           -- pixels up and down
 local SPEED = 2.6
 
--- Whether a walker at (x, y) with this footprint is in the water
-function Wading.at(x, y, radius)
-    return World.big and Collide.inWater(x, y + radius * 0.5)
+-- Water for a swimmer: open water, and what lies under a bridge
+local function deep(x, y)
+    return Collide.inWater(x, y) or World.underBridge(x, y)
+end
+
+-- Whether a walker at (x, y) with this footprint is in the water. One already `swimming`
+-- stays in it under a bridge; anyone else there is up on the deck.
+function Wading.at(x, y, radius, swimming)
+    if not World.big then return false end
+    local foot = y + radius * 0.5
+    return Collide.inWater(x, foot) or (swimming == true and World.underBridge(x, foot))
 end
 
 -- How far off a bank a swimmer can jump for it: farther toward the far shore, whose face
@@ -35,7 +43,7 @@ local function underBank(x, line)
     local left, right = false, false
     for dx = -HALF, HALF, 6 do
         for up = 0, FACE, 4 do          -- measured against the shore as drawn
-            if not World.surface(x + dx, line - up) then
+            if not (World.surface(x + dx, line - up) or World.underBridge(x + dx, line - up)) then
                 if dx <= 0 then left = true end
                 if dx >= 0 then right = true end
                 break
@@ -50,17 +58,18 @@ local function keepClear(a, radius)
     local foot = radius * 0.5
     local x, y = a.x, a.y
     -- sunk behind the near shore, below: back up the other way
-    if not World.surface(x, line) and World.surface(x, line - 12) then
-        if Collide.inWater(x, y - EASE + foot) then y = y - EASE end
+    local function seen(px, py) return World.surface(px, py) or World.underBridge(px, py) end
+    if not seen(x, line) and seen(x, line - 12) then
+        if deep(x, y - EASE + foot) then y = y - EASE end
     else
         local left, right = underBank(x, line)
         if not (left or right) then return end
         -- away from the side that touches, and down out from under a face
         if left ~= right then
             local nx = x + (left and EASE or -EASE)
-            if Collide.inWater(nx, y + foot) then x = nx end
+            if deep(nx, y + foot) then x = nx end
         end
-        if Collide.inWater(x, y + EASE + foot) then y = y + EASE end
+        if deep(x, y + EASE + foot) then y = y + EASE end
     end
     if x ~= a.x or y ~= a.y then
         a.x, a.y = x, y
@@ -72,11 +81,12 @@ end
 local function bank(a, radius, dx, dy)
     local reach = REACH + (REACH_UP - REACH) * math.max(0, -dy)
     for d = 4, reach, 4 do
-        if not Collide.inWater(a.x + dx * d, a.y + radius * 0.5 + dy * d) then
+        if not deep(a.x + dx * d, a.y + radius * 0.5 + dy * d) then
             local x, y = a.x + dx * (d + 14), a.y + dy * (d + 14)
-            if not Collide.inWater(x, y + radius * 0.5) and Collide.free(x, y, radius)
+            -- beside a rail is fine, but never up onto a deck
+            if not deep(x, y + radius * 0.5) and not World.onBridge(x, y) and Collide.at(x, y, radius, nil, true) == nil
                 and Collide.height(x, y) == Collide.height(a.x, a.y)
-                and Collide.ray(a.x, a.y, x, y) == nil then
+                and Collide.ray(a.x, a.y, x, y, 0, nil, true) == nil then
                 return x, y
             end
             return
@@ -106,7 +116,7 @@ function Wading.step(a, radius, dt, airborne)
     end
     if airborne then return end
 
-    local wet = Wading.at(a.x, a.y, radius) and true or false
+    local wet = Wading.at(a.x, a.y, radius, a.wet) and true or false
     if a.wet == nil then
         a.wet = wet                     -- where they came into the world
     elseif wet ~= a.wet then
@@ -170,7 +180,7 @@ end
 -- or simply dry. `radius`, `line`, `half` and `phase` as for Wading.at and Wading.draw.
 function Wading.body(a, radius, line, half, phase, airborne, draw)
     local g = love.graphics
-    local wet = not airborne and Wading.at(a.x, a.y, radius)
+    local wet = not airborne and Wading.at(a.x, a.y, radius, a.wet)
     local hop = a.hop
     if hop then
         local p = math.min(1, hop.t / C.HOP_TIME)

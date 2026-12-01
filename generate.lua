@@ -630,7 +630,7 @@ local function build(seed, index, shape, gates, features, plain)
     for _ = 1, (boss and 2 or rng:random(2, 3)) - fewer do stamp(a, rng, Pieces.ruins, gates) end
     if not features.river and not features.lake and fewer == 0 then stamp(a, rng, Pieces.ponds, gates) end
     a.leapable = not boss
-    for _ = 1, (boss and 4 or rng:random(15, 19)) - fewer * 6 do thicket(a, rng, gates, boss) end
+    for _ = 1, (boss and 4 or rng:random(8, 11)) - fewer * 4 do thicket(a, rng, gates, boss) end
     for _ = 1, rng:random(2, 4) - fewer do stamp(a, rng, Pieces.groves, gates) end
     -- single trees
     for _ = 1, 10 - fewer * 5 do

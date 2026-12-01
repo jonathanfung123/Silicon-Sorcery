@@ -4843,7 +4843,9 @@ function sim.drawStanding()
     World.map().standing(list, left, top, screenWidth, screenHeight)
     for n = 1, Heroes.count() do
         local hero = Heroes.get(n)
-        list[#list + 1] = { y = hero.y + 18, what = n, draw = function(which)
+        -- one swimming under or beyond a bridge goes down before it is drawn over them
+        local under = hero.wet and not hero.hop and Forest.behindBridge(hero.x, hero.y)
+        list[#list + 1] = { y = under and -2 or hero.y + 18, what = n, draw = function(which)
             local was = Heroes.current()
             Heroes.use(which)
             sim.drawHero()
@@ -4852,7 +4854,8 @@ function sim.drawStanding()
     end
     for _, e in ipairs(enemies) do
         -- one leaping is drawn over what it clears
-        list[#list + 1] = { y = e.y + e.radius + (e.leap and 150 or 0), what = e, draw = sim.drawEnemy }
+        local under = e.wet and not e.hop and Forest.behindBridge(e.x, e.y)
+        list[#list + 1] = { y = under and -2 or e.y + e.radius + (e.leap and 150 or 0), what = e, draw = sim.drawEnemy }
     end
     sim.horde.standing(list, sim.drawBody)
     Depth.draw(list)
