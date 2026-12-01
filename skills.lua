@@ -422,7 +422,7 @@ Skills.shelved = {
 
 -- The basic attack takes part in tag bonuses too; which entry applies depends on the weapon
 Skills.basic = {
-    wand  = { tags = { "projectile", "magic", "ranged" } },
+    wand  = { tags = { "projectile", "magic", "area", "ranged" } },
     gun   = { tags = { "projectile", "physical", "ranged" } },
     bow   = { tags = { "projectile", "physical", "ranged" } },
     sword = { tags = { "physical", "area", "melee" } },

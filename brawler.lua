@@ -210,7 +210,7 @@ local function strike(p)
     -- backwards, since a kill removes the enemy
     for i = #enemies, 1, -1 do
         local e = enemies[i]
-        if e and not p.struck[e] and touches(p, e) then
+        if e and not p.struck[e] and touches(p, e) and World.sameHeight(player, e) then
             p.struck[e] = true
             landed = true
             if p.hook then
@@ -259,6 +259,9 @@ function Brawler.punch(angle, step)
     }
     p.fist = math.min(p.fist, p.reach - 1)
     table.insert(punches, p)
+    -- cuts the vines where it reaches: all round for the hook, out ahead for a punch
+    local ahead = hook and 0 or p.reach / 2
+    World.cut(player.x + math.cos(angle) * ahead, player.y + math.sin(angle) * ahead, p.reach - ahead)
     Sfx.play("swing", hook and 0.8 or 1.35)
     strike(p)
 

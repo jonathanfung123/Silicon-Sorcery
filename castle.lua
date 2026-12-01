@@ -24,8 +24,8 @@ local Castle = {}
 local CHARACTERS = {
     {
         id = "wizard", name = "Wizard", skin = "Wizard", color = { 0.45, 0.6, 1 },
-        shot = "sprites/fireball.png", weapon = "Wand",
-        weaponText = "Shoots toward your cursor twice a second. Magic damage.",
+        shot = "sprites/orb.png", weapon = "Staff",
+        weaponText = "Click to throw an orb; hold to raise the staff and slam a shockwave. Magic.",
         classText = "You trust the old magic. Upgrades boost magic, not physical.",
     },
     {
