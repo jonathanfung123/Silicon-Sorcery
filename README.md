@@ -134,11 +134,11 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mos
 | Wizard | A fireball every 0.5 s (AS), 1x M |
 | Gunslinger | Not automatic: see Gunslinger weapons below |
 | Brawler | A punch every 0.25 s (AS), 0.9x P, reach 50, 80° arc. Every third punch does double damage and knocks back. The dash hits everything it passes for 2x P, and you can't be hit while charging |
-| Warrior | Left click swings toward the cursor: 2.5x P, reach 80, 120° arc, with knockback, at most every 0.7 s (AS). A click is one slice (a click during the wait swings as soon as it can). Holding the button runs a combo of three: a forehand, a backhand, then a heavy overhead slash for 2x the damage, reach 96 and a 70° arc that knocks back further. The backhand comes 0.46 s after the forehand, the slash 0.53 s after that, and the next swing 0.5 s after the slash (all AS). The combo carries on round again while held and starts over when you let go |
+| Warrior | Left click swings toward the cursor: 1.2x P (two swings fell an early grunt), reach 80, 120° arc, knocking monsters back 100 (and himself 24 when it connects), A click is one slice, and clicks can follow each other every 0.28 s (AS), faster than holding (a click during the wait swings as soon as it can). Holding the button runs a combo of three: a forehand, a backhand, then a heavy overhead slash for 2x the damage, reach 96 and a 70° arc that knocks them back 180 (and himself 48). The backhand comes 0.46 s after the forehand, the slash 0.53 s after that, and the next swing 0.5 s after the slash (all AS). The combo carries on round again while held and starts over when you let go |
 | Ranger | An arrow every 0.5 s (AS), 1x P. Arrows fly faster than bullets |
 | Golemancer | A magic orb every 0.5 s (AS), 1x M |
 | Priest | Not aimed: a holy beam to the closest enemy within 320 hits it every 1 s (AS) for 1x M. Each extra projectile adds a beam to the next closest enemy |
-| Dwarf | A hammer slam every 1.5 s, never faster: the hammer rises overhead for 0.28 s, then hits a rectangle 120 long and 80 wide in front of you for 2x P |
+| Dwarf | A hammer slam every 1.5 s, never faster: the hammer rises overhead for 0.28 s, then hits a rectangle 120 long and 80 wide in front of you for 2x P, knocking monsters back 180 (and the Dwarf 48 when it connects) |
 
 Tanks and bosses are never knocked back.
 
@@ -372,6 +372,8 @@ Armor scales every hit down: a hit deals 100 / (100 + armor) of its damage, so 5
 - **Vampires** (caped, from round 12) keep their distance and summon swarms of very fast bats. The bats circle you, dive together, then circle again. A hit from a bat or vampire leeches you for 6 seconds, restarting on each new bite: all health you lose, from anything, goes to the vampire, even above its starting health. Killing the vampire ends the leech and its bats.
 
 Monsters don't hurt you just by touching you (bats do). One in reach stops, raises its arm and brings it down a quarter of a second later, which is when you are hit: step or dash away before then and it misses. A stun cancels the wind-up. Shooters glow before firing, tanks and bosses raise a rock before throwing, bosses show a closing ring before a volley, and bats flash red before they dive.
+
+**Hits.** A monster that is hit flashes white, then red, and sparks fly out of the far side from the blow, whatever struck it. The Warrior's swings, the Dwarf's hammer slam and the Brawler's Hydraulic Arms send monsters sliding back (tanks and bosses stand firm). When you are hit you are knocked back too, and the screen shakes; it also shakes as the Warrior's swing or the Dwarf's slam connects (which also throws them back a little) and when a tank or boss falls. The last strike of the Warrior's combo bursts out of the far side of whatever it hits, with a roll of smoke. A monster that dies is thrown far back from the last blow, falls flat and then explodes.
 
 **Monster levels**
 

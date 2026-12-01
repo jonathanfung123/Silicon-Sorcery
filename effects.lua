@@ -1,4 +1,5 @@
--- What an enemy looks like when it is hit, and the burst it leaves when it dies.
+-- What an enemy looks like when it is hit, the sparks knocked out of it, the shaking of
+-- the screen, and the burst it leaves when it dies. Looks only.
 
 local C = require 'constants'
 
@@ -9,13 +10,132 @@ local random = love.math.newRandomGenerator(3)     -- leaves math.random alone
 
 local PARTICLES = 14
 
+local sparks = {}               -- knocked out of whatever was just hit
+local shake, clock = 0, 0
+local smoke = {}                -- clouds rolling out from a heavy blow
+local corpses = {}              -- the dead, still flying back, falling and lying
+local FLY_TIME, LIE_TIME = 0.34, 0.2
+local FLY_FAR = 170             -- pixels a grunt is thrown; bigger monsters less
+local FLY_HIGH = 36             -- how high it leaves the ground
+local SPARKS = 10               -- from a grunt; more from bigger monsters and criticals
+local SPARK_TIME = 0.4
+local SPARK_GAP = 0.08          -- the least time between two bursts from one monster
+local SPARK_CONE = math.rad(35) -- either side of the way the blow was going
+local SHAKE_FADE = 40           -- pixels of shake lost a second
+
 function Effects.reset()
-    bursts = {}
+    bursts, sparks, shake = {}, {}, 0
+    smoke, corpses = {}, {}
+end
+
+local function between(a, b) return a + (b - a) * random:random() end
+
+local function puff(x, y, vx, vy, from, to, life, wait)
+    local shade = between(0.55, 0.85)
+    table.insert(smoke, { x = x, y = y, vx = vx, vy = vy, from = from, to = to, life = life,
+                          age = -(wait or 0), shade = shade })
+end
+
+-- A heavy blow bursting out of the far side of a monster at (x, y), going `way`
+function Effects.blast(x, y, radius, way)
+    local size = math.min(2, radius / C.ENEMY_TYPES.grunt.radius)
+    local fx, fy = x + math.cos(way) * radius, y + math.sin(way) * radius
+    for i = 1, math.floor(11 * size) do         -- a fan of hot shards
+        local angle = way + between(-0.75, 0.75)
+        local speed = between(300, 800)
+        table.insert(sparks, {
+            x = fx, y = fy, vx = math.cos(angle) * speed, vy = math.sin(angle) * speed,
+            size = random:random() < 0.3 and 8 or random:random() < 0.5 and 6 or 4, age = -between(0, 0.04),
+            color = i % 3 == 0 and { 1, 1, 1 } or i % 3 == 1 and { 1, 0.75, 0.15 } or { 0.95, 0.2, 0.1 },
+        })
+    end
+    for i = 1, math.floor(4 * size) do          -- smoke rolling out along the blow
+        local angle = way + between(-0.6, 0.6)
+        local speed = between(40, 260)
+        puff(fx + between(-8, 8), fy + between(-8, 8), math.cos(angle) * speed, math.sin(angle) * speed,
+             between(4, 7), between(12, 23) * size, between(0.5, 0.9), i * 0.012)
+    end
+end
+
+-- Sparks flying out of the far side of `e` from a blow that came from (x, y)
+function Effects.spray(e, x, y, crit)
+    if clock - (e.sprayed or -1) < SPARK_GAP then return end
+    e.sprayed = clock
+    local dx, dy = e.x - x, e.y - y
+    local way = (dx == 0 and dy == 0) and random:random() * 2 * math.pi or math.atan2(dy, dx)
+    local size = math.min(2, e.radius / C.ENEMY_TYPES.grunt.radius)
+    for i = 1, math.floor(SPARKS * size * (crit and 1.6 or 1)) do
+        local angle = way + (random:random() * 2 - 1) * SPARK_CONE
+        local speed = 450 + 450 * random:random()     -- outrunning a monster sliding back
+        table.insert(sparks, {
+            x = e.x + math.cos(way) * e.radius, y = e.y + math.sin(way) * e.radius,
+            vx = math.cos(angle) * speed, vy = math.sin(angle) * speed,
+            size = random:random() < 0.35 and 6 or 4, age = 0,
+            color = i % 3 == 0 and { 1, 1, 1 } or i % 3 == 1 and { 1, 0.8, 0.2 } or { 0.95, 0.2, 0.15 },
+        })
+    end
+end
+
+-- Shakes the screen by up to `strength` pixels; the strongest going wins
+function Effects.shake(strength)
+    shake = math.max(shake, strength)
+end
+
+function Effects.shaking()
+    return shake > 0
+end
+
+function Effects.offset()
+    if shake <= 0 then return 0, 0 end
+    return math.sin(clock * 97) * shake, math.cos(clock * 131) * shake
 end
 
 -- Whether a death is still playing out
 function Effects.busy()
-    return #bursts > 0
+    return #bursts > 0 or #corpses > 0
+end
+
+-- A death in full: knocked far back from a blow that came from (x, y), falling flat,
+-- and then bursting. `draw(e, flash)` draws the monster where it died; the monster
+-- itself is left as it was.
+function Effects.corpse(e, x, y, draw)
+    local dx, dy = e.x - x, e.y - y
+    local way = (dx == 0 and dy == 0) and random:random() * 2 * math.pi or math.atan2(dy, dx)
+    local far = FLY_FAR / math.max(1, e.radius / C.ENEMY_TYPES.grunt.radius)
+    local tx, ty = e.x + math.cos(way) * far, e.y + math.sin(way) * far
+    -- one that died on screen bursts on screen
+    local w, h = love.graphics.getDimensions()
+    if e.x > 0 and e.x < w and e.y > 0 and e.y < h then
+        tx = math.max(e.radius, math.min(w - e.radius, tx))
+        ty = math.max(e.radius, math.min(h - e.radius, ty))
+    end
+    table.insert(corpses, { e = e, draw = draw, dx = tx - e.x, dy = ty - e.y, age = 0,
+                            turn = math.cos(way) >= 0 and 1 or -1 })
+end
+
+-- How far a corpse has got from where it died, how high it is and how far over
+local function pose(c)
+    local p = math.min(1, c.age / FLY_TIME)
+    local along = 1 - (1 - p) ^ 2
+    return c.dx * along, c.dy * along, math.sin(p * math.pi) * FLY_HIGH, c.turn * math.pi / 2 * p ^ 1.5
+end
+
+local function drawCorpse(c)
+    local e = c.e
+    local ox, oy, high, angle = pose(c)
+    local feet = e.y + e.radius * 0.7
+    love.graphics.setColor(0, 0, 0, 0.25)
+    love.graphics.ellipse("fill", e.x + ox, feet + oy, e.radius, e.radius * 0.35)
+    love.graphics.push()
+    love.graphics.translate(e.x + ox, feet + oy - high)
+    love.graphics.rotate(angle)
+    love.graphics.translate(-e.x, -feet)
+    -- white from the blow, then blinking as it lies about to go
+    local flash = math.max(0, 1 - c.age / FLY_TIME)
+    if c.age > FLY_TIME and (c.age - FLY_TIME) % 0.09 < 0.045 then flash = 1 end
+    c.draw(e, flash)
+    love.graphics.pop()
+    love.graphics.setColor(1, 1, 1, 1)
 end
 
 function Effects.death(e)
@@ -37,36 +157,103 @@ function Effects.death(e)
 end
 
 function Effects.update(dt)
+    clock = clock + dt
+    shake = math.max(0, shake - SHAKE_FADE * dt)
+    for i = #smoke, 1, -1 do
+        local p = smoke[i]
+        p.age = p.age + dt
+        if p.age > 0 then
+            p.x, p.y = p.x + p.vx * dt, p.y + (p.vy - 18) * dt      -- drifting up as it slows
+            p.vx, p.vy = p.vx * math.max(0, 1 - 4 * dt), p.vy * math.max(0, 1 - 4 * dt)
+            if p.age >= p.life then table.remove(smoke, i) end
+        end
+    end
+    for i = #sparks, 1, -1 do
+        local s = sparks[i]
+        s.age = s.age + dt
+        s.x, s.y = s.x + s.vx * dt, s.y + s.vy * dt
+        s.vx, s.vy = s.vx * math.max(0, 1 - 7 * dt), s.vy * math.max(0, 1 - 7 * dt)
+        if s.age >= SPARK_TIME then table.remove(sparks, i) end
+    end
+    -- oldest first, so they burst in the order they died
+    local i = 1
+    while corpses[i] do
+        local c = corpses[i]
+        c.age = c.age + dt
+        if c.age >= FLY_TIME + LIE_TIME then
+            table.remove(corpses, i)
+            local ox, oy = pose(c)
+            Effects.death({ x = c.e.x + ox, y = c.e.y + oy, radius = c.e.radius, kind = c.e.kind })
+        else
+            i = i + 1
+        end
+    end
     for i = #bursts, 1, -1 do
         bursts[i].age = bursts[i].age + dt
         if bursts[i].age >= C.DEATH_EFFECT_TIME then table.remove(bursts, i) end
     end
 end
 
--- Paints every visible pixel of a sprite in the current color
+-- Paints every visible pixel in one color, whatever colors the drawing itself asks for
 local SILHOUETTE = [[
+    extern vec4 wash;
     vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
-        return vec4(color.rgb, color.a * step(0.5, Texel(tex, uv).a));
+        return vec4(wash.rgb, wash.a * color.a * step(0.5, Texel(tex, uv).a));
     }
 ]]
-local PULSE_ALPHA = 0.45        -- how red the body gets at the peak
+local WHITE_UNTIL = 0.6         -- of the flash left: white above this, red below
 local silhouette
 
--- Washes the whole body of an enemy that was just hit in red, fading in and out once
--- as `strength` runs from 1 down to 0. `drawBody` draws the enemy again; call after the first time.
+-- Flashes the whole body of an enemy that was just hit: white at once, then fading
+-- through red as `strength` runs from 1 down to 0. `drawBody` draws the enemy again;
+-- call after the first time.
 function Effects.drawHitPulse(strength, drawBody)
     if strength <= 0 then return end
     silhouette = silhouette or love.graphics.newShader(SILHOUETTE)
-    -- starts part way up, so the hit shows at once
-    local alpha = PULSE_ALPHA * math.sin(math.pi * (0.2 + 0.8 * (1 - strength)))
-
+    if strength > WHITE_UNTIL then
+        silhouette:send("wash", { 1, 1, 1, 0.95 })
+    else
+        silhouette:send("wash", { 1, 0.08, 0.08, 0.55 * strength / WHITE_UNTIL })
+    end
     love.graphics.setShader(silhouette)
-    love.graphics.setColor(1, 0.08, 0.08, alpha)
+    love.graphics.setColor(1, 1, 1, 1)
     drawBody()
     love.graphics.setShader()
 end
 
+-- A round cloud in blocks of 4 pixels, like the rest of the art
+local function cloud(x, y, r)
+    for row = math.floor((y - r) / 4) * 4, y + r, 4 do
+        local dy = row + 2 - y
+        if math.abs(dy) <= r then
+            local half = math.sqrt(r * r - dy * dy)
+            local left = math.floor((x - half + 2) / 4) * 4
+            love.graphics.rectangle("fill", left, row, math.floor((x + half + 2) / 4) * 4 - left, 4)
+        end
+    end
+end
+
 function Effects.draw()
+    for _, c in ipairs(corpses) do drawCorpse(c) end
+    for _, p in ipairs(smoke) do
+        if p.age > 0 then
+            local t = p.age / p.life
+            local r = p.from + (p.to - p.from) * (1 - (1 - t) ^ 2)
+            local fade = (1 - t) ^ 1.3
+            love.graphics.setColor(p.shade * 0.55, p.shade * 0.5, p.shade * 0.47, 0.55 * fade)
+            cloud(p.x, p.y + 3, r)
+            love.graphics.setColor(p.shade, p.shade * 0.96, p.shade * 0.9, 0.6 * fade)
+            cloud(p.x - 2, p.y - 2, r * 0.8)
+        end
+    end
+    for _, spark in ipairs(sparks) do
+        local c, fade = spark.color, 1 - (spark.age / SPARK_TIME) ^ 2
+        if spark.age < 0 then fade = 0 end
+        love.graphics.setColor(0.1, 0.05, 0.08, fade)         -- a rim, to show on pale ground
+        love.graphics.rectangle("fill", spark.x - spark.size / 2 - 1, spark.y - spark.size / 2 - 1, spark.size + 2, spark.size + 2)
+        love.graphics.setColor(c[1], c[2], c[3], fade)
+        love.graphics.rectangle("fill", spark.x - spark.size / 2, spark.y - spark.size / 2, spark.size, spark.size)
+    end
     for _, burst in ipairs(bursts) do
         local p = burst.age / C.DEATH_EFFECT_TIME
         local out = 1 - (1 - p) ^ 2         -- fast at first, then slowing

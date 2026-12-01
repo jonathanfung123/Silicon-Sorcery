@@ -147,7 +147,9 @@ local function updateLeech(dt)
 end
 
 -- `raw` deals exactly `amount`: no multipliers or crits, and it charges no Final Smash
-local function damageEnemy(index, amount, stat, raw)
+-- (fromX, fromY) is where the blow came from, the hero if not given: the sparks fly
+-- out of the far side
+local function damageEnemy(index, amount, stat, raw, fromX, fromY)
     local e = enemies[index]
     if not raw then
         amount = amount * Levels.damageMult(player.status)     -- weaker while burning or shocked
@@ -167,6 +169,7 @@ local function damageEnemy(index, amount, stat, raw)
     Warrior.addRage()                                       -- Berserk
     e.enemy_hp = e.enemy_hp - amount
     e.hitFlash = C.ENEMY_HIT_FLASH_TIME
+    Effects.spray(e, fromX or player.x, fromY or player.y, crit)
 
     table.insert(damageNumbers, {
         x = e.x + math.random(-10, 10),
@@ -180,7 +183,14 @@ local function damageEnemy(index, amount, stat, raw)
     if e.enemy_hp <= 0 then
         table.remove(enemies, index)
         if e.kind == "boss" then bossSlain = true end
-        Effects.death(e)
+        if e.kind == "boss" then Effects.shake(10) elseif e.kind == "tank" then Effects.shake(5) end
+        -- thrown back from the last blow, to fall and burst (a lit mummy drops where it
+        -- is, as the bomb it becomes)
+        if e.kind == "mummy" and e.fuse then
+            Effects.death(e)
+        else
+            Effects.corpse(e, fromX or player.x, fromY or player.y, sim.drawBody)
+        end
         Desert.onDeath(e)             -- a lit mummy still goes off
         Foes.onDeath(e)               -- a Sludge bursts into a pool
         Sfx.play(e.kind == "boss" and "bossDeath" or "death", e.kind == "tank" and 0.75 or 1)
@@ -360,6 +370,12 @@ local function hurtPlayer(amount, level, attacker, source)
     player.hitFlashTimer = C.HIT_FLASH_TIME
     player.invulnTimer = C.PLAYER_INVULN_TIME
     showPlayerDamage(damage)
+    -- knocked back from whatever struck: a shot pushes the way it was flying
+    if source and source.x then
+        sim.knock.shove(player, source.dx and player.x - source.dx or source.x,
+            source.dy and player.y - source.dy or source.y, C.PLAYER_KNOCKBACK)
+    end
+    Effects.shake(C.HURT_SHAKE)
     Levels.apply(player.status, level)
     -- the bite takes hold first, so it feeds the vampire too
     if attacker then Vampire.onHit(attacker) end
@@ -533,7 +549,7 @@ local function updateOrbit(dt)
             local e = enemies[e_idx]
             if not hits[e] and getDistance(orb.x, orb.y, e.x, e.y) < C.ORBIT_ORB_RADIUS * mods.area + e.radius then
                 hits[e] = C.ORBIT_HIT_COOLDOWN
-                damageEnemy(e_idx, damage, "magic")
+                damageEnemy(e_idx, damage, "magic", false, orb.x, orb.y)
             end
         end
     end
@@ -596,7 +612,7 @@ local function updateStrikes(dt)
                 for e_idx = #enemies, 1, -1 do
                     local e = enemies[e_idx]
                     if getDistance(s.x, s.y, e.x, e.y) < s.radius + e.radius then
-                        damageEnemy(e_idx, damage, "physical")
+                        damageEnemy(e_idx, damage, "physical", false, s.x, s.y)
                     end
                 end
             end
@@ -710,7 +726,7 @@ local function updateBurns(dt)
             if e == hit.enemy then
                 local was = Heroes.current()
                 Heroes.use(e.burnOwner or was)
-                damageEnemy(i, hit.damage, "attack")
+                damageEnemy(i, hit.damage, "attack", false, e.x, e.y + 1)    -- burning: sparks rise
                 Heroes.use(was)
                 break
             end
@@ -729,7 +745,7 @@ local function arrowBurst(x, y, radius, damage, color)
     for i = #enemies, 1, -1 do
         local e = enemies[i]
         if getDistance(x, y, e.x, e.y) < radius + e.radius then
-            damageEnemy(i, damage, "physical")
+            damageEnemy(i, damage, "physical", false, x, y)
         end
     end
     table.insert(blasts, { x = x, y = y, radius = radius, timer = C.PORTAL_BLAST_TIME, color = color })
@@ -2503,6 +2519,7 @@ function love.load(args)
     tutorialFont = love.graphics.newFont(14)
  
     narrator:init()
+    sim.knock = require 'knock'
     Warrior.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Dwarf.setup({ damageEnemy = damageEnemy, getPower = getPower })
     Brawler.setup({ damageEnemy = damageEnemy, getPower = getPower })
@@ -3070,6 +3087,10 @@ function sim.heroMove(dt)
     if Brawler.charging() or Sorcery.rooted() then velocityX, velocityY = 0, 0 end
     player.x = player.x + velocityX * dt
     player.y = player.y + velocityY * dt
+    if sim.knock.slide(player, dt) then
+        player.x = math.max(0, math.min(player.x, screenWidth - player.radius))
+        player.y = math.max(0, math.min(player.y, screenHeight - player.radius))
+    end
  
     -- Dash toward the mouse, stopping at the cursor if it's closer than the max distance
     if player.dashCooldown > 0 then
@@ -3280,9 +3301,12 @@ function sim.stepGame(dt, frames)
         end
 
         e.lure = Cyber.lure(e)         -- the Gunslinger's turret draws monsters near it
+        local knocked = sim.knock.slide(e, dt)
         local stunned = (e.stunTimer or 0) > 0
         if stunned then
             e.stunTimer = e.stunTimer - dt      -- EMP Blast: neither moves nor attacks
+        elseif knocked then
+            -- sliding back from a blow
         elseif e.kind == "worm" then
             -- rooted where it came up
         elseif Melee.holds(e) then
@@ -3354,7 +3378,7 @@ function sim.stepGame(dt, frames)
                 if not b.hitEnemies[e]
                     and getDistance(b.x, b.y, e.x, e.y) < b.radius + e.radius then
                     b.hitEnemies[e] = true
-                    damageEnemy(e_idx, getProjectileDamage(b), b.stat)
+                    damageEnemy(e_idx, getProjectileDamage(b), b.stat, false, e.x - (b.dx or 0), e.y - (b.dy or 0))
                 end
             end
  
@@ -3380,7 +3404,7 @@ function sim.stepGame(dt, frames)
                 if not b.hitEnemies[e]
                     and getDistance(b.x, b.y, e.x, e.y) < b.radius + e.radius then
                     b.hitEnemies[e] = true
-                    damageEnemy(e_idx, getProjectileDamage(b), b.stat)
+                    damageEnemy(e_idx, getProjectileDamage(b), b.stat, false, e.x - (b.dx or 0), e.y - (b.dy or 0))
                 end
             end
  
@@ -3419,7 +3443,7 @@ function sim.stepGame(dt, frames)
                             spawnPulseFireballs(b, e)
                         end
  
-                        damageEnemy(e_idx, getProjectileDamage(b), b.stat)
+                        damageEnemy(e_idx, getProjectileDamage(b), b.stat, false, e.x - (b.dx or 0), e.y - (b.dy or 0))
                         hit = true
 
                         -- a charged arrow carries on until its last monster
@@ -4199,6 +4223,39 @@ function sim.drawPartnerBar()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
+-- One monster, standing or (from its death animation) tumbling. `flash` runs 1 to 0
+-- after a hit.
+function sim.drawBody(e, flash)
+    local r, g, b = 1, 1, 1
+    if e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                    -- slowed: blue
+    if e.burnTime then r, g, b = 1, 0.55, 0.25 end                        -- on fire: orange
+    if (e.stunTimer or 0) > 0 then r, g, b = 0.45, 0.9, 1 end             -- stunned: electric blue
+    if e.kind == "vampire" or e.kind == "bat" then
+        Vampire.drawEnemy(e, r, g, b, flash)
+    elseif e.kind == "worm" or e.kind == "mummy" then
+        Desert.drawEnemy(e, r, g, b, flash)
+    elseif e.kind == "darkmage" or e.kind == "mechamage" or e.kind == "sludge" then
+        Foes.drawEnemy(e, r, g, b, flash)
+    else
+        local enemyType = C.ENEMY_TYPES[e.kind]
+        -- the boss's designs have their own colors; shooters and tanks tint the grunt's
+        local tint = e.kind == "boss" and { 1, 1, 1 } or enemyType.tint
+        local scale = 1.5 * enemyType.radius / C.ENEMY_TYPES.grunt.radius
+        local image = Monsters.image(e)     -- a design for each monster level
+        local sheen = Levels.list[e.level].color
+        local pulse = 0.5 + 0.5 * math.sin(love.timer.getTime() * 5)
+        if sheen then       -- glow around it, in the level's color
+            love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.3 + 0.15 * pulse)
+            love.graphics.circle("fill", e.x, e.y, e.radius * C.HALO_SCALE)
+            love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.9)
+            love.graphics.circle("line", e.x, e.y, e.radius * C.HALO_SCALE)
+        end
+        love.graphics.setColor(r * tint[1], g * tint[2], b * tint[3], 1)
+        Anim.draw(e, image, scale)
+        Effects.drawHitPulse(flash, function() Anim.draw(e, image, scale) end)
+    end
+end
+
 local function drawScreen()
     love.graphics.setFont(defaultFont)
  
@@ -4266,10 +4323,11 @@ local function drawScreen()
         Portal.drawTravel(menuFont, meadow)
         return
     end
-    if Brawler.smashing() or BossEntrance.active() then Arenas.draw(round, meadow) end   -- no blank edges while shaking
+    if Brawler.smashing() or BossEntrance.active() or Effects.shaking() then Arenas.draw(round, meadow) end   -- no blank edges while shaking
     love.graphics.push()
     love.graphics.translate(Brawler.shake())     -- Final Smash jolts the world, not the HUD
     love.graphics.translate(BossEntrance.shake())
+    love.graphics.translate(Effects.offset())
     Arenas.draw(round, meadow)
     Arenas.drawHoles()
     Portal.draw(menuFont)
@@ -4298,37 +4356,9 @@ local function drawScreen()
     Desert.drawBombs()
     Foes.drawGround()
 
-    -- Draw enemies (light blue while slowed, red pulse when hit)
+    -- Draw enemies (light blue while slowed, flashing when hit)
     for _, e in ipairs(enemies) do
-        local flash = e.hitFlash / C.ENEMY_HIT_FLASH_TIME
-        local r, g, b = 1, 1, 1
-        if e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                    -- slowed: blue
-        if e.burnTime then r, g, b = 1, 0.55, 0.25 end                        -- on fire: orange
-        if (e.stunTimer or 0) > 0 then r, g, b = 0.45, 0.9, 1 end             -- stunned: electric blue
-        if e.kind == "vampire" or e.kind == "bat" then
-            Vampire.drawEnemy(e, r, g, b, flash)
-        elseif e.kind == "worm" or e.kind == "mummy" then
-            Desert.drawEnemy(e, r, g, b, flash)
-        elseif e.kind == "darkmage" or e.kind == "mechamage" or e.kind == "sludge" then
-            Foes.drawEnemy(e, r, g, b, flash)
-        else
-            local enemyType = C.ENEMY_TYPES[e.kind]
-            -- the boss's designs have their own colors; shooters and tanks tint the grunt's
-            local tint = e.kind == "boss" and { 1, 1, 1 } or enemyType.tint
-            local scale = 1.5 * enemyType.radius / C.ENEMY_TYPES.grunt.radius
-            local image = Monsters.image(e)     -- a design for each monster level
-            local sheen = Levels.list[e.level].color
-            local pulse = 0.5 + 0.5 * math.sin(love.timer.getTime() * 5)
-            if sheen then       -- glow around it, in the level's color
-                love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.3 + 0.15 * pulse)
-                love.graphics.circle("fill", e.x, e.y, e.radius * C.HALO_SCALE)
-                love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.9)
-                love.graphics.circle("line", e.x, e.y, e.radius * C.HALO_SCALE)
-            end
-            love.graphics.setColor(r * tint[1], g * tint[2], b * tint[3], 1)
-            Anim.draw(e, image, scale)
-            Effects.drawHitPulse(flash, function() Anim.draw(e, image, scale) end)
-        end
+        sim.drawBody(e, e.hitFlash / C.ENEMY_HIT_FLASH_TIME)
     end
     -- little flames on anything burning
     for _, e in ipairs(enemies) do

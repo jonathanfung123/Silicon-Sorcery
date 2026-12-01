@@ -1,6 +1,8 @@
 -- The Warrior's sword and skills. Nothing here fires a projectile.
 -- Uses the globals `player`, `enemies`, `enemyShots` and `blasts` from main.lua.
 
+local Effects = require 'effects'
+local Knock = require 'knock'
 local Skills = require 'skills'
 local Levels = require 'levels'
 local Sfx = require 'sfx'
@@ -14,20 +16,24 @@ local Warrior = {}
 
 -- Left click swings: a tap is one slice, and holding it runs the combo
 local SWING_TIME = 0.7              -- seconds between swings
-local SWING_DAMAGE_PCT = 2.5        -- 2.5x physical power
+local SWING_DAMAGE_PCT = 1.2        -- 1.2x physical power: two swings fell an early grunt
 local SWING_REACH = 80              -- from the player to an enemy's edge (pixels)
 local SWING_ARC = math.rad(120)
-local KNOCKBACK = 25                -- pixels; tanks and bosses don't budge
+local KNOCKBACK = 100               -- pixels; tanks and bosses don't budge
+local SWING_SHAKE, HEAVY_SHAKE = 2.5, 6    -- the screen, when a swing connects
+local RECOIL, HEAVY_RECOIL = 24, 48     -- pixels the Warrior is thrown back by a swing that connects
 local SWING_SHOW_TIME = 0.22        -- how long a swing is drawn, and can deflect shots
 local COMBO = 3                     -- swings in a held combo; the last is a heavy overhead slash
--- The waits within a held combo, as shares of the time between swings
+-- The waits between swings, as shares of the time between swings
+local CLICK_WAIT = 0.4              -- before a fresh click: quicker than holding the button
+-- ...and within a held combo:
 local SECOND_WAIT = 0.65            -- before the second swing
 local HEAVY_WAIT = 0.75             -- before the last
 local AFTER_HEAVY_WAIT = 5 / 7      -- after the last, before the next swing of any kind (0.5 s)
 local HEAVY_DAMAGE_MULT = 2         -- the heavy slash, against an ordinary swing
 local HEAVY_ARC = math.rad(70)
 local HEAVY_REACH_MULT = 1.2
-local HEAVY_KNOCKBACK = 45
+local HEAVY_KNOCKBACK = 180
 local HEAVY_SHOW_TIME = 0.2
 local HEAVY_HOLD = 0.08             -- its pose stays this much longer, only for looks (no deflecting)
 -- Whirling Backswing: the combo's last swing is a full circle instead of the heavy slash
@@ -385,23 +391,21 @@ end
 -- Damages every enemy in the area, running `each` on it first
 local function hitEnemies(damage, angle, arc, reach, each)
     -- backwards, since a kill removes the enemy
+    local hits = 0
     for i = #enemies, 1, -1 do
         local e = enemies[i]
         if inArc(e, e.radius, angle, arc, reach) then
+            hits = hits + 1
             if each then each(e) end
             damageEnemy(i, damage, "physical")
         end
     end
+    return hits
 end
 
 local function knockBack(e, distance)
-    if e.kind == "tank" or e.kind == "boss" then return end
-    local d = distanceTo(e)
-    distance = distance or KNOCKBACK
-    if d > 0 then
-        e.x = e.x + (e.x - player.x) / d * distance
-        e.y = e.y + (e.y - player.y) / d * distance
-    end
+    if e.kind == "tank" or e.kind == "boss" or e.kind == "worm" then return end
+    Knock.shove(e, player.x, player.y, distance or KNOCKBACK)
 end
 
 local function heavyKnockBack(e)
@@ -508,7 +512,8 @@ end
 -- Seconds after the last swing before `step` can come
 local function waitFor(step)
     local share = 1
-    if step == COMBO then share = HEAVY_WAIT
+    if not player.swingHeld then share = CLICK_WAIT      -- let go since the last swing
+    elseif step == COMBO then share = HEAVY_WAIT
     elseif step > 1 then share = SECOND_WAIT
     elseif player.swingCount == COMBO then share = AFTER_HEAVY_WAIT end
     return Warrior.attackInterval() * share
@@ -549,7 +554,25 @@ function Warrior.swing(angle, step)
     Sfx.play("swing", step == COMBO and not spin and 0.8 or 1)
 
     local reach = SWING_REACH * reachMult * mods.area
-    hitEnemies(getPower("attack") * SWING_DAMAGE_PCT * damageMult * mods.damage, angle, arc, reach, push)
+    local struck = push
+    if step == COMBO then       -- the last of the combo bursts out of whatever it hits
+        local bursts = 0
+        struck = function(e)
+            bursts = bursts + 1
+            if bursts <= 6 then     -- enough to fill the screen
+                Effects.blast(e.x, e.y, e.radius, math.atan2(e.y - player.y, e.x - player.x))
+            end
+            push(e)
+        end
+    end
+    if hitEnemies(getPower("attack") * SWING_DAMAGE_PCT * damageMult * mods.damage, angle, arc, reach, struck) > 0 then
+        Effects.shake(step == COMBO and HEAVY_SHAKE or SWING_SHAKE)
+        -- back along the way he swung; a full circle has no one way to go
+        if not spin then
+            Knock.shove(player, player.x + math.cos(angle), player.y + math.sin(angle),
+                        step == COMBO and HEAVY_RECOIL or RECOIL)
+        end
+    end
     deflectShots(angle, arc, reach)
     -- timer runs down past 0 for the hold, while the pose shows but the swing does nothing
     swing = { angle = angle, arc = arc, reach = reach, timer = show, show = show, step = step,
