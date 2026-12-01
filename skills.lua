@@ -217,7 +217,7 @@ Skills.list = {
     { id = "shockwave_combo", weapon = "fists", name = "Shockwave Combo", pool = "Brawler", type = "passive",
       tags = { "physical", "area", "melee" },
       text = "The third blow lands like thunder.",
-      desc = "Every third punch also strikes everything around you." },
+      desc = "The hook that ends your combo also strikes everything around you." },
     { id = "hydraulic_arms", weapon = "fists", name = "Hydraulic Arms", pool = "Brawler", type = "passive",
       tags = { "area", "melee" },
       text = "Your arms extend with a hiss.",
