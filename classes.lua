@@ -111,7 +111,7 @@ Classes.byId = {
         fillSkillChoices = true,
         stats = { defense = 25 },
         -- each mastery also offers another golem (see skillEffects in main.lua)
-        masteries = { "elementalist", "rock_solid", "volatile_golems", "empowered_cores" },
+        masteries = { "elementalist", "rock_solid", "volatile_golems", "empowered_cores", "splintering" },
     },
     warrior = {
         id = "warrior",

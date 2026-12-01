@@ -12,11 +12,14 @@ local Sfx = require 'sfx'
 local Cyber = require 'cyber'     -- its turret is a target like a golem
 
 local World = require 'world'
+local Nav = require 'nav'
+local Collide = require 'collide'
 
 local Golems = {}
 
-local list = {}         -- living golems
+local list = {}         -- living golems, her small ones among them
 local bolts = {}        -- the ranged golems' shots
+local waiting = {}      -- seconds until each fallen small golem comes back
 local damageEnemy, getDistance, getPower, getDamage     -- from main.lua
 
 -- Keyed by the skill that summons each one. `stat` is the damage type it deals.
@@ -33,6 +36,12 @@ Golems.TYPES = {
                     body = { 0.72, 0.58, 0.2 }, glow = { 1, 0.9, 0.45 } },
 }
 
+-- Her small golems, her basic attack: C.MINION_COUNT of them always out (each back
+-- C.MINION_RESPAWN seconds after it falls). They follow the mouse and punch the enemy
+-- nearest it. They aren't summoned by a skill, don't count toward C.GOLEM_MAX, and buff no one.
+local MINION = { name = "Golem", melee = true, stat = "magic", armor = C.MINION_ARMOR,
+                 body = { 0.5, 0.42, 0.62 }, glow = { 0.8, 0.6, 1 } }
+
 -- The Priest's auras on a golem: Divinity, Transcendence and Sanctity. priest.lua needs this
 -- module, so it hands these in when it loads; until then they do nothing.
 Golems.aura = {
@@ -47,7 +56,7 @@ function Golems.setup(deps)
 end
 
 function Golems.reset()
-    list, bolts = {}, {}
+    list, bolts, waiting = {}, {}, {}
     player.golemArea = 0
 end
 
@@ -57,8 +66,17 @@ end
 
 local function find(id)
     for i, g in ipairs(list) do
-        if g.id == id then return g, i end
+        if g.id == id and not g.minion then return g, i end
     end
+end
+
+-- The golems her skills summoned, oldest first (not her small ones)
+local function summoned()
+    local out = {}
+    for _, g in ipairs(list) do
+        if not g.minion then table.insert(out, g) end
+    end
+    return out
 end
 
 function Golems.alive(id)
@@ -72,7 +90,7 @@ end
 -- Elementalist: every buff is 10% stronger for each golem out
 local function buffMult()
     if not Skills.find(player, "elementalist") then return 1 end
-    return 1 + C.ELEMENTALIST_PER_GOLEM * #list
+    return 1 + C.ELEMENTALIST_PER_GOLEM * #summoned()
 end
 
 local function buff(id, amount)
@@ -114,9 +132,11 @@ local function power()
     return getPower("magic")
 end
 
-local function maxHpFor()
-    local hp = C.GOLEM_BASE_HP + C.GOLEM_HP_PER_POWER * power()
-    return hp
+local function maxHpFor(g)
+    if g and g.minion then
+        return (C.MINION_BASE_HP + C.MINION_HP_PER_POWER * power()) * (g.shard and C.SPLINTER_STATS or 1)
+    end
+    return C.GOLEM_BASE_HP + C.GOLEM_HP_PER_POWER * power()
 end
 
 -- Seconds between attacks: the same attack speed as the Golemancer
@@ -128,12 +148,18 @@ end
 -- Summoning, damage and death
 --
 
-local function remove(g)
+local splinter         -- below
+
+-- Takes a golem off the field. `died`: it was killed, rather than replaced by a new summon.
+local function remove(g, died)
     for i, other in ipairs(list) do
         if other == g then
             table.remove(list, i)
-            table.insert(blasts, { x = g.x, y = g.y, radius = 45, timer = C.PORTAL_BLAST_TIME, color = g.type.body })
-            Sfx.play("death", 0.7)
+            table.insert(blasts, { x = g.x, y = g.y, radius = g.minion and 28 or 45, timer = C.PORTAL_BLAST_TIME,
+                                   color = g.type.body })
+            Sfx.play("death", g.minion and 1.1 or 0.7)
+            if g.minion and not g.shard then table.insert(waiting, C.MINION_RESPAWN) end     -- back in a moment
+            if died and not g.minion and Skills.find(player, "splintering") then splinter(g) end
             return
         end
     end
@@ -144,10 +170,11 @@ end
 -- Returns true, so the skill goes on cooldown.
 function Golems.summon(id)
     local _, i = find(id)
+    local out = summoned()
     if i then
         table.remove(list, i)
-    elseif #list >= C.GOLEM_MAX then
-        remove(list[1])         -- the list runs oldest first: a new kind replaces the oldest
+    elseif #out >= C.GOLEM_MAX then
+        remove(out[1])          -- the list runs oldest first: a new kind replaces the oldest
     end
 
     local a = math.random() * 2 * math.pi
@@ -167,6 +194,48 @@ function Golems.summon(id)
     return true
 end
 
+-- One of her small golems appears at full health: beside her, or round (x, y) for a
+-- `shard` (Splintering), which is weaker and never comes back
+local function summonMinion(x, y, shard)
+    local a = math.random() * 2 * math.pi
+    local from = x and C.GOLEM_RADIUS or C.GOLEM_SPAWN_DIST
+    local g = {
+        id = "basic", type = MINION, minion = true, shard = shard,
+        x = (x or player.x) + math.cos(a) * from,
+        y = (y or player.y) + math.sin(a) * from,
+        radius = shard and C.MINION_RADIUS * 0.8 or C.MINION_RADIUS,
+        attackTimer = 0, swing = 0, invuln = 0, flash = 0, face = 1,
+        bob = math.random() * 2 * math.pi,
+    }
+    g.maxHp = maxHpFor(g)
+    g.hp = g.maxHp
+    table.insert(list, g)
+    table.insert(blasts, { x = g.x, y = g.y, radius = 24, timer = C.PORTAL_BLAST_TIME, color = MINION.glow })
+end
+
+-- Splintering: a skill's golem that dies breaks into small golems where it fell
+splinter = function(g)
+    for _ = 1, C.SPLINTER_COUNT do summonMinion(g.x, g.y, true) end
+end
+
+-- A Golemancer always has her small golems: any missing (a new run) start coming at once,
+-- and each fallen one comes back when its wait is up
+local function keepMinions(dt)
+    if player.weapon ~= "focus" then return end
+    local count = #waiting
+    for _, g in ipairs(list) do
+        if g.minion and not g.shard then count = count + 1 end     -- Splintering's don't take a place
+    end
+    for _ = count + 1, C.MINION_COUNT do table.insert(waiting, 0) end
+    for i = #waiting, 1, -1 do
+        waiting[i] = waiting[i] - dt
+        if waiting[i] <= 0 then
+            table.remove(waiting, i)
+            summonMinion()
+        end
+    end
+end
+
 -- An enemy's hit on a golem: armor (melee golems' own, plus a Stone Golem's) and Rock Solid scale it down
 function Golems.hurt(g, amount)
     local was = Heroes.current()
@@ -179,13 +248,13 @@ function Golems.hurt(g, amount)
         return done()
     end
     if g.invuln > 0 or g.hp <= 0 then return done() end
-    local armor = (g.type.melee and C.MELEE_GOLEM_ARMOR or C.RANGED_GOLEM_ARMOR) + Golems.armorBonus()
+    local armor = (g.type.armor or (g.type.melee and C.MELEE_GOLEM_ARMOR or C.RANGED_GOLEM_ARMOR)) + Golems.armorBonus()
     local reduced = Skills.find(player, "rock_solid") and C.ROCK_SOLID_REDUCTION or 0     -- reduced damage taken
     local divinity = math.min(0.95, Golems.aura.reduction(g))                            -- a Priest's aura
     g.hp = g.hp - amount * C.ARMOR_SCALE / (C.ARMOR_SCALE + armor) * (1 - divinity) * Stats.incMult(-reduced)
     g.invuln = C.GOLEM_INVULN_TIME
     g.flash = C.HIT_FLASH_TIME
-    if g.hp <= 0 then remove(g) end
+    if g.hp <= 0 then remove(g, true) end
     done()
 end
 
@@ -214,9 +283,10 @@ function Golems.startRound()
         local a = i * 2 * math.pi / #list
         g.x = player.x + math.cos(a) * C.GOLEM_SPAWN_DIST
         g.y = player.y + math.sin(a) * C.GOLEM_SPAWN_DIST
-        g.maxHp = maxHpFor()
+        g.maxHp = maxHpFor(g)
         g.hp = g.maxHp
     end
+    for i = 1, #waiting do waiting[i] = 0 end      -- the fallen small golems come back at once
     bolts = {}
 end
 
@@ -230,7 +300,7 @@ local function nearestEnemy(g, reach)
         local d = getDistance(g.x, g.y, e.x, e.y) - e.radius
         -- a slam can't cross a cliff, and a bolt wants a clear line
         local reachable
-        if Golems.TYPES[g.id].melee then reachable = World.sameHeight(g, e)
+        if g.type.melee then reachable = World.sameHeight(g, e)
         else reachable = World.sight(g.x, g.y, e.x, e.y) end
         if d < bestD and reachable then best, bestD = i, d end
     end
@@ -349,9 +419,78 @@ local function attack(g, index)
     end
 end
 
-local function updateGolem(g, dt, speedMult)
+-- The enemy nearest the mouse, within C.MINION_TARGET_RANGE of it, or nil: her small golems' target
+local function nearestToMouse(mx, my)
+    local best, bestD = nil, C.MINION_TARGET_RANGE
+    for _, e in ipairs(enemies) do
+        local d = getDistance(mx, my, e.x, e.y) - e.radius
+        if d < bestD then best, bestD = e, d end
+    end
+    return best
+end
+
+-- A small golem walks toward (x, y): straight if nothing is in the way, else round walls,
+-- cliffs and water by the map's paths. Thorns in its way it punches through, at its
+-- attack speed.
+local function stepTo(g, x, y, speed, dt)
+    local dx, dy = x - g.x, y - g.y
+    local d = math.sqrt(dx * dx + dy * dy)
+    if d < 1 then return end
+    dx, dy = dx / d, dy / d
+    if World.big and not Nav.clear(g.x, g.y, x, y, g.radius * 0.7) then
+        local px, py = Nav.toward(g.x, g.y, x, y, g.radius * 0.7)
+        if px then dx, dy = px, py end
+    end
+    local step = math.min(d, speed * dt)
+    g.x, g.y = g.x + dx * step, g.y + dy * step
+    if math.abs(dx) > 0.1 then g.face = dx > 0 and 1 or -1 end
+
+    -- a thicket just ahead: punch it
+    local reach = g.radius * 0.7 + C.GOLEM_MELEE_REACH
+    if World.big and g.attackTimer >= attackInterval()
+        and Collide.vineAt(g.x + dx * reach, g.y + dy * reach, g.radius * 0.5) then
+        g.attackTimer = 0
+        g.swing = C.GOLEM_SWING_TIME
+        World.cut(g.x + dx * reach, g.y + dy * reach, g.radius * 0.5, C.MINION_THORN_SHARE)
+        Sfx.play("hit", 1.6)
+    end
+end
+
+-- A small golem's punch: one enemy, no area
+local function punch(g, index)
+    local e = enemies[index]
+    g.face = e.x > g.x and 1 or -1
+    g.swing = C.GOLEM_SWING_TIME
+    golemHit(index, damageFor(g, C.DAMAGE.minion) * (g.shard and C.SPLINTER_STATS or 1), g.type.stat, g.x, g.y)
+    Sfx.play("hit", 1.4)
+end
+
+-- One of her small golems: after the enemy nearest the mouse, or else gathered round the
+-- mouse, the `slot`th of `of` places round it
+local function updateMinion(g, dt, speed, target, mx, my, slot, of)
+    if target then
+        local index
+        for i, e in ipairs(enemies) do
+            if e == target then index = i break end
+        end
+        if not index then return end        -- another golem's punch just killed it
+        local gap = getDistance(g.x, g.y, target.x, target.y) - target.radius - g.radius
+        if gap > C.GOLEM_MELEE_REACH or not World.sameHeight(g, target) then
+            stepTo(g, target.x, target.y, speed, dt)       -- up the stairs, if it is on a cliff
+        elseif g.attackTimer >= attackInterval() then
+            g.attackTimer = 0
+            punch(g, index)
+        end
+        return
+    end
+    local a = slot * 2 * math.pi / of
+    local x, y = mx + math.cos(a) * C.MINION_GATHER, my + math.sin(a) * C.MINION_GATHER
+    if getDistance(g.x, g.y, x, y) > 6 then stepTo(g, x, y, speed, dt) end
+end
+
+local function updateGolem(g, dt, speedMult, minion)
     -- health follows her magic power; growing max HP grows current HP with it
-    local maxHp = maxHpFor()
+    local maxHp = maxHpFor(g)
     if maxHp > g.maxHp then g.hp = g.hp + (maxHp - g.maxHp) end
     g.maxHp = maxHp
     g.hp = math.min(g.maxHp, g.hp + (g.maxHp * Golems.regenPct() + Golems.aura.regen(g)) * dt)    -- Water Golem, Sanctity
@@ -370,6 +509,13 @@ local function updateGolem(g, dt, speedMult)
         local a = math.random() * 2 * math.pi
         g.x, g.y = player.x + math.cos(a) * C.GOLEM_SPAWN_DIST, player.y + math.sin(a) * C.GOLEM_SPAWN_DIST
         g.following = false
+        return
+    end
+
+    if g.minion then        -- her small golems go where the mouse is, however far from her
+        updateMinion(g, dt, C.MINION_SPEED * speedMult * (1 + Golems.aura.moreSpeed(g)),
+            minion.target, minion.x, minion.y, minion.slot, minion.of)
+        minion.slot = minion.slot + 1
         return
     end
 
@@ -458,11 +604,15 @@ local function updateBolts(dt)
     end
 end
 
--- Moves and fights every golem, and flies their bolts
-function Golems.update(dt)
+-- Moves and fights every golem, and flies their bolts. (mouseX, mouseY) is where her
+-- small golems are sent.
+function Golems.update(dt, mouseX, mouseY)
     player.golemArea = Golems.areaBonus()      -- Gold Golem, read by Skills.mods
+    keepMinions(dt)
     local speedMult = 1 + Golems.moveSpeedBonus()
-    for _, g in ipairs(list) do updateGolem(g, dt, speedMult) end
+    local minion = { target = nearestToMouse(mouseX, mouseY), x = mouseX, y = mouseY, slot = 0,
+                     of = math.max(1, #list - #summoned()) }
+    for _, g in ipairs(list) do updateGolem(g, dt, speedMult, minion) end
     separate()
     updateBolts(dt)
 end
@@ -476,7 +626,64 @@ local function setColor(c, alpha, k)
     love.graphics.setColor(c[1] * k, c[2] * k, c[3] * k, alpha or 1)
 end
 
+-- One of her small golems: a round pebble with glowing eyes and a stubby fist that pops
+-- out when it punches. It hops a little as it goes.
+local function drawPebble(g)
+    local t = g.type
+    local r = g.radius
+    local hop = math.abs(math.sin(g.bob)) * 2
+    local x, y = g.x, g.y - hop
+    local flash = g.flash / C.HIT_FLASH_TIME
+
+    love.graphics.setColor(0, 0, 0, 0.3)                    -- shadow, smaller as it hops up
+    love.graphics.ellipse("fill", g.x, g.y + r * 0.85, r * (0.95 - hop * 0.04), r * 0.32)
+
+    -- the fist, toward its target while punching
+    if g.swing > 0 then
+        local out = (g.swing / C.GOLEM_SWING_TIME) * r * 0.8
+        setColor(t.body, 1, 0.85)
+        love.graphics.circle("fill", x + g.face * (r * 0.9 + out), y + r * 0.15, r * 0.4)
+        love.graphics.setColor(0, 0, 0, 0.85)
+        love.graphics.circle("line", x + g.face * (r * 0.9 + out), y + r * 0.15, r * 0.4)
+    end
+
+    -- the pebble: a little wider than tall, lit from the top left
+    setColor(t.body, 1, 0.8)
+    love.graphics.ellipse("fill", x, y, r * 1.08, r)
+    setColor(t.body, 1, 1.05)
+    love.graphics.ellipse("fill", x - r * 0.12, y - r * 0.12, r * 0.85, r * 0.78)
+    setColor(t.body, 1, 1.35)
+    love.graphics.ellipse("fill", x - r * 0.4, y - r * 0.45, r * 0.28, r * 0.18)
+    -- a few specks of grit
+    setColor(t.body, 1, 0.6)
+    love.graphics.circle("fill", x + r * 0.45, y + r * 0.4, r * 0.1)
+    love.graphics.circle("fill", x - r * 0.5, y + r * 0.35, r * 0.08)
+    love.graphics.circle("fill", x + r * 0.15, y + r * 0.62, r * 0.07)
+    love.graphics.setColor(0, 0, 0, 0.85)
+    love.graphics.setLineWidth(1.5)
+    love.graphics.ellipse("line", x, y, r * 1.08, r)
+    love.graphics.setLineWidth(1)
+
+    -- glowing eyes, looking the way it faces
+    local pulse = 0.75 + 0.25 * math.sin(g.bob * 0.7)
+    local ex = x + g.face * r * 0.28
+    setColor(t.glow, 0.35 * pulse)
+    love.graphics.circle("fill", ex, y - r * 0.15, r * 0.55)
+    setColor(t.glow, pulse)
+    love.graphics.rectangle("fill", ex - r * 0.4, y - r * 0.3, r * 0.26, r * 0.3)
+    love.graphics.rectangle("fill", ex + r * 0.14, y - r * 0.3, r * 0.26, r * 0.3)
+
+    if flash > 0 then                                       -- red flash when hit
+        love.graphics.setColor(1, 0.2, 0.2, 0.5 * flash)
+        love.graphics.ellipse("fill", x, y, r * 1.08, r)
+    end
+
+    local barW = C.GOLEM_BAR_W * 0.55
+    Golems.drawBar(g.x - barW / 2, g.y + r + 5, barW, 3, g.hp / g.maxHp, t.glow)
+end
+
 local function drawGolem(g)
+    if g.minion then return drawPebble(g) end
     local t = g.type
     local x, y = g.x, g.y + math.sin(g.bob) * 1.5
     local s = g.radius / 16
@@ -544,6 +751,7 @@ end
 function Golems.drawHud(font, x, y)
     love.graphics.setFont(font)
     local rowH = font:getHeight() + 6
+    local list = summoned()             -- her small golems get no row
     for i, g in ipairs(list) do
         local top = y + (i - 1) * rowH
         local labelW = font:getWidth("Water Golem") + 8
@@ -571,15 +779,15 @@ end
 
 -- One hero's golems (see heroes.lua)
 function Golems.export()
-    return { list, bolts }
+    return { list, bolts, waiting }
 end
 
 function Golems.import(s)
-    list, bolts = s[1], s[2]
+    list, bolts, waiting = s[1], s[2], s[3] or {}
 end
 
 function Golems.fresh()
-    return { {}, {} }
+    return { {}, {}, {} }
 end
 
 -- The Fire and Wind Golems' buffs are increases (see stats.lua)

@@ -59,7 +59,7 @@ local CHARACTERS = {
     {
         id = "golemancer", name = "Golemancer", skin = "Golemancer", color = { 0.75, 0.55, 1 },
         shot = "sprites/orb.png", weapon = "Focus",
-        weaponText = "Magic orbs toward your cursor. Magic damage.",
+        weaponText = "Three small golems follow your cursor and punch the enemy nearest it, each back 3s after falling. Magic.",
         classText = "Summons golems that fight beside her and buff allies.",
     },
     {

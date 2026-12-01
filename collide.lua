@@ -290,12 +290,13 @@ function Collide.ray(x1, y1, x2, y2, pad, above, overLow, pastThorns)
     return best, hit
 end
 
--- One blow against a vine, of `weight` blows' worth (1 or more); true if that cut it away
+-- One blow against a vine, of `weight` blows' worth (a share of one for a Golemancer's small
+-- golems); true if that cut it away
 function Collide.strike(s, weight)
     if s.class ~= "vine" or s.gone then return false end
-    s.hp = s.hp - math.max(1, weight or 1)
+    s.hp = s.hp - (weight or 1)
     s.struck = (s.struck or 0) + 1
-    if s.hp <= 0 then
+    if s.hp <= 1e-6 then            -- thirds that add up to a whole blow cut as one would
         s.gone = true
         version = version + 1
     end

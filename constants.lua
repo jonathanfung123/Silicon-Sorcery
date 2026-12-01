@@ -484,6 +484,7 @@ C.DAMAGE = {
     -- Golemancer: her golems scale with her magic power, whichever damage type they deal
     golem_melee = { base = 10, magic = 1.0 },           -- a Stone, Fire or Gold Golem's slam
     golem_ranged = { base = 8, magic = 0.8 },           -- each bolt of a Water or Wind Golem
+    minion = { base = 5, magic = 0.5 },                 -- each punch of one of her small golems (her basic attack)
     volatile_golems = { base = 15, magic = 1.5 },
 
     -- Priest (heals and regen work the same way)
@@ -517,8 +518,8 @@ C.PROJECTILES = {
     fire_arrow = { stat = "attack", damage = C.DAMAGE.fire_arrow },             -- plus the burn
 }
 -- The Golemancer's golems (see golems.lua)
-C.GOLEM_BASE_HP = 180               -- plus GOLEM_HP_PER_POWER for each point of her magic power
-C.GOLEM_HP_PER_POWER = 6
+C.GOLEM_BASE_HP = 135               -- plus GOLEM_HP_PER_POWER for each point of her magic power
+C.GOLEM_HP_PER_POWER = 4.5
 C.GOLEM_RADIUS = 24
 C.GOLEM_SPEED = 220
 C.GOLEM_FOLLOW_SPEED_MULT = 1.4    -- faster while running back to her
@@ -533,6 +534,19 @@ C.GOLEM_RANGED_RANGE = 280
 C.GOLEM_BOLT_SPEED = 450
 C.GOLEM_BOLT_RADIUS = 5
 C.GOLEM_SWING_TIME = 0.2
+-- Her small golems: her basic attack. They follow the mouse and punch the enemy nearest it.
+C.MINION_COUNT = 3
+C.MINION_RESPAWN = 3               -- seconds after one dies before it comes back
+C.MINION_RADIUS = 10
+C.MINION_THORN_SHARE = 1 / 3       -- of the Golemancer's own blow to thorns, per punch
+C.MINION_SPEED = 270
+C.MINION_BASE_HP = 22.5            -- plus MINION_HP_PER_POWER for each point of her magic power
+C.MINION_HP_PER_POWER = 0.75
+C.SPLINTER_COUNT = 2               -- Splintering: small golems a skill's golem breaks into when it dies
+C.SPLINTER_STATS = 0.5             -- ...with this share of a small golem's health and damage (they don't come back)
+C.MINION_ARMOR = 25
+C.MINION_TARGET_RANGE = 160        -- they go for the enemy nearest the mouse within this of it
+C.MINION_GATHER = 28               -- with none, they stand this far round the mouse
 C.TURRET_LURE_RANGE = 260          -- monsters this close to the turret, and closer to it than to you, go for it
 C.TURRET_HP_PCT = 0.6              -- the Auto Turret's health, as a share of the player's max
 -- The turret masteries

@@ -306,6 +306,10 @@ Skills.list = {
       tags = {},
       text = "What your golems break, breaks loudly.",
       desc = "Enemies your golems kill have a 25% chance to explode, dealing magic damage to enemies nearby." },
+    { id = "splintering", name = "Splintering", pool = "Golemancer", type = "passive", icon = "rings",
+      tags = {},
+      text = "Nothing you shape is ever truly broken.",
+      desc = "When a golem you summoned with a skill dies, it breaks into 2 small golems with half the health and damage of your regular ones. They don't come back once they fall." },
 
     -- Ranger masteries (listed in classes.lua)
     { id = "multi_shot", name = "Multi-shot", pool = "Ranger", type = "passive", icon = "arrows",
@@ -444,7 +448,7 @@ Skills.basic = {
     bow   = { tags = { "projectile", "physical", "ranged" } },
     sword = { tags = { "physical", "area", "melee" } },
     fists = { tags = { "physical", "area", "melee" } },
-    focus = { tags = { "projectile", "magic", "ranged" } },
+    focus = { tags = { "magic", "melee" } },        -- her small golems' punches (see golems.lua)
     -- extra projectiles are extra beams, each to the next closest enemy
     scepter = { tags = { "projectile", "magic", "ranged" } },
     hammer = { tags = { "physical", "area", "melee" } },

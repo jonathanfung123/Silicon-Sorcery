@@ -379,9 +379,10 @@ function World.sameHeight(a, b)
     return one == two or one == 0.5 or two == 0.5
 end
 
--- A swing or blast reaching this far also strikes the vines there
-function World.cut(x, y, radius)
-    if World.big then Collide.strikeArea(x, y, radius + THORN_CUT_REACH, World.weight()) end
+-- A swing or blast reaching this far also strikes the vines there. `share` is the part of
+-- the hero's blow it counts as (all of it if not given).
+function World.cut(x, y, radius, share)
+    if World.big then Collide.strikeArea(x, y, radius + THORN_CUT_REACH, World.weight() * (share or 1)) end
     if World.onCut then World.onCut(x, y, radius) end
 end
 

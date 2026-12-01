@@ -72,11 +72,11 @@ function Nav.load(from, width, height)
     chart()
 end
 
--- Cheapest way from each cell to a hero. Costs are 1 or 2 a step, so the cells wait in
--- a bucket for each total and are taken in order.
-local function flood(size)
+-- Cheapest way from each cell to the nearest of `from` (the heroes, unless given). Costs
+-- are 1 or 2 a step, so the cells wait in a bucket for each total and are taken in order.
+local function flood(size, from)
     local cells, dist, buckets = open[size], {}, { [0] = {} }
-    for _, goal in ipairs(goals) do
+    for _, goal in ipairs(from or goals) do
         local i = index(goal[1], goal[2])
         if not dist[i] then
             dist[i] = 0
@@ -159,9 +159,8 @@ function Nav.reachable(x, y, radius)
     return false
 end
 
--- The way to walk from (x, y) toward the nearest hero, as a unit vector, or nil
-function Nav.direction(x, y, radius, size)
-    local dist = field[size or sizeFor(radius)]
+-- The way to walk from (x, y) down a flood's `dist`, as a unit vector, or nil
+local function descend(dist, x, y, radius)
     if not dist then return end
     local i, cx, cy = index(x, y)
     -- its own cell counts for nothing if a rail lies between it and that cell's middle
@@ -179,15 +178,40 @@ function Nav.direction(x, y, radius, size)
         end
         if best then break end
     end
-    if not best then
-        -- a big monster somewhere only a small one fits: follow the small way out
-        if not size and sizeFor(radius) == "big" then return Nav.direction(x, y, radius, "small") end
-        return
-    end
+    if not best then return end
     local dx, dy = left + (bx + 0.5) * CELL - x, (by + 0.5) * CELL - y
     local length = math.sqrt(dx * dx + dy * dy)
     if length == 0 then return end
     return dx / length, dy / length
+end
+
+-- The way to walk from (x, y) toward the nearest hero, as a unit vector, or nil
+function Nav.direction(x, y, radius, size)
+    local dx, dy = descend(field[size or sizeFor(radius)], x, y, radius)
+    -- a big monster somewhere only a small one fits: follow the small way out
+    if not dx and not size and sizeFor(radius) == "big" then return Nav.direction(x, y, radius, "small") end
+    return dx, dy
+end
+
+-- Floods toward points other than the heroes (a Golemancer's cursor), kept by the goal's
+-- cell until the map's solids change. Thorns count as open, as for monsters: whoever
+-- follows these must cut through them.
+local aimed, aimedFor, aimedCount = {}, nil, 0
+local AIMED_MAX = 8
+
+-- The way to walk from (x, y) toward (goalX, goalY) round walls, cliffs and water, as a
+-- unit vector, or nil if no way is known
+function Nav.toward(x, y, goalX, goalY, radius)
+    if cols == 0 or not open.small then return end
+    if aimedFor ~= built then aimed, aimedFor, aimedCount = {}, built, 0 end
+    local size = sizeFor(radius)
+    local key = size .. index(goalX, goalY)
+    if not aimed[key] then
+        if aimedCount >= AIMED_MAX then aimed, aimedCount = {}, 0 end
+        aimed[key] = flood(size, { { goalX, goalY } })
+        aimedCount = aimedCount + 1
+    end
+    return descend(aimed[key], x, y, radius)
 end
 
 return Nav

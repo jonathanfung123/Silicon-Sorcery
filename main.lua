@@ -3780,7 +3780,7 @@ end
 -- One hero's golems, beams and attacks
 function sim.heroAttacks(dt)
     local mouseX, mouseY = Controls.aim()
-    Golems.update(dt)
+    Golems.update(dt, mouseX, mouseY)      -- the Golemancer's small golems are her attack
     Priest.update(dt)                      -- the scepter does its own attacking
  
     -- Automatic shots toward the mouse
@@ -3803,7 +3803,8 @@ function sim.heroAttacks(dt)
         Anim.attack(player)
     end
     if not leftShoots() and shootTimer >= interval and not Levels.frozen(player.status)
-        and not Brawler.charging() and not Sorcery.rooted() and player.weapon ~= "scepter" then
+        and not Brawler.charging() and not Sorcery.rooted() and player.weapon ~= "scepter"
+        and player.weapon ~= "focus" then      -- the Golemancer attacks only through her golems
         shootTimer = 0
  
         local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
