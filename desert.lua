@@ -3,6 +3,7 @@
 -- Uses the globals `player`, `enemies`, `blasts`, `screenWidth` and `screenHeight`
 -- from main.lua.
 
+local Effects = require 'effects'
 local C = require 'constants'
 local Heroes = require 'heroes'
 local Levels = require 'levels'
@@ -55,7 +56,7 @@ function Desert.initMummy(e)
 end
 
 local function explode(x, y, damage, level)
-    local source = { kind = "mummy", level = level }
+    local source = { kind = "mummy", level = level, x = x, y = y }
     Heroes.standing(function()
         if distanceTo({ x = x, y = y }) < C.MUMMY_BLAST_RADIUS + player.radius / 2 then
             hurtPlayer(damage, level, nil, source)
@@ -304,7 +305,6 @@ end
 
 -- (r, g, b) carries the poison, slow and stun tints; `flash` runs 1 to 0 after a hit
 function Desert.drawEnemy(e, r, g, b, flash)
-    g, b = g * (1 - 0.8 * flash), b * (1 - 0.8 * flash)
     local sheen = Levels.list[e.level].color
     if sheen then       -- glow around it, in the level's color
         local glow = 0.5 + 0.5 * math.sin(love.timer.getTime() * 5)
@@ -313,13 +313,17 @@ function Desert.drawEnemy(e, r, g, b, flash)
         love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.9)
         love.graphics.circle("line", e.x, e.y, e.radius * C.HALO_SCALE)
     end
-    if e.kind == "worm" then
-        drawWormBody(e, r, g, b)
-    else
-        local step = math.sin(love.timer.getTime() * 16 + e.maxHp)
-        if (e.stunTimer or 0) > 0 then step = 0 end
-        drawMummyBody(e.x, e.y, e.radius, r, g, b, step, e.fuse and lit(e.pulse))
+    local function body()
+        if e.kind == "worm" then
+            drawWormBody(e, r, g, b)
+        else
+            local step = math.sin(love.timer.getTime() * 16 + e.maxHp)
+            if (e.stunTimer or 0) > 0 then step = 0 end
+            drawMummyBody(e.x, e.y, e.radius, r, g, b, step, e.fuse and lit(e.pulse))
+        end
     end
+    body()
+    Effects.drawHitPulse(flash, body)
     love.graphics.setColor(1, 1, 1, 1)
 end
 

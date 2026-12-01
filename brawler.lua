@@ -2,6 +2,7 @@
 -- Uses the globals `player`, `enemies`, `enemyShots`, `blasts`, `screenWidth` and `screenHeight`
 -- from main.lua.
 
+local Knock = require 'knock'
 local C = require 'constants'
 local Controls = require 'controls'
 local Skills = require 'skills'
@@ -126,10 +127,8 @@ function Brawler.punch(angle)
     if combo then
         damage = damage * COMBO_DAMAGE_MULT
         knockBack = function(e)
-            local d = distanceTo(e)
-            if e.kind ~= "tank" and e.kind ~= "boss" and d > 0 then
-                e.x = e.x + (e.x - player.x) / d * push
-                e.y = e.y + (e.y - player.y) / d * push
+            if e.kind ~= "tank" and e.kind ~= "boss" and e.kind ~= "worm" then
+                Knock.shove(e, player.x, player.y, push)
             end
         end
     end
