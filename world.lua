@@ -99,6 +99,17 @@ function World.seen(x, y, inset)
     return false
 end
 
+-- One blow to the first thorn thicket met looking from (x, y) along `angle`. Returns
+-- where it landed, or nil if something else, or nothing, is met first.
+function World.burn(x, y, angle, range)
+    if not World.big then return end
+    local dx, dy = math.cos(angle) * range, math.sin(angle) * range
+    local t, solid = Collide.ray(x, y, x + dx, y + dy, 0, Collide.level(x, y), true)
+    if not (solid and solid.class == "vine") then return end
+    Collide.strike(solid, World.weight())
+    return x + dx * t, y + dy * t
+end
+
 -- Whether (x, y) is on this hero's screen
 function World.onScreen(hero, x, y)
     if not World.big then return World.seen(x, y) end
@@ -212,7 +223,7 @@ function World.settle()
         for _, g in ipairs(golems()) do settle(g, g.radius * 0.7, true) end
     end)
     for _, e in ipairs(enemies) do
-        if e.kind ~= "bat" then settle(e, World.footprint(e), true) end
+        if e.kind ~= "bat" and not e.leap then settle(e, World.footprint(e), true) end
     end
 end
 
@@ -248,27 +259,37 @@ function World.chase(e, target, speed, dt)
     return true
 end
 
+-- How many blows' worth the hero whose turn it is deals to thorns (set by main.lua)
+function World.weight()
+    return World.heroWeight and World.heroWeight() or 1
+end
+
 -- Whether a shot has struck something. A vine it hits is damaged. A shot keeps the
 -- height it was loosed from: from a hill it goes down over the cliff, from below it
 -- breaks against the cliff face.
 function World.shotStopped(shot)
     if not World.big then return false end
     if not shot.high then shot.high = Collide.level(shot.x, shot.y) end
-    local solid = Collide.at(shot.x, shot.y, 3, shot.high == 1 and "cliff" or nil, true)
+    local solid = Collide.at(shot.x, shot.y, 3, shot.high, true)
     if not solid then return false end
-    Collide.strike(solid)
+    Collide.strike(solid, shot.owner and World.weight() or 1)     -- a monster's shot is just a blow
     return true
 end
 
 -- True if nothing stands between a look or a beam from (x1, y1) and (x2, y2)
 function World.sight(x1, y1, x2, y2)
-    return not World.big or Collide.ray(x1, y1, x2, y2, 0, Collide.level(x1, y1) == 1 and "cliff" or nil, true) == nil
+    return not World.big or Collide.ray(x1, y1, x2, y2, 0, Collide.level(x1, y1), true) == nil
+end
+
+-- The same, but looking through thorn thickets: what a monster can see to go after
+function World.spies(x1, y1, x2, y2)
+    return not World.big or Collide.ray(x1, y1, x2, y2, 0, Collide.level(x1, y1), true, true) == nil
 end
 
 -- Where a beam from (x1, y1) toward (x2, y2) ends: at the first thing that stops it
 function World.beamEnd(x1, y1, x2, y2)
     if not World.big then return x2, y2 end
-    local t = Collide.ray(x1, y1, x2, y2, 0, Collide.level(x1, y1) == 1 and "cliff" or nil, true)
+    local t = Collide.ray(x1, y1, x2, y2, 0, Collide.level(x1, y1), true)
     if not t then return x2, y2 end
     return x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
 end
@@ -282,7 +303,7 @@ end
 
 -- A swing or blast reaching this far also strikes the vines there
 function World.cut(x, y, radius)
-    if World.big then Collide.strikeArea(x, y, radius) end
+    if World.big then Collide.strikeArea(x, y, radius, World.weight()) end
 end
 
 return World

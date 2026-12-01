@@ -51,13 +51,48 @@ local function heroDistance(x, y)
     return best
 end
 
--- Open, dry places all over the area that can be walked to
+-- Which cells of the area's grid can be got to from a hero once the thorns in the way
+-- are cut through
+local function reach()
+    local STEP = 32
+    local cols = math.floor((World.right - World.left) / STEP)
+    local rows = math.floor(World.height / STEP)
+    local seen, queue = {}, {}
+    local function visit(c, r)
+        local k = r * cols + c
+        if c < 0 or r < 0 or c >= cols or r >= rows or seen[k] then return end
+        if Collide.freeBeyondThorns(World.left + c * STEP + 16, r * STEP + 16, 14) then
+            seen[k] = true
+            queue[#queue + 1] = { c, r }
+        end
+    end
+    for n = 1, Heroes.count() do
+        local hero = Heroes.get(n)
+        local c, r = math.floor((hero.x - World.left) / STEP), math.floor(hero.y / STEP)
+        for dc = -1, 1 do
+            for dr = -1, 1 do visit(c + dc, r + dr) end
+        end
+    end
+    local head = 1
+    while queue[head] do
+        local c, r = queue[head][1], queue[head][2]
+        head = head + 1
+        visit(c + 1, r) visit(c - 1, r) visit(c, r + 1) visit(c, r - 1)
+    end
+    return function(x, y)
+        local c, r = math.floor((x - World.left) / STEP), math.floor(y / STEP)
+        return seen[r * cols + c] == true
+    end
+end
+
+-- Open, dry places all over the area that can be got to
 local function places()
+    local reached = reach()
     local list = {}
     for x = World.left + EDGE, World.right - EDGE, SPACING do
         for y = EDGE, World.height - EDGE, SPACING do
             local px, py = x + math.random(-14, 14), y + math.random(-14, 14)
-            if Collide.free(px, py, 18) and not Collide.inWater(px, py) and Nav.reachable(px, py, 18) then
+            if Collide.free(px, py, 18) and not Collide.inWater(px, py) and reached(px, py) then
                 list[#list + 1] = { x = px, y = py, far = heroDistance(px, py) }
             end
         end
@@ -128,14 +163,14 @@ local function arrange(wave)
         local middle, found, best = middles[i], nil, math.huge
         local room = math.min(e.radius, 40)
         for _, p in ipairs(clear) do
-            if middle and not p.taken and squared(p, middle) < best and Collide.free(p.x, p.y, room)
-                and Nav.reachable(p.x, p.y, e.radius) then
+            if middle and not p.taken and squared(p, middle) < best and Collide.free(p.x, p.y, room) then
                 found, best = p, squared(p, middle)
             end
         end
         if found then
             found.taken = true
             e.x, e.y = found.x, found.y
+            e.settledX, e.settledY = e.x, e.y   -- stays there, even beyond a barrier
         else
             e.x, e.y = World.spawnPoint(e.radius)
         end
@@ -175,13 +210,13 @@ end
 -- Each step of a fight
 --
 
--- Whether some hero has it on their screen with nothing in between. Whichever of the two
--- stands higher can see over the cliff.
+-- Whether some hero has it on their screen with nothing in between but perhaps thorns,
+-- which are no cover. Whichever of the two stands higher can see over the cliff.
 local function spotted(e)
     for n = 1, Heroes.count() do
         local hero = Heroes.get(n)
         if not hero.down and World.onScreen(hero, e.x, e.y)
-            and (World.sight(e.x, e.y, hero.x, hero.y) or World.sight(hero.x, hero.y, e.x, e.y)) then
+            and (World.spies(e.x, e.y, hero.x, hero.y) or World.spies(hero.x, hero.y, e.x, e.y)) then
             return true
         end
     end
@@ -261,6 +296,66 @@ function Horde.update(dt)
     end
     wake()
     if #rising == 0 and toSpawn > 0 and cleared() then summonWave() end
+end
+
+--
+-- Leaping thorns
+--
+
+-- Where a monster at its present spot would come down, leaping toward (dx, dy), if it is
+-- up against a thicket with clear ground beyond it; otherwise nil
+local function landing(e, dx, dy)
+    local room = World.footprint(e)
+    if not Collide.vineAt(e.x + dx * 12, e.y + dy * 12, room) then return end
+    for d = 20, C.LEAP_REACH, 8 do
+        local x, y = e.x + dx * d, e.y + dy * d
+        -- nothing but thorns may be jumped: not walls, trees, cliffs or a shut gate
+        if not Collide.freeBeyondThorns(x, y, room * 0.7) then return end
+        if Collide.free(x, y, room) then
+            if x < World.left + room or x > World.right - room or y < room or y > World.height - room
+                or Collide.height(x, y) ~= Collide.height(e.x, e.y) then
+                return
+            end
+            return x, y, d
+        end
+    end
+end
+
+-- Carries a leap on by one step, if `e` is in one
+function Horde.fly(e, dt)
+    local leap = e.leap
+    if not leap then return false end
+    leap.t = leap.t + dt
+    local p = math.min(1, leap.t / leap.time)
+    e.x, e.y = leap.x0 + (leap.x1 - leap.x0) * p, leap.y0 + (leap.y1 - leap.y0) * p
+    e.settledX, e.settledY = e.x, e.y           -- over the thorns, not stopped by them
+    e.knock = nil
+    if p >= 1 then
+        e.leap, e.leapRest = nil, C.LEAP_REST
+    end
+    return true
+end
+
+-- Starts a monster after `target` over the thorns in its way. True if it took off.
+function Horde.leap(e, dt, target)
+    if not World.big or e.kind == "bat" or e.kind == "boss" or e.kind == "worm" then return false end
+    if (e.leapRest or 0) > 0 then
+        e.leapRest = e.leapRest - dt
+        return false
+    end
+    -- the way it means to walk: straight at its target, or round what can't be leapt
+    local dx, dy = target.x - e.x, target.y - e.y
+    local d = math.sqrt(dx * dx + dy * dy)
+    if d == 0 then return false end
+    dx, dy = dx / d, dy / d
+    local x, y, far = landing(e, dx, dy)
+    if not x then
+        local nx, ny = Nav.direction(e.x, e.y, e.radius)
+        if nx then x, y, far = landing(e, nx, ny) end
+    end
+    if not x then return false end
+    e.leap = { x0 = e.x, y0 = e.y, x1 = x, y1 = y, t = 0, time = C.LEAP_TIME + far / 600 }
+    return true
 end
 
 --

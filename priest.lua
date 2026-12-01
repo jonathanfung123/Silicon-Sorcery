@@ -282,6 +282,16 @@ function Priest.update(dt)
     targets = closest(player.x, player.y, C.SCEPTER_RANGE, 1 + mods.projectiles)
     local interval = beamInterval()
     beamTimer = math.min(interval, beamTimer + dt)
+    if beamFlash <= 0 then player.scorch = nil end
+    if #targets == 0 and beamTimer >= interval then
+        local x, y = World.burn(player.x, player.y, player.rotation, C.SCEPTER_RANGE)
+        if x then
+            beamTimer, beamFlash = 0, BEAM_FLASH_TIME
+            player.scorch = { x = x, y = y }
+            Anim.attack(player)
+            Sfx.play("laser", 2.2)
+        end
+    end
     if #targets > 0 and beamTimer >= interval then
         beamTimer = 0
         beamFlash = BEAM_FLASH_TIME
@@ -384,6 +394,10 @@ function Priest.draw()
     if player.weapon == "scepter" and #targets > 0 then
         local x, y = scepterTip()
         for _, e in ipairs(targets) do beam(x, y, e.x, e.y, 3, beamFlash / BEAM_FLASH_TIME) end
+    end
+    if player.weapon == "scepter" and player.scorch and beamFlash > 0 then
+        local x, y = scepterTip()
+        beam(x, y, player.scorch.x, player.scorch.y, 3, beamFlash / BEAM_FLASH_TIME)
     end
 
     for _, a in ipairs(angels) do

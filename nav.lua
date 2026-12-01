@@ -35,7 +35,8 @@ local function chart()
         local cells = {}
         for cy = 0, rows - 1 do
             for cx = 0, cols - 1 do
-                cells[cy * cols + cx] = Collide.free(left + (cx + 0.5) * CELL, (cy + 0.5) * CELL, room)
+                -- thorns don't count: monsters leap them (see horde.lua)
+                cells[cy * cols + cx] = Collide.freeBeyondThorns(left + (cx + 0.5) * CELL, (cy + 0.5) * CELL, room)
                 wet[cy * cols + cx] = Collide.inWater(left + (cx + 0.5) * CELL, (cy + 0.5) * CELL)
             end
         end

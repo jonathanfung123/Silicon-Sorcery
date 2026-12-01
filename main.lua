@@ -1726,7 +1726,8 @@ local function startRound()
         if hero.down and not hero.gone then hero.down, hero.hp = false, hero.maxHp * C.COOP_REVIVE_PCT end
     end
     local crowd = Heroes.partnered() and C.COOP_WAVE or 1
-    waveSize = math.floor((C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)) * C.WAVE_SCALE * crowd + 0.5)
+    local roomy = Arenas.themes[Arenas.forRound(round)].source and C.BIG_MAP_WAVE or 1      -- a walled map
+    waveSize = math.floor((C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)) * C.WAVE_SCALE * crowd * roomy + 0.5)
     if Boss.isBossRound(round) then
         local escorts = math.floor(waveSize * Boss.ESCORT_SHARE)
         spawnQueue = Enemies.buildSpawnQueue(escorts)
@@ -2951,6 +2952,9 @@ function love.load(args)
     Golems.setup({ damageEnemy = damageEnemy, getDistance = getDistance, getPower = getPower })
     Priest.setup({ damageEnemy = damageEnemy, getPower = getPower })
     World.localHero = function() return sim.coop and sim.coop.localIndex or 1 end
+    World.heroWeight = function()
+        return math.max(1, math.max(getPower("attack"), getPower("magic")) / C.THORN_TOUGHNESS_POWER)
+    end
     sim.horde = require 'horde'
     sim.hurtPlayer = hurtPlayer
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder, room = Enemies.room })
@@ -3800,7 +3804,9 @@ function sim.stepGame(dt, frames)
         if e.lure then e.asleep = false end
         local knocked = sim.knock.slide(e, dt)
         local stunned = (e.stunTimer or 0) > 0
-        if stunned then
+        if sim.horde.fly(e, dt) then
+            -- in the air over some thorns (see horde.lua)
+        elseif stunned then
             e.stunTimer = e.stunTimer - dt      -- EMP Blast: neither moves nor attacks
         elseif knocked then
             -- sliding back from a blow
@@ -3810,6 +3816,8 @@ function sim.stepGame(dt, frames)
             -- rooted where it came up
         elseif Melee.holds(e) then
             -- planted while it winds up a punch
+        elseif sim.horde.leap(e, dt, e.lure or player) then
+            -- taking off over a thicket
         elseif World.chase(e, e.lure or player, e.speed * speedMult, dt) then
             -- going round a wall
         elseif e.kind == "shooter" or e.kind == "vampire" or e.kind == "darkmage" or e.kind == "mechamage" then
@@ -4723,6 +4731,17 @@ end
 
 -- One monster's picture, wading if it stands in water (bats fly over it)
 function sim.drawEnemy(e)
+    if e.leap then          -- up in the air, over its own shadow
+        local high = math.sin(math.min(1, e.leap.t / e.leap.time) * math.pi) * C.LEAP_HEIGHT
+        love.graphics.setColor(0, 0, 0, 0.3)
+        love.graphics.ellipse("fill", e.x, e.y + e.radius * 0.8, e.radius * 0.9, e.radius * 0.35)
+        love.graphics.push()
+        love.graphics.translate(0, -high)
+        love.graphics.setColor(1, 1, 1, 1)
+        sim.drawBody(e)
+        love.graphics.pop()
+        return
+    end
     if e.kind ~= "bat" and Wading.at(e.x, e.y, World.footprint(e)) then
         Wading.draw(e.x, e.y, e.radius * 0.7, e.radius * 1.05, e.x * 0.05 + (e.maxHp or 0), function()
             sim.drawBody(e)
@@ -4747,7 +4766,8 @@ function sim.drawStanding()
         end }
     end
     for _, e in ipairs(enemies) do
-        list[#list + 1] = { y = e.y + e.radius, what = e, draw = sim.drawEnemy }
+        -- one leaping is drawn over what it clears
+        list[#list + 1] = { y = e.y + e.radius + (e.leap and 150 or 0), what = e, draw = sim.drawEnemy }
     end
     sim.horde.standing(list, sim.drawBody)
     Depth.draw(list)

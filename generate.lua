@@ -1,10 +1,11 @@
 -- Builds a run's forest from its seed: five areas side by side, each an irregular shape,
--- joined by gated passages, with rivers and bridges, hills with stairs, and hand-made
--- pieces (pieces.lua) strewn in. The same seed always gives the same land, which replays
+-- joined by gated passages, with rivers and bridges, lakes, cliffs stacked in tiers with
+-- stairs up each, thorn walls, and hand-made pieces (pieces.lua) strewn in. The same seed always gives the same land, which replays
 -- and online play rely on, so only the generator made here is asked for chance.
 --
 -- The land is a grid of 32 pixel cells. For each: void (raised land nobody can get up to),
--- ground, water, bridge, wall, vine, cliff or stair, and whether it is high ground.
+-- ground, water, bridge, wall, vine, cliff or stair, and how high it is: 0 on the low
+-- ground, 1 to 3 up the tiers of a cliff, and halfway between on stairs.
 
 local Pieces = require 'pieces'
 
@@ -17,6 +18,7 @@ local AREAS = 5
 Generate.CELL, Generate.ROWS, Generate.AREAS = CELL, ROWS, AREAS
 
 local BIG_ROOM = 40         -- the clearance a boss needs, as in nav.lua
+local WIDEN = 14            -- cells added to an area's shape, for its cliffs and lake
 
 --
 -- Shapes: whether a point of the area's box is inside the outline. u and v run -1 to 1.
@@ -163,61 +165,118 @@ local function byPath(a, c, r, near)
     return false
 end
 
--- A rounded, flat-topped hill: high ground ringed by cliff (two cells deep on the south,
--- where the rock face shows), climbed by stairs on that side
-local function hill(a, rng, gates)
-    for _ = 1, 90 do
-        local w, h = rng:random(8, 11), rng:random(6, 7)
-        local c0, r0 = rng:random(2, a.w - w - 6), rng:random(3, ROWS - h - 10)
-        -- the top: an ellipse squared off a little, its edge wandering
-        local top, phase = {}, rng:random() * 6.3
-        for c = 1, w do
-            for r = 1, h do
-                local u, v = (c - 0.5) / w * 2 - 1, (r - 0.5) / h * 2 - 1
-                local edge = 1.12 + 0.16 * math.sin(math.atan2(v, u) * 3 + phase)
-                if math.abs(u) ^ 2.6 + math.abs(v) ^ 2.6 <= edge then top[r * 100 + c] = true end
-            end
+-- How big a cliff can be, largest first: its low tier's width and height in cells. The
+-- bigger ones have room for more tiers on top.
+local CLIFF_SIZES = { { 22, 22 }, { 19, 17 }, { 17, 14 }, { 11, 8 } }
+local TIERS = 3
+local SIDE, BACK, FRONT = 3, 3, 5   -- cells each tier stands back from the one below
+
+-- The tiers of a w by h cliff, lowest first, each a set of cells keyed r * 100 + c
+local function tiers(rng, w, h)
+    local base, phase = {}, rng:random() * 6.3
+    for c = 1, w do
+        for r = 1, h do
+            -- an ellipse squared off a little, its edge wandering
+            local u, v = (c - 0.5) / w * 2 - 1, (r - 0.5) / h * 2 - 1
+            local edge = 1.12 + 0.16 * math.sin(math.atan2(v, u) * 3 + phase)
+            if math.abs(u) ^ 2.6 + math.abs(v) ^ 2.6 <= edge then base[r * 100 + c] = true end
         end
-        local function high(c, r) return top[r * 100 + c] == true end
-        -- stairs want four columns whose tops end on the same, lowest row
+    end
+    -- stairs want four columns whose tier ends on the same, lowest row
+    local function steps(mask)
         local lowest, spots = 0, {}
-        for c = 1, w do
-            for r = 1, h do
-                if high(c, r) then lowest = math.max(lowest, r) end
+        for r = 1, h do
+            for c = 1, w do
+                if mask[r * 100 + c] then lowest = math.max(lowest, r) end
             end
         end
         for c = 1, w - 3 do
-            if high(c, lowest) and high(c + 1, lowest) and high(c + 2, lowest) and high(c + 3, lowest) then
-                spots[#spots + 1] = c
-            end
+            local k = lowest * 100 + c
+            if mask[k] and mask[k + 1] and mask[k + 2] and mask[k + 3] then spots[#spots + 1] = c end
         end
-        local clear = #spots > 0 and room(a, c0 - 1, r0 - 1, w + 4, h + 7, gates)
-        if clear then
-            for c = c0, c0 + w + 1 do
-                for r = r0, r0 + h + 2 do
-                    if byPath(a, c, r, 1.5) then clear = false end
-                end
-            end
-        end
-        if clear then
-            for c = 0, w + 1 do
-                for r = 0, h + 2 do
-                    if high(c, r) then
-                        a.high[key(a, c0 + c, r0 + r)] = 1
-                    else
-                        local rim = high(c, r - 2)
-                        for dr = -1, 1 do
-                            for dc = -1, 1 do rim = rim or high(c + dc, r + dr) end
-                        end
-                        if rim then set(a, c0 + c, r0 + r, "cliff") end
+        return lowest, spots
+    end
+    local stack = {}
+    local mask = base
+    for level = 1, TIERS do
+        local lowest, spots = steps(mask)
+        if #spots == 0 then break end
+        stack[level] = { mask = mask, lowest = lowest, spots = spots }
+        -- the next one up: what is left standing well back from this one's edges
+        local up, count = {}, 0
+        for r = 1, h do
+            for c = 1, w do
+                local inside = true
+                for dr = -BACK, FRONT do
+                    for dc = -SIDE, SIDE do
+                        inside = inside and c + dc >= 1 and c + dc <= w and mask[(r + dr) * 100 + c + dc] == true
                     end
                 end
+                if inside then up[r * 100 + c], count = true, count + 1 end
             end
-            local first = spots[math.floor((#spots + 1) / 2)]
-            for c = c0 + first, c0 + first + 3 do
-                for r = r0 + lowest + 1, r0 + lowest + 2 do
-                    set(a, c, r, "stair")
-                    a.high[key(a, c, r)] = 0.5
+        end
+        if count < 12 then break end
+        mask = up
+    end
+    return stack
+end
+
+-- Flat-topped high ground ringed by cliff (two cells deep on the south, where the rock
+-- face shows), tier on tier, each climbed by stairs on its south side. `keepPath` is for
+-- a path already laid, which it must stand clear of.
+local function cliff(a, rng, gates, w, h, keepPath)
+    local stack = tiers(rng, w, h)
+    if #stack == 0 then return false end
+    for _ = 1, 120 do
+        -- three cells all round, which is what a boss needs to get by; the way round it,
+        -- and the foot of its stairs, must be on the map
+        local c0, r0 = rng:random(4, math.max(4, a.w - w - 6)), rng:random(5, math.max(5, ROWS - h - 9))
+        local clear = c0 + w + 4 <= a.w - 2 and r0 + h + 5 <= ROWS - 3
+        -- room for it and a way round it
+        for c = c0 - 3, c0 + w + 4 do
+            if not clear then break end
+            for r = r0 - 3, r0 + h + 5 do
+                local kind = get(a, c, r)
+                if (kind ~= "ground" and kind ~= "void") or a.high[key(a, c, r)]
+                    or (c < 7 and math.abs(r - gates[1]) < 5) or (c > a.w - 8 and math.abs(r - gates[2]) < 5)
+                    or (keepPath and byPath(a, c, r, 1.5)) then
+                    clear = false
+                end
+            end
+        end
+        if clear then
+            -- the clearing opens out to hold it
+            for c = c0 - 3, c0 + w + 4 do
+                for r = r0 - 3, r0 + h + 5 do set(a, c, r, "ground") end
+            end
+            local function level(c, r)
+                for l = #stack, 1, -1 do
+                    if stack[l].mask[r * 100 + c] and c >= 1 and c <= w then return l end
+                end
+                return 0
+            end
+            for c = 0, w + 1 do
+                for r = 0, h + 2 do
+                    local own = level(c, r)
+                    if own > 0 then a.high[key(a, c0 + c, r0 + r)] = own end
+                    local rim = level(c, r - 2) > own
+                    for dr = -1, 1 do
+                        for dc = -1, 1 do rim = rim or level(c + dc, r + dr) > own end
+                    end
+                    if rim then set(a, c0 + c, r0 + r, "cliff") end
+                end
+            end
+            -- stairs, to one side and then the other, so the climb winds
+            local side = rng:random(2)
+            for l, tier in ipairs(stack) do
+                local spots = tier.spots
+                local pick = l == 1 and math.floor((#spots + 1) / 2) or ((l + side) % 2 == 0 and 1 or #spots)
+                local first = spots[pick]
+                for c = c0 + first, c0 + first + 3 do
+                    for r = r0 + tier.lowest + 1, r0 + tier.lowest + 2 do
+                        set(a, c, r, "stair")
+                        a.high[key(a, c, r)] = l - 0.5
+                    end
                 end
             end
             -- a few trees about its foot, clear of the way up
@@ -226,13 +285,142 @@ local function hill(a, rng, gates)
                 if planted >= wanted then break end
                 local c, r = c0 + rng:random(-4, w + 5), r0 + rng:random(-4, h + 6)
                 local beside = c < c0 - 1 or c > c0 + w + 2 or r < r0 - 1 or r > r0 + h + 3
-                local before = c >= c0 + first - 2 and c <= c0 + first + 5 and r > r0 + lowest
+                local before = c >= c0 - 1 and c <= c0 + w and r > r0 + h
                 if beside and not before and room(a, c - 1, r - 1, 3, 3, gates) and not byPath(a, c, r, 2) then
                     set(a, c, r, "tree")
                     a.trees[#a.trees + 1] = { c, r }
                     planted = planted + 1
                 end
             end
+            a.tiers = math.max(a.tiers or 0, #stack)
+            return true
+        end
+    end
+    return false
+end
+
+--
+-- Lakes
+--
+
+-- A great pool with a wandering shore, along the top or the bottom of the area, so there
+-- is a way past it. The widest have an island, reached by wading.
+local function lake(a, rng, gates)
+    for _ = 1, 40 do
+        local w, h = rng:random(16, 24), rng:random(12, 17)
+        local c0 = rng:random(5, a.w - w - 5)
+        local top = rng:random(2) == 1
+        local r0 = top and rng:random(2, 4) or ROWS - h - rng:random(2, 4)
+        local clear = true
+        for c = c0 - 2, c0 + w + 1 do
+            for r = r0 - 2, r0 + h + 1 do
+                if (c < 7 and math.abs(r - gates[1]) < 4) or (c > a.w - 8 and math.abs(r - gates[2]) < 4) then clear = false end
+            end
+        end
+        if clear then
+            local phase = { rng:random() * 6.3, rng:random() * 6.3 }
+            local function wet(c, r, grow)
+                local u, v = (c + 0.5 - c0) / w * 2 - 1, (r + 0.5 - r0) / h * 2 - 1
+                local angle = math.atan2(v, u)
+                local edge = 0.9 + 0.14 * math.sin(angle * 3 + phase[1]) + 0.08 * math.sin(angle * 5 + phase[2])
+                return u * u + v * v < edge + grow
+            end
+            local island = w >= 19 and h >= 13 and rng:random() < 0.6
+            for c = math.max(1, c0 - 4), math.min(a.w - 2, c0 + w + 3) do
+                for r = math.max(2, r0 - 4), math.min(ROWS - 3, r0 + h + 3) do
+                    local u, v = (c + 0.5 - c0) / w * 2 - 1, (r + 0.5 - r0) / h * 2 - 1
+                    if wet(c, r, 0) and not (island and u * u * 1.3 + v * v < 0.12) then set(a, c, r, "water")
+                    elseif wet(c, r, 0.8) then set(a, c, r, "ground") end
+                end
+            end
+            a.lake = true
+            return true
+        end
+    end
+    return false
+end
+
+-- A worn path from gate to gate that goes round whatever water and cliff there is. By a
+-- river it still crosses at the bridge, and may run along the bank.
+local function route(a, rng, gates)
+    local over = a.river and { a.path[2], a.path[3] }          -- the bridge's two ends
+    local function dry(x, y)
+        for dr = -1, 1 do
+            for dc = -1, 1 do
+                local c, r = math.floor(x + 0.5) + dc, math.floor(y + 0.5) + dr
+                local kind = get(a, c, r)
+                if (kind == "water" and not over) or kind == "cliff" or kind == "stair" or a.high[key(a, c, r)] then
+                    return false
+                end
+            end
+        end
+        return true
+    end
+    local function clear(from, to)
+        local x1, y1, x2, y2 = from[1], from[2], to[1], to[2]
+        local n = math.max(1, math.ceil(math.max(math.abs(x2 - x1), math.abs(y2 - y1)) * 2))
+        for k = 0, n do
+            local x, y = x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n
+            if x > 1 and x < a.w - 2 and not dry(x, y) then return false end
+        end
+        return true
+    end
+    local first, last = { 0, gates[1] }, { a.w - 1, gates[2] }
+    local middle = math.floor(a.w / 2)
+    for _ = 1, 150 do
+        local west = over and over[1][1] or middle - 2
+        local east = over and over[2][1] or middle + 2
+        local one = { rng:random(6, math.max(6, west - 2)), rng:random(4, ROWS - 5) }
+        local two = { rng:random(math.min(a.w - 7, east + 2), a.w - 7), rng:random(4, ROWS - 5) }
+        local path = over and { first, one, over[1], over[2], two, last } or { first, one, two, last }
+        local good = true
+        for i = 1, #path - 1 do
+            if not (over and path[i] == over[1]) then good = good and clear(path[i], path[i + 1]) end
+        end
+        if good then
+            a.path = path
+            -- open ground all along it
+            for c = 1, a.w - 2 do
+                for r = 2, ROWS - 3 do
+                    if get(a, c, r) == "void" and byPath(a, c, r, 2.5) then set(a, c, r, "ground") end
+                end
+            end
+            return true
+        end
+    end
+    return false
+end
+
+--
+-- Thorns
+--
+
+-- A wall of thorns: a straight run, as often as not with a turn at its end
+local function thicket(a, rng, gates)
+    for _ = 1, 150 do
+        local c, r = rng:random(2, a.w - 3), rng:random(3, ROWS - 4)
+        local across = rng:random() < 0.55
+        local run = {}
+        local dc, dr = across and 1 or 0, across and 0 or 1
+        for _ = 1, rng:random(2, 8) do
+            run[#run + 1] = { c, r }
+            c, r = c + dc, r + dr
+        end
+        if rng:random() < 0.5 then
+            c, r = c - dc, r - dr
+            local turn = rng:random() < 0.5 and 1 or -1
+            for _ = 1, rng:random(2, 4) do
+                c, r = c + (across and 0 or turn), r + (across and turn or 0)
+                run[#run + 1] = { c, r }
+            end
+        end
+        local clear = true
+        for _, at in ipairs(run) do
+            -- three cells clear about it, so a boss can always get round
+            clear = clear and room(a, at[1] - 3, at[2] - 3, 7, 7, gates) and not byPath(a, at[1], at[2], 2.5)
+        end
+        if clear then
+            for _, at in ipairs(run) do set(a, at[1], at[2], "vine") end
             return true
         end
     end
@@ -247,7 +435,7 @@ local function stamp(a, rng, group, gates)
     local w, h, mirror = #rows[1], #rows, rng:random() < 0.5
     for _ = 1, 40 do
         local c0, r0 = rng:random(1, a.w - w - 2), rng:random(2, ROWS - h - 3)
-        if room(a, c0 - 2, r0 - 2, w + 4, h + 4, gates) then
+        if room(a, c0 - 3, r0 - 3, w + 6, h + 6, gates) then
             for r = 1, h do
                 for c = 1, w do
                     local at = mirror and w - c + 1 or c
@@ -266,7 +454,8 @@ end
 -- Checking that it can be walked
 --
 
-local OPEN = { ground = true, water = true, bridge = true, stair = true }
+-- (a barrier's hedge counts as open: it is there to be cut through)
+local OPEN = { ground = true, water = true, bridge = true, stair = true, hedge = true }
 
 -- Every open cell must be reachable from the way in: for a hero on foot, and for a
 -- boss, which needs three cells by three. Vines count as shut, so nothing depends on
@@ -324,10 +513,83 @@ local function walkable(a, gates)
     return true
 end
 
-local function build(seed, index, shape, gates, hasRiver, plain)
+-- Scraps of raised land left standing alone in a clearing are levelled
+local function tidy(a)
+    local seen = {}
+    for r = 0, ROWS - 1 do
+        for c = 0, a.w - 1 do
+            if not seen[key(a, c, r)] and get(a, c, r) == "void" then
+                local queue, head, edge = { { c, r } }, 1, false
+                seen[key(a, c, r)] = true
+                while queue[head] do
+                    local x, y = queue[head][1], queue[head][2]
+                    head = head + 1
+                    edge = edge or x == 0 or y == 0 or x == a.w - 1 or y == ROWS - 1
+                    for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+                        local nx, ny = x + d[1], y + d[2]
+                        if nx >= 0 and ny >= 0 and nx < a.w and ny < ROWS and not seen[key(a, nx, ny)]
+                            and get(a, nx, ny) == "void" then
+                            seen[key(a, nx, ny)] = true
+                            queue[#queue + 1] = { nx, ny }
+                        end
+                    end
+                end
+                if not edge and #queue <= 12 then
+                    for _, at in ipairs(queue) do set(a, at[1], at[2], "ground") end
+                end
+            end
+        end
+    end
+end
+
+-- Thorns grown right across an area, two cells thick, so the only way on is to cut
+-- through. A column qualifies if nothing in it could be walked or waded round: no water,
+-- bridge, cliff or high ground. Their cells are "hedge".
+local function barriers(a, rng, gates, wanted)
+    local function column(c)
+        local open = 0
+        for r = 0, ROWS - 1 do
+            local kind = get(a, c, r)
+            if kind == "water" or kind == "bridge" or kind == "cliff" or kind == "stair" or a.high[key(a, c, r)] then
+                return nil
+            end
+            if kind ~= "void" then open = open + 1 end
+        end
+        return open
+    end
+    local spots = {}
+    for c = 9, a.w - 11 do
+        if column(c) and column(c + 1) then spots[#spots + 1] = c end
+    end
+    local grown = {}
+    while #spots > 0 and #grown < wanted do
+        local c = spots[rng:random(#spots)]
+        for r = 0, ROWS - 1 do
+            for x = c, c + 1 do
+                local kind = get(a, x, r)
+                if kind ~= "void" and kind ~= "wall" then set(a, x, r, "hedge") end
+            end
+        end
+        -- a tree caught in it gives way
+        for i = #a.trees, 1, -1 do
+            if a.trees[i][1] == c or a.trees[i][1] == c + 1 then table.remove(a.trees, i) end
+        end
+        grown[#grown + 1] = c
+        local far = {}
+        for _, other in ipairs(spots) do
+            if math.abs(other - c) >= 14 then far[#far + 1] = other end
+        end
+        spots = far
+    end
+    a.barriers = grown
+end
+
+local function build(seed, index, shape, gates, features, plain)
     local rng = love.math.newRandomGenerator(seed % 2147483, index * 977 + plain.attempt)
     local flip = rng:random() < 0.5 and 1 or -1
-    local a = newArea(SHAPES[shape].w)
+    local boss = index == AREAS
+    -- all but the boss's are widened, to make room for great cliffs and lakes
+    local a = newArea(SHAPES[shape].w + (boss and 0 or WIDEN))
     a.shape, a.gates = shape, gates
     outline(a, rng, shape, flip)
     local middle = math.floor(a.w / 2)
@@ -335,29 +597,41 @@ local function build(seed, index, shape, gates, hasRiver, plain)
     corridor(a, a.w - 1, gates[2], middle)
     a.path = { { 0, gates[1] }, { middle + rng:random(-4, 4), math.floor(ROWS / 2) + rng:random(-3, 3) },
                { a.w - 1, gates[2] } }
-    if hasRiver then
+    if features.river then
         if not river(a, rng, gates[1], gates[2]) then return end
         a.river = true
     end
-    local boss = index == AREAS
-    -- hills, then the pieces; the boss's ground is left more open
-    if not boss then
-        for _ = 1, hasRiver and rng:random(1, 2) or 2 do
-            if hill(a, rng, gates) then a.hills = (a.hills or 0) + 1 end
-        end
-    end
     local fewer = plain.fewer
+    -- the lake and the great cliff first, then the path round them; the boss's ground is
+    -- left more open
+    if not boss then
+        if features.lake and not lake(a, rng, gates) then return end
+        -- as big as there is room for, settling for less after failed tries
+        local from = (features.lake and 3 or features.river and 2 or 1) + math.floor((plain.attempt - 1) / 15)
+        if features.great then from = 1 end
+        if from == 1 and rng:random() < 0.35 then from = 2 end
+        for size = math.min(from, #CLIFF_SIZES), #CLIFF_SIZES do
+            if cliff(a, rng, gates, CLIFF_SIZES[size][1], CLIFF_SIZES[size][2]) then break end
+        end
+        if features.great and plain.attempt <= 40 and (a.tiers or 0) < 2 then return end
+        if not route(a, rng, gates) then return end
+        local small = CLIFF_SIZES[#CLIFF_SIZES]
+        if rng:random() < 0.6 then cliff(a, rng, gates, small[1], small[2], true) end
+    end
     for _ = 1, (boss and 2 or rng:random(2, 3)) - fewer do stamp(a, rng, Pieces.ruins, gates) end
-    if not hasRiver and fewer == 0 then stamp(a, rng, Pieces.ponds, gates) end
+    if not features.river and not features.lake and fewer == 0 then stamp(a, rng, Pieces.ponds, gates) end
+    for _ = 1, (boss and 4 or rng:random(18, 22)) - fewer * 6 do thicket(a, rng, gates) end
     for _ = 1, rng:random(2, 4) - fewer do stamp(a, rng, Pieces.groves, gates) end
     -- single trees
     for _ = 1, 10 - fewer * 5 do
         local c, r = rng:random(2, a.w - 3), rng:random(3, ROWS - 4)
-        if room(a, c - 2, r - 2, 5, 5, gates) then
+        if room(a, c - 3, r - 3, 7, 7, gates) then
             set(a, c, r, "tree")
             a.trees[#a.trees + 1] = { c, r }
         end
     end
+    tidy(a)
+    if not boss then barriers(a, rng, gates, 2) end
     return a
 end
 
@@ -378,10 +652,13 @@ function Generate.land(seed)
     end
     local gates = {}
     for i = 0, AREAS do gates[i] = rng:random(15, ROWS - 16) end
-    -- two or three areas have the river, never the first or the boss's
+    -- the second and fourth areas have the river; of the first and third, one gets a lake
+    -- and the other a great cliff in tiers. The boss's ground has neither.
     local rivers = { [2] = true, [4] = true }
-    if rng:random() < 0.4 then rivers[3] = true end
-
+    local lakes = {}
+    local watery = rng:random() < 0.5 and 3 or 1
+    lakes[watery] = true
+    local great = 4 - watery
     local land = { areas = {}, cols = 0, height = ROWS * CELL }
     for index = 1, AREAS do
         local shape = index == AREAS and "clearing" or order[index]
@@ -389,7 +666,8 @@ function Generate.land(seed)
         local area
         for attempt = 1, 60 do
             local plain = { attempt = attempt, fewer = attempt > 40 and 1 or 0 }
-            local try = build(seed, index, attempt > 50 and "clearing" or shape, pair, rivers[index], plain)
+            local features = { river = rivers[index], lake = lakes[index], great = index == great }
+            local try = build(seed, index, attempt > 50 and "clearing" or shape, pair, features, plain)
             if try and walkable(try, pair) then
                 area = try
                 break

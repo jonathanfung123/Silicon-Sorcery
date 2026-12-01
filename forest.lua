@@ -35,12 +35,13 @@ local things                    -- what stands in it: walls, vines, trees, gates
 local images, wallArt = {}, {}
 local art = {}                  -- area number -> its painted pictures
 local underfoot = {}            -- area number -> what the ground is, pixel by pixel
+local nearRails = {}            -- each painted bridge's near rail, drawn in depth order
 local waterShader, windShader
 
 -- A run's forest comes from its seed. Setting a new one throws the old land away.
 function Forest.setSeed(value)
     if value ~= seed or not land then
-        seed, land, things, art, wallArt = value, nil, nil, {}, {}
+        seed, land, things, art, wallArt, nearRails = value, nil, nil, {}, {}, {}
     end
 end
 
@@ -75,6 +76,7 @@ end
 local BOW = 15              -- how far the middle of the deck rises from its ends
 local WIDER = 11            -- how far the deck reaches past its cells, above and below
 local RAIL, RAIL_STEP = 4, 32     -- its thickness each side, and the length of its pieces
+local NEAR_RAIL = 12              -- how far inside the near rail walkers are stopped, to keep their feet off it
 
 -- Each bridge as one rectangle of map pixels: joined bridge cells
 local function spans(L)
@@ -239,6 +241,26 @@ local function arrange(L)
                                       w = along and size or w, h = along and h or size }
         end
     end)
+    -- a barrier is two upright walls of thorn side by side
+    for _, a in ipairs(L.areas) do
+        for _, column in ipairs(a.barriers or {}) do
+            for c = a.c0 + column, a.c0 + column + 1 do
+                local r = 0
+                while r < ROWS do
+                    local n = 0
+                    while Generate.at(L, c, r + n) == "hedge" do n = n + 1 end
+                    if n > 0 then
+                        local pieces = math.max(1, math.floor(n * CELL / 56 + 0.5))
+                        for i = 0, pieces - 1 do
+                            local size = n * CELL / pieces
+                            t.vines[#t.vines + 1] = { x = c * CELL, y = r * CELL + i * size, w = CELL, h = size }
+                        end
+                    end
+                    r = r + n + 1
+                end
+            end
+        end
+    end
     local rng = love.math.newRandomGenerator(seed % 2147483, 17)
     local function kind()
         local pick = rng:random()
@@ -306,12 +328,14 @@ local function cliffs(L)
     local list = {}
     for row = 0, ROWS - 1 do
         for col = 0, L.cols - 1 do
-            if Generate.at(L, col, row) == "cliff" then
+            local kind, ground = Generate.at(L, col, row)
+            if kind == "cliff" then
                 local own = {}
                 for dr = -2, 1 do
                     for dc = -1, 1 do
+                        -- the tier next above this cliff's own foot, where it is near
                         local _, high = Generate.at(L, col + dc, row + dr)
-                        if high == 1 then
+                        if high == ground + 1 then
                             local x, y = (col + dc) * CELL, (row + dr) * CELL
                             local r = { x1 = math.max(col * CELL, x - LEDGE), x2 = math.min((col + 1) * CELL, x + CELL + LEDGE),
                                         y1 = math.max(row * CELL, y - LEDGE), y2 = math.min((row + 1) * CELL, y + CELL + FACE) }
@@ -328,13 +352,27 @@ local function cliffs(L)
                         end
                     end
                     r.dropped = covered
-                    if not covered then list[#list + 1] = r end
+                    if not covered then
+                        r.tier = ground + 1
+                        list[#list + 1] = r
+                    end
                 end
             end
         end
     end
-    list = join(list, "x1", "x2", "y1", "y2")
-    return join(list, "y1", "y2", "x1", "x2")
+    -- joined up within each tier
+    local all = {}
+    for tier = 1, 3 do
+        local mine = {}
+        for _, r in ipairs(list) do
+            if r.tier == tier then mine[#mine + 1] = r end
+        end
+        for _, r in ipairs(join(join(mine, "x1", "x2", "y1", "y2"), "y1", "y2", "x1", "x2")) do
+            r.tier = tier
+            all[#all + 1] = r
+        end
+    end
+    return all
 end
 
 local standingWalls, standingVines, gateSolids = {}, {}, {}
@@ -349,7 +387,7 @@ function Forest.build()
         Collide.add({ class = "wood", x = c * CELL, y = r * CELL, w = w * CELL, h = h * CELL })
     end)
     for _, c in ipairs(cliffs(L)) do
-        Collide.add({ class = "cliff", x = c.x1, y = c.y1, w = c.x2 - c.x1, h = c.y2 - c.y1 })
+        Collide.add({ class = "cliff", tier = c.tier, x = c.x1, y = c.y1, w = c.x2 - c.x1, h = c.y2 - c.y1 })
     end
     for _, w in ipairs(things.walls) do
         standingWalls[#standingWalls + 1] = Collide.add({ class = "wall", x = w.x, y = w.y, w = w.w, h = w.h })
@@ -370,7 +408,7 @@ function Forest.build()
             local top1, bottom1 = edges(b, from)
             local top2, bottom2 = edges(b, to)
             Collide.add({ class = "rail", low = true, r = RAIL, ax = from, ay = top1, bx = to, by = top2 })
-            Collide.add({ class = "rail", low = true, r = RAIL, ax = from, ay = bottom1, bx = to, by = bottom2 })
+            Collide.add({ class = "rail", low = true, r = RAIL, ax = from, ay = bottom1 - NEAR_RAIL, bx = to, by = bottom2 - NEAR_RAIL })
         end
     end
     Collide.setGround(isWater, heightAt)
@@ -609,7 +647,8 @@ local SORT = NOISE .. [[
         vec2 m = vec2((p.x + left) * 2.0, p.y * 2.0);
         return sin(m.x * 0.09 + m.y * 0.05) * 0.04 + sin(m.y * 0.13 - m.x * 0.04) * 0.04;
     }
-    bool hill(vec2 p) { return cellAt(p).r + ripple(p) > 0.5; }
+    // the tier of high ground at a point: 0 low, up to 3
+    number tier(vec2 p) { return floor(clamp(cellAt(p).r * 3.0 + ripple(p) + 0.5, 0.0, 3.0)); }
     bool border(vec2 p) { return cellAt(p).g + ripple(p) * 0.7 > 0.5; }
 
     const number RIM = 6.0;             // width of the earth at a ledge's sides
@@ -619,30 +658,36 @@ local SORT = NOISE .. [[
     vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
         vec2 p = floor(screen) - vec2(]] .. PAD .. [[.0) + 0.5;
         number kind = 0.0;
-        if (hill(p)) {
+        number own = tier(p);
+        // whether the earth of a higher tier's edge shows here: beside it, or below it
+        // where its face is seen from the front
+        bool ledge = tier(p - vec2(RIM, 0.0)) > own || tier(p + vec2(RIM, 0.0)) > own || tier(p + vec2(0.0, 4.0)) > own
+            || tier(p - vec2(4.0, 4.0)) > own || tier(p + vec2(4.0, -4.0)) > own;
+        for (int i = 1; i <= 13; i++) {
+            if (tier(p - vec2(0.0, float(i) * 2.0)) > own) ledge = true;
+        }
+        // blue is how high the pixel stands, so edges know which side is the upper one
+        number stands = own;
+        if (ledge) {
+            kind = 2.0;
+        } else if (own > 0.0) {
             kind = 3.0;
         } else if (border(p)) {
             bool inner = border(p - vec2(RIM, 0.0)) && border(p + vec2(RIM, 0.0)) && border(p - vec2(0.0, RIM))
                 && border(p + vec2(0.0, BORDER_FACE)) && border(p + vec2(0.0, BORDER_FACE / 2.0));
             kind = inner ? 3.0 : 2.0;
+            stands = inner ? 1.0 : 0.0;
         } else {
-            if (hill(p - vec2(RIM, 0.0)) || hill(p + vec2(RIM, 0.0)) || hill(p + vec2(0.0, 4.0))
-                || hill(p - vec2(4.0, 4.0)) || hill(p + vec2(4.0, -4.0))) kind = 2.0;
-            for (int i = 1; i <= 13; i++) {
-                if (hill(p - vec2(0.0, float(i) * 2.0))) kind = 2.0;
-            }
-            if (kind == 0.0) {
-                // wider here and narrower there
-                vec2 g = vec2(p.x + left, p.y);
-                number reach = 18.0 + noise(g / 45.0) * 28.0 + noise(g / 11.0) * 12.0;
-                if (cellAt(p).b * 255.0 < reach) kind = 1.0;
-                if (noise(g / vec2(46.0, 34.0) + 17.0) + noise(g / 16.0) * 0.16 > 0.83) kind = 1.0;
-            }
+            // wider here and narrower there
+            vec2 g = vec2(p.x + left, p.y);
+            number reach = 18.0 + noise(g / 45.0) * 28.0 + noise(g / 11.0) * 12.0;
+            if (cellAt(p).b * 255.0 < reach) kind = 1.0;
+            if (noise(g / vec2(46.0, 34.0) + 17.0) + noise(g / 16.0) * 0.16 > 0.83) kind = 1.0;
         }
         // green marks the darker grass
         vec2 q = vec2(p.x + left, p.y);
         number dark = noise(q / vec2(36.0, 27.0)) + noise(q / 13.0) * 0.18 > 0.76 ? 1.0 : 0.0;
-        return vec4(kind / 3.0, dark, 0.0, 1.0);
+        return vec4(kind / 3.0, dark, stands / 3.0, 1.0);
     }
 ]]
 
@@ -655,6 +700,7 @@ local SHADE = NOISE .. [[
                 path, pathPatch, pathShade, earth, earthLit, earthDim, outline;
 
     number kindAt(vec2 p) { return floor(Texel(sorted, (p + vec2(]] .. PAD .. [[.0)) / size).r * 3.0 + 0.5); }
+    number tierAt(vec2 p) { return floor(Texel(sorted, (p + vec2(]] .. PAD .. [[.0)) / size).b * 3.0 + 0.5); }
 
     // how many pixels to the nearest one of another kind, up to 8
     number depth(vec2 p, number kind) {
@@ -681,7 +727,10 @@ local SHADE = NOISE .. [[
         return 3.0;
     }
 
-    bool open(vec2 p) { return kindAt(p) < 2.0; }
+    // ground beyond a ledge's own edge, lower than the ground it holds up
+    bool open(vec2 p, number own) { number k = kindAt(p); return k < 2.0 || (k == 3.0 && tierAt(p) <= own); }
+    // the grass a ledge holds up
+    bool above(vec2 p, number own) { return kindAt(p) == 3.0 && tierAt(p) > own; }
     bool darker(vec2 p) { return Texel(sorted, (p + vec2(]] .. PAD .. [[.0)) / size).g > 0.5; }
 
     vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
@@ -707,30 +756,36 @@ local SHADE = NOISE .. [[
         bool line = patched && !brim && inside <= ragged + 1.0;      // its shadow
         number fleck = grain(g);
         vec3 c;
+        number stands = tierAt(p);
         if (kind == 3.0) {
             number d = depth(p, 3.0);
             if (d <= 1.0) c = edge;
             else if (d <= tooth) c = blade;
             else if (d <= tooth + 1.5) c = rim;
             else c = (line ? blade : patched && !brim ? highPatch : high) + fleck * 0.022;
+            // each tier up catches more light; the edge above throws its shadow here
+            c *= 1.0 + 0.065 * max(0.0, stands - 1.0);
+            vec2 north = p - vec2(0.0, 4.0), west = p - vec2(3.0, 2.0);
+            if ((kindAt(north) == 2.0 && tierAt(north) >= stands) || (kindAt(west) == 2.0 && tierAt(west) >= stands)) c = shade;
         } else if (kind == 2.0) {
             number d = 8.0;             // to the grass on top
             for (int y = -4; y <= 4; y++) {
                 for (int x = -4; x <= 4; x++) {
                     vec2 o = vec2(float(x), float(y));
-                    if (kindAt(p + o) == 3.0) d = min(d, length(o));
+                    if (above(p + o, stands)) d = min(d, length(o));
                 }
             }
             // how far below the grass, if it is the face seen from the front
             number below = 0.0;
             for (int k = 1; k <= 28; k++) {
-                if (kindAt(p - vec2(0.0, float(k))) == 3.0) { below = float(k); break; }
+                if (above(p - vec2(0.0, float(k)), stands)) { below = float(k); break; }
             }
             if (d <= tooth - 2.0) c = blade;            // grass hanging over
             else if (d <= tooth - 1.0) c = edge;
-            else if (open(p - vec2(1.0, 0.0)) || open(p + vec2(1.0, 0.0)) || open(p - vec2(0.0, 1.0))
-                || open(p + vec2(0.0, 1.0)) || open(p - vec2(2.0, 0.0)) || open(p + vec2(2.0, 0.0))
-                || open(p + vec2(0.0, 2.0))) c = outline;
+            else if (open(p - vec2(1.0, 0.0), stands) || open(p + vec2(1.0, 0.0), stands)
+                || open(p - vec2(0.0, 1.0), stands) || open(p + vec2(0.0, 1.0), stands)
+                || open(p - vec2(2.0, 0.0), stands) || open(p + vec2(2.0, 0.0), stands)
+                || open(p + vec2(0.0, 2.0), stands)) c = outline;
             else if (below > 0.0 && below <= tooth + 2.0) c = earthDim;
             else if (below > 13.0) c = mod(g.x + floor(below / 8.0) * 5.0, 11.0) < 1.0 ? outline : earthDim;
             else if (below > 11.0) c = earthLit;
@@ -759,11 +814,15 @@ local sortShader, shadeShader
 -- grows. `kinds` is the sorted picture: red the kind of ground, green the darker grass.
 local function groundInk(kinds, x, y)
     local w, h = kinds:getDimensions()
-    local r, g = kinds:getPixel(math.max(0, math.min(w - 1, math.floor(x / 2) + PAD)),
+    local r, g, b = kinds:getPixel(math.max(0, math.min(w - 1, math.floor(x / 2) + PAD)),
                                 math.max(0, math.min(h - 1, math.floor(y / 2) + PAD)))
     local kind, dark = math.floor(r * 3 + 0.5), g > 0.5
     if kind == 0 then return dark and INK.patch or INK.grass end
-    if kind == 3 then return dark and INK.highPatch or INK.high end
+    if kind == 3 then
+        local ink = dark and INK.highPatch or INK.high
+        local by = 1 + 0.065 * math.max(0, math.floor(b * 3 + 0.5) - 1)
+        return { ink[1] * by, ink[2] * by, ink[3] * by }
+    end
 end
 
 -- Sets the color to a lighter or darker shade of an ink
@@ -779,7 +838,8 @@ local function paintTerrain(a)
     data:mapPixel(function(x, y)
         local c, r = x - AROUND, y - AROUND
         local far = math.min(255, fromPath(a, c * CELL + 16, r * CELL + 16))
-        return highAt(a, c, r) == 1 and 1 or 0, kindAt(a, c, r) == "void" and 1 or 0, far / 255, 1
+        -- stairs count with the tier they start from
+        return math.floor(highAt(a, c, r)) / 3, kindAt(a, c, r) == "void" and 1 or 0, far / 255, 1
     end)
     local cellmap = love.graphics.newImage(data)
     cellmap:setFilter("linear", "linear")       -- which rounds off the cells' corners
@@ -923,10 +983,11 @@ local function paintBridge(b, rng)
     local left, top = b.x1 - PAD, b.top - WIDER - BOW - PAD
     local W = math.floor((b.x2 - b.x1 + PAD * 2) / 2)
     local H = math.floor((b.bottom - b.top + WIDER * 2 + BOW + PAD * 2) / 2)
-    local data = love.image.newImageData(W, H)
+    local data, front = love.image.newImageData(W, H), love.image.newImageData(W, H)
+    local into = data
     local function set(x, y, ink, alpha)
         if x >= 0 and y >= 0 and x < W and y < H then
-            data:setPixel(x, y, ink[1] / 255, ink[2] / 255, ink[3] / 255, alpha or 1)
+            into:setPixel(x, y, ink[1] / 255, ink[2] / 255, ink[3] / 255, alpha or 1)
         end
     end
     local function tint(ink, k) return { math.min(255, ink[1] + k), math.min(255, ink[2] + k), math.min(255, ink[3] + k * 0.6) } end
@@ -1003,6 +1064,7 @@ local function paintBridge(b, rng)
 
     -- the rails: posts of uneven height with rope hanging slack between them
     for side = 1, 2 do
+        into = side == 2 and front or data          -- the near rail stands in front of walkers
         local posts, x = {}, first
         while x < last - 8 do
             posts[#posts + 1] = x
@@ -1053,16 +1115,19 @@ local function paintBridge(b, rng)
         end
     end
 
-    local image = love.graphics.newImage(data)
+    local image, rail = love.graphics.newImage(data), love.graphics.newImage(front)
     image:setFilter("nearest", "nearest")
-    return image, left, top
+    rail:setFilter("nearest", "nearest")
+    return image, left, top, rail
 end
 
 local function paintBridges(a, rng)
     for _, b in ipairs(spans(ensureLand())) do
         if b.x1 >= a.left and b.x1 < a.right then
             local own = { x1 = b.x1, x2 = b.x2, top = b.top, bottom = b.bottom }
-            local image, left, top = paintBridge(own, rng)
+            local image, left, top, rail = paintBridge(own, rng)
+            nearRails[b.x1 .. "," .. b.top] = { image = rail, x = left, y = top, foot = b.bottom + WIDER + 2,
+                                                x1 = b.x1, x2 = b.x2 }
             love.graphics.setColor(1, 1, 1, 1)
             love.graphics.draw(image, left - a.left, top, 0, 2, 2)
         end
@@ -1397,7 +1462,7 @@ end
 
 -- Throws away painted pictures, which a change of window can wipe
 function Forest.forget()
-    art, wallArt = {}, {}
+    art, wallArt, nearRails = {}, {}, {}
 end
 
 -- The still ground, the moving water, what floats and what crosses it, then the plants,
@@ -1462,50 +1527,121 @@ local function drawWall(w)
     love.graphics.draw(wallArt[key], w.x - SPILL, w.y - RISE - SPILL, 0, 2, 2)
 end
 
+-- A number 0 to 1 settled by where something is, so damage looks the same every frame
+local function settled(x, salt)
+    local n = math.sin(x * 12.9898 + salt * 78.233) * 43758.5453
+    return n - math.floor(n)
+end
+
+-- Bark colors from living green to dead brown, by blows taken
+local DRIED = { [0] = { 1, 1, 1 }, { 0.92, 0.8, 0.62 }, { 0.78, 0.6, 0.46 } }
+local CRUMBLE_TIME = 0.7
+
 -- The woody stem a thicket's arches grow from, twisting along its length. It is
--- reckoned from places on the map, so neighbouring pieces join up.
-local function drawStem(v, upright, jitter, alpha)
+-- reckoned from places on the map, so neighbouring pieces join up. Every blow leaves
+-- more of it missing.
+local function drawStem(v, upright, jitter, lost)
     local from, length = upright and v.y or v.x, upright and v.h or v.w
+    local dry = DRIED[lost]
     for _, layer in ipairs({ { 34, 44, 40, 14, 14 }, { 82, 98, 76, 10, 10 }, { 116, 134, 100, 6, 4 } }) do
-        rgb(layer[1], layer[2], layer[3], alpha)
+        rgb(layer[1] * (2 - dry[1]) * dry[1], layer[2] * dry[2], layer[3] * dry[3])
         for at = from, from + length - 1, 2 do
-            local bend = math.floor(math.sin(at * 0.11) * 3) * 2
-            local x, y
-            if upright then x, y = v.x + v.w / 2 + bend, at
-            else x, y = at, v.y + v.h - 14 + bend end
-            love.graphics.rectangle("fill", math.floor(x - layer[4] / 2 + jitter), math.floor(y - layer[5] / 2),
-                                    upright and layer[4] or 2, upright and 2 or layer[5])
+            if settled(math.floor(at / 8), 3) >= lost * 0.22 then          -- gaps broken in it
+                local bend = math.floor(math.sin(at * 0.11) * 3) * 2
+                local x, y
+                if upright then x, y = v.x + v.w / 2 + bend, at
+                else x, y = at, v.y + v.h - 14 + bend end
+                love.graphics.rectangle("fill", math.floor(x - layer[4] / 2 + jitter), math.floor(y - layer[5] / 2),
+                                        upright and layer[4] or 2, upright and 2 or layer[5])
+            end
         end
     end
 end
 
--- A thicket: arches of thorn crowded into one long wall, fainter with every blow the
--- piece has taken
-local function drawVine(v)
-    if v.struck and v.shown ~= v.struck then
-        v.shakeUntil, v.shown = love.timer.getTime() + 0.2, v.struck
-    end
-    local jitter = (v.shakeUntil or 0) > love.timer.getTime() and math.sin(love.timer.getTime() * 80) * 2 or 0
+local slices = {}       -- vine picture -> its three upright strips
+
+-- Where each arch of a piece stands
+local function eachArch(v, fn)
     local upright = v.h > v.w
     local length = upright and v.h or v.w
     local arches = math.max(1, math.floor(length / 24 + 0.5))
-    local alpha = 0.55 + 0.45 * v.hp / 3
-    love.graphics.setColor(0, 0.12, 0.08, 0.2 * alpha)
-    love.graphics.rectangle("fill", v.x + 2, v.y + 8, v.w + 4, v.h - 4, 10, 10)
-    drawStem(v, upright, jitter, alpha)
-    love.graphics.setColor(1, 1, 1, alpha)
     for i = 0, arches - 1 do
         local at = (upright and v.y or v.x) + (i + 0.5) * length / arches
         local step = math.floor(at / 24)
         local image = picture("vine_" .. (step % 3 + 1))
+        if not slices[image] then
+            local w, h = image:getDimensions()
+            slices[image] = {}
+            for k = 0, 2 do slices[image][k + 1] = love.graphics.newQuad(k * w / 3, 0, w / 3, h, w, h) end
+        end
         local zig = step % 2 == 0 and -1 or 1
         local x = upright and v.x + v.w / 2 + zig * 4 or at
         local y = upright and at + 18 or v.y + v.h - 2 + zig * 3
-        local flip = step % 4 < 2 and 1 or -1
-        Anim.crisp(image, function()
-            love.graphics.draw(image, x + jitter, y, 0, 2 * flip, 2, 12, 24)
-        end)
+        fn(image, x, y, step % 4 < 2 and 1 or -1, at + (upright and v.x or v.y))
     end
+end
+
+-- Broken sticks and fallen thorns lying where a piece has been hacked at
+local function litter(v, count)
+    for i = 1, count do
+        local x = v.x + settled(v.x + v.y, i) * v.w
+        local y = v.y + v.h - 6 - settled(v.x - v.y, i + 40) * (v.h - 8)
+        local a = settled(i, v.x + v.y) * math.pi
+        local long = 4 + settled(i + 7, v.y) * 6
+        local dx, dy = math.cos(a) * long, math.sin(a) * long * 0.5
+        love.graphics.setLineWidth(4)
+        rgb(42, 38, 28) love.graphics.line(x - dx, y - dy, x + dx, y + dy)
+        love.graphics.setLineWidth(2)
+        rgb(112, 92, 62) love.graphics.line(x - dx, y - dy, x + dx, y + dy)
+        if i % 3 == 0 then rgb(214, 210, 180) love.graphics.polygon("fill", x, y - 6, x - 3, y, x + 3, y) end
+    end
+    love.graphics.setLineWidth(1)
+end
+
+-- A thicket: arches of thorn crowded into one long wall. Each blow breaks pieces off,
+-- slumps and browns it; the last brings it crumbling down into a litter of sticks.
+local function drawVine(v)
+    local time = love.timer.getTime()
+    if v.struck and v.shown ~= v.struck then
+        v.shakeUntil, v.shown = time + 0.2, v.struck
+    end
+    if v.gone and not v.fallen then v.fallen = time end
+    local fall = v.fallen and math.min(1, (time - v.fallen) / CRUMBLE_TIME)
+    local jitter = not v.gone and (v.shakeUntil or 0) > time and math.sin(time * 80) * 2 or 0
+    local upright = v.h > v.w
+    local lost = v.gone and 2 or math.max(0, math.min(2, math.ceil(3 - v.hp)))
+
+    if not v.gone then
+        love.graphics.setColor(0, 0.12, 0.08, 0.2 * (1 - lost * 0.3))
+        love.graphics.rectangle("fill", v.x + 2, v.y + 8, v.w + 4, v.h - 4, 10, 10)
+    end
+    if lost > 0 then litter(v, v.gone and 9 or lost * 3) end
+    if not v.gone then drawStem(v, upright, jitter, lost) end
+
+    local dry = DRIED[lost]
+    eachArch(v, function(image, x, y, flip, id)
+        for k = 1, 3 do
+            local chance = settled(id, k)
+            local broken = chance < lost * 0.2             -- this strip has been knocked off
+            if not broken and (not fall or fall < 1) then
+                -- weakened strips sag and lean out
+                local sag = lost > 0 and settled(id, k + 5) * lost * 0.22 or 0
+                local lean = lost > 0 and (settled(id, k + 9) - 0.5) * lost * 0.4 or 0
+                local ox = (k - 2) * 16 * flip
+                local oy = 0
+                if fall then            -- tumbling apart
+                    local q = fall * fall
+                    ox = ox + (k - 2 + settled(id, k + 13) - 0.5) * 34 * fall
+                    oy = -math.sin(fall * math.pi) * 14 * settled(id, k + 17) + q * 4
+                    sag, lean = sag + (0.85 - sag) * q, lean + (settled(id, k + 21) - 0.5) * 4 * fall
+                end
+                love.graphics.setColor(dry[1], dry[2], dry[3], 1)
+                Anim.crisp(image, function()
+                    love.graphics.draw(image, slices[image][k], x + ox + jitter, y + oy, lean, 2 * flip, 2 * (1 - sag), 4, 24)
+                end)
+            end
+        end
+    end)
     love.graphics.setColor(1, 1, 1, 1)
 end
 
@@ -1551,8 +1687,10 @@ function Forest.standing(list, left, top, w, h)
         end
     end
     for _, vine in ipairs(standingVines) do
-        if not vine.gone and seen(vine.x - 12, vine.y - 40, vine.x + vine.w + 20, vine.y + vine.h) then
-            list[#list + 1] = { y = vine.y + vine.h, draw = drawVine, what = vine }
+        if seen(vine.x - 28, vine.y - 40, vine.x + vine.w + 36, vine.y + vine.h) then
+            -- once fallen it lies flat, under everyone
+            local flat = vine.gone and vine.fallen and love.timer.getTime() - vine.fallen > CRUMBLE_TIME
+            list[#list + 1] = { y = flat and vine.y - 40 or vine.y + vine.h, draw = drawVine, what = vine }
         end
     end
     -- a shut gate is a thorn hedge across the way
@@ -1560,6 +1698,15 @@ function Forest.standing(list, left, top, w, h)
         if not gate.gone and seen(gate.x - 12, gate.y - 40, gate.x + gate.w + 20, gate.y + gate.h) then
             gate.hp = 3
             list[#list + 1] = { y = gate.y + gate.h, draw = drawVine, what = gate }
+        end
+    end
+    for _, b in ipairs(spans(ensureLand())) do
+        local rail = nearRails[b.x1 .. "," .. b.top]
+        if rail and seen(b.x1 - 24, b.top - 40, b.x2 + 24, b.bottom + 40) then
+            list[#list + 1] = { y = rail.foot, what = rail, draw = function(r)
+                love.graphics.setColor(1, 1, 1, 1)
+                love.graphics.draw(r.image, r.x, r.y, 0, 2, 2)
+            end }
         end
     end
     -- shadows go down first, under everyone

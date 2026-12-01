@@ -13,6 +13,7 @@ local Arenas = require 'arenas'
 local World = require 'world'
 local Golems = require 'golems'
 local Cyber = require 'cyber'
+local Collide = require 'collide'
 
 local Enemies = {}
 
@@ -36,7 +37,7 @@ function Enemies.separate()
     -- bats are left out: they fly through the crowd and the player
     local walkers = {}
     for _, e in ipairs(enemies) do
-        if e.kind ~= "bat" and e.kind ~= "worm" then walkers[#walkers + 1] = e end
+        if e.kind ~= "bat" and e.kind ~= "worm" and not e.leap then walkers[#walkers + 1] = e end
     end
 
     for _ = 1, C.SEPARATION_PASSES do
@@ -365,7 +366,10 @@ function Enemies.updateTanks(dt)
             local a = start + i * (2 * math.pi / count)
             local reach = tank.radius + 24
             Enemies.spawn("grunt", tank.x + math.cos(a) * reach, tank.y + math.sin(a) * reach, tank.level)
-            enemies[#enemies].summoned = true
+            local grunt = enemies[#enemies]
+            grunt.summoned = true
+            -- one called up behind a thorn barrier stays on its caller's side
+            if Collide.free(grunt.x, grunt.y, grunt.radius * 0.85) then grunt.settledX, grunt.settledY = grunt.x, grunt.y end
             waveSize = waveSize + 1       -- keeps the round progress bar honest
         end
         if count > 0 then

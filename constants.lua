@@ -218,6 +218,15 @@ C.RICOCHET_DAMAGE_MULT = 0.5       -- bounce hits deal 0.5x the bullet's damage
 -- Rounds
 C.WAVE_BASE_SIZE = 10                -- enemies in round 1
 C.WAVE_SIZE_STEP = 3                 -- extra enemies each round
+-- Monsters chasing a hero leap any thorn thicket in the way
+C.LEAP_REACH = 180                   -- the farthest one leap carries, pixels
+C.LEAP_TIME = 0.3                    -- seconds in the air, plus a little for distance
+C.LEAP_HEIGHT = 34                   -- how high it goes (looks only)
+C.LEAP_REST = 0.4                    -- seconds after landing before it can leap again
+-- A piece of thorn thicket takes 3 blows; a hero with more attack or magic power than
+-- this breaks it in fewer: 2 at one and a half times it, 1 at three times
+C.THORN_TOUGHNESS_POWER = 10
+C.BIG_MAP_WAVE = 1.5                 -- times as many on a walled map, which has the room
 C.WAVE_SCALE = 0.85                  -- applied to the size the two above give
 C.MAX_ON_BOARD = 20                  -- slots; most enemies take 1 (see `slots` in ENEMY_TYPES)
 C.BATCH_SIZE = 5                     -- once full, slots to free before more of the wave comes
