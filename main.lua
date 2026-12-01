@@ -2315,9 +2315,8 @@ local function finishIntro()
     if not Dev.enabled then markIntroSeen() end
     ignoreDash = true       -- the key that closed the intro shouldn't also dash
     -- from here on the same controls and choices give the same run
-    local seed = os.time() % 1000000 * 1000 + math.floor(love.timer.getTime() * 1000) % 1000
+    local seed = sim.seed       -- picked with the forest already on screen (see resetGame)
     math.randomseed(seed)
-    Forest.setSeed(seed)        -- the same seed grows the same forest
     Controls.clear()
     sim.accumulator = 0
     local partner = sim.partnerClass
@@ -3297,7 +3296,12 @@ function resetGame()
     player = sim.newPlayer()
     Heroes.setup(player)
     enemies = {}
-    Arenas.reset(1)         -- the forest stands ready, for the screens before round 1
+    -- The run's forest stands ready for the screens before round 1, with the hero already
+    -- where it begins. The same seed grows the same forest.
+    sim.seed = os.time() % 1000000 * 1000 + math.floor(love.timer.getTime() * 1000) % 1000
+    Forest.setSeed(sim.seed)
+    Arenas.reset(1)
+    player.x, player.y = World.start(1)
     if sim.recordsWere ~= nil then      -- a run with a partner didn't count
         Records.disabled, sim.recordsWere = sim.recordsWere, nil
     end

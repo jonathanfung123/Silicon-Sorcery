@@ -139,12 +139,12 @@ local function heightAt(x, y)
     return high
 end
 
--- Where a hero stands on coming into a round's area: the first starts well inside,
--- later ones are met just past their gate
+-- Where a hero stands on coming into a round's area: at its left side. In the first
+-- area that is the same spot every run (see START_ROW in generate.lua).
 function Forest.start(round)
     local index = math.max(1, math.min(Generate.AREAS, round or 1))
     local a = ensureLand().areas[index]
-    local x = a.left + (index == 1 and a.w * CELL * 0.32 or 150)
+    local x = a.left + 150
     local y = a.gates[1] * CELL
     -- open ground near there
     for ring = 0, 14 do
