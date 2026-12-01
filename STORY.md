@@ -122,28 +122,62 @@ spirit, which is why it groans when it moves.
    front of it.
 
 **When it dies:** the core sputters out and the spirit, briefly free, speaks one line,
-for example: *"It is in the crown. It was always in the crown."* That's the player's
-first hint about what happened to the Demon King. The Warden then crumbles into a mound
-of leaves and scrap.
+for example: *"It is in the crown. It was always in the crown. The Oracle under the sands
+knows how it can be broken."* That's the player's first hint about what happened to the
+Demon King, and the reason to head for the desert. The Warden then crumbles into a
+mound of leaves and scrap.
 
 It replaces the Siege Mech as the round 5 boss. The Siege Mech can stay as a regular
 tank.
 
 ### Act 2: The Sunken Sands
 
-A desert kingdom buried when the worlds collided, its tombs dug up by machines looking
-for anything they could use. That's where the sand worms (cities swallowed whole) and
-the mummies packed with explosives come from. The **Overlord**, who ruled the machine
-world by deciding who got power, runs the dig as King Null's viceroy. He stays a
-regular monster (the shock-level tank) rather than the boss.
+**Why the player goes here:** to find **the Oracle**, who can tell them how the robots
+can be beaten. The forest showed that fighting them one at a time gets nowhere; there
+are always more.
+
+A desert kingdom buried when the worlds collided. Beneath it lies the sealed temple of
+the Oracle, a seer who has answered the old world's kings for as long as there have
+been kings. The machines are digging for it too: King Null can predict, but it can't
+*see*, and a mind that's afraid of what's coming wants a true seer for itself, or
+silenced. The dig is where the sand worms (cities swallowed whole) and the mummies
+packed with explosives come from. The **Overlord**, who ruled the machine world by
+deciding who got power, runs the dig as King Null's viceroy. He stays a regular monster
+(the shock-level tank) rather than the boss.
 
 **The story beat:** the machines aren't only converting monsters, they're digging up
-the old world's gods and wiring them to the grid.
+the old world's gods and wiring them to the grid. And the player learns the plan for
+the rest of the game.
+
+#### The Oracle
+
+The Oracle is ancient, small and blind, her eyes bound with gold cloth, sitting in the
+dark at the bottom of her temple surrounded by sand that falls upward. She has been
+waiting for the player; she saw the ritual before Wizardo cast it.
+
+What she tells the player, as prophecy (exact words to be written):
+
+- **The robots are one mind.** Every machine is King Null, and King Null is the thing
+  wearing the Demon King's crown. She answers the sphinx's riddle: *a crown with no
+  head is a machine wearing a king.*
+- **Three things keep it alive, and all three must be broken:**
+  1. **The fire where it is born:** its army builds itself in a forge, so every robot
+     destroyed is replaced. (Act 4, Emberdeep.)
+  2. **The cold where it is kept:** it has hidden copies of itself, so even killing it
+     wouldn't end it. Her sight can't reach that place; it is dark to her. (Act 5, the
+     Cold Vaults.)
+  3. **The crown where it rules:** only then can the crown be broken. (Act 6.)
+- **Who knows where the cold place is:** *"There is one lord it cannot take, who
+  cannot die, and it has spent years at his door trying to learn why. He knows its
+  fear better than anyone."* That sends the player to Dracula.
+- **A warning:** the machines' power will be offered to the player along the way,
+  and *"every piece of it you take, takes a piece of you."* This sets up the tech items
+  and the three endings in the player's own story, not just in the reflection scenes.
 
 #### Boss: Ankhareth, the Storm Sphinx
 
-For three thousand years Ankhareth guarded the tomb of the desert's god-kings, a stone
-sphinx that let pass only those who answered its riddle. The Overlord's diggers found
+For three thousand years Ankhareth guarded the way down to the Oracle, a stone sphinx
+that let pass only those who answered its riddle. The Overlord's diggers found
 it buried to the neck and saw a perfect machine: a mind built for questions and
 answers. They cut a reactor into its chest and Tesla coils into its headdress. Now it
 doesn't ask riddles; it *calculates* them, and every answer is lightning.
@@ -181,12 +215,16 @@ doesn't ask riddles; it *calculates* them, and every answer is lightning.
    a live plate, so the arena fills up and the player has to keep moving.
 
 **When it dies:** the reactor sputters out, and for a moment the old voice comes back
-and asks its riddle one last time: *"What wears a crown but has no head?"* The answer,
-which the player will understand later, is King Null.
+and asks its riddle one last time: *"What wears a crown but has no head?"* Then the way
+down opens, and the Oracle gives the answer: King Null. The Oracle scene plays after
+this fight, before the portal to the next act.
 
 It replaces the Overlord as the round 10 boss.
 
 ### Act 3: Dracula's Castle
+
+**Why the player goes here:** the Oracle said the lord who cannot die knows where
+King Null keeps its copies.
 
 On a crag above a dead moor stands the one place in the old world King Null does not
 rule. **Count Dracula** never knelt to the Demon King, and he won't kneel to the
@@ -217,8 +255,10 @@ boss in the game, which should read at once.
 - **His Court:** calls in vampires and bats instead of grunts.
 
 **When he falls:** he doesn't die; he dissolves into mist, as he always does. Before he
-goes, he gives the player the key to the rest of the game: *"A thing that fears death
-keeps copies of itself. Look where it is coldest."* He's pointing at the Cold Vaults.
+goes, he gives the player what they came for: *"A thing that fears death keeps copies
+of itself. Look where it is coldest. But its copies are useless while the forge still
+gives it bodies: put out the fire first."* That sets the order: Emberdeep, then the
+Cold Vaults.
 
 ### Act 4: Emberdeep, the Forgeheart
 
@@ -321,7 +361,7 @@ She replaces the Magma Colossus as the round 20 boss.
 
 ### Act 5: The Cold Vaults
 
-Following Dracula's hint, the player reaches the frozen vaults where King Null keeps
+With the forge out, the player follows Dracula's hint to the frozen vaults where King Null keeps
 **backups of itself**, "what the machines cannot afford to lose." As long as they're
 there, killing King Null would just restore it somewhere else. The **Frost Warden**
 becomes the vaults' heavy guard, a tank, as its lore card already says. This is also
