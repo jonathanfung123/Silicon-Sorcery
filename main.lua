@@ -905,6 +905,7 @@ end
 -- skills start on the right
 local function leftShoots()
     return Bow.equipped() or Gun.equipped() or Warrior.equipped() or Brawler.equipped() or Staff.equipped()
+        or Dwarf.equipped()
 end
 
 local function castLabels()
@@ -3430,7 +3431,7 @@ function sim.applyEvent(name, number)
         if leftShoots() then            -- left shoots, right casts the first skill
             if number == 1 then
                 if Bow.equipped() then Bow.press() elseif Gun.equipped() then Gun.press()
-                else Warrior.press() Brawler.queue() Staff.press() end     -- each only takes its own
+                else Warrior.press() Brawler.queue() Staff.press() Dwarf.press() end    -- each takes its own
             elseif number == 2 then
                 castSlot(1)
             end
@@ -3568,8 +3569,9 @@ function sim.heroMove(dt)
         * (1 + Golems.moveSpeedBonus())        -- Wind Golem
         * (1 + Priest.moveSpeedBonus())        -- Sanctity
     local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed, dt)
-    -- rooted while Final Smash builds, or holding Stillwater Counter
-    if Brawler.charging() or Sorcery.rooted() then velocityX, velocityY = 0, 0 end
+    -- rooted while Final Smash builds, or holding Stillwater Counter; the Dwarf's leap
+    -- carries him itself
+    if Brawler.charging() or Sorcery.rooted() or Dwarf.leaping() then velocityX, velocityY = 0, 0 end
     player.x = player.x + velocityX * dt
     player.y = player.y + velocityY * dt
     if sim.knock.slide(player, dt) then
@@ -3588,6 +3590,7 @@ function sim.heroMove(dt)
  
     if Controls.down("dash") and not ignoreDash and (player.plunge or 0) <= 0 and not player.hop
         and not Levels.frozen(player.status) and not Brawler.charging() and not Sorcery.rooted()
+        and not Dwarf.leaping()
         and not player.dashing and player.dashCooldown <= 0 then
         local dx, dy = mouseX - player.x, mouseY - player.y
         local dist = math.sqrt(dx * dx + dy * dy)
@@ -3662,11 +3665,9 @@ function sim.heroAttacks(dt)
     Golems.update(dt)
     Priest.update(dt)                      -- the scepter does its own attacking
  
-    -- Automatic attack toward the mouse: a hammer slam or a shot
+    -- Automatic shots toward the mouse
     shootTimer = shootTimer + dt
-    local isHammer = player.weapon == "hammer"
-    local interval = isHammer and Dwarf.attackInterval()                        -- never faster
-        or C.BASE_SHOOT_RATE / (player.attackSpeed + Golems.attackSpeedBonus())   -- Wind Golem
+    local interval = C.BASE_SHOOT_RATE / (player.attackSpeed + Golems.attackSpeedBonus())   -- Wind Golem
     Bow.update(dt, looseArrows)            -- the bow looses its own arrows, on clicks
     Staff.update(dt, sim.throwOrb, Sorcery.rooted())    -- ...and the Wizard's staff
     Gun.update(dt, mouseX, mouseY)         -- ...and so do the Gunslinger's weapons
@@ -3678,17 +3679,18 @@ function sim.heroAttacks(dt)
         and Brawler.attack(Controls.down("fire"), math.atan2(mouseY - player.y, mouseX - player.x), Sorcery.rooted()) then
         Anim.attack(player)
     end
+    if Dwarf.equipped()                    -- ...and the hammer
+        and Dwarf.attack(Controls.down("fire"), math.atan2(mouseY - player.y, mouseX - player.x),
+            math.sqrt((mouseX - player.x)^2 + (mouseY - player.y)^2), Sorcery.rooted()) then
+        Anim.attack(player)
+    end
     if not leftShoots() and shootTimer >= interval and not Levels.frozen(player.status)
         and not Brawler.charging() and not Sorcery.rooted() and player.weapon ~= "scepter" then
         shootTimer = 0
  
         local aimAngle = math.atan2(mouseY - player.y, mouseX - player.x)
         Anim.attack(player)
-        if isHammer then
-            Dwarf.slam(aimAngle)
-        else
-            fireVolley(aimAngle, 1)
-        end
+        fireVolley(aimAngle, 1)
     end
 end
 
@@ -3967,6 +3969,7 @@ function sim.stepGame(dt, frames)
                         and getDistance(b.x, b.y, e.x, e.y) < b.radius + e.radius then
                         -- Pulse Cannon: bullets split into 2 fireballs on impact
                         if b.kind == "wizard_orb" then Staff.orbHit() end      -- the screen shakes
+                        if ARROW_KINDS[b.kind] then Bow.hit(b) end             -- ...for arrows too
                         if b.kind == "bullet" then Gun.mark(e) end     -- for a grenade to detonate
                         if b.kind == "bullet" and Skills.on(player, "pulse_cannon") then
                             spawnPulseFireballs(b, e)
@@ -4162,7 +4165,7 @@ local function drawTutorial()
  
     heading("CONTROLS")
     entry("Move", "WASD.")
-    entry("Aim and attack", "Aim with the mouse. Most attack toward your cursor automatically. Wizard: click to throw an orb, hold to raise the staff and let go to slam. Ranger: click to shoot, hold to charge a shot. Brawler and Warrior: click for one blow, hold for a combo. Gunslinger: click or hold to fire, Shift or scroll swaps weapons, grenades detonate bullet marks. Skills for all of these: right click, Q, R, F.")
+    entry("Aim and attack", "Aim with the mouse. Most attack toward your cursor automatically. Wizard: click to throw an orb, hold to raise the staff and let go to slam. Ranger: click to shoot, hold to charge a shot. Brawler, Warrior and Dwarf: click for one blow, hold for a combo. Gunslinger: click or hold to fire, Shift or scroll swaps weapons, grenades detonate bullet marks. Skills for all of these: right click, Q, R, F.")
     entry("Dash", "Space dashes to your cursor. Brawler: hold Shift for Final Smash. Warrior: Shift for Rage.")
     entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana, no cooldowns.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
@@ -4523,7 +4526,7 @@ function drawPauseMenu()
         "    Magic power: " .. fmt(player.magicPower + #player.soulTimers * C.SOUL_SIPHON_POWER),
         "    Physical multiplier: " .. pct(player.attackMult),
         "    Magic multiplier: " .. pct(player.magicMult),
-        player.class.fixedAttackSpeed and "    Attack speed: one slam every " .. C.HAMMER_INTERVAL .. " seconds"
+        player.class.fixedAttackSpeed and "    Attack speed: never changes"
             or "    Attack speed: " .. pct(player.attackSpeed + Warrior.carnageAttackSpeed() + Golems.attackSpeedBonus()),
         "    Crit chance: " .. pct(math.min(1, player.critChance + Golems.critBonus()))
             .. " (+" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " damage)",

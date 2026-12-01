@@ -531,12 +531,15 @@ C.REPENTANCE_BURN_PCT = 0.5         -- ...damage per second in the Sanctity aura
 C.REPENTANCE_SLOW = 0.20            -- ...and slower there
 C.PIOUS_STRENGTH = 0.25             -- Pious: auras are this much stronger, buffs and debuffs alike
 
--- Dwarf (see dwarf.lua). Attack speed never changes: one slam every HAMMER_INTERVAL seconds.
-C.HAMMER_INTERVAL = 1.5
-C.HAMMER_WINDUP = 0.28              -- the hammer rises overhead before it comes down
-C.HAMMER_PCT = 2                    -- times physical power
-C.HAMMER_LENGTH = 120               -- the rectangle it hits, out from the Dwarf
-C.HAMMER_WIDTH = 80
+-- Dwarf (see dwarf.lua). Attack speed never changes. Holding left click: two sweeps, then
+-- a leaping smash.
+C.SWEEP_PCT = 0.7                   -- each sweep, times physical power
+C.SWEEP_REACH = 65                  -- from the Dwarf to an enemy's edge
+C.SWEEP_ARC = math.rad(150)
+C.SMASH_PCT = 1.4                   -- the smash, times physical power
+C.SMASH_RADIUS = 45                 -- round where the hammer lands
+C.SMASH_AT = 32                     -- ...this far in front of the Dwarf
+C.SMASH_LEAP = 90                   -- the farthest he leaps, to bring it down on the cursor
 C.FISSURE_PCT = 4                   -- the cone's hit, times physical power
 C.FISSURE_REACH = 200
 C.FISSURE_ARC = math.rad(70)

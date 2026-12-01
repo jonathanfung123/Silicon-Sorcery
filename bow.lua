@@ -15,6 +15,8 @@ local Levels = require 'levels'
 local Skills = require 'skills'
 local Sfx = require 'sfx'
 
+local Effects = require 'effects'
+
 local Bow = {}
 
 local damageEnemy, getPower         -- from main.lua
@@ -126,6 +128,17 @@ function Bow.speedMult()
     return hold and hold >= C.BOW_SLOW_AFTER and C.BOW_MOVE_MULT or 1
 end
 
+-- The screen shakes as an arrow strikes a monster: harder for a charged shot, and harder
+-- still for a full one or a skill's arrow
+local SHAKE, CHARGED_SHAKE, FULL_SHAKE = 3.5, 6, 9
+local RAIN_SHAKE = 3            -- each volley of the rain that hits something
+
+function Bow.hit(b)
+    local power = b.power or 1
+    local full = b.kind ~= "arrow" or power >= C.BOW_MULT[3]
+    Effects.shake(full and FULL_SHAKE or power > 1 and CHARGED_SHAKE or SHAKE)
+end
+
 --
 -- Rain of Arrows
 --
@@ -162,6 +175,7 @@ function Bow.updateRain(dt)
                 local reach = rain.radius + e.radius
                 if (e.x - rain.x)^2 + (e.y - rain.y)^2 < reach * reach then
                     damageEnemy(i, rain.damage, "physical", false, rain.x, rain.y)
+                    Effects.shake(RAIN_SHAKE)
                 end
             end
             Sfx.play("hit", 1.6)

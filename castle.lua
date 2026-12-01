@@ -67,7 +67,7 @@ local CHARACTERS = {
     {
         id = "dwarf", name = "Dwarf", skin = "Dwarf", color = { 0.85, 0.5, 0.3 },
         weapon = "Giant Hammer",
-        weaponText = "Slams a rectangle in front of you every 1.5 seconds, never faster. Heavy physical damage.",
+        weaponText = "Click to sweep; hold for two sweeps and a leaping smash. Physical.",
         classText = "Slow and sturdy, with 20 physical power. Cracks the ground and shakes it in growing quakes.",
     },
 }
@@ -653,7 +653,7 @@ local function drawCharacter(i, x, y, scale, showing)
     if hammer then
         if showing and t >= 0.42 and t < 0.75 then      -- the ground it struck
             love.graphics.setColor(1, 0.9, 0.7, 0.4 * (1 - (t - 0.42) / 0.33))
-            love.graphics.rectangle("fill", x, y - 14 * k, 80 * k, 40 * k)
+            love.graphics.ellipse("fill", x + 32 * k, y + 14 * k, 30 * k, 16 * k)
         end
         Dwarf.drawHammer(x + 4 * k, y + 6 * k, hammer, 2.6 * k)
     end

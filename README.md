@@ -95,7 +95,7 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Action | Control |
 | --- | --- |
 | Move | WASD or arrow keys |
-| Aim | Mouse (some classes attack automatically toward the cursor; the Wizard, Gunslinger, Brawler, Ranger and Warrior attack on click) |
+| Aim | Mouse (some classes attack automatically toward the cursor; the Wizard, Gunslinger, Brawler, Ranger, Warrior and Dwarf attack on click) |
 | Fire, or hold to keep firing (Gunslinger) | Left click |
 | Swap gun and grenade launcher (Gunslinger) | Shift or scroll |
 | Charge a bow shot (Ranger) | Hold left click, then let go |
@@ -106,6 +106,7 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Dash | Space (toward the cursor) |
 | Fullscreen | Cmd or Alt with Enter, or F11 (Fn + F11 on a Mac) |
 | Punch, or hold for the five-hit combo (Brawler) | Left click |
+| Sweep, or hold for the hammer combo (Dwarf) | Left click |
 | Final Smash (Brawler), when charged | Hold Shift |
 | Rage (Warrior), when charged | Shift |
 | Cast active skills 1 and 2 | Left and right click, or 1 and 2 |
@@ -154,7 +155,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mos
 | Ranger | Click for an arrow, at most one every 0.5 s (AS), 1x P. Arrows fly faster than bullets. Hold to charge (see below) |
 | Golemancer | A magic orb every 0.5 s (AS), 1x M |
 | Priest | Not aimed: a holy beam to the closest enemy within 320 hits it every 1 s (AS) for 1x M. Each extra projectile adds a beam to the next closest enemy |
-| Dwarf | A hammer slam every 1.5 s, never faster: the hammer rises overhead for 0.28 s, then hits a rectangle 120 long and 80 wide in front of you for 2x P, knocking monsters back 180 (and the Dwarf 48 when it connects) |
+| Dwarf | Click for one sweep of the hammer; hold for a three-blow combo: a sweep from the left, a sweep back from the right, then a leaping smash. A sweep hits a 150° arc out to 65 for 0.7x P (two sweeps fell an early grunt), knocking monsters back 120 (and the Dwarf 24 when it connects), 0.39 s after it starts, and the next blow can follow at 0.7 s. The smash leaps up to 90 toward the cursor and, 0.58 s after it starts, hits everything within 45 of where the head lands (32 in front of you) for 1.4x P, knocking them 180 out from it; the next combo can start 1.1 s after the smash began (2.5 s for the whole combo); no walking or dashing in the air. Attack speed never changes |
 
 Tanks and bosses are never knocked back.
 
@@ -391,7 +392,7 @@ Monsters don't hurt you just by touching you (bats do). One in reach stops, rais
 
 **Dashing.** A dash leaves a quick whoosh of air behind your hero, with a few faint wisps of air peeling off both sides.
 
-**Hits.** A monster that is hit flashes white, then red, and sparks fly out of the far side from the blow, whatever struck it. The Warrior's swings, the Dwarf's hammer slam and the Brawler's punches send monsters sliding back (tanks and bosses stand firm). When you are hit you are knocked back too, and the screen shakes; it also shakes as the Warrior's swings and skills, the Brawler's blows or the Dwarf's slam connect (which also throws them back a little) and when a tank or boss falls. The last strike of the Warrior's combo bursts out of the far side of whatever it hits, with a roll of smoke. A monster that dies is thrown far back from the last blow, falls flat and then explodes.
+**Hits.** A monster that is hit flashes white, then red, and sparks fly out of the far side from the blow, whatever struck it. The Warrior's swings, the Dwarf's hammer and the Brawler's punches send monsters sliding back (tanks and bosses stand firm). When you are hit you are knocked back too, and the screen shakes; it also shakes as the Warrior's swings and skills, the Brawler's blows or the Dwarf's hammer connect (a sweep also throws him back a little) and when a tank or boss falls. The Ranger's arrows shake it as they strike too (harder the more the shot was charged), as do the Dwarf's skills. The last strike of the Warrior's combo bursts out of the far side of whatever it hits, with a roll of smoke. A monster that dies is thrown far back from the last blow, falls flat and then explodes.
 
 **Monster levels**
 
