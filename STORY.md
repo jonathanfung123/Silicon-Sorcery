@@ -377,7 +377,7 @@ army home.
   areas' tanks (the Overlord, and the shock tank, would need a new design). Their lore
   cards would move with them.
 - **New mechanics** the bosses need beyond what `boss.lua` does: telegraphed strike
-  spots (sphinx, wyrm), burrowing (sphinx), a breath cone and flying with a shadow
-  (wyrm), and orbiting shields that can be destroyed (lich).
+  spots (sphinx, dragon), burrowing (sphinx), a breath cone and flying with a shadow
+  (dragon), and orbiting shields that can be destroyed (lich).
 - **The intro** (`scripts/intro.ink`) could add two or three lines about what came
   through the breach and the Demon King, once the names are settled.
