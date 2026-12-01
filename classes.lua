@@ -34,7 +34,7 @@ Classes.byId = {
         usesMana = true,            -- the only class whose skills cost mana
         skillGroups = { "Wizard" },
         fillSkillChoices = true,    -- offer 2 skills from the one group
-        stats = { maxMana = 100, manaRegen = 5, magicPower = 8 },     -- everyone else starts at 10
+        stats = { maxMana = 100, manaRegen = 5 },
         masteries = { "celestial_cloak", "portal_jump", "mana_siphon", "soul_siphon", "tranquility",
                       "mana_barrier", "backlash", "meteor", "cluster_bomb",
                       "tranquil_draw" },
@@ -151,7 +151,7 @@ Classes.byId = {
         skillGroups = { "Dwarf" },
         fillSkillChoices = true,
         fixedAttackSpeed = true,    -- the hammer never speeds up
-        stats = { maxHp = 200, defense = 30, speed = 170, attackPower = 20 },
+        stats = { maxHp = 200, defense = 30, speed = 170 },
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
         masteries = { "big_heart", "aftershock" },
         upgradeText = {

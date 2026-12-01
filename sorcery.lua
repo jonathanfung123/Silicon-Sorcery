@@ -4,6 +4,8 @@
 
 local C = require 'constants'
 local Skills = require 'skills'
+local Stats = require 'stats'
+local Buffs = require 'buffs'
 local Sfx = require 'sfx'
 local Controls = require 'controls'
 local Wave = require 'wave'
@@ -11,21 +13,20 @@ local World = require 'world'
 
 local Sorcery = {}
 
-local damageEnemy, getPower                     -- from main.lua
+local damageEnemy, getDamage                    -- from main.lua
 local meteors, bombs, fires = {}, {}, {}
 local purge = 0             -- Mana Detonation: seconds of safety left
 local siphon                -- Serenity Siphon's channel, or nil
-local stance                -- Stillwater Counter's stance, or nil
-local wave                  -- the counter's wave, waiting for the next update
+local stance                -- Stillwater Counter while held: { drain, spent }, or nil
 
 function Sorcery.setup(deps)
-    damageEnemy, getPower = deps.damageEnemy, deps.getPower
+    damageEnemy, getDamage = deps.damageEnemy, deps.getDamage
 end
 
 -- Clears everything in flight: a new round or run
 function Sorcery.reset()
     meteors, bombs, fires = {}, {}, {}
-    purge, siphon, stance, wave = 0, nil, nil, nil
+    purge, siphon, stance = 0, nil, nil
 end
 
 local function has(id)
@@ -35,7 +36,7 @@ end
 -- What one Giant Fireball hit deals
 local function fireballDamage()
     local mods = Skills.mods(player, "giant_fireball")
-    return getPower("magic") * C.PROJECTILES.giant_fireball.pct * mods.damage
+    return getDamage(C.DAMAGE.giant_fireball) * mods.damage
 end
 
 local function hitCircle(x, y, radius, damage)
@@ -94,14 +95,14 @@ end
 
 -- The mana itself is taken by castSlot, which charges all of it
 function Sorcery.castDetonation()
+    Sorcery.releaseStillwater()     -- a held Stillwater Counter goes off first, with what it spent
     if player.mana < 1 then return false end
     local mods = Skills.mods(player, "mana_detonation")
     local radius = C.DETONATION_RADIUS * mods.area
-    local damage = getPower("magic") * player.mana * C.DETONATION_PCT_PER_MANA * mods.damage
+    local damage = getDamage(C.DAMAGE.mana_detonation) * player.mana * mods.damage
     cleanse()
     purge = C.DETONATION_SAFE_TIME
     player.invulnTimer = math.max(player.invulnTimer, purge)
-    stance = nil
     hitCircle(player.x, player.y, radius, damage)
     for ring = 1, 3 do flash(player.x, player.y, radius * ring / 3, { 0.55, 0.75, 1 }) end
     Sfx.play("emp", 0.6)
@@ -173,7 +174,7 @@ end
 -- One round of damage to everyone tethered. It heals you, unless Tranquil Draw,
 -- which also halves it
 local function siphonHit()
-    local damage = getPower("magic") * C.SIPHON_PCT * Skills.mods(player, "serenity_siphon").damage
+    local damage = getDamage(C.DAMAGE.serenity_siphon) * Skills.mods(player, "serenity_siphon").damage
     local draw = has("tranquil_draw")
     if draw then damage = damage * C.TRANQUIL_DRAW_DAMAGE end
     local dealt = 0
@@ -234,12 +235,14 @@ local function updateSiphon(dt)
 end
 
 --
--- Stillwater Counter
+-- Stillwater Counter: held like Serenity Siphon. While the button is held the Wizard stands
+-- still, takes less damage and drains mana; letting go, or running dry, releases a wave
+-- whose base damage grows with the mana spent.
 --
 
 function Sorcery.castStillwater()
-    if stance then return false end
-    stance = { left = C.STILLWATER_TIME }
+    if stance or player.mana < 1 then return false end
+    stance = { drain = 0, spent = 0 }
     player.dashing = false
     Sorcery.stopSiphon()
     Sfx.play("swoosh", 1.8)
@@ -250,31 +253,43 @@ function Sorcery.rooted()
     return stance ~= nil
 end
 
--- A hit of `amount` (before armor) is landing. True if the stance takes it.
-function Sorcery.counter(amount)
-    if not stance then return false end
+function Sorcery.holdingStill()
+    return stance ~= nil
+end
+
+-- Lets go: the wave hits everything around the Wizard
+function Sorcery.releaseStillwater()
+    if not stance then return end
+    local spent = stance.spent
     stance = nil
-    player.invulnTimer = C.STILLWATER_SAFE_TIME
-    -- the wave goes out on the next update, so no loop over the monsters is disturbed
-    wave = amount
-    return true
+    local mods = Skills.mods(player, "stillwater_counter")
+    local radius = C.STILLWATER_RADIUS * mods.area
+    local spec = C.DAMAGE.stillwater_counter
+    local damage = getDamage(spec, spec.base + C.STILLWATER_PER_MANA * spent) * mods.damage
+    hitCircle(player.x, player.y, radius, damage)
+    for ring = 1, 2 do flash(player.x, player.y, radius * ring / 2, { 0.4, 0.95, 0.9 }) end
+    Sfx.play("emp", 1.3)
 end
 
 local function updateStance(dt)
-    if wave then
-        local mods = Skills.mods(player, "stillwater_counter")
-        local radius = C.STILLWATER_RADIUS * mods.area
-        local damage = wave * C.STILLWATER_DAMAGE_MULT * mods.damage * getPower("magic") / C.STILLWATER_BASE_POWER
-        wave = nil
-        hitCircle(player.x, player.y, radius, damage)
-        for ring = 1, 2 do flash(player.x, player.y, radius * ring / 2, { 0.4, 0.95, 0.9 }) end
-        Sfx.play("emp", 1.3)
-    end
-    if stance then
-        stance.left = stance.left - dt
-        if stance.left <= 0 then stance = nil end
+    if not stance then return end
+    stance.drain = stance.drain + dt
+    while stance.drain >= C.STILLWATER_DRAIN_INTERVAL - 1e-6 do
+        if player.mana < 1 then return Sorcery.releaseStillwater() end
+        player.mana = player.mana - 1
+        stance.spent = stance.spent + 1
+        stance.drain = stance.drain - C.STILLWATER_DRAIN_INTERVAL
     end
 end
+
+-- Less damage taken while holding (see stats.lua)
+Stats.add("damageTaken", "more", function() return stance and -C.STILLWATER_LESS_TAKEN or 0 end)
+
+-- Less mana regeneration while holding Stillwater Counter, or Serenity Siphon without Tranquil Draw
+Stats.add("manaRegen", "more", function() return stance and -C.HOLD_LESS_MANA_REGEN or 0 end)
+Stats.add("manaRegen", "more", function(p)
+    return siphon and not has("tranquil_draw") and -C.HOLD_LESS_MANA_REGEN or 0
+end)
 
 -- A skill still in use doesn't recharge yet
 function Sorcery.running(id)
@@ -294,7 +309,7 @@ local function updateMeteors(dt)
             hitCircle(m.x, m.y, m.radius, m.damage)
             flash(m.x, m.y, m.radius, { 1, 0.55, 0.15 })
             table.insert(fires, { x = m.x, y = m.y, radius = m.burnRadius, left = C.METEOR_BURN_TIME,
-                                  tick = 0, damage = getPower("magic") * C.METEOR_BURN_PCT })
+                                  tick = 0, damage = getDamage(C.DAMAGE.meteor_burn) * Skills.damageMult(player, "giant_fireball") })
             Sfx.play("explosion", 0.6)
         end
     end
@@ -396,7 +411,8 @@ function Sorcery.draw()
         love.graphics.circle("fill", player.x, player.y, 34)
         love.graphics.setColor(0.7, 1, 0.97, 0.95)
         love.graphics.circle("line", player.x, player.y, 34)
-        love.graphics.circle("line", player.x, player.y, 34 * (stance.left / C.STILLWATER_TIME))
+        -- the inner ring is the mana left to pour in
+        love.graphics.circle("line", player.x, player.y, 34 * math.max(0, player.mana / player.maxMana))
     end
     if purge > 0 then
         love.graphics.setColor(0.55, 0.75, 1, 0.3)
@@ -411,15 +427,29 @@ end
 
 -- What is under way for one hero (see heroes.lua)
 function Sorcery.export()
-    return { meteors, bombs, fires, purge, siphon, stance, wave }
+    return { meteors, bombs, fires, purge, siphon, stance }
 end
 
 function Sorcery.import(s)
-    meteors, bombs, fires, purge, siphon, stance, wave = s[1], s[2], s[3], s[4], s[5], s[6], s[7]
+    meteors, bombs, fires, purge, siphon, stance = s[1], s[2], s[3], s[4], s[5], s[6]
 end
 
 function Sorcery.fresh()
     return { {}, {}, {}, 0 }
 end
+
+Buffs.add(function()
+    local list = {}
+    if stance then
+        table.insert(list, { name = "Stillwater Counter", icon = "shield", color = { 0.4, 0.95, 0.9 },
+            text = "50% less damage taken and 75% less mana regeneration while you hold it. Spent "
+                .. stance.spent .. " mana so far." })
+    end
+    if purge > 0 then
+        table.insert(list, { name = "Mana Detonation", icon = "aegis", color = { 0.55, 0.75, 1 }, time = purge,
+                             text = "Nothing can hurt you." })
+    end
+    return list
+end)
 
 return Sorcery

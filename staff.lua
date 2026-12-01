@@ -17,6 +17,7 @@ local Effects = require 'effects'
 local CharSheet = require 'charsheet'
 local Skins = require 'skins'
 local World = require 'world'
+local Stats = require 'stats'
 
 local Staff = {}
 
@@ -36,12 +37,12 @@ local SLAM_RELOAD = 1.2             -- the wait after a slam, as a share of the 
 local CAST_TIME = 0.18              -- the sheet holds the orb's throw this long
 local ORB_SHAKE = 4.8               -- the screen, when an orb hits
 
-local damageEnemy, getPower, reloadTime     -- from main.lua
+local damageEnemy, getDamage, reloadTime    -- from main.lua
 local lightning                     -- draws a crackle (see below)
 local slam = nil                    -- the slam coming down or spreading
 
 function Staff.setup(deps)
-    damageEnemy, getPower, reloadTime = deps.damageEnemy, deps.getPower, deps.reloadTime
+    damageEnemy, getDamage, reloadTime = deps.damageEnemy, deps.getDamage, deps.reloadTime
     CharSheet.pose("wand", Staff.sheetPose)
 end
 
@@ -83,7 +84,7 @@ local function release(which)
     slam = {
         age = 0, tier = which, x = player.x, y = player.y, angle = player.rotation, struck = {},
         radius = spec.radius * mods.area, push = spec.push, shake = spec.shake,
-        damage = getPower("magic") * spec.damage * mods.damage,
+        damage = getDamage(C.DAMAGE.wand) * spec.damage * mods.damage,     -- an orb's hit, times the slam's
     }
     player.staffReload = reloadTime() * SLAM_RELOAD
 end
@@ -160,10 +161,11 @@ function Staff.charging()
     return Staff.equipped() and player.staffHold ~= nil
 end
 
-function Staff.speedMult()
-    local hold = Staff.equipped() and player.staffHold
-    return hold and hold >= SLOW_AFTER and MOVE_MULT or 1
-end
+-- Less move speed while raising the staff; a quick click doesn't slow (see stats.lua)
+Stats.add("moveSpeed", "more", function(p)
+    local hold = p.weapon == "wand" and p.staffHold
+    return hold and hold >= SLOW_AFTER and MOVE_MULT - 1 or 0
+end)
 
 -- The frame and facing for the sheet: the slam, the staff being raised, or an orb thrown
 function Staff.sheetPose()

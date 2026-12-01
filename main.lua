@@ -2,6 +2,8 @@
  
 anim8 = require 'libraries/anim8'
 local Skills = require 'skills'
+local Stats = require 'stats'
+local Buffs = require 'buffs'
 local Relics = require 'relics'
 local Progression = require 'progression'
 local Music = require 'music'
@@ -101,18 +103,27 @@ local function basePhysicalPower()
         + Dwarf.powerBonus()                                    -- Small Body, Big Heart
 end
 
--- Power stat * its own multiplier
+-- Physical ("attack") or magic power right now
 local function getPower(stat)
     if stat == "magic" then
-        local bonus = #player.soulTimers * C.SOUL_SIPHON_POWER    -- Soul Siphon
+        return player.magicPower
+            + #player.soulTimers * C.SOUL_SIPHON_POWER              -- Soul Siphon
             + Priest.powerBonus()                                   -- Transcendence
-        return (player.magicPower + bonus) * player.magicMult
     end
-    return basePhysicalPower() * player.attackMult
+    return basePhysicalPower()
 end
---What a given projectile's damage deals right now
-local function getProjectileDamage(kind)
-    return getPower(kind.stat) * kind.damagePct
+
+-- What one hit of an attack or skill deals before any modifier: its base damage plus its
+-- shares of physical and magic power. Increases come next (Skills.mods), then more and less
+-- multipliers and crits when it lands (damageEnemy). `spec` is an entry of C.DAMAGE;
+-- `base`, if given, replaces its base damage.
+local function getDamage(spec, base)
+    return (base or spec.base) + (spec.physical or 0) * getPower("attack") + (spec.magic or 0) * getPower("magic")
+end
+
+-- What a projectile deals right now
+local function getProjectileDamage(b)
+    return getDamage(C.PROJECTILES[b.kind].damage) * b.damageMult
 end
  
 -- Helper function to find the distance between two points
@@ -152,19 +163,20 @@ local function updateLeech(dt)
     player.hp = math.min(player.maxHp, player.hp + total)
 end
 
--- `raw` deals exactly `amount`: no multipliers or crits, and it charges no Final Smash
+-- `amount` already has the hit's increases (Skills.mods). Here come the more and less
+-- multipliers, the enemy's own modifiers to damage taken, and crits.
+-- `raw` deals exactly `amount`: no modifiers or crits, and it charges no Final Smash
 -- (fromX, fromY) is where the blow came from, the hero if not given: the sparks fly
 -- out of the far side
 local function damageEnemy(index, amount, stat, raw, fromX, fromY)
     local e = enemies[index]
     if not raw then
-        amount = amount * Levels.damageMult(player.status)     -- weaker while burning or shocked
-        amount = amount * Warrior.damageMult(e)                 -- Executioner and Rage
-        amount = amount * (1 + Golems.damageBonus())            -- Fire Golem
-        amount = amount * Priest.damageTakenMult(e)             -- Repentance in Divinity
-        amount = amount * Foes.damageTakenMult(e)               -- a Mecha Mage's plating
+        amount = amount * Stats.more("damage", player)          -- Rage, Last Stand, burning, shocked...
+        amount = amount * Warrior.moreAgainst(e)                -- Executioner
+        amount = amount * Stats.incMult(Priest.increasedDamageTaken(e))    -- Repentance
+        amount = amount * Foes.damageTakenMult(e)               -- a Mecha Mage's plating (less)
     end
-    -- critical strike: a chance for extra damage (chance past 100% does nothing)
+    -- critical strike: a chance for more damage (chance past 100% does nothing)
     local crit = not raw and math.random() < player.critChance + Golems.critBonus()   -- Gold Golem
     if crit then
         amount = amount * (1 + (Skills.find(player, "precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS))
@@ -231,16 +243,51 @@ local function updateDamageNumbers(dt)
     end
 end
  
+-- Modifiers kept here, beside the effects that drive them (see stats.lua)
+Stats.add("damageReduction", "increased", function(p) return p.cloakActive and C.CLOAK_REDUCTION or 0 end)
+Stats.add("damageReduction", "increased", function(p) return p.portalBuffTimer > 0 and C.PORTAL_REDUCTION or 0 end)
+Stats.add("damageReduction", "increased", function(p) return p.relicBonus.damageReduction end)      -- Bastion Idol
+Stats.add("damage", "increased", function(p) return Skills.on(p, "soul_siphon") and C.SOUL_SIPHON_DAMAGE or 0 end)
+Stats.add("damage", "more", function(p) return Skills.on(p, "pulse_cannon") and -C.PULSE_CANNON_LESS or 0 end)
+Stats.add("damage", "more", function(p) return Skills.find(p, "extra_arms") and -C.PULSE_CANNON_LESS or 0 end)
+
+-- The buffs kept here, on the status bar (see buffs.lua)
+Buffs.add(function(p)
+    local list = {}
+    local function pct(x) return math.floor(x * 100 + 0.5) .. "%" end
+    if p.cloakActive then
+        table.insert(list, { name = "Celestial Cloak", icon = "aegis", color = C.CLOAK_TINT,
+            text = pct(C.CLOAK_REDUCTION) .. " damage reduction, and nearby enemies burn. Fades soon after you are hit." })
+    end
+    if p.portalBuffTimer > 0 then
+        table.insert(list, { name = "Portal Jump", icon = "aegis", color = { 0.7, 0.4, 1 }, time = p.portalBuffTimer,
+                             text = pct(C.PORTAL_REDUCTION) .. " damage reduction after teleporting." })
+    end
+    if #p.soulTimers > 0 then
+        local longest = 0
+        for _, t in ipairs(p.soulTimers) do longest = math.max(longest, t) end
+        table.insert(list, { name = "Soul Siphon", icon = "orb", color = { 0.75, 0.5, 1 }, count = #p.soulTimers,
+            time = longest, text = "+" .. #p.soulTimers * C.SOUL_SIPHON_POWER .. " magic power from recent kills." })
+    end
+    if p.smokeTimer > 0 then
+        table.insert(list, { name = "Smoke Bomb", icon = "rings", color = { 0.75, 0.75, 0.8 }, time = p.smokeTimer,
+                             text = "Untargetable: monsters hold their attacks and touching you does no harm." })
+    end
+    if (p.calm or 0) >= C.MANA_BARRIER_CALM and Skills.find(p, "mana_barrier") then
+        table.insert(list, { name = "Mana Barrier", icon = "manaregen", color = { 0.4, 0.75, 1 },
+                             text = "100% more mana regeneration, until you are hurt." })
+    end
+    return list
+end)
+
 -- Total damage reduction, including any temporary, capped at 95%
 local function getDamageReduction()
-    local r = player.damageReduction
-    if player.cloakActive then r = r + C.CLOAK_REDUCTION end
-    if player.portalBuffTimer > 0 then r = r + C.PORTAL_REDUCTION end
-    if player.warCryTimer > 0 then r = r + Warrior.WARCRY_REDUCTION end
-    r = r + Warrior.damageReduction()       -- Last Stand and Berserk
-    r = r + Priest.damageReduction()        -- Divinity and Holy Blessing
-    r = r + player.relicBonus.damageReduction
-    return math.min(0.95, r)
+    return Stats.damageReduction(player)
+end
+
+-- Every more and less multiplier to damage taken (War Cry, Last Stand)
+local function lessDamageTaken()
+    return Stats.more("damageTaken", player)
 end
  
 -- The share of a hit's damage that gets through armor: 100 armor halves it, 300 quarters it
@@ -316,7 +363,7 @@ local function updateBacklash()
     if (player.backlash or 0) < C.BACKLASH_CHARGE then return end
     player.backlash = player.backlash - C.BACKLASH_CHARGE
     local radius = C.BACKLASH_RADIUS
-    local damage = getPower("magic") * C.BACKLASH_DAMAGE_PCT
+    local damage = getDamage(C.DAMAGE.backlash) * Skills.damageMult(player, "backlash")
     -- backwards, since a kill removes the enemy
     for i = #enemies, 1, -1 do
         local e = enemies[i]
@@ -337,7 +384,7 @@ end
 -- so it grants no invulnerability and leaves the cloak alone.
 local function updateStatus(dt)
     for _, share in ipairs(Levels.update(player.status, dt, true)) do
-        local damage = math.max(1, player.maxHp * share * (1 - getDamageReduction()))
+        local damage = math.max(1, player.maxHp * share * (1 - getDamageReduction()) * lessDamageTaken())
         Brawler.chargeFromHurt(math.min(damage, player.hp))
         damage = loseHealth(damage)
         showPlayerDamage(damage)
@@ -355,18 +402,18 @@ end
 local function hurtPlayer(amount, level, attacker, source)
     if player.down then return end
     if player.invulnTimer > 0 or untargetable() then return end
-    if Sorcery.counter(amount) then return end      -- Stillwater Counter
     if Warrior.blocks() then        -- Iron Skin: no damage and no monster effect
         player.invulnTimer = C.PLAYER_INVULN_TIME
         return
     end
  
-    -- Repentance in Transcendence: the monster behind the hit, if known, deals less
+    -- Repentance: the monster behind the hit, if known, deals reduced damage
     local from = attacker or (source and (source.from or (source.enemy_hp and source)))
-    amount = amount * Priest.enemyDamageMult(from)
-    -- armor and percent reduction both scale the hit down (minimum 1)
+    amount = amount * Stats.incMult(Priest.increasedEnemyDamage(from))
+    -- armor and damage reduction scale the hit down, then increased damage taken (poisoned
+    -- or burning) and less damage taken (War Cry, Last Stand). At least 1.
     local damage = math.max(1, amount * armorMult() * (1 - getDamageReduction())
-        * Levels.takenMult(player.status))     -- harder while poisoned or burning
+        * Stats.incMult(Stats.increased("damageTaken", player)) * lessDamageTaken())
     Brawler.chargeFromHurt(math.min(damage, player.hp))
     damage = loseHealth(damage)
     source = attacker or source
@@ -419,7 +466,7 @@ local function addProjectile(kind, x, y, angle, speed, radius, damageMult, extra
         speed = speed,
         radius = radius,
         stat = proj.stat,
-        damagePct = proj.pct * damageMult,
+        damageMult = damageMult,
     }
     for k, v in pairs(extra or {}) do b[k] = v end
     b.owner = Heroes.current()      -- whose stats and skills it hits with
@@ -493,7 +540,7 @@ local function updateCloak(dt)
     player.cloakAuraTimer = player.cloakAuraTimer + dt
     if player.cloakAuraTimer >= 1 then
         player.cloakAuraTimer = player.cloakAuraTimer - 1
-        local damage = getPower("magic") * C.CLOAK_DAMAGE_PCT * mods.damage
+        local damage = getDamage(C.DAMAGE.celestial_cloak) * mods.damage
         for i = #enemies, 1, -1 do
             local e = enemies[i]
             if getDistance(player.x, player.y, e.x, e.y) < C.CLOAK_RADIUS * mods.area then
@@ -539,7 +586,7 @@ local function updateOrbit(dt)
  
     player.orbitAngle = player.orbitAngle + C.ORBIT_SPEED * player.castSpeed * dt
  
-    local damage = getPower("magic") * C.ORBIT_DAMAGE_PCT * mods.damage
+    local damage = getDamage(C.DAMAGE.arcane_orbit) * mods.damage
     for i, orb in ipairs(getOrbPositions()) do
         -- weak keys, so dead enemies don't pile up in the table
         local hits = player.orbitHits[i] or setmetatable({}, { __mode = "k" })
@@ -574,7 +621,7 @@ local function updateImmolate(dt)
     if player.immolateTimer < 1 then return end
     player.immolateTimer = player.immolateTimer - 1
  
-    local damage = (getPower("magic") * C.IMMOLATE_MAGIC_PCT + player.maxHp * C.IMMOLATE_HP_PCT)
+    local damage = (getDamage(C.DAMAGE.immolate) + player.maxHp * C.IMMOLATE_HP_PCT)
         * Skills.mods(player, "immolate").damage
     local radius = getImmolateRadius()
     for i = #enemies, 1, -1 do
@@ -591,7 +638,7 @@ end
 -- Strikes spaced evenly round the cursor, so the middle of them all is where you aimed
 local function castOrbitalStrike(aimX, aimY)
     local mods = Skills.mods(player, "orbital_strike")
-    local extra = math.floor(math.max(0, player.attackSpeed - 1) + 1e-6)
+    local extra = math.floor(math.max(0, Stats.attackSpeed(player) - 1) + 1e-6)
     local count = C.ORBITAL_STRIKE_COUNT + extra + mods.projectiles
     local radius = C.ORBITAL_RADIUS * mods.area
     -- with many strikes the ring widens, so they don't all pile onto one spot
@@ -615,7 +662,7 @@ local function updateStrikes(dt)
                 s.landed = true
                 s.blastTimer = C.ORBITAL_BLAST_TIME
                 World.cut(s.x, s.y, s.radius)
-                local damage = getPower("attack") * C.ORBITAL_DAMAGE_PCT * s.damageMult
+                local damage = getDamage(C.DAMAGE.orbital_strike) * s.damageMult
                 for e_idx = #enemies, 1, -1 do
                     local e = enemies[e_idx]
                     if getDistance(s.x, s.y, e.x, e.y) < s.radius + e.radius then
@@ -634,7 +681,7 @@ end
 local function portalBlast()
     local mods = Skills.mods(player, "portal_jump")
     local radius = C.PORTAL_RADIUS * mods.area
-    local damage = getPower("magic") * C.PORTAL_DAMAGE_PCT * mods.damage
+    local damage = getDamage(C.DAMAGE.portal_jump) * mods.damage
     World.cut(player.x, player.y, radius)
     for i = #enemies, 1, -1 do
         local e = enemies[i]
@@ -762,13 +809,13 @@ end
 -- What an arrow skill does where it hits, on top of the arrow's own damage
 local function arrowImpact(b)
     World.cut(b.x, b.y, b.blastRadius or 30)
-    local function damage(pct) return getPower("attack") * pct * b.blastDamageMult end
+    local function damage(spec) return getDamage(spec) * b.blastDamageMult end
     if b.kind == "explosive_arrow" then
-        arrowBurst(b.x, b.y, b.blastRadius, damage(C.EXPLOSIVE_ARROW_DAMAGE_PCT), { 1, 0.55, 0.2 })
+        arrowBurst(b.x, b.y, b.blastRadius, damage(C.DAMAGE.explosive_arrow_burst), { 1, 0.55, 0.2 })
         Sfx.play("explosion", 1.15)
     elseif b.kind == "fire_arrow" then
-        arrowBurst(b.x, b.y, b.blastRadius, damage(C.FIRE_ARROW_BURST_PCT), { 1, 0.3, 0.05 })
-        local burn = damage(C.FIRE_ARROW_BURN_PCT)
+        arrowBurst(b.x, b.y, b.blastRadius, damage(C.DAMAGE.fire_arrow_burst), { 1, 0.3, 0.05 })
+        local burn = damage(C.DAMAGE.fire_arrow_burn)
         for _, e in ipairs(enemies) do
             if getDistance(b.x, b.y, e.x, e.y) < b.blastRadius + e.radius then ignite(e, burn) end
         end
@@ -776,7 +823,7 @@ local function arrowImpact(b)
                                      timer = C.FIRE_RING_TIME, burn = burn })
         Sfx.play("explosion", 1.5)
     elseif b.kind == "ice_arrow" then
-        arrowBurst(b.x, b.y, b.blastRadius, damage(C.ICE_ARROW_BURST_PCT), { 0.65, 0.9, 1 })
+        arrowBurst(b.x, b.y, b.blastRadius, damage(C.DAMAGE.ice_arrow_burst), { 0.65, 0.9, 1 })
         table.insert(arrowPatches, { x = b.x, y = b.y, radius = b.blastRadius, timer = C.ICE_PATCH_TIME })
         Sfx.play("explosion", 1.9)
     end
@@ -938,8 +985,7 @@ local function cooldownTime(id)
     -- the Wizard pays mana for actives, so only a short cooldown stops spamming them
     local activeMult = def.type == "active" and C.ACTIVE_COOLDOWN_MULT or 1
     if Skills.paysMana(player, id) and not def.ownCooldown then return C.WIZARD_SPELL_COOLDOWN * activeMult / player.castSpeed end
-    local speed = player[def.speedStat or "castSpeed"]
-    if def.speedStat == "attackSpeed" then speed = speed + Warrior.carnageAttackSpeed() end
+    local speed = def.speedStat == "attackSpeed" and Stats.attackSpeed(player) or player.castSpeed
     return def.cooldown * Skills.mods(player, id).cooldown * Skills.classCooldownMult(player) * activeMult / speed
 end
  
@@ -1011,13 +1057,19 @@ function sim.slotHeld(slot)
     return slot <= 2 and love.mouse.isDown(slot)
 end
 
--- Serenity Siphon lasts only while its button is held, and a freeze breaks it
-local function checkSiphon()
-    if not Sorcery.siphoning() then return end
+-- True while the button of this active skill is held, and the player isn't frozen
+local function holding(id)
     for _, s in ipairs(activeSkills()) do
-        if s.id == "serenity_siphon" and Controls.down("slot" .. s.slot) and not Levels.frozen(player.status) then return end
+        if s.id == id and Controls.down("slot" .. s.slot) and not Levels.frozen(player.status) then return true end
     end
-    Sorcery.stopSiphon()
+    return false
+end
+
+-- Serenity Siphon lasts only while its button is held, and a freeze breaks it. Letting go of
+-- Stillwater Counter (or a freeze) releases its wave.
+local function checkSiphon()
+    if Sorcery.siphoning() and not holding("serenity_siphon") then Sorcery.stopSiphon() end
+    if Sorcery.holdingStill() and not holding("stillwater_counter") then Sorcery.releaseStillwater() end
 end
 
 -- Which button each active skill is on, as one number: a digit for each, in the
@@ -1093,11 +1145,6 @@ local function roundTo(x, decimals)
     return math.floor(x * m + 0.5) / m
 end
  
--- Raises both multipliers (for upgrades that boost all damage)
-local function addDamageMult(amount)
-    player.attackMult = roundTo(player.attackMult + amount, 3)
-    player.magicMult = roundTo(player.magicMult + amount, 3)
-end
  
 -- Adds to attack or magic power.
 local function addPower(stat, amount)
@@ -1129,7 +1176,7 @@ local upgradePool = {
       text = "Your wounds begin to close on their own.",
       apply = function(v) player.regen = roundTo(player.regen + v, 1) end },
     { id = "fire_rate", base = 15, decimals = 0,   -- percent
-      label = function(v) return "Firing rate - +" .. fmt(v) .. "% attack speed" end,
+      label = function(v) return "Firing rate - +" .. fmt(v) .. "% increased attack speed" end,
       text = "Your staff hums with eager energy.",
       when = function() return not player.class.fixedAttackSpeed end,     -- not the Dwarf
       apply = function(v) player.attackSpeed = roundTo(player.attackSpeed + v / 100, 2) end },
@@ -1153,9 +1200,9 @@ local upgradePool = {
         addPower("magic", v)
     end },
     { id = "speed", base = 15, decimals = 0,       -- percent
-      label = function(v) return "Fleet of Foot - +" .. fmt(v) .. "% move speed" end,
+      label = function(v) return "Fleet of Foot - +" .. fmt(v) .. "% increased move speed" end,
       text = "The ground slips away beneath your boots.",
-      apply = function(v) player.speed = player.speed + v / 100 * C.BASE_SPEED end },
+      apply = function(v) player.increasedMoveSpeed = roundTo(player.increasedMoveSpeed + v / 100, 2) end },
     { id = "max_mana", base = 20, decimals = 0,
       when = function() return Skills.usesMana(player) end,
       label = function(v) return "Deep Reserves - +" .. fmt(v) .. " max mana" end,
@@ -1176,9 +1223,9 @@ local upgradePool = {
       apply = function(v) player.critChance = roundTo(player.critChance + v / 100, 2) end },
     --rare 3% chance upgrades
       { id = "damage_mult", base = 7, rare = 0.03,
-      label = function(v) return "Overwhelming Force - +" .. fmt(v) .. "% damage multiplier" end,
+      label = function(v) return "Overwhelming Force - +" .. fmt(v) .. "% increased damage" end,
       text = "Every strike lands harder than it should.",
-      apply = function(v) addDamageMult(v / 100) end },
+      apply = function(v) player.increasedDamage.all = roundTo(player.increasedDamage.all + v / 100, 3) end },
     { id = "damage_reduction", base = 7, rare = 0.03,
       label = function(v) return "Aegis - +" .. fmt(v) .. "% damage reduction" end,
       text = "Blows seem to glance off you.",
@@ -1193,7 +1240,7 @@ local upgradePool = {
           end
           return false
       end,
-      label = function(v) return "Arcane Tempo - +" .. fmt(v) .. "% cast speed" end,
+      label = function(v) return "Arcane Tempo - +" .. fmt(v) .. "% increased cast speed" end,
       text = "Your spells come faster than thought.",
       apply = function(v) player.castSpeed = roundTo(player.castSpeed + v / 100, 2) end },
 }
@@ -1201,21 +1248,17 @@ local upgradePool = {
 -- Effects that run once, when a skill is learned. `order` is how many skills the player now has.
 local skillEffects = {
     pulse_cannon = function()
-        addDamageMult(-0.25)
-        player.weapon = "gun" -- basic attack becomes bullets
+        player.weapon = "gun" -- basic attack becomes bullets (its 25% less damage is in Stats)
     end,
     titanium_bio = function(order)
-        -- +30% damage reduction, capped at 95%
-        player.damageReduction = math.min(0.95, roundTo(player.damageReduction + 0.30, 3))
-        -- +50 max HP
-        player.maxHp = player.maxHp + 50
-        player.hp = math.min(player.maxHp, player.hp + 50)
-        -- Attack power scales with when the upgrade was picked
-        addPower("attack", 10 * order)
+        player.damageReduction = math.min(0.95, roundTo(player.damageReduction + C.TITANIUM_REDUCTION, 3))
+        player.maxHp = player.maxHp + C.TITANIUM_HP
+        player.hp = math.min(player.maxHp, player.hp + C.TITANIUM_HP)
+        addPower("attack", C.TITANIUM_POWER)
     end,
     overclocked_servos = function()
-        player.attackSpeed = player.attackSpeed + 1.0            -- +100% attack speed
-        player.speed = player.speed + C.BASE_SPEED                 -- +100% movement speed
+        player.attackSpeed = player.attackSpeed + 1.0                    -- 100% increased attack speed
+        player.increasedMoveSpeed = player.increasedMoveSpeed + 1.0      -- and move speed
     end,
     mana_siphon = function()
         player.maxMana = player.maxMana + C.MANA_SIPHON_MAX_MANA
@@ -1225,9 +1268,6 @@ local skillEffects = {
         player.hasOrbit = true
         player.orbitAngle = 0
         player.orbitHits = {}
-    end,
-    extra_arms = function()
-        addDamageMult(-0.25)
     end,
     reinforced_bullets = function()
         player.armorPowerPct = math.max(player.armorPowerPct, C.ARMOR_POWER_PCT)
@@ -1239,8 +1279,7 @@ local skillEffects = {
         player.hp = math.min(player.maxHp, player.hp + 25)
     end,
     soul_siphon = function()
-        player.regen = 0
-        addDamageMult(C.SOUL_SIPHON_DAMAGE_MULT)
+        player.regen = 0        -- its increased damage is in Stats
     end,
     bloodthirst = function()
         player.killHeal = 2
@@ -1266,13 +1305,13 @@ local skillEffects = {
 local statAugments = {
     mana_siphon = function() player.maxMana = player.maxMana + 10 end,
     titanium_bio = function()
-        player.damageReduction = math.min(0.95, roundTo(player.damageReduction + 0.05, 3))
-        player.maxHp = player.maxHp + 20
-        player.hp = math.min(player.maxHp, player.hp + 20)
+        player.damageReduction = math.min(0.95, roundTo(player.damageReduction + C.TITANIUM_AUGMENT_REDUCTION, 3))
+        player.maxHp = player.maxHp + C.TITANIUM_AUGMENT_HP
+        player.hp = math.min(player.maxHp, player.hp + C.TITANIUM_AUGMENT_HP)
     end,
     overclocked_servos = function()
         player.attackSpeed = roundTo(player.attackSpeed + 0.20, 2)
-        player.speed = player.speed + C.BASE_SPEED * 0.20
+        player.increasedMoveSpeed = roundTo(player.increasedMoveSpeed + 0.20, 2)
     end,
     reinforced_bullets = function() player.defense = player.defense + 30 end,
     bloodthirst = function() player.killHeal = player.killHeal + 1 end,
@@ -1303,12 +1342,6 @@ local function learnSkill(id, starting)
     local class = player.class
     -- The class decides the look; the Wizard trades the stick for a staff with a first skill
     if order == 1 and class.skilledSprite then player.spriteKey = class.skilledSprite end
-    -- Every skill also grants 5% to its pool's multiplier
-    if (class.pool or def.pool) == "Cybernetic" then
-        player.attackMult = roundTo(player.attackMult + 0.05, 3)
-    else
-        player.magicMult = roundTo(player.magicMult + 0.05, 3)
-    end
     if skillEffects[id] then skillEffects[id](order) end
 
     -- a mastery remembers what it changed, so the shop can take it back (see unlearnMastery)
@@ -2940,18 +2973,18 @@ function love.load(args)
  
     narrator:init()
     sim.knock = require 'knock'
-    Warrior.setup({ damageEnemy = damageEnemy, getPower = getPower })
-    Dwarf.setup({ damageEnemy = damageEnemy, getPower = getPower })
-    Brawler.setup({ damageEnemy = damageEnemy, getPower = getPower })
-    Bow.setup({ damageEnemy = damageEnemy, getPower = getPower })
-    Staff.setup({ damageEnemy = damageEnemy, getPower = getPower,
-                  reloadTime = function() return C.BASE_SHOOT_RATE / (player.attackSpeed + Golems.attackSpeedBonus()) end })
-    Cyber.setup({ damageEnemy = damageEnemy, getPower = getPower, mark = Gun.mark, lob = Gun.lobTurret })
-    Sorcery.setup({ damageEnemy = damageEnemy, getPower = getPower })
-    Gun.setup({ damageEnemy = damageEnemy, getPower = getPower, shoot = gunShot })
+    Warrior.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
+    Dwarf.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
+    Brawler.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
+    Bow.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
+    Staff.setup({ damageEnemy = damageEnemy, getDamage = getDamage,
+                  reloadTime = function() return C.BASE_SHOOT_RATE / Stats.attackSpeed(player) end })
+    Cyber.setup({ damageEnemy = damageEnemy, getDamage = getDamage, mark = Gun.mark, lob = Gun.lobTurret })
+    Sorcery.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
+    Gun.setup({ damageEnemy = damageEnemy, getDamage = getDamage, shoot = gunShot })
     Enemies.setup({ hurtPlayer = hurtPlayer, getDistance = getDistance })
-    Golems.setup({ damageEnemy = damageEnemy, getDistance = getDistance, getPower = getPower })
-    Priest.setup({ damageEnemy = damageEnemy, getPower = getPower })
+    Golems.setup({ damageEnemy = damageEnemy, getDistance = getDistance, getPower = getPower, getDamage = getDamage })
+    Priest.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
     World.localHero = function() return sim.coop and sim.coop.localIndex or 1 end
     World.heroWeight = function()
         return math.max(1, math.max(getPower("attack"), getPower("magic")) / C.THORN_TOUGHNESS_POWER)
@@ -3096,12 +3129,13 @@ function sim.newPlayer()
         maxMana = 100,              -- set by the class
         manaRegen = 5,              -- mana per second; set by the class
         defense = 0,                -- armor: hits deal 100 / (100 + armor) of their damage
-        attackPower = 10,            -- flat attack added from upgrades
-        magicPower = 10,             -- flat magic added from upgrades
-        attackMult = 1.0,  -- 1.0 = 100%; scales attack power (bullets)
-        magicMult = 1.0,   -- 1.0 = 100%; scales magic power (fireballs, cloak) and magic power
+        attackPower = 0,             -- physical power from upgrades, added to physical hits' base damage
+        magicPower = 0,              -- magic power from upgrades, added to magic hits' base damage
+        -- increased damage from boons ("all") and relics (by tag); see Skills.increasedDamage
+        increasedDamage = { all = 0, magic = 0, physical = 0, projectile = 0, melee = 0, ranged = 0 },
+        increasedMoveSpeed = 0,     -- from boons, relics and Overclocked Servos (see Stats.moveSpeed)
         damageReduction = 0,        -- 0 = 0% damage reduction
-        attackSpeed = 1.0,          -- 1.0 = 100% attack speed
+        attackSpeed = 1.0,          -- 1 plus increased attack speed from boons and relics (see Stats.attackSpeed)
         castSpeed = 1.0,             -- 1.0 = 100% cast speed; 2.0 casts spells twice as often
  
         hitFlashTimer = 0,          -- Time left for hit flash effect
@@ -3451,7 +3485,7 @@ local function walkDuringEntrance(dt)
     if Controls.down("right") then moveX = moveX + 1 end
     local length = math.sqrt(moveX^2 + moveY^2)
     if length > 0 then moveX, moveY = moveX / length, moveY / length end
-    local speed = Levels.moveSpeed(player.status, player.speed) * (1 + Golems.moveSpeedBonus())
+    local speed = Levels.moveSpeed(player.status, Stats.moveSpeed(player))
     local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, speed, dt)
     player.x, player.y = World.clamp(player.x + velocityX * dt, player.y + velocityY * dt, player.radius)
 
@@ -3482,7 +3516,7 @@ function sim.updateSkillEffects(dt)
     updateStatus(dt)
     updateCharges(dt)
     updateBacklash()
-    Skills.update(player, dt, Sorcery.siphoning() and not Skills.find(player, "tranquil_draw"))
+    Skills.update(player, dt)
     updateCloak(dt)
     updateImmolate(dt)
     updateOrbit(dt)
@@ -3558,9 +3592,7 @@ function sim.heroMove(dt)
  
     -- 0 while frozen, a crawl while slowed afterwards
     -- the map can slow the walk (quicksand) or make it slide (ice)
-    local moveSpeed = Levels.moveSpeed(player.status, player.speed) * Warrior.speedMult() * Bow.speedMult() * Staff.speedMult()
-        * (1 + Golems.moveSpeedBonus())        -- Wind Golem
-        * (1 + Priest.moveSpeedBonus())        -- Sanctity
+    local moveSpeed = Levels.moveSpeed(player.status, Stats.moveSpeed(player))
     local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed, dt)
     -- rooted while Final Smash builds, or holding Stillwater Counter; the Dwarf's leap
     -- carries him itself
@@ -3660,7 +3692,7 @@ function sim.heroAttacks(dt)
  
     -- Automatic shots toward the mouse
     shootTimer = shootTimer + dt
-    local interval = C.BASE_SHOOT_RATE / (player.attackSpeed + Golems.attackSpeedBonus())   -- Wind Golem
+    local interval = C.BASE_SHOOT_RATE / Stats.attackSpeed(player)
     Bow.update(dt, looseArrows)            -- the bow looses its own arrows, on clicks
     Staff.update(dt, sim.throwOrb, Sorcery.rooted())    -- ...and the Wizard's staff
     Gun.update(dt, mouseX, mouseY)         -- ...and so do the Gunslinger's weapons
@@ -3996,7 +4028,7 @@ function sim.stepGame(dt, frames)
                             b.bounces = b.bounces or 0
                             local mods = Skills.mods(player, "ricochet")
                             local basicDamage = Skills.mods(player, "basic").damage
-                            b.firstDamagePct = b.firstDamagePct or b.damagePct
+                            b.firstDamageMult = b.firstDamageMult or b.damageMult
  
                             if b.bounces < C.RICOCHET_BOUNCES + mods.projectiles then
                                 local target = findRicochetTarget(b)
@@ -4004,7 +4036,7 @@ function sim.stepGame(dt, frames)
                                     local a = math.atan2(target.y - b.y, target.x - b.x)
                                     b.dx, b.dy, b.angle = math.cos(a), math.sin(a), a
                                     b.bounces = b.bounces + 1
-                                    b.damagePct = b.firstDamagePct * C.RICOCHET_DAMAGE_MULT * mods.damage / basicDamage
+                                    b.damageMult = b.firstDamageMult * C.RICOCHET_DAMAGE_MULT * mods.damage / basicDamage
                                     hit = false   -- keep the bullet alive
                                 end
                             end
@@ -4170,7 +4202,7 @@ local function drawTutorial()
     entry("Health", "You lose when it reaches 0. The shop sells healing.")
     entry("Armor", "Flat damage removed from every hit, after damage reduction. Hits always deal at least 1.")
     entry("Damage reduction", "Percent of incoming damage ignored, up to 95%.")
-    entry("Physical and magic power", "The base damage of physical and magic attacks. Multipliers add a percent bonus.")
+    entry("Physical and magic power", "Every attack has its own base damage, plus a share of physical or magic power. You start with none.")
     entry("Attack and cast speed", "How often you shoot or swing, and how fast your spells recharge.")
  
     love.graphics.setColor(1, 1, 1, 0.8)
@@ -4492,13 +4524,15 @@ function drawPauseMenu()
     end
 
     local function pct(x) return fmt(x * 100) .. "%" end
+    -- "+15%" for an increase, "-10%" for a reduction
+    local function signedPct(x) return (x >= 0 and "+" or "") .. pct(x) end
  
     local stats = {
         "Health: " .. math.floor(math.max(0, player.hp)) .. " / " .. fmt(player.maxHp),
         string.format("Health regen: %.1f HP/s", player.regen),
         "Mana: " .. math.floor(player.mana) .. " / " .. fmt(player.maxMana),
         string.format("Mana regen: %.1f per second", player.manaRegen),
-        "Speed: " .. pct(player.speed / C.BASE_SPEED * (1 + Golems.moveSpeedBonus()) * (1 + Priest.moveSpeedBonus())),
+        "Speed: " .. pct(Stats.moveSpeed(player) / C.BASE_SPEED),
         "",
         "Defense",
         "    Armor: " .. fmt(player.defense + Golems.armorBonus()) .. " (hits deal " .. pct(armorMult()) .. ")",
@@ -4509,14 +4543,21 @@ function drawPauseMenu()
         "Damage",
         "    Physical power: " .. fmt(basePhysicalPower()),
         "    Magic power: " .. fmt(player.magicPower + #player.soulTimers * C.SOUL_SIPHON_POWER),
-        "    Physical multiplier: " .. pct(player.attackMult),
-        "    Magic multiplier: " .. pct(player.magicMult),
         player.class.fixedAttackSpeed and "    Attack speed: never changes"
-            or "    Attack speed: " .. pct(player.attackSpeed + Warrior.carnageAttackSpeed() + Golems.attackSpeedBonus()),
+            or "    Attack speed: " .. pct(Stats.attackSpeed(player)),
         "    Crit chance: " .. pct(math.min(1, player.critChance + Golems.critBonus()))
             .. " (+" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " damage)",
         "    Cast speed: " .. pct(player.castSpeed),
         "",
+        "Increased damage",
+        "    All: " .. signedPct(Skills.increasedDamage(player, nil)),
+        "    Magic: " .. signedPct(player.increasedDamage.magic),
+        "    Physical: " .. signedPct(player.increasedDamage.physical),
+        "    Projectile: " .. signedPct(player.increasedDamage.projectile),
+        "    Melee: " .. signedPct(player.increasedDamage.melee),
+        "    Ranged: " .. signedPct(player.increasedDamage.ranged),
+        "",
+        "Kills: " .. score,
         "Scrap: " .. player.gold,
         "",
         "Relic bonuses",
@@ -4528,6 +4569,14 @@ function drawPauseMenu()
         table.insert(stats, at, "")
         table.insert(stats, at + 1, "Golem buffs")
         for i, line in ipairs(buffs) do table.insert(stats, at + 1 + i, "    " .. line) end
+    end
+    -- the Priest's auras that are up, there too
+    local auras = Priest.describeAuras()
+    if #auras > 0 then
+        local at = #stats - 1
+        table.insert(stats, at, "")
+        table.insert(stats, at + 1, "Aura buffs")
+        for i, line in ipairs(auras) do table.insert(stats, at + 1 + i, "    " .. line) end
     end
     if not Skills.usesMana(player) then
         for i = #stats, 1, -1 do
@@ -4543,11 +4592,8 @@ function drawPauseMenu()
     local function relicLine(value, text)
         if value > 0.0001 then table.insert(stats, "    " .. text) end
     end
-    for _, tag in ipairs({ "all", "magic", "physical", "projectile", "melee", "ranged" }) do
-        relicLine(bonus.damage[tag], "+" .. pct(bonus.damage[tag]) .. " " .. tag .. " damage")
-    end
     relicLine(bonus.area, "+" .. pct(bonus.area) .. " increased area of effect")
-    relicLine(1 - bonus.cooldown, pct(1 - bonus.cooldown) .. " shorter cooldowns")
+    relicLine(bonus.cooldown, pct(bonus.cooldown) .. " reduced cooldowns")
     relicLine(bonus.projectiles, "+" .. bonus.projectiles .. " projectile")
  
     local spacing = math.min(18, (boxH - 55 - 24) / #stats)     -- clear of the footer however long
@@ -5198,17 +5244,9 @@ local function drawScreen()
             art:getWidth() / 2, art:getHeight() / 2)
     end
     if Heroes.count() > 1 then sim.drawPartnerBar() end
-    love.graphics.setFont(hudFont)
-    hudText("Kills: " .. score, 10, "left")
-    local golemRows = Golems.drawHud(defaultFont, 10, 44)    -- each golem's health, under the kills
-    love.graphics.setFont(statusFont)
-    for i, entry in ipairs(Levels.describe(player.status)) do
-        local y = 42 + golemRows + (golemRows > 0 and 6 or 0) + (i - 1) * 22
-        love.graphics.setColor(0, 0, 0, 0.75)
-        love.graphics.rectangle("fill", 6, y, statusFont:getWidth(entry.text) + 10, statusFont:getHeight(), 4, 4)
-        love.graphics.setColor(entry.color)
-        love.graphics.print(entry.text, 11, y)
-    end
+    -- the status bar: buffs, then debuffs; each golem's health under it
+    local barHeight = Buffs.draw(player, 10, 10, defaultFont)
+    Golems.drawHud(defaultFont, 14, 10 + barHeight + (barHeight > 0 and 2 or 4))
     love.graphics.setFont(hudFont)
     if round > 0 then
         hudText("Round " .. round, 10, "right")
@@ -5278,6 +5316,8 @@ local function drawScreen()
     if love.update == love.gameplay or love.update == love.paused then
         drawSkillBar()
     end
+    -- what the status bar icon under the mouse does
+    if love.update == love.gameplay then Buffs.drawTooltip(defaultFont, screenWidth, screenHeight) end
  
     if love.update == love.shop then Shop.draw(player.gold) end
 

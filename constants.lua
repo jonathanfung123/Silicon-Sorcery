@@ -46,13 +46,13 @@ C.GUN_REPEAT_AFTER = 0.2        -- holding this long starts firing again and aga
 C.GUN_REST_REFILL = 1.2         -- a magazine refills after this long unused
 C.GUN_SWAP_TIME = 0.25
 C.GUN_CLOSE_AIM = 40            -- with the cursor this near, shots aim from the body
-C.GUNSMITH_RELOAD = 0.75        -- reload time with Gunsmith
+C.GUNSMITH_RELOAD = 0.75        -- reload time with Gunsmith (25% reduced)
 -- Bullets mark what they hit, and a grenade detonates the marks, adding the
 -- launcher's perMark for each. The launcher's damage is set so that about two
 -- grenades kill an ordinary monster, or one if it is marked.
 C.MARK_MAX = 10
 C.MARK_TIME = 4                 -- seconds the marks last after the latest hit
-C.MARKSMAN_MARK_DAMAGE = 0.5    -- Marksman: more damage from detonated marks
+C.MARKSMAN_MARK_DAMAGE = 0.5    -- Marksman: increased damage from detonated marks
 C.MARKSMAN_KEEP_CHANCE = 0.3    -- ...chance a detonation leaves the marks in place
 C.SMOKE_BOMB_BELOW = 0.5        -- Smoke Bomb: share of max health that sets it off
 C.SMOKE_BOMB_TIME = 2           -- ...seconds untargetable
@@ -110,7 +110,6 @@ C.CARNAGE_POWER = 1                -- ...physical power per step
 -- Mana Detonation
 C.DETONATION_SAFE_TIME = 4          -- seconds nothing can hurt you
 C.DETONATION_RADIUS = 200
-C.DETONATION_PCT_PER_MANA = 0.08    -- x magic power, for each point of mana burned
 -- Serenity Siphon
 C.SIPHON_RANGE = 300                -- how far the first tethers can reach
 C.SIPHON_BREAK_RANGE = 380          -- ...and where they snap
@@ -120,17 +119,16 @@ C.SIPHON_TARGETS = 3
 C.SIPHON_DRAIN_INTERVAL = 0.1       -- seconds for each 1 mana drained while held
 C.SIPHON_HEAL_PCT = 1.0             -- share of the damage dealt that heals you
 C.SIPHON_TICK = 0.5                 -- seconds between damage ticks
-C.SIPHON_PCT = 0.4                  -- x magic power, each tick on each enemy
-C.TRANQUIL_DRAW_DAMAGE = 0.5        -- Tranquil Draw: share of the usual damage
+C.TRANQUIL_DRAW_DAMAGE = 0.5        -- Tranquil Draw: 50% less damage
 C.SIPHON_MANA = 8                   -- Tranquil Draw: mana per second from one enemy
 C.SIPHON_MANA_EXTRA = 3             -- ...and from each further one
 C.SIPHON_ATTACK_RATE = 0.5          -- tethered enemies attack this fast
 -- Stillwater Counter
-C.STILLWATER_TIME = 1.25
-C.STILLWATER_SAFE_TIME = 0.6        -- seconds nothing can hurt you after a counter
 C.STILLWATER_RADIUS = 160
-C.STILLWATER_DAMAGE_MULT = 4        -- x the blocked hit, before armor
-C.STILLWATER_BASE_POWER = 10        -- magic power at which that is exact; more scales it up
+C.STILLWATER_DRAIN_INTERVAL = 0.1   -- seconds for each 1 mana drained while held (10 a second)
+C.STILLWATER_LESS_TAKEN = 0.5       -- less damage taken while held
+C.HOLD_LESS_MANA_REGEN = 0.75       -- less mana regeneration while holding Stillwater Counter or Serenity Siphon
+C.STILLWATER_PER_MANA = 0.5         -- added to the release's base damage for each point of mana spent
 
 C.WIZARD_SPELL_COOLDOWN = 0.5     -- the Wizard's short cooldown on each active, divided by cast speed
 C.PORTAL_MANA_PCT = 0.10          -- Portal Jump for the Wizard: share of max mana per teleport
@@ -138,10 +136,9 @@ C.TRANQUILITY_SHARE = 0.5         -- Tranquility: share of damage taken from man
 -- Tranquility's two upgrades
 C.MANA_BARRIER_SHARE = 0.8        -- Mana Barrier: share taken from mana instead
 C.MANA_BARRIER_CALM = 3           -- seconds without harm before mana floods back
-C.MANA_BARRIER_REGEN = 2          -- x mana regen once it does
+C.MANA_BARRIER_REGEN = 2          -- x mana regen once it does (100% more)
 C.BACKLASH_CHARGE = 100           -- Backlash: mana lost to hits that sets off a shockwave
 C.BACKLASH_RADIUS = 170
-C.BACKLASH_DAMAGE_PCT = 4.0       -- x magic power
 -- The Wizard's skill masteries (sorcery.lua). Damage "x fireball" is one Giant Fireball hit.
 C.METEOR_FALL = 0.7             -- seconds from casting to landing
 C.METEOR_RADIUS = 100
@@ -150,7 +147,6 @@ C.METEOR_SPREAD = 110           -- between meteors cast together
 C.METEOR_BURN_RADIUS = 80
 C.METEOR_BURN_TIME = 4
 C.METEOR_BURN_TICK = 0.5
-C.METEOR_BURN_PCT = 0.6         -- x magic power, each tick
 C.CLUSTER_COUNT = 3
 C.CLUSTER_REACH = 95
 C.CLUSTER_FUSE = 0.4
@@ -165,7 +161,6 @@ C.CAST_LABELS = { "LMB / 1", "RMB / 2", "Q / 3", "R / 4", "F / 5" }
 C.GIANT_FIREBALL_SCALE = 2.5
 C.GIANT_FIREBALL_RADIUS = 40
 C.CLOAK_REDUCTION = 0.5          -- extra damage reduction while the cloak is active
-C.CLOAK_DAMAGE_PCT = 1.5        -- aura damage per second, as a fraction of magic power
 C.CLOAK_RADIUS = 90              -- how far the aura reaches (pixels)
 C.CLOAK_EXPIRE_DELAY = 1         -- seconds the cloak lasts after the player is hit
 C.CLOAK_TINT = { 0.6, 0.85, 1 }  -- light blue
@@ -174,34 +169,37 @@ C.ORBIT_RADIUS = 120            -- distance from the player (pixels)
 C.ORBIT_SPEED = 2              -- radians per second
 C.ORBIT_ORB_RADIUS = 24        -- hitbox size of each orb
 C.ORBIT_SPRITE_SCALE = 1.5    -- placeholder sprite scale
-C.ORBIT_DAMAGE_PCT = 2.0       -- 2x magic damage
 C.ORBIT_HIT_COOLDOWN = 0.5     -- seconds before the same orb can hit the same enemy again
 C.ORBITAL_STRIKE_COUNT = 3     -- strikes per cast
 C.ORBITAL_FALL_TIME = 1.0      -- seconds from cast to impact
 C.ORBITAL_RADIUS = 75          -- blast radius (pixels)
 C.ORBITAL_SPREAD = 0.9           -- how far each strike is from the cursor, as a share of its radius
-C.ORBITAL_DAMAGE_PCT = 3.0     -- 3x attack power
 C.ORBITAL_SPRITE_SCALE = 2     -- sprite scale
 C.ORBITAL_BLAST_TIME = 0.2     -- how long the blast flash stays on screen
 C.PORTAL_RADIUS = 100         -- blast radius at the landing spot
-C.PORTAL_DAMAGE_PCT = 1.5     -- 1.5x magic power
 C.PORTAL_REDUCTION = 0.2      -- extra damage reduction after teleporting
 C.PORTAL_BUFF_TIME = 1        -- seconds that reduction lasts
 C.PORTAL_BLAST_TIME = 0.25    -- how long the blast flash stays on screen
 C.IMMOLATE_RADIUS_BASE = 80        -- pixels at 0 max HP
 C.IMMOLATE_RADIUS_PER_HP = 0.3     -- extra pixels per point of max HP
 C.IMMOLATE_RADIUS_MAX = 260        -- the radius never grows past this
-C.IMMOLATE_MAGIC_PCT = 0.5         -- 0.5x magic power
-C.IMMOLATE_HP_PCT = 0.1            -- plus 10% of max HP
+C.IMMOLATE_HP_PCT = 0.1            -- its burn also adds 10% of max HP
 C.IMMOLATE_COLOR = { 1, 0.2, 0.15 }
-C.SOUL_SIPHON_DAMAGE_MULT = 0.25   -- +25% damage multiplier
+C.SOUL_SIPHON_DAMAGE = 0.25        -- increased damage
+C.PULSE_CANNON_LESS = 0.25         -- Pulse Cannon (and the shelved Extra Arms): less damage
+-- Titanium Bioskeleton
+C.TITANIUM_REDUCTION = 0.30        -- damage reduction
+C.TITANIUM_HP = 50
+C.TITANIUM_POWER = 25              -- physical power
+C.TITANIUM_AUGMENT_REDUCTION = 0.05 -- each augment
+C.TITANIUM_AUGMENT_HP = 20
 C.SOUL_SIPHON_HEAL = 3             -- HP restored per kill
 C.LEECH_INSTANCE_MAX_PCT = 0.10    -- one hit's leech can restore at most 10% of max HP
 C.LEECH_RATE_PCT = 0.02            -- each leech restores 2% of max HP a second
 C.LEECH_TOTAL_RATE_PCT = 0.20      -- all leech together: at most 20% of max HP a second
-C.CRIT_BONUS = 0.5                 -- extra damage on a critical strike
+C.CRIT_BONUS = 0.5                 -- more damage on a critical strike
 C.PRECISION_CRIT_CHANCE = 0.5      -- Precision (Ranger mastery)
-C.PRECISION_CRIT_BONUS = 0.75      -- critical strikes with Precision
+C.PRECISION_CRIT_BONUS = 0.75      -- ...with Precision instead
 C.VAMPIRISM_LIFESTEAL = 0.03       -- share of damage dealt leeched as health
 C.VAMPIRISM_AUGMENT = 0.01         -- more from each Vampirism augment
 C.SOUL_SIPHON_POWER = 1.5          -- magic power per kill
@@ -212,7 +210,7 @@ C.PIERCING_SPEED = 700
 C.PIERCING_RANGE = 150             -- "short distance" in pixels
 C.PIERCING_RADIUS = 8              -- hitbox
 C.RICOCHET_BOUNCES = 2             -- bounces per bullet
-C.RICOCHET_DAMAGE_MULT = 0.5       -- bounce hits deal 0.5x the bullet's damage
+C.RICOCHET_DAMAGE_MULT = 0.5       -- bounce hits deal 50% less damage
  
 -- Enemies
 -- Rounds
@@ -386,23 +384,102 @@ C.DAMAGE_NUMBER_RISE = 40      -- pixels per second it floats upward
 C.MAGIC_NUMBER_COLOR = { 0.4, 0.6, 1 }
 C.PHYSICAL_NUMBER_COLOR = { 1, 0.3, 0.3 }
  
--- Each projectile type: whcih power stat it scales with, and what % of player power it deals
-C.PROJECTILES = {
-    fireball = { stat = "magic", pct = 1.0 },
-    wizard_orb = { stat = "magic", pct = 1.0 },         -- the Wizard's staff (see staff.lua)
-    bullet   = { stat = "attack", pct = 1.0 },
- 
-    giant_fireball = { stat = "magic", pct = 2.0},
-    piercing_round = { stat = "attack", pct = 0.5 },
+-- How hard every attack and skill hits: a flat base damage, plus a share of physical power
+-- and/or magic power. Players start with 0 of both, so early on the base is all there is.
+-- That total is then scaled by the damage multiplier of its type and by every damage
+-- modifier (augments, relics, crits and the like). See getDamage in main.lua.
+-- "per hit" and "per tick" entries are dealt again and again.
+C.DAMAGE = {
+    -- Basic attacks
+    wand    = { base = 10, magic = 1.0 },       -- the Wizard's fireball
+    gun     = { base = 10, physical = 1.0 },    -- a bullet, before the gun's own multiplier (C.GUNS)
+    bow     = { base = 10, physical = 1.0 },    -- an arrow, before its charge (C.BOW_MULT)
+    focus   = { base = 10, magic = 1.0 },       -- the Golemancer's orb
+    scepter = { base = 5, magic = 0.5 },        -- each beam tick, twice a second
+    sword   = { base = 15, physical = 1.0 },
+    fists   = { base = 15, physical = 0.9 },    -- each punch; the combo's finishing hook deals 2.5x
+    hammer_sweep = { base = 12.5, physical = 1.0 },    -- the Dwarf's sweeps, two to a combo...
+    hammer_smash = { base = 25, physical = 2.0 },      -- ...then the leaping smash
+    brawler_dash = { base = 20, physical = 2.0 },
 
-    arrow = { stat = "attack", pct = 1.0 },             -- the Ranger's bow
-    orb = { stat = "magic", pct = 1.0 },                -- the Golemancer's focus
-    explosive_arrow = { stat = "attack", pct = 1.0 },   -- plus its explosion
-    ice_arrow = { stat = "attack", pct = 2.5 },
-    fire_arrow = { stat = "attack", pct = 3.0 },        -- plus the burn
+    -- Wizard
+    giant_fireball = { base = 25, magic = 2.0 },        -- the ring it bursts into is basic fireballs
+    meteor_burn = { base = 6, magic = 0.6 },            -- each tick
+    mana_detonation = { base = 0, magic = 0.08 },       -- for each point of mana burned
+    serenity_siphon = { base = 4, magic = 0.4 },        -- each tick on each enemy
+    stillwater_counter = { base = 10, magic = 1.5 },    -- plus STILLWATER_PER_MANA for each point of mana spent holding it
+    celestial_cloak = { base = 15, magic = 1.5 },       -- each second
+    arcane_orbit = { base = 20, magic = 2.0 },
+    portal_jump = { base = 15, magic = 1.5 },
+    immolate = { base = 5, magic = 0.5 },               -- each second, plus IMMOLATE_HP_PCT of max HP
+    backlash = { base = 40, magic = 4.0 },
+
+    -- Gunslinger
+    orbital_strike = { base = 30, physical = 3.0 },
+    rocket_barrage = { base = 20, physical = 2.0 },     -- each rocket
+    auto_turret = { base = 8, physical = 0.8 },         -- each shot
+    emp_blast = { base = 15, physical = 1.5 },
+    rail_laser = { base = 80, physical = 8.0 },
+    piercing_round = { base = 5, physical = 0.5 },      -- each round
+
+    -- Warrior
+    whirlwind = { base = 10, physical = 1.0 },          -- per hit
+    ground_slam = { base = 40, physical = 4.0 },
+    cleaving_wave = { base = 20, physical = 2.0 },
+
+    -- Brawler
+    piston_lunge = { base = 40, physical = 4.0 },
+    seismic_fist = { base = 30, physical = 3.0 },
+    shockwave_combo = { base = 15, physical = 1.5 },
+    reactive_plating = { base = 20, physical = 2.0 },
+
+    -- Ranger: an arrow skill's arrow, then what it does where it hits
+    explosive_arrow = { base = 10, physical = 1.0 },
+    explosive_arrow_burst = { base = 20, physical = 2.0 },
+    ice_arrow = { base = 25, physical = 2.5 },
+    ice_arrow_burst = { base = 15, physical = 1.5 },
+    fire_arrow = { base = 30, physical = 3.0 },
+    fire_arrow_burst = { base = 15, physical = 1.5 },
+    fire_arrow_burn = { base = 6, physical = 0.6 },     -- each second of burning
+    rain_of_arrows = { base = 8, physical = 0.8 },      -- per hit
+
+    -- Golemancer: her golems scale with her magic power, whichever damage type they deal
+    golem_melee = { base = 10, magic = 1.0 },           -- a Stone, Fire or Gold Golem's slam
+    golem_ranged = { base = 8, magic = 0.8 },           -- each bolt of a Water or Wind Golem
+    volatile_golems = { base = 15, magic = 1.5 },
+
+    -- Priest (heals and regen work the same way)
+    smite = { base = 40, magic = 4.0 },
+    summon_angel = { base = 3, magic = 0.6 },           -- each angel's beam tick, at the scepter's pace
+    cleanse = { base = 50, magic = 5.0 },               -- health restored
+    sanctity = { base = 5, magic = 0.5 },               -- health per second
+    repentance = { base = 5, magic = 0.5 },             -- damage per second in the Sanctity aura
+
+    -- Dwarf
+    fissure = { base = 80, physical = 4.0 },            -- the cone
+    fissure_cracks = { base = 10, physical = 0.5 },     -- each tick
+    earthquake = { base = 40, physical = 2.0 },         -- the first quake...
+    earthquake_growth = { base = 20, physical = 1.0 },  -- ...and how much harder each repeat hits
+}
+
+-- Each projectile type: which power stat it scales with (for its damage numbers), and its
+-- entry in C.DAMAGE
+C.PROJECTILES = {
+    fireball = { stat = "magic", damage = C.DAMAGE.wand },
+    wizard_orb = { stat = "magic", damage = C.DAMAGE.wand },        -- the Wizard's staff (see staff.lua)
+    bullet   = { stat = "attack", damage = C.DAMAGE.gun },
+
+    giant_fireball = { stat = "magic", damage = C.DAMAGE.giant_fireball },
+    piercing_round = { stat = "attack", damage = C.DAMAGE.piercing_round },
+
+    arrow = { stat = "attack", damage = C.DAMAGE.bow },                         -- the Ranger's bow
+    orb = { stat = "magic", damage = C.DAMAGE.focus },                          -- the Golemancer's focus
+    explosive_arrow = { stat = "attack", damage = C.DAMAGE.explosive_arrow },   -- plus its explosion
+    ice_arrow = { stat = "attack", damage = C.DAMAGE.ice_arrow },
+    fire_arrow = { stat = "attack", damage = C.DAMAGE.fire_arrow },             -- plus the burn
 }
 -- The Golemancer's golems (see golems.lua)
-C.GOLEM_BASE_HP = 120               -- plus GOLEM_HP_PER_POWER for each point of her magic power
+C.GOLEM_BASE_HP = 180               -- plus GOLEM_HP_PER_POWER for each point of her magic power
 C.GOLEM_HP_PER_POWER = 6
 C.GOLEM_RADIUS = 24
 C.GOLEM_SPEED = 220
@@ -414,8 +491,6 @@ C.GOLEM_TELEPORT_DIST = 700        -- farther than this and it simply appears be
 C.GOLEM_KEEP_AWAY = 120            -- ranged golems back away from enemies closer than this (edge to edge)
 C.GOLEM_AGGRO = 300                -- how far a golem looks for enemies to fight
 C.GOLEM_MELEE_REACH = 10           -- edge to edge
-C.GOLEM_MELEE_PCT = 1.0            -- a melee golem's hit, times its power
-C.GOLEM_RANGED_PCT = 0.8           -- a ranged golem's bolt, times its power
 C.GOLEM_RANGED_RANGE = 280
 C.GOLEM_BOLT_SPEED = 450
 C.GOLEM_BOLT_RADIUS = 5
@@ -423,31 +498,30 @@ C.GOLEM_SWING_TIME = 0.2
 C.TURRET_LURE_RANGE = 260          -- monsters this close to the turret, and closer to it than to you, go for it
 C.TURRET_HP_PCT = 0.6              -- the Auto Turret's health, as a share of the player's max
 -- The turret masteries
-C.TURRET_UPGRADE_HP = 1.5          -- x the turret's health
+C.TURRET_UPGRADE_HP = 0.5          -- increased turret health
 C.TURRET_UPGRADE_INTERVAL = 0.3    -- seconds between its shots, from 0.4
 C.GRENADE_TURRET_INTERVAL = 2.5    -- seconds between its grenades
 C.GRENADE_TURRET_TOUGH_MARKS = 5   -- it lets this many build on a tank or boss first
 C.GOLEM_INVULN_TIME = 0.3          -- after an enemy's hit
-C.EMPOWERED_CORES_DAMAGE = 0.25    -- Empowered Cores: more golem damage
+C.EMPOWERED_CORES_DAMAGE = 0.25    -- Empowered Cores: increased golem damage
 C.GOLEM_MAX = 4                    -- golems out at once, of any kinds
 C.GOLEM_MELEE_AREA = 45            -- a melee golem's slam, around its target
 C.GOLD_GOLEM_AREA = 0.20           -- more area of effect while a Gold Golem lives
 C.GOLD_GOLEM_CRIT = 0.10           -- and crit chance
 C.GOLEM_BAR_W = 40                 -- the health bar under each golem
 C.GOLEM_BAR_H = 5
-C.GOLEM_HUD_BAR_W = 90             -- and its copy on the HUD, under Kills
+C.GOLEM_HUD_BAR_W = 90             -- and its copy on the HUD, under the status bar
 C.GOLEM_HUD_BAR_H = 8
 C.MELEE_GOLEM_ARMOR = 50           -- Stone and Fire Golems' own armor
 C.VOLATILE_CHANCE = 0.25           -- Volatile Golems: chance a golem's kill bursts
 C.VOLATILE_RADIUS = 80
-C.VOLATILE_DAMAGE_PCT = 1.5        -- times her magic power, to each enemy in the burst
 C.STONE_GOLEM_ARMOR = 50           -- to every ally while it lives
-C.FIRE_GOLEM_DAMAGE = 0.25         -- more magic and physical damage
+C.FIRE_GOLEM_DAMAGE = 0.25         -- increased damage, for her and her golems
 C.WATER_GOLEM_REGEN_PCT = 0.02     -- of each ally's max HP, per second
-C.WIND_GOLEM_ATTACK_SPEED = 0.20
-C.WIND_GOLEM_MOVE_SPEED = 0.15
+C.WIND_GOLEM_ATTACK_SPEED = 0.20   -- increased
+C.WIND_GOLEM_MOVE_SPEED = 0.15     -- increased
 C.ELEMENTALIST_PER_GOLEM = 0.10    -- stronger golem buffs for each golem out
-C.ROCK_SOLID_REDUCTION = 0.25      -- golems take this much less damage
+C.ROCK_SOLID_REDUCTION = 0.25      -- golems take this much reduced damage
 C.ARROW_SPEED = 560                -- pixels per second, every kind of arrow
 -- The Ranger's bow (see bow.lua). BOW_MULT scales damage, range and speed.
 C.BOW_RANGE = 400                  -- how far an automatic shot's arrows fly
@@ -462,19 +536,14 @@ C.BOW_SLOW_AFTER = 0.2             -- ...after this long, so a quick click isn't
 C.BOW_CAST_KEYS = { ["1"] = 1, ["2"] = 2, q = 2, ["3"] = 3, r = 3, ["4"] = 4, f = 4, ["5"] = 5 }
 C.BOW_CAST_LABELS = { "RMB / 1", "Q / 2", "R / 3", "F / 4", "5" }
 C.EXPLOSIVE_ARROW_RADIUS = 70      -- the explosion around the enemy hit
-C.EXPLOSIVE_ARROW_DAMAGE_PCT = 2.0 -- 2x physical power to everything in it
 C.RAIN_RADIUS = 90                 -- Rain of Arrows: the area around the cursor
 C.RAIN_DELAY = 0.5                 -- seconds for the arrows to go up and start landing
 C.RAIN_TICK = 0.5                  -- seconds between hits
 C.RAIN_TICKS = 6                   -- hits, plus one for each extra projectile
-C.RAIN_DAMAGE_PCT = 0.8            -- physical power per hit
 C.FIRE_ARROW_RADIUS = 110          -- the burst around the enemy hit, and the ring of fire it leaves
-C.FIRE_ARROW_BURST_PCT = 1.5       -- physical power to everything in the burst
 C.FIRE_RING_TIME = 6               -- seconds the ring stays, setting alight whatever is in it
-C.FIRE_ARROW_BURN_PCT = 0.6        -- physical power dealt each second of burning
 C.FIRE_ARROW_BURN_TIME = 4         -- seconds; another hit starts it again, without stacking
 C.ICE_PATCH_RADIUS = 110           -- the burst around the enemy hit, and the ice it leaves
-C.ICE_ARROW_BURST_PCT = 1.5        -- physical power to everything in the burst
 C.ICE_PATCH_TIME = 10              -- seconds the ice stays
 C.ICE_PATCH_SLOW_MULT = 0.7        -- 30% slower while on it
  
@@ -491,52 +560,42 @@ C.SIM_MAX_STEPS = 5                -- per frame, so a stall doesn't turn into a 
 
 -- The Priest (see priest.lua)
 C.SCEPTER_RANGE = 320               -- the beam reaches enemies this close (center to edge)
-C.SCEPTER_PCT = 1.0                 -- each beam tick, times magic power
-C.BEAM_INTERVAL = 1.0               -- seconds between beam ticks (scepter and angels), divided by attack speed
+C.BEAM_INTERVAL = 0.5               -- seconds between beam ticks (scepter and angels), divided by attack speed
 C.SMITE_DELAY = 0.35                -- seconds from the cast to the blast
 C.SMITE_RADIUS = 70
-C.SMITE_PCT = 4.0
 C.ANGEL_COUNT = 2
-C.ANGEL_PCT = 0.6                   -- each angel's beam tick, times magic power
 C.ANGEL_RANGE = 280
 C.ANGEL_ORBIT = 115                 -- how far from the Priest they hover, on average
 C.ANGEL_DRIFT = 35                  -- ...drifting this much nearer and farther
-C.CLEANSE_RADIUS = 110
-C.CLEANSE_HEAL_PCT = 5.0            -- health restored, times magic power
-C.BLESSING_REDUCTION = 0.30         -- Holy Blessing: damage reduction at the start
+C.CLEANSE_RADIUS = 220              -- every hero this close is cleansed and healed
+C.BLESSING_RADIUS = 150             -- Holy Blessing: every hero this close is blessed
+C.BLESSING_REDUCTION = 0.30         -- ...damage reduction at the start
 C.BLESSING_TIME = 2                 -- ...fading to nothing over this many seconds
 C.AURA_RADIUS = 150                 -- every aura mastery, around the Priest
 C.DIVINITY_REDUCTION = 0.20         -- Divinity: damage reduction for allies
 C.TRANSCENDENCE_POWER = 10          -- Transcendence: physical and magic power for allies
-C.SANCTITY_REGEN_PCT = 0.5          -- Sanctity: health per second, times magic power
-C.SANCTITY_SPEED = 0.20             -- ...and more move speed
-C.REPENTANCE_TAKEN = 0.20           -- Repentance: more damage taken in the Divinity aura
-C.REPENTANCE_DEALT = 0.20           -- ...less damage dealt in the Transcendence aura
-C.REPENTANCE_BURN_PCT = 0.5         -- ...damage per second in the Sanctity aura, times magic power
+C.SANCTITY_SPEED = 0.20             -- ...and more move speed (a "more" multiplier)
+C.REPENTANCE_TAKEN = 0.20           -- Repentance: increased damage taken by enemies in any aura
+C.REPENTANCE_DEALT = 0.20           -- ...and reduced damage they deal
 C.REPENTANCE_SLOW = 0.20            -- ...and slower there
 C.PIOUS_STRENGTH = 0.25             -- Pious: auras are this much stronger, buffs and debuffs alike
+C.PIOUS_RADIUS = 0.25               -- ...and this much wider
 
 -- Dwarf (see dwarf.lua). Attack speed never changes. Holding left click: two sweeps, then
 -- a leaping smash.
-C.SWEEP_PCT = 0.7                   -- each sweep, times physical power
 C.SWEEP_REACH = 65                  -- from the Dwarf to an enemy's edge
 C.SWEEP_ARC = math.rad(150)
-C.SMASH_PCT = 1.4                   -- the smash, times physical power
 C.SMASH_RADIUS = 45                 -- round where the hammer lands
 C.SMASH_AT = 32                     -- ...this far in front of the Dwarf
 C.SMASH_LEAP = 90                   -- the farthest he leaps, to bring it down on the cursor
-C.FISSURE_PCT = 4                   -- the cone's hit, times physical power
 C.FISSURE_REACH = 200
 C.FISSURE_ARC = math.rad(70)
 C.FISSURE_TIME = 2                  -- how long the cracks stay
 C.FISSURE_TICK = 0.5                -- seconds between the cracks' hits
-C.FISSURE_TICK_PCT = 0.5            -- each, times physical power
 C.FISSURE_SLOW_MULT = 0.6           -- 40% slower on the cracks
 C.QUAKE_RADIUS = 70                 -- Earthquake: the first quake around the Dwarf
 C.QUAKE_GROWTH = 40                 -- ...each repeat reaches this much further
 C.QUAKE_OVERLAP = 15                -- each repeat is a ring starting this far inside the last one's edge
-C.QUAKE_PCT = 2                     -- the first quake, times physical power
-C.QUAKE_PCT_GROWTH = 1              -- ...each repeat hits this much harder (2x, 3x, 4x)
 C.QUAKE_REPEATS = 2                 -- quakes after the first
 C.QUAKE_INTERVAL = 0.45             -- seconds between quakes
 C.AFTERSHOCK_DELAY = 0.5            -- Aftershock: seconds before a skill goes off again

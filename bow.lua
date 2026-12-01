@@ -13,13 +13,14 @@ local World = require 'world'
 local Controls = require 'controls'
 local Levels = require 'levels'
 local Skills = require 'skills'
+local Stats = require 'stats'
 local Sfx = require 'sfx'
 
 local Effects = require 'effects'
 
 local Bow = {}
 
-local damageEnemy, getPower         -- from main.lua
+local damageEnemy, getDamage        -- from main.lua
 local rains = {}                    -- Rains of Arrows still going
 
 -- The sheet's frames (see tools/ranger_sheet.py)
@@ -39,7 +40,7 @@ local function sheetPose()
     if player.bowQueued then return player.bowQueued > 1 and "full" or "half" end
     local reload = player.bowReload or 0
     if reload <= 0 then return end
-    local interval = C.BASE_SHOOT_RATE / player.attackSpeed
+    local interval = C.BASE_SHOOT_RATE / Stats.attackSpeed(player)
     local since, charged = interval - reload, (player.bowShot or 1) > 1
     local loose = math.min(charged and CHARGED_LOOSE_TIME or LOOSE_TIME, interval * 0.4)
     if since < loose then return "loose" end
@@ -49,7 +50,7 @@ local function sheetPose()
 end
 
 function Bow.setup(deps)
-    damageEnemy, getPower = deps.damageEnemy, deps.getPower
+    damageEnemy, getDamage = deps.damageEnemy, deps.getDamage
     CharSheet.pose("bow", sheetPose)
 end
 
@@ -116,17 +117,17 @@ function Bow.update(dt, fire)
     if not player.bowHold and player.bowQueued and player.bowReload <= 1e-6 then
         local mult = player.bowQueued
         player.bowQueued = nil
-        player.bowReload = C.BASE_SHOOT_RATE / player.attackSpeed
+        player.bowReload = C.BASE_SHOOT_RATE / Stats.attackSpeed(player)
         player.bowShot = mult           -- for how hard the release looks
         fire(mult)
     end
 end
 
--- Move speed while holding; a quick click doesn't slow
-function Bow.speedMult()
-    local hold = Bow.equipped() and player.bowHold
-    return hold and hold >= C.BOW_SLOW_AFTER and C.BOW_MOVE_MULT or 1
-end
+-- Less move speed while holding; a quick click doesn't slow (see stats.lua)
+Stats.add("moveSpeed", "more", function(p)
+    local hold = p.weapon == "bow" and p.bowHold
+    return hold and hold >= C.BOW_SLOW_AFTER and C.BOW_MOVE_MULT - 1 or 0
+end)
 
 -- The screen shakes as an arrow strikes a monster: harder for a charged shot, and harder
 -- still for a full one or a skill's arrow
@@ -156,7 +157,7 @@ function Bow.castRain(aimX, aimY)
         x = aimX, y = aimY, fromX = player.x, fromY = player.y, radius = radius, arrows = arrows,
         age = 0, nextTick = C.RAIN_DELAY, ticksLeft = ticks,
         length = C.RAIN_DELAY + ticks * C.RAIN_TICK,
-        damage = getPower("attack") * C.RAIN_DAMAGE_PCT * mods.damage,
+        damage = getDamage(C.DAMAGE.rain_of_arrows) * mods.damage,
     })
     Sfx.play("swoosh", 2.2)
 end
@@ -270,7 +271,7 @@ local BURST_TIME = 0.16
 local function drawBurst()
     local mult = player.bowShot or 1
     if mult <= 1 or (player.bowReload or 0) <= 0 then return end
-    local since = C.BASE_SHOOT_RATE / player.attackSpeed - player.bowReload
+    local since = C.BASE_SHOOT_RATE / Stats.attackSpeed(player) - player.bowReload
     if since < 0 or since >= BURST_TIME then return end
     local full = mult == C.BOW_MULT[3]
     local through, a = since / BURST_TIME, player.rotation
