@@ -110,8 +110,8 @@ class Turn:
     """The upper body bent at the waist round `pivot`: `twist` (-1 to 1) turns it toward
     the viewer's left or right, the far side narrowing and the head going with it;
     `lean` tips it that many degrees (positive, the top to the right); `shift` moves it."""
-    def __init__(self, pivot, twist=0, lean=0, shift=(0, 0)):
-        self.pivot, self.twist, self.lean = pivot, twist, lean
+    def __init__(self, pivot, twist=0, lean=0, shift=(0, 0), stretch=1.0):
+        self.pivot, self.twist, self.lean, self.stretch = pivot, twist, lean, stretch
         self.kl = 1 - 0.4*max(-twist, 0) + 0.1*max(twist, 0)
         self.kr = 1 - 0.4*max(twist, 0) + 0.1*max(-twist, 0)
         self.shift = shift                                # the whole figure moves this much
@@ -119,7 +119,7 @@ class Turn:
 
     def point(self, p):
         px, py = self.pivot
-        dx, dy = p[0] - px, p[1] - py
+        dx, dy = p[0] - px, (p[1] - py)*self.stretch
         dx *= self.kl if dx < 0 else self.kr
         a = math.radians(self.lean)
         return (px + dx*math.cos(a) - dy*math.sin(a) + self.dx,
@@ -146,15 +146,24 @@ class Turn:
         right = top.crop((px, 0, w, h)).resize((rw, h), Image.NEAREST)
         twisted.paste(left, (px - lw, 0), left)
         twisted.paste(right, (px, 0), right)
+        if self.stretch != 1:                             # taller, or hunched down, from the pivot
+            py, sh = self.pivot[1], max(1, round(h*self.stretch))
+            tall = twisted.resize((w, sh), Image.NEAREST)
+            twisted = Image.new("RGBA", art.size)
+            twisted.paste(tall, (0, round(py - py*self.stretch)), tall)
         turned = twisted.rotate(-self.lean, resample=Image.NEAREST, center=self.pivot,
                                 translate=(round(self.dx), round(self.dy)))
         bottom.alpha_composite(turned)
         return bottom
 
 def blend(a, b, t):
-    """Partway from one body (twist, lean, shift) to the next."""
-    return (a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t,
-            (a[2][0] + (b[2][0]-a[2][0])*t, a[2][1] + (b[2][1]-a[2][1])*t))
+    """Partway from one body (twist, lean, shift[, stretch]) to the next."""
+    out = (a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t,
+           (a[2][0] + (b[2][0]-a[2][0])*t, a[2][1] + (b[2][1]-a[2][1])*t))
+    if len(a) > 3 or len(b) > 3:
+        sa, sb = (a[3] if len(a) > 3 else 1), (b[3] if len(b) > 3 else 1)
+        out += (sa + (sb - sa)*t,)
+    return out
 
 STILL = (0, 0, (0, 0))
 
@@ -546,14 +555,43 @@ HAB_TIP = (HAB_MID, 214 + HAB_PAD)
 SKY_REST = (((-66, 88), (-84, 40)), ((66, 88), (84, 40)))
 SAND_REST = (((-58, 124), (-78, 146)), ((58, 124), (78, 146)))
 
+HAB_WAIST = (HAB_MID, 146 + HAB_PAD)
+
+class Chain:
+    """Turns applied one after another: a point goes through each in order."""
+    def __init__(self, *turns): self.turns = turns
+    def point(self, p):
+        for t in self.turns: p = t.point(p)
+        return p
+
+def bend(body):
+    """How a move's body (twist, lean, shift) is shared out: most of it in the upper body,
+    turning and leaning at the waist over the whirl, the rest tipping the whole of it on
+    the whirl's point."""
+    t, l, (dx, dy) = body[:3]
+    stretch = body[3] if len(body) > 3 else 1.0
+    return ((max(-1, min(1, t*1.2)), l*1.3, (dx*0.7, dy*0.8), stretch), (0, l*0.35, (dx*0.5, dy*0.5)))
+
+def hab_chain(body):
+    upper, whole = bend(body)
+    return Chain(Turn(HAB_WAIST, *upper), Turn(HAB_TIP, *whole))
+
 def haboob_turned(body, sky=None, sand=None, orbs=(True, True), claws_up=(False, False),
                   fists=(False,)*4, front=()):
-    art = T.haboob("together", True, "falcon", sky_arms=sky or SKY_REST, sand_arms=sand or SAND_REST,
-                   orbs=orbs, claws_up=claws_up, fists=fists, front=front)
-    room = Image.new("RGBA", (art.width + 2*HAB_PAD, art.height + 2*HAB_PAD))
-    room.alpha_composite(art, (HAB_PAD, HAB_PAD))
-    turn = Turn(HAB_TIP, body[0], body[1], body[2])
-    return turn.apply(room, room.height, (0, 0, room.height)), turn
+    kw = dict(sky_arms=sky or SKY_REST, sand_arms=sand or SAND_REST, orbs=orbs, claws_up=claws_up,
+              fists=fists, front=front)
+    rooms = []
+    for layer in ("whirl", "upper"):
+        art = T.haboob("together", True, "falcon", layer=layer, **kw)
+        room = Image.new("RGBA", (art.width + 2*HAB_PAD, art.height + 2*HAB_PAD))
+        room.alpha_composite(art, (HAB_PAD, HAB_PAD))
+        rooms.append(room)
+    whirl_room, upper_room = rooms
+    upper, whole = bend(body)
+    waist, tip = Turn(HAB_WAIST, *upper), Turn(HAB_TIP, *whole)
+    h = upper_room.height
+    whirl_room.alpha_composite(waist.apply(upper_room, h, (0, 0, h)))
+    return tip.apply(whirl_room, h, (0, 0, h)), Chain(waist, tip)
 
 def hab_place(im, art, origin):
     """Puts the turned, padded drawing on the stage with its middle where `origin` says."""
@@ -577,7 +615,13 @@ def with_arm(rest, side, arm):
 B_COCK = ((-58, 86), (-50, 48))          # the elbow out and the hand up beside the head
 B_HURL = ((-72, 92), (-106, 104))        # whipped out and down toward the foe
 B_THROUGH = ((-42, 114), (-16, 130))     # carried on down across the body
-B_COCK_BODY, B_HURL_BODY, B_THROUGH_BODY = (0.4, 6, (4, 0)), (-0.4, -10, (-6, 2)), (-0.7, -13, (-9, 4))
+B_DRIVE = ((-64, 92), (-72, 62))         # the shoulder drives round first, the hand still back by the head
+B_COCK_BODY, B_DRIVE_BODY = (0.5, 8, (5, -2)), (-0.1, -3, (-2, 2))
+B_HURL_BODY, B_THROUGH_BODY = (-0.5, -12, (-7, 3)), (-0.85, -17, (-11, 6))
+# both arms at once pull the body neither way, so it rears up and back, then drives
+# down and forward through both throws and on into a crouch
+BOTH_BODY = {"cock": (0, 0, (0, -14), 1.08), "drive": (0, 0, (0, 2), 1.0), "hurl": (0, 0, (0, 12), 0.92),
+             "through": (0, 0, (0, 20), 0.84)}
 # the tornado: all four hands swung round together to the left, winding up the storm,
 # then flung out wide to the right, and on round
 T_GATHER_SKY = (((-70, 96), (-98, 110)), ((10, 96), (-40, 104)))
@@ -599,28 +643,28 @@ def storm_throw_frames(together=False):
     bolts = [("bolt", (0, 1))] if together else [("bolt", (0,)), ("bolt", (1,))]
     beats = [("idle", (), 0)]*3
     for _, sides in bolts:
-        beats += [("cock", sides, k) for k in range(3)] + [("hurl", sides, 0), ("through", sides, 0),
-                                                           ("through", sides, 1), ("ease", sides, 0)]
+        beats += [("cock", sides, k) for k in range(3)] + [("drive", sides, 0), ("hurl", sides, 0),
+                   ("through", sides, 0), ("through", sides, 1), ("through", sides, 2), ("ease", sides, 0)]
     beats += [("gather", (), k) for k in range(4)] + [("fling", (), 0), ("sweep", (), 0), ("sweep", (), 1)]
     beats += [("after", (), k) for k in range(10)] + [("idle", (), 0)]*2
-    times = {"idle": 90, "cock": 110, "hurl": 60, "through": 75, "ease": 90, "gather": 110,
+    times = {"idle": 90, "cock": 110, "drive": 55, "hurl": 55, "through": 75, "ease": 90, "gather": 110,
              "fling": 60, "sweep": 80, "after": 70}
     frames, struck, hurled, spin_at, run = [], {}, {}, None, 0
     for i, (beat, sides, k) in enumerate(beats):
         phase(i/len(beats))
         sky, sand, body = SKY_REST, SAND_REST, STILL
         orbs, front = [True, True], ()
-        if beat in ("cock", "hurl", "through"):
-            arm = {"cock": B_COCK, "hurl": B_HURL, "through": B_THROUGH}[beat]
-            b = {"cock": B_COCK_BODY, "hurl": B_HURL_BODY, "through": B_THROUGH_BODY}[beat]
-            if beat == "through" and k: b = blend(b, STILL, 0.35)
+        if beat in ("cock", "drive", "hurl", "through"):
+            arm = {"cock": B_COCK, "drive": B_DRIVE, "hurl": B_HURL, "through": B_THROUGH}[beat]
+            b = {"cock": B_COCK_BODY, "drive": B_DRIVE_BODY, "hurl": B_HURL_BODY, "through": B_THROUGH_BODY}[beat]
+            if beat == "through" and k: b = blend(b, STILL, 0.3*k)
             for side in sides:
                 sky = with_arm(sky, side, arm if side == 0 else mirror_arm(arm))
-                orbs[side] = beat == "cock"
+                orbs[side] = beat in ("cock", "drive")
                 if beat == "through": front += (("sky", side),)
             # one arm throwing turns the body with it; both at once, it rises then bursts out
             body = (b if sides == (0,) else mirror_body(b)) if len(sides) == 1 else \
-                {"cock": (0, 0, (0, -6)), "hurl": (0, 0, (0, 4))}.get(beat, (0, 0, (0, 2)))
+                blend(BOTH_BODY[beat], STILL, 0.3*k if beat == "through" else 0)
         if beat == "ease":
             body = blend(B_THROUGH_BODY if sides == (0,) else mirror_body(B_THROUGH_BODY), STILL, 0.6) \
                 if len(sides) == 1 else STILL
@@ -678,7 +722,7 @@ def storm_throw_frames(together=False):
         if beat == "through":
             for side in sides:
                 if k == 0: strike(c, struck[side], targets[side], rng, 22)
-                else:
+                elif k == 1:
                     long_bolt(c, struck[side], targets[side], rng, w=2, jag=6)
                     c.glow(targets[side][0], targets[side][1], 26, CYANS[3], 90)
         if beat == "gather":                        # the storm wound up between all four hands
@@ -699,13 +743,20 @@ def storm_throw_frames(together=False):
 
 # the jackal's lower arms only; the storm's stay up, holding their lightning. Given for
 # the left arm; the right is the mirror.
+# Each blow is led by the body: it coils away, then the shoulder drives round (or down)
+# while the arm still trails behind, then the arm whips through, and the body carries
+# on past after it before settling.
 SWIPE_WIND = ((-64, 100), (-98, 76))       # drawn back high and out, claws up
+SWIPE_LEAD = ((-70, 118), (-100, 104))     # the shoulder comes round; the arm still trails back
 SWIPE_RAKE = ((-22, 150), (24, 162))       # raked across low in front
 SWIPE_THROUGH = ((2, 152), (54, 150))      # and on through to the far side
-SWIPE_WIND_BODY, SWIPE_RAKE_BODY, SWIPE_THROUGH_BODY = (-0.6, -10, (-6, -2)), (0.5, 10, (6, 4)), (0.8, 14, (9, 5))
+SWIPE_WIND_BODY, SWIPE_LEAD_BODY = (-0.9, -14, (-7, -2)), (0.2, 4, (3, 3))
+SWIPE_RAKE_BODY, SWIPE_THROUGH_BODY = (0.7, 14, (8, 5)), (1.0, 21, (11, 7))
 SMASH_RAISE = ((-72, 84), (-60, 38))       # raised up high over its side, claws up
+SMASH_LEAD = ((-74, 96), (-70, 60))        # the body drops and the shoulder drives down; the fist still up
 SMASH_DOWN = ((-66, 172), (-72, 224))      # driven straight down into the ground, fist first
-SMASH_RAISE_BODY, SMASH_DOWN_BODY = (-0.3, -6, (-2, -10)), (-0.3, -10, (-6, 14))
+SMASH_RAISE_BODY, SMASH_LEAD_BODY = (-0.4, -10, (-2, -12)), (-0.3, -6, (-5, 6))
+SMASH_DOWN_BODY, SMASH_THROUGH_BODY = (-0.4, -14, (-8, 16)), (-0.55, -19, (-11, 21))
 GROUND = 262                                # where the ground is on the stage
 
 def smash_fx(under, over, x, age, rng):
@@ -751,11 +802,14 @@ def combo_frames():
     origin = (W//2 - 112, 30)
     beats = [("idle", None, 0)]*2
     for side in (0, 1):
-        beats += [("wind", side, 0), ("wind", side, 1), ("rake", side, 0), ("through", side, 0), ("through", side, 1)]
+        beats += [("wind", side, 0), ("wind", side, 1), ("lead", side, 0), ("rake", side, 0),
+                  ("through", side, 0), ("through", side, 1), ("through", side, 2)]
     for side in (0, 1):
-        beats += [("raise", side, 0), ("raise", side, 1), ("smash", side, 0), ("smash", side, 1), ("smash", side, 2)]
+        beats += [("raise", side, 0), ("raise", side, 1), ("drop", side, 0), ("smash", side, 0),
+                  ("smash", side, 1), ("smash", side, 2), ("smash", side, 3)]
     beats += [("idle", None, k) for k in range(3)]
-    times = {"idle": 90, "wind": 110, "rake": 60, "through": 85, "raise": 110, "smash": 70}
+    times = {"idle": 90, "wind": 110, "lead": 55, "rake": 55, "through": 80, "raise": 110, "drop": 55,
+             "smash": 70}
     frames, smashes = [], []
     for i, (beat, side, k) in enumerate(beats):
         phase(i/len(beats))
@@ -763,18 +817,21 @@ def combo_frames():
         flipb = (lambda b: b) if side == 0 else mirror_body
         sand, body, up, fists, front = SAND_REST, STILL, [False, False], [False]*4, ()
         if beat == "idle" and smashes and k == 0:          # easing up out of the last smash
-            body = blend(mirror_body(SMASH_DOWN_BODY), STILL, 0.6)
-        if beat in ("wind", "rake", "through", "raise", "smash"):
-            arm = {"wind": SWIPE_WIND, "rake": SWIPE_RAKE, "through": SWIPE_THROUGH,
-                   "raise": SMASH_RAISE, "smash": SMASH_DOWN}[beat]
-            body = flipb({"wind": SWIPE_WIND_BODY, "rake": SWIPE_RAKE_BODY, "through": SWIPE_THROUGH_BODY,
-                          "raise": SMASH_RAISE_BODY, "smash": SMASH_DOWN_BODY}[beat])
-            if beat == "through" and k == 1: body = blend(body, STILL, 0.3)
-            if beat == "smash" and k: body = blend(body, STILL, 0.25*k)
+            body = blend(mirror_body(SMASH_THROUGH_BODY), STILL, 0.6)
+        if beat in ("wind", "lead", "rake", "through", "raise", "drop", "smash"):
+            arm = {"wind": SWIPE_WIND, "lead": SWIPE_LEAD, "rake": SWIPE_RAKE, "through": SWIPE_THROUGH,
+                   "raise": SMASH_RAISE, "drop": SMASH_LEAD, "smash": SMASH_DOWN}[beat]
+            b = {"wind": SWIPE_WIND_BODY, "lead": SWIPE_LEAD_BODY, "rake": SWIPE_RAKE_BODY,
+                 "through": SWIPE_THROUGH_BODY, "raise": SMASH_RAISE_BODY, "drop": SMASH_LEAD_BODY,
+                 "smash": SMASH_DOWN_BODY}[beat]
+            if beat == "through" and k: b = blend(b, STILL, 0.3*k)         # carrying on, then settling
+            if beat == "smash" and k == 1: b = SMASH_THROUGH_BODY          # sinking on into the blow
+            if beat == "smash" and k > 1: b = blend(SMASH_THROUGH_BODY, STILL, 0.3*(k - 1))
+            body = flipb(b)
             sand = with_arm(SAND_REST, side, flip(arm))
-            up[side] = beat in ("wind", "raise")
+            up[side] = beat in ("wind", "raise", "drop")
             fists[2 + side] = beat == "smash"
-            if beat in ("rake", "through", "raise", "smash"): front = (("sand", side),)
+            if beat in ("lead", "rake", "through", "raise", "drop", "smash"): front = (("sand", side),)
         art, turn = haboob_turned(body, None, sand, (True, True), tuple(up), tuple(fists), front)
         im = stage(W, H)
         over = Image.new("RGBA", (W, H))
@@ -799,7 +856,7 @@ def combo_frames():
             for j in range(31):
                 t = j/30
                 x, y = T.bez(a, c1, c2, b, t)
-                p = Turn(HAB_TIP, *blend(flipb(SWIPE_WIND_BODY), end_body, t)).point(
+                p = hab_chain(blend(flipb(SWIPE_WIND_BODY), end_body, t)).point(
                     (HAB_MID + x, y + 18*(2*t - 1) + HAB_PAD))
                 path.append((p[0] + origin[0] - HAB_PAD, p[1] + origin[1] - HAB_PAD))
             claw_trail(c.im, path, fade)

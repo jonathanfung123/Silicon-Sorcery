@@ -535,29 +535,8 @@ def simoom(pose="up", jackal=False, hands=None, lean=0, slash=None, snarl=False,
 
 # ------------------------------------------------------------------ joined
 
-def haboob(pose="together", jackal=False, sky="face", sky_arms=None, sand_arms=None,
-           orbs=(True, True), claws_up=(False, False), fists=(False, False, False, False), wired=True,
-           front=()):
-    """`sky_arms` and `sand_arms` ((elbow, hand) left, then right, x from the middle and y
-    as drawn) pose the upper and lower arms; `orbs` says which upper hands hold lightning,
-    `claws_up` raises the lower claws, `fists` (upper left, upper right, lower left, lower
-    right) clenches hands to punch, `front` lists arms (("sky" or "sand", 0 or 1)) drawn
-    over the body, reaching across or out in front of it, and without `wired` the cables
-    are left for the caller (see twins_moves.py)."""
-    c, rng = Canvas(224), random.Random(9)
-    strain = pose == "strain"
-    cx, split = 112, 15 if strain else 0
-    left, right, hy = cx-21-split, cx+21+split, 62
-    c.glow(cx, 78, 100, CYANS[3], 26)
-    spark = sparks(rng)
-    cloud(c, [(34,112,24), (64,98,26), (160,98,26), (190,112,24), (20,134,17), (204,134,17),
-              (96,92,22), (128,92,22)], rng)
-    if sky == "falcon":
-        feathers(c, left, hy+4, 4+wave(0.2, 3))
-    else:
-        hair(c, left, hy, HAIRS, side=-1, wild=8, top=sky != "jackal")
-    hair(c, right, hy, HAIRD, side=1, wild=8+wave(0.45, 3), top=not jackal)
-    # the whirl they stand on: one funnel, with bands wound round it
+def whirl(c, cx):
+    """The whirl the joined twins stand on: one funnel, with bands wound round it."""
     funnel = [(cx-40,148), (cx,142), (cx+40,148), (cx+27,166), (cx+18,184), (cx+19,198), (cx+7,214),
               (cx-5,215), (cx-8,200), (cx-20,186), (cx-26,166)]
     shape = c.mask(lambda d: d.polygon(curve(funnel), fill=255))
@@ -573,6 +552,37 @@ def haboob(pose="together", jackal=False, sky="face", sky_arms=None, sand_arms=N
     for y, w, a, b in ((158,52,130,250), (176,38,300,60), (196,28,120,260)):    # wind flung off it
         turn = 0 if PHASE is None else PHASE*360
         ImageDraw.Draw(c.im).arc((cx-w, y-9, cx+w, y+9), a+turn, b+turn, fill=SANDS[4], width=2)
+
+def haboob(pose="together", jackal=False, sky="face", sky_arms=None, sand_arms=None,
+           orbs=(True, True), claws_up=(False, False), fists=(False, False, False, False), wired=True,
+           front=(), layer=None):
+    """`sky_arms` and `sand_arms` ((elbow, hand) left, then right, x from the middle and y
+    as drawn) pose the upper and lower arms; `orbs` says which upper hands hold lightning,
+    `claws_up` raises the lower claws, `fists` (upper left, upper right, lower left, lower
+    right) clenches hands to punch, `front` lists arms (("sky" or "sand", 0 or 1)) drawn
+    over the body, reaching across or out in front of it, and without `wired` the cables
+    are left for the caller. `layer` draws only the "whirl" of sand below or only the
+    "upper" body above it, for moving them apart (see twins_moves.py)."""
+    c, rng = Canvas(224), random.Random(9)
+    strain = pose == "strain"
+    cx, split = 112, 15 if strain else 0
+    left, right, hy = cx-21-split, cx+21+split, 62
+    spark = sparks(rng)
+    if layer != "whirl":
+        c.glow(cx, 78, 100, CYANS[3], 26)
+        cloud(c, [(34,112,24), (64,98,26), (160,98,26), (190,112,24), (20,134,17), (204,134,17),
+                  (96,92,22), (128,92,22)], rng)
+        if sky == "falcon":
+            feathers(c, left, hy+4, 4+wave(0.2, 3))
+        else:
+            hair(c, left, hy, HAIRS, side=-1, wild=8, top=sky != "jackal")
+        hair(c, right, hy, HAIRD, side=1, wild=8+wave(0.45, 3), top=not jackal)
+    if layer != "upper":
+        whirl(c, cx)
+    if layer == "whirl":
+        grains(c, (40, 140, 184, 220), 90, SANDS[4], rng)
+        grains(c, (70, 170, 154, 220), 30, SANDS[5], rng)
+        return c.im
     # four arms: the storm's above, the sand's below
     def limb_pair(kind, i):
         s = (-1, 1)[i]
@@ -641,8 +651,9 @@ def haboob(pose="together", jackal=False, sky="face", sky_arms=None, sand_arms=N
     if strain:
         for end in ((cx-34,96), (cx+34,100), (cx-28,148), (cx+30,146)):
             bolt(c, (cx,122), end, rng, forks=2, w=1)
-    grains(c, (40, 140, 184, 220), 90, SANDS[4], rng)
-    grains(c, (70, 170, 154, 220), 30, SANDS[5], rng)
+    if layer != "upper":
+        grains(c, (40, 140, 184, 220), 90, SANDS[4], rng)
+        grains(c, (70, 170, 154, 220), 30, SANDS[5], rng)
     return c.im
 
 # ------------------------------------------------------------------ sheets
