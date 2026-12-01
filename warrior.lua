@@ -20,7 +20,8 @@ local SWING_DAMAGE_PCT = 1.2        -- 1.2x physical power: two swings fell an e
 local SWING_REACH = 80              -- from the player to an enemy's edge (pixels)
 local SWING_ARC = math.rad(120)
 local KNOCKBACK = 100               -- pixels; tanks and bosses don't budge
-local SWING_SHAKE, HEAVY_SHAKE = 2.5, 6    -- the screen, when a swing connects
+local SWING_SHAKE, HEAVY_SHAKE = 4.8, 12.96-- the screen, when a swing connects
+local SKILL_SHAKE = 14.4                   -- ...or a skill does (a Whirlwind hit counts as a swing)
 local RECOIL, HEAVY_RECOIL = 24, 48     -- pixels the Warrior is thrown back by a swing that connects
 local SWING_SHOW_TIME = 0.22        -- how long a swing is drawn, and can deflect shots
 local COMBO = 3                     -- swings in a held combo; the last is a heavy overhead slash
@@ -462,6 +463,7 @@ local function cleave(angle)
         local across = math.abs((e.x - player.x) * dy - (e.y - player.y) * dx)
         if along > 0 and along < CLEAVE_LENGTH + e.radius and across < width / 2 + e.radius then
             damageEnemy(i, damage, "physical")
+            Effects.shake(SKILL_SHAKE)
         end
     end
     -- the wave cuts down enemy shots in its path too
@@ -592,10 +594,11 @@ end
 function Warrior.castGroundSlam()
     local mods = Skills.mods(player, "ground_slam")
     local radius = SLAM_RADIUS * mods.area
-    hitEnemies(getPower("attack") * SLAM_DAMAGE_PCT * mods.damage, 0, 2 * math.pi, radius, function(e)
+    local hits = hitEnemies(getPower("attack") * SLAM_DAMAGE_PCT * mods.damage, 0, 2 * math.pi, radius, function(e)
         e.slowTimer = SLAM_SLOW_DURATION
         e.slowMult = SLAM_SLOW_MULT
     end)
+    if hits > 0 then Effects.shake(SKILL_SHAKE) end
     table.insert(blasts, { x = player.x, y = player.y, radius = radius,
                            timer = BLAST_TIME, color = { 0.85, 0.65, 0.3 } })
 end
@@ -681,7 +684,7 @@ function Warrior.update(dt)
             player.whirlwindTick = player.whirlwindTick + WHIRLWIND_TICK
             local damage = getPower("attack") * WHIRLWIND_DAMAGE_PCT * Skills.mods(player, "whirlwind").damage
             Sfx.play("swing", 1.15)
-            hitEnemies(damage, 0, 2 * math.pi, reach)
+            if hitEnemies(damage, 0, 2 * math.pi, reach) > 0 then Effects.shake(SWING_SHAKE) end
         end
         deflectShots(0, 2 * math.pi, reach)
         player.whirlwindTimer = player.whirlwindTimer - dt

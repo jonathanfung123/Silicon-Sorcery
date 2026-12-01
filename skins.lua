@@ -32,7 +32,7 @@ local function gunSkin(id, name, path)
     return skin
 end
 
--- `glove` and `band` color the fists drawn as it punches; `shot` is the fist on the class tile
+-- `glove` and `band` are the colors of its fists; `shot` is the fist on the class tile
 local function brawlerSkin(id, name, suffix, glove, band)
     local skin = oneSkin("Brawler", id, name, "brawler" .. suffix)
     skin.glove, skin.band, skin.shot = glove, band, "sprites/fist" .. suffix .. ".png"

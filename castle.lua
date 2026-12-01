@@ -36,7 +36,7 @@ local CHARACTERS = {
     {
         id = "brawler", name = "Brawler", skin = "Brawler", color = { 0.55, 0.85, 0.95 },
         weapon = "Fists",
-        weaponText = "Fast punches up close; every third hits hard. Your dash hurts too.",
+        weaponText = "Click to punch; hold for a five-hit combo ending in a hook. Your dash hurts too.",
         classText = "Metal arms, no gun. 190 HP and armor. Physical damage.",
     },
     {
