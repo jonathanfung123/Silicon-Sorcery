@@ -49,7 +49,7 @@ local CHARACTERS = {
     {
         id = "ranger", name = "Ranger", skin = "Ranger", color = { 0.5, 0.85, 0.45 },
         shot = "sprites/arrow.png", weapon = "Bow",
-        weaponText = "Fast arrows toward your cursor. Physical damage.",
+        weaponText = "Click to loose an arrow; hold to charge a stronger one. Physical damage.",
         classText = "Explosive and ice arrows. Masteries add arrows and bounces.",
     },
     {
