@@ -48,10 +48,10 @@ volcano. Each of those became one of its generals.
 | Act | Rounds now | Area | Effect | Boss | Ruled by |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 1-5 | The Whispering Wood (forest) | none | **The Hollow Warden** | King Null's first conversion |
-| 2 | 6-10 | The Sunken Sands (desert) | shock | The Overlord | the machine world's old power lord |
+| 2 | 6-10 | The Sunken Sands (desert) | shock | **Ankhareth, the Storm Sphinx** | the Overlord, King Null's viceroy |
 | 3 | 11-15 | **Dracula's Castle** | poison (blood-rot) | **Count Dracula** | nobody: a holdout |
-| 4 | 16-20 | The Forgeheart (volcano) | burn | Magma Colossus | King Null's foundry |
-| 5 | 21-25 | The Cold Vaults (ice) | freeze | Frost Warden | King Null's backups |
+| 4 | 16-20 | The Forgeheart (volcano) | burn | **Pyrrhavex, the Chained Wyrm** | King Null's foundry |
+| 5 | 21-25 | The Cold Vaults (ice) | freeze | **Vaelith, the Frozen Lich** | King Null's backups |
 | 6 | 26 on | The Silicon Throne (steel, electric) | all | **King Null** | the Demon King himself |
 
 **Recommended placement for the castle: act 3, in place of the Wasteland.** Vampires
@@ -134,9 +134,57 @@ tank.
 A desert kingdom buried when the worlds collided, its tombs dug up by machines looking
 for anything they could use. That's where the sand worms (cities swallowed whole) and
 the mummies packed with explosives come from. The **Overlord**, who ruled the machine
-world by deciding who got power, is here as King Null's viceroy: he once thought he was
-the top of the machine world, and he hates that the AI outranks him. His lore line
-("You wanted to be synonymous with it. So did he.") still fits.
+world by deciding who got power, runs the dig as King Null's viceroy. He stays a
+regular monster (the shock-level tank) rather than the boss.
+
+**The story beat:** the machines aren't only converting monsters, they're digging up
+the old world's gods and wiring them to the grid.
+
+#### Boss: Ankhareth, the Storm Sphinx
+
+For three thousand years Ankhareth guarded the tomb of the desert's god-kings, a stone
+sphinx that let pass only those who answered its riddle. The Overlord's diggers found
+it buried to the neck and saw a perfect machine: a mind built for questions and
+answers. They cut a reactor into its chest and Tesla coils into its headdress. Now it
+doesn't ask riddles; it *calculates* them, and every answer is lightning.
+
+**What it looks like**
+
+- **Silhouette:** a huge lion-bodied sphinx, long and low, crouched like it's about to
+  pounce, with a tall striped headdress that makes it read big even lying down.
+- **The face:** a calm, serene stone human face with half the cheek broken away,
+  showing a steel jaw and a single **cyan lens** where the eye was.
+- **The chest:** a cracked-open stone breastplate with a humming reactor behind it,
+  cyan light leaking through the cracks.
+- **The headdress:** its gold and blue stripes now have copper coils standing up from
+  the top like a crown, crackling with arcs between them.
+- **Details:** hieroglyphs carved down its flanks glow in sequence like a progress bar
+  when it charges an attack; sand pours from its joints when it moves; one front paw is
+  a replacement of riveted bronze plate.
+- **Palette:** sandstone tan and ochre, faded gold and lapis blue on the headdress,
+  bronze for the machine parts, and **electric cyan** for the reactor, eye and lightning.
+  Cyan is this boss's "what's wrong with it" colour, matching the shock effect's sheen.
+
+**How it fights**
+
+1. **Riddle of Storms:** glyphs flash on the ground in three or four places, and a beat
+   later lightning strikes each one, **shocking** the player if they're standing there.
+   Its stand-in for the current boulder volley.
+2. **Static Ring:** sand whips up around it into a ring of charged grains (the ring of
+   shots).
+3. **Sand Dive:** it plunges into the sand like a sand worm, travels as a moving mound
+   where it can't be hit, and bursts up under where the player was (the worm's crack
+   warning, at boss size).
+4. **Wake the Tomb:** mummies claw up out of the ground (the summon).
+5. **Below half health: Glass Storm.** The lightning starts fusing sand into glass: each
+   strike leaves a patch of crackling glass for a few seconds that shocks the player like
+   a live plate, so the arena fills up and the player has to keep moving.
+
+**When it dies:** the reactor sputters out, and for a moment the old voice comes back
+and asks its riddle one last time: *"What wears a crown but has no head?"* The answer,
+which the player will understand later, is King Null.
+
+It replaces the Overlord as the round 10 boss.
 
 ### Act 3: Dracula's Castle
 
@@ -175,20 +223,116 @@ keeps copies of itself. Look where it is coldest."* He's pointing at the Cold Va
 ### Act 4: The Forgeheart
 
 A volcano King Null turned into a foundry. Every machine body in the invasion is cast
-here, and the **Magma Colossus** is the furnace itself, standing up. The Furnace Imps,
-fire sludges and magma pools fit as they are. The story beat: the player sees the
-monsters being made, and old-world creatures being fed into the molds. The scale of the
-conversion becomes clear.
+here. The Furnace Imps, fire sludges and magma pools fit as they are, and the **Magma
+Colossus** becomes the area's tank: one of the foundry's walking smelters. The story
+beat: the player sees the monsters being made, and old-world creatures being fed into
+the molds. The scale of the conversion becomes clear.
+
+#### Boss: Pyrrhavex, the Chained Wyrm
+
+The oldest dragon in the old world slept in the heart of this volcano. King Null didn't
+kill her; a dead dragon is just a big carcass. It **chained her** in the crater, put a
+harness of pipes and bellows on her, and made her breath the fire every machine body is
+cast in. Her flame is the foundry. She has been breathing on command for years, and
+she is very, very angry.
+
+**What it looks like**
+
+- **Silhouette:** a long red-black dragon, wings half spread, neck reared up, filling
+  the top of the screen. Thick iron chains run from a collar and her ankles to off
+  screen, so she always looks held down.
+- **The harness:** a riveted iron frame strapped around her chest, with **bellows**
+  bolted to her ribs that pump when she breathes in, and pipes running from her throat
+  down into the ground to feed the forge.
+- **The face:** horned, with a steel muzzle-cage over her jaw (fire leaks through the
+  bars) and furious amber eyes. The eyes are still hers: unlike the other bosses, she
+  isn't controlled from the inside, just chained.
+- **The wings:** torn membranes patched with sheet metal, the patches bolted on and
+  glowing hot at the edges.
+- **Details:** cracks in her scales glow with magma, a broken chain link hangs from
+  one wrist (a sign she's been testing them), ash falls around her constantly.
+- **Palette:** black and deep crimson scales, magma orange and yellow in the cracks and
+  fire, dull iron for the chains, harness and muzzle. Hot orange is the "danger" colour
+  here; iron grey is what's been done to her.
+
+**How it fights**
+
+1. **Forge Breath:** a wide cone of fire in front of her, with a clear wind-up (the
+   bellows pump and the muzzle glows), that sets the player **burning**. The aimed fan
+   of shots, turned into a cone.
+2. **Slag Rain:** she roars and molten slag falls from the cavern roof on marked spots,
+   leaving small lava puddles for a few seconds (the boulder volley).
+3. **Ember Ring:** a ring of embers shed from her wings (the ring of shots).
+4. **Stoke the Forge:** Furnace Imps crawl out of the forge vents (the summon).
+5. **Below half health: Breaking Chains.** She snaps one chain and starts **taking
+   flight**: she lifts off screen, leaving only her shadow on the ground, and dives
+   down where the shadow stops, then lands. Her breath now sweeps sideways instead of
+   staying in a fixed cone.
+
+**When it dies:** she doesn't die. The last chain snaps, she turns on the forge, burns
+it to the ground and flies off over the volcano. The foundry goes dark, half-made
+bodies still in the molds. It's the first act where the player frees something instead
+of destroying it, and it pays off the good ending, where everything the machines
+chained is set loose.
+
+She replaces the Magma Colossus as the round 20 boss.
 
 ### Act 5: The Cold Vaults
 
 Following Dracula's hint, the player reaches the frozen vaults where King Null keeps
 **backups of itself**, "what the machines cannot afford to lose." As long as they're
 there, killing King Null would just restore it somewhere else. The **Frost Warden**
-guards them ("it guards the stillness at the end of every machine"). Beating it
-destroys the backups, so King Null can now die for real. This is also the natural spot
-for the last reflection scene: the player's tech items, which have been whispering to
-them, start talking louder this close to the AI's core.
+becomes the vaults' heavy guard, a tank, as its lore card already says. This is also
+the natural spot for the last reflection scene: the player's tech items, which have
+been whispering to them, start talking louder this close to the AI's core.
+
+#### Boss: Vaelith, the Frozen Lich
+
+Long before the machines, Vaelith was a sorceress who feared death so much she cut out
+her own soul and locked it in a phylactery, so that killing her body would never be
+enough. She is where King Null **learned the idea of a backup**. The machine found her
+in her glacier tomb, understood her at once, and made her the keeper of its own
+copies. Its backups now sit in her vault like her soul once did, and she guards them
+the way she guarded herself.
+
+**What it looks like**
+
+- **Silhouette:** a tall, thin floating skeleton in a long tattered robe, no legs, the
+  hem trailing off into mist and snow. Arms held wide.
+- **The head:** a skull with a crown of icicles and long frost-white hair, and pale blue
+  lights in the sockets.
+- **The chest:** her ribcage is open, and where the phylactery hung there's now a
+  **server crystal**: a faceted block of ice with circuit lines frozen into it,
+  blinking.
+- **The backups:** three to five smaller crystal shards **orbit her** slowly, each one
+  with a faint flickering image inside it, King Null's crown. These are the backups,
+  and the centre of the fight.
+- **Details:** frost creeping up the robe in fractal patterns, cables frozen into the
+  icicles of her crown, her breath hanging in the air as she casts.
+- **Palette:** bone white, pale and deep icy blues, a robe of faded violet, and **cold
+  white-blue light** for the crystals and eyes. Keep the crystals the brightest thing on
+  screen, because the player needs to aim at them.
+
+**How it fights**
+
+1. **The backups shield her.** While any crystal is left, she takes almost no damage.
+   The crystals can be hit and destroyed, but they orbit and she keeps her distance.
+   Each one shattering plays a line of King Null's voice, more frantic each time (*"Do
+   not." "That is a copy of me." "Stop."*). This is the act's story beat as a
+   mechanic: the player destroys the backups by hand.
+2. **Ice Lances:** an aimed fan of icicles (the fan of shots). A hit **freezes**.
+3. **Frost Nova:** a ring of shards bursting from the server crystal (the ring of shots).
+4. **Wake the Vault:** Cryo Sentinels step out of the ice walls (the summon).
+5. **When the last crystal breaks: Blizzard.** No longer protected, she panics: snow
+   blows across the arena and pushes the player sideways, she flies faster, and she
+   leaves ice sheets where she passes so the player slides. She is now fragile, so it's
+   a short, frantic last stretch.
+
+**When it dies:** her robe collapses into snow and the server crystal falls and shatters.
+A final, quiet King Null line: *"There are no more copies."* The player now knows it
+can die.
+
+She replaces the Frost Warden as the round 25 boss.
 
 ### Act 6: The Silicon Throne
 
@@ -221,9 +365,15 @@ army home.
 - **Castle placement:** in place of the Wasteland (recommended), or as its own act?
 - **The forest map** is called the Meadow in code and in the README; rename it to the
   Whispering Wood and add trees, stumps and ferns to it?
-- **Names:** Malzareth, King Null, the Hollow Warden and the area names are first
-  drafts.
+- **Names:** Malzareth, King Null, the Hollow Warden, Ankhareth, Pyrrhavex, Vaelith and
+  the area names are first drafts.
 - **Boss sprites:** none of the bosses have their own art yet; they're all the same
   giant cyborg, recolored. The Hollow Warden is the first to design for.
+- **Retired bosses:** the Overlord, Magma Colossus and Frost Warden become their
+  areas' tanks (the Overlord, and the shock tank, would need a new design). Their lore
+  cards would move with them.
+- **New mechanics** the bosses need beyond what `boss.lua` does: telegraphed strike
+  spots (sphinx, wyrm), burrowing (sphinx), a breath cone and flying with a shadow
+  (wyrm), and orbiting shields that can be destroyed (lich).
 - **The intro** (`scripts/intro.ink`) could add two or three lines about what came
   through the breach and the Demon King, once the names are settled.
