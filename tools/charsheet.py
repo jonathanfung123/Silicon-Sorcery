@@ -4,7 +4,8 @@ A character file (warrior_sheet.py is the first) makes a subclass of Character w
 body art, skins and attack frames, and calls `run`. Every sheet has the same layout,
 which charsheet.lua in the game reads:
 
-  - one row per direction drawn, in DIRECTIONS order (S, SE, E, NE, N); the game
+  - one row per direction drawn, in the character's `directions` order: DIRECTIONS (S,
+    SE, E, NE, N) to face eight ways, or SIXTEEN for the in-between ones too; the game
     mirrors the east-facing rows for the west
   - one CELL x CELL cell per frame: first the frames every character has (MOVES),
     then the character's own (its `attacks`), then each attack again mid-step
@@ -47,6 +48,8 @@ HEAD_ROWS = 14              # the rows of a body grid above the neck: the head
 BEHIND, FRONT, UNDER_HEAD = "behind", "front", "under head"
 
 DIRECTIONS = [("S", 90), ("SE", 45), ("E", 0), ("NE", -45), ("N", -90)]
+SIXTEEN = [("S", 90), ("SSE", 67.5), ("SE", 45), ("ESE", 22.5), ("E", 0), ("ENE", -22.5), ("NE", -45),
+           ("NNE", -67.5), ("N", -90)]
 
 # The frames every character has, first on every row: (name, legs) where legs is 0
 # standing or 1/2 for a step
@@ -359,6 +362,7 @@ class Character:
                into parts a skin can color apart
     """
 
+    directions = DIRECTIONS     # which way each row faces (see SIXTEEN)
     bodies = {}
     colors = {}
     skins = {}
@@ -531,9 +535,9 @@ class Character:
 
     def build(self, skin):
         frames = self.frames()
-        width, height = CELL * len(frames), CELL * len(DIRECTIONS)
+        width, height = CELL * len(frames), CELL * len(self.directions)
         sheet = blank(width, height)
-        for row, (direction, facing) in enumerate(DIRECTIONS):
+        for row, (direction, facing) in enumerate(self.directions):
             around = self.extras(facing, skin)
             for col, (name, legs, pose, start, body) in enumerate(frames):
                 cell = self.frame(direction, facing, legs, pose, start, skin, around, body)
@@ -544,7 +548,7 @@ class Character:
     def layout(self, skin):
         """sprites/<name>_sheet.lua: what charsheet.lua needs to read the sheet."""
         names = ", ".join('"%s"' % name for name, *_ in self.frames())
-        rows = ", ".join('"%s"' % d for d, _ in DIRECTIONS)
+        rows = ", ".join('"%s"' % d for d, _ in self.directions)
         hits = ", ".join("%s = { %g, %g }" % (name, arc, reach) for name, (arc, reach) in self.hits.items())
         shows = ", ".join('%s = { "%s", "%s", %d, %d }' % (name, *show) for name, show in self.shows.items())
         holds = ", ".join("%s = %g" % (name, secs) for name, secs in self.holds.items())
