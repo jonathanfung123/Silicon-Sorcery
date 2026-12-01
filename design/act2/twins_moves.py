@@ -290,14 +290,14 @@ SIROCCO_PIVOT = (80, SIROCCO_HY + 60)
 FLOAT = (((-34, 46), (-52, 36)), ((34, 46), (52, 36)))
 # thrown overhand at a foe to its right, like a pitch: the elbow up at the shoulder and
 # the hand raised beside the head, the body turned a little away; then the arm whips
-# forward and down, letting go out in front, and carries on down across the body to the
-# far hip, the shoulder and body turning over after it
+# forward and down, letting go out in front, and carries on down across the body, the
+# shoulder and body turning over after it
 COCK = (((-40, 30), (-60, 16)), ((42, 12), (38, -20)))
 HURL = (((-38, 38), (-58, 48)), ((44, 24), (76, 30)))
-THROUGH = (((-40, 30), (-60, 18)), ((10, 50), (-28, 70)))
+THROUGH = (((-40, 30), (-60, 18)), ((18, 44), (-2, 60)))
 COCK_BODY = (-0.5, -8, (-6, 0))
 HURL_BODY = (0.5, 10, (8, 4))
-THROUGH_BODY = (0.9, 18, (12, 8))
+THROUGH_BODY = (0.8, 16, (11, 7))
 EASE_BODY = (0.3, 6, (4, 2))
 
 def sirocco_turned(hands, body, orbs=(True, True)):
