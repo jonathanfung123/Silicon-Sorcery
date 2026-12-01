@@ -151,6 +151,21 @@ function World.surface(x, y)
     return Collide.inWater(x, y)
 end
 
+-- Whether (x, y) is within a bridge's deck
+function World.onBridge(x, y)
+    return map ~= nil and map.onBridge ~= nil and map.onBridge(x, y)
+end
+
+-- Where there is water under a bridge
+function World.underBridge(x, y)
+    return map ~= nil and map.underBridge ~= nil and map.underBridge(x, y)
+end
+
+-- Whether a swimmer is under a bridge, rather than on it or in the open
+function World.beneath(a)
+    return a.wet == true and World.underBridge(a.x, a.y + 7)
+end
+
 -- Whether (x, y) is on this hero's screen
 function World.onScreen(hero, x, y)
     if not World.big then return World.seen(x, y) end
@@ -237,10 +252,12 @@ local function settle(a, radius, wade)
         a.x, a.y = World.open(a.x, a.y, radius)             -- new, or it jumped there
     else
         local tx, ty = a.x, a.y
-        if wade and Collide.inWater(fromX, fromY + radius * 0.5) then
+        local swimming = a.wet == true          -- a swimmer goes under bridges, rails and all
+        if wade and (Collide.inWater(fromX, fromY + radius * 0.5)
+            or (swimming and World.underBridge(fromX, fromY + radius * 0.5))) then
             tx, ty = fromX + (tx - fromX) * WATER_MULT, fromY + (ty - fromY) * WATER_MULT
         end
-        a.x, a.y = World.clamp(Collide.move(fromX, fromY, tx, ty, radius, a.warden ~= nil))  -- he tramples thorns
+        a.x, a.y = World.clamp(Collide.move(fromX, fromY, tx, ty, radius, a.warden ~= nil, swimming))  -- he tramples thorns
     end
     a.settledX, a.settledY = a.x, a.y
 end
@@ -291,6 +308,9 @@ end
 -- the way round. True if it did the moving.
 function World.chase(e, target, speed, dt)
     if not World.big or e.kind == "bat" then return false end
+    if e.wet and target.wet and Collide.ray(e.x, e.y, target.x, target.y, e.radius * 0.6, nil, true) == nil then
+        return false            -- both swimming: nothing stops at rails
+    end
     if Nav.clear(e.x, e.y, target.x, target.y, e.radius * 0.7) and Nav.dry(e.x, e.y, target.x, target.y) then
         -- by a rail, straight at them: curving in to flank would grind along it. Ranged
         -- monsters keep their own ways.
@@ -353,6 +373,7 @@ end
 -- Whether a blow can pass between two: same height, or either on the stairs
 function World.sameHeight(a, b)
     if not World.big then return true end
+    if World.beneath(a) ~= World.beneath(b) then return false end     -- the deck is between them
     local one, two = Collide.height(a.x, a.y), Collide.height(b.x, b.y)
     return one == two or one == 0.5 or two == 0.5
 end
