@@ -6,7 +6,9 @@ local Boss = require 'boss'
 local C = {}
  
 C.HIT_FLASH_TIME = 0.1          -- seconds to flash red when player, enemy is hit
-C.ENEMY_HIT_FLASH_TIME = 0.25   -- seconds of the red pulse on a hit enemy
+C.ENEMY_HIT_FLASH_TIME = 0.25   -- seconds a hit enemy flashes: white, then red
+C.PLAYER_KNOCKBACK = 45         -- pixels a hero is knocked back when hit
+C.HURT_SHAKE = 7                -- pixels the screen shakes when a hero is hit
 C.DEATH_EFFECT_TIME = 0.4       -- seconds the burst of a dying enemy lasts
 C.PLAYER_INVULN_TIME = 0.5      -- seconds of invulnerability after being hit
 C.PLAYER_NUMBER_COLOR = { 0.9, 0, 0 }   -- damage taken by the player
@@ -66,8 +68,7 @@ C.SMASH_RADIUS = 250                -- how far it reaches
 C.SMASH_ARC = math.rad(35)          -- width of the cone, centred on the cursor
 C.SMASH_BOSS_PCT = 0.35             -- share of a boss's max health it takes
 C.SMASH_INVULN_TIME = 0.5
-C.SMASH_TAP_TIME = 0.2             -- a click let go sooner than this just casts the skill
-C.SMASH_CHARGE_TIME = 0.5           -- ...then this long wound up: rooted and untouchable
+C.SMASH_CHARGE_TIME = 0.5           -- held this long, wound up: rooted and untouchable
 C.SMASH_RETRY_TIME = 1.0            -- after letting go early, so cancelling can't be spammed
 C.SMASH_BLAST_DIST = 175            -- where along the cone the punch's explosion goes off
 C.SMASH_HITSTOP = 0.14              -- everything holds still as it lands
@@ -459,6 +460,7 @@ C.ICE_PATCH_SLOW_MULT = 0.7        -- 30% slower while on it
 C.COOP_WAVE = 1.5                  -- times as many monsters
 C.COOP_BOSS_HP = 1.6               -- times the boss's health
 C.COOP_REVIVE_PCT = 0.4            -- health a fallen hero returns with next round
+C.COOP_TRAVEL_TIME = 2.5           -- seconds the screen between maps shows, online
 
 -- A fight advances in steps of this length, whatever the frame rate, so that the same
 -- controls always give the same game (see replay.lua)

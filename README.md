@@ -49,12 +49,23 @@ The window opens at 1200x900 where there is room. Drag its edges to resize it, o
 
 ## Playing online
 
-For now one player plays and the other watches the same game, live. Playing side by side is still to come.
+Two players on two computers fight side by side against the same monsters.
 
 1. Both install [Tailscale](https://tailscale.com) and get onto the same network (or share one computer with the other from Tailscale's website). On the same Wi-Fi you don't need it.
 2. Both need the same version of the game. It won't connect otherwise.
 3. One chooses **Online → Host a game** and passes on the address shown. The other chooses **Online → Join a game** and types or pastes it. Allow incoming connections if macOS asks.
-4. The host chooses **Start a game**. Only the host's controls count; the guest can press **Escape** to leave.
+4. Each picks a character. The guest presses **Ready**, then the host presses **Start**.
+
+While playing:
+
+- Each of you picks your own skills, boons and relics, at the same time. The next round starts once you've both chosen.
+- Scrap is given to both. Potions go to whoever picks them up.
+- A fallen hero comes back at the next round, with less health. The run ends if you're both down.
+- Portals open the way only when you're both standing in them.
+- Either of you can pause, and either can resume.
+- If one of you leaves, the other carries on alone.
+
+Accomplishments aren't counted online, and there is no story or castle yet.
 
 It uses UDP port 22122. Online play isn't offered in dev mode.
 
@@ -74,7 +85,7 @@ Going to the main menu from the pause screen keeps your run: the menu then offer
 
 - **Wizard:** Wizardo, Druid, Desert Mystic, Battle Mage
 - **Cybernetic:** Enforcer, Visor, Endoskeleton, Neon Hood
-- **Warrior:** Original, Black Knight, Viking, Paladin
+- **Warrior:** Original, Black Knight, Mercenary, Paladin
 - **Brawler:** Original, Endoskeleton, Boxer, Luchador
 
 Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** then **Enter** to choose; **Escape** goes back. Each class remembers its own skin, and skins change nothing but the look. Your class decides your look for the whole run, whichever list your skills come from.
@@ -84,14 +95,16 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 | Action | Control |
 | --- | --- |
 | Move | WASD or arrow keys |
-| Aim | Mouse (attacks fire automatically toward the cursor; the Gunslinger fires on click) |
+| Aim | Mouse (attacks fire automatically toward the cursor; the Gunslinger and Warrior attack on click) |
 | Fire, or hold to keep firing (Gunslinger) | Left click |
 | Swap gun and grenade launcher (Gunslinger) | Shift or scroll |
 | Charge a bow shot (Ranger) | Hold left click, then let go |
-| Cast skills (Ranger) | Right click or 1, then Q or 2, R or 3, F or 4, and 5 |
+| Slice, or hold for the three-swing combo (Warrior) | Left click |
+| Cast skills (Gunslinger, Ranger and Warrior) | Right click or 1, then Q or 2, R or 3, F or 4, and 5 |
 | Dash | Space (toward the cursor) |
 | Fullscreen | Cmd or Alt with Enter, or F11 (Fn + F11 on a Mac) |
-| Final Smash (Brawler), when charged | Hold left click |
+| Punch, or hold for the five-hit combo (Brawler) | Left click |
+| Final Smash (Brawler), when charged | Hold Shift |
 | Rage (Warrior), when charged | Shift |
 | Cast active skills 1 and 2 | Left and right click, or 1 and 2 |
 | Cast active skills 3, 4 and 5 | Q, R and F, or 3, 4 and 5 |
@@ -109,6 +122,8 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 Every 5th round a boss drops from the sky and is introduced by name. The fight waits while it arrives: you can walk, and **Space**, **Enter** or a click skips it.
 
 The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds, even after a boss (the shop sells healing), and health regen stops while a portal is waiting for you: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. The board holds at most 20 monsters (tanks and vampires count as 3, Dark Mages, Mecha Mages and Sludges as 2, bats don't count). When it is full, the rest of the wave waits until there is room for 5, then rushes in together; grunts summoned by tanks and bosses follow the same limit. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. Killing the boss ends the round, even with other enemies still standing, and after the first four boss rounds you also take a node on your class's mastery tree, or a new active skill instead. Your health is the glass globe in the bottom left corner, filled to the share you have left (it pulses when health is critical). The filling is red, or shows what a monster has done to you: green and bubbling when poisoned, yellow and crackling when shocked, orange and burning when on fire, and icy blue when frozen. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
+
+Every monster has a thin red bar above it showing the health it has left (a vampire's is wider, and the boss has a second, large one at the top of the screen).
 
 Boons, relics, skills and augments are offered as tiles. A light blue shimmer marks a rare boon or rare relic, purple an epic relic, and a gold one with sparkles a doubled boon or legendary relic.
 
@@ -132,12 +147,12 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mos
 | --- | --- |
 | Wizard | A fireball every 0.5 s (AS), 1x M |
 | Gunslinger | Not automatic: see Gunslinger weapons below |
-| Brawler | A punch every 0.25 s (AS), 0.9x P, reach 50, 80° arc. Every third punch does double damage and knocks back. The dash hits everything it passes for 2x P, and you can't be hit while charging |
-| Warrior | A swing every 0.7 s (AS), 2.5x P, reach 80, 120° arc, with knockback |
+| Brawler | Left click punches toward the cursor: 1.0x P, the glove reaching 39 and a curved wave of fiery energy off it carrying the hit on to 105. A click is one punch, and clicks can follow each other every 0.2 s (AS). Holding the button runs a combo of five: right, left, right, left (0.24 s apart), then a swinging hook 0.29 s later for 2.5x the damage, reach 80 and a 160° arc that knocks monsters back 120. The next punch comes 0.36 s after the hook (all AS). The hit area travels with the arm and its wave. A blow that connects throws the Brawler back too (14, or 36 for the hook). The dash hits everything it passes for 2x P, and you can't be hit while charging |
+| Warrior | Left click swings toward the cursor: 1.2x P (two swings fell an early grunt), reach 80, 120° arc, knocking monsters back 100 (and himself 24 when it connects), A click is one slice, and clicks can follow each other every 0.28 s (AS), faster than holding (a click during the wait swings as soon as it can). Holding the button runs a combo of three: a forehand, a backhand, then a heavy overhead slash for 2x the damage, reach 96 and a 70° arc that knocks them back 180 (and himself 48). The backhand comes 0.46 s after the forehand, the slash 0.53 s after that, and the next swing 0.5 s after the slash (all AS). The combo carries on round again while held and starts over when you let go |
 | Ranger | An arrow every 0.5 s (AS), 1x P. Arrows fly faster than bullets |
 | Golemancer | A magic orb every 0.5 s (AS), 1x M |
 | Priest | Not aimed: a holy beam to the closest enemy within 320 hits it every 1 s (AS) for 1x M. Each extra projectile adds a beam to the next closest enemy |
-| Dwarf | A hammer slam every 1.5 s, never faster: the hammer rises overhead for 0.28 s, then hits a rectangle 120 long and 80 wide in front of you for 2x P |
+| Dwarf | A hammer slam every 1.5 s, never faster: the hammer rises overhead for 0.28 s, then hits a rectangle 120 long and 80 wide in front of you for 2x P, knocking monsters back 180 (and the Dwarf 48 when it connects) |
 
 Tanks and bosses are never knocked back.
 
@@ -202,7 +217,7 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 | Seismic Fist | Active | 6.5 (AS) | A 70° shockwave reaching 170: 3x P and a 60% slow for 2.5 s |
 | Overdrive | Active | 12 (AS) | 5 s of +60% attack speed; each punch that lands heals 1. Recharges after it ends |
 | EMP Blast | Active | 9.5 (AS) | As for the Gunslinger |
-| Shockwave Combo | Passive | - | Every third punch also hits radius 80 for 1.5x P |
+| Shockwave Combo | Passive | - | The hook ending the combo also hits radius 80 for 1.5x P |
 | Hydraulic Arms | Mastery | - | Punches reach 35% farther and knock back twice as far |
 | Reactive Plating | Mastery | - | When hit, bursts radius 90 for 2x P, at most once a second |
 | Titanium Bioskeleton | Mastery | - | +30% damage reduction, +50 max HP, and 10 physical power for every skill you have when you take it, counting this one but not your starting skill |
@@ -216,7 +231,7 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 | Ground Slam | Active | 8 (AS) | Radius 130: 4x P and a 60% slow for 3 s |
 | War Cry | Active | 12 (AS) | 5 s of 30% damage reduction and +30% swing speed. Goes out with a roar and a shockwave (for show, it hits nothing), and embers rise while it lasts |
 | Deflect | Passive | - | Swings and Whirlwind destroy enemy shots in their area |
-| Whirling Backswing | Passive | - | Every third swing is a full circle |
+| Whirling Backswing | Passive | - | The third swing of the combo is a full circle instead of the heavy slash |
 | Bloodthirst | Passive | - | Heal 2 per kill |
 | Juggernaut | Passive | - | +40 armor, and 10% of your armor counts as physical power |
 | Celestial Cloak, Portal Jump | Passive | - | As for the Wizard (offered to the Warrior as ordinary skills) |
@@ -372,6 +387,8 @@ Armor scales every hit down: a hit deals 100 / (100 + armor) of its damage, so 5
 
 Monsters don't hurt you just by touching you (bats do). One in reach stops, raises its arm and brings it down a quarter of a second later, which is when you are hit: step or dash away before then and it misses. A stun cancels the wind-up. Shooters glow before firing, tanks and bosses raise a rock before throwing, bosses show a closing ring before a volley, and bats flash red before they dive.
 
+**Hits.** A monster that is hit flashes white, then red, and sparks fly out of the far side from the blow, whatever struck it. The Warrior's swings, the Dwarf's hammer slam and the Brawler's punches send monsters sliding back (tanks and bosses stand firm). When you are hit you are knocked back too, and the screen shakes; it also shakes as the Warrior's swings and skills, the Brawler's blows or the Dwarf's slam connect (which also throws them back a little) and when a tank or boss falls. The last strike of the Warrior's combo bursts out of the far side of whatever it hits, with a roll of smoke. A monster that dies is thrown far back from the last blow, falls flat and then explodes.
+
 **Monster levels**
 
 Each map has only its own level of monster, and every 5 rounds the next map brings a tougher one. All enemy types except bats can have a level, shown by a pulsing glow. A vampire's level isn't passed on to its bats, so their hits never poison, burn, shock or freeze. From round 26 the steel arena mixes the shock, poison, burn and freeze levels in equal shares.
@@ -445,7 +462,7 @@ Flame erupts around the Warrior, whose eyes glow red, and fire surrounds them un
 
 **Final Smash** (Brawler)
 
-Every Brawler has it from the start. Dealing and taking damage fills a meter, which carries over between rounds; when it is full, **hold left click** for 0.7 seconds. A quick click still casts the skill on the left button. While you hold, the Brawler winds up: rooted and unhurtable, with the aim following your cursor. Let go early to call it off and keep the meter (you can try again a second later). Otherwise the punch lands with a huge explosion, hitting a narrow cone (35 degrees wide, 250 long). It kills every monster in it except bosses, which lose 35% of their max health, and wipes out enemy shots there. You can't be hurt for half a second afterwards.
+Every Brawler has it from the start. Dealing and taking damage fills a meter, which carries over between rounds; when it is full, **hold Shift** for 0.5 seconds. While you hold, the Brawler winds up: rooted and unhurtable, with the aim following your cursor. Let go early to call it off and keep the meter (you can try again a second later). Otherwise the punch lands with a huge explosion, hitting a narrow cone (35 degrees wide, 250 long). It kills every monster in it except bosses, which lose 35% of their max health, and wipes out enemy shots there. You can't be hurt for half a second afterwards.
 
 ## Dev tools
 

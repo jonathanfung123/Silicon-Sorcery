@@ -54,8 +54,8 @@ function BossEntrance.active()
 end
 
 local function landingSpot()
-    local left, top = World.camera()
     if World.big then                   -- on open ground in view, away from the hero
+        local _, top = World.view(player)       -- not the camera: both computers must agree
         local above = player.y - top > 300 and -200 or 200
         return World.open(player.x, player.y + above, radius())
     end

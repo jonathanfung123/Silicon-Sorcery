@@ -43,7 +43,7 @@ local function hitCircle(x, y, radius, damage)
     -- backwards, since a kill removes the enemy
     for i = #enemies, 1, -1 do
         local e = enemies[i]
-        if (e.x - x)^2 + (e.y - y)^2 < (radius + e.radius)^2 then damageEnemy(i, damage, "magic") end
+        if (e.x - x)^2 + (e.y - y)^2 < (radius + e.radius)^2 then damageEnemy(i, damage, "magic", false, x, y) end
     end
 end
 

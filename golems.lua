@@ -231,7 +231,7 @@ local function explode(x, y)
     local damage = power() * C.VOLATILE_DAMAGE_PCT
     for i = #enemies, 1, -1 do
         local e = enemies[i]
-        if getDistance(x, y, e.x, e.y) < C.VOLATILE_RADIUS + e.radius then damageEnemy(i, damage, "magic") end
+        if getDistance(x, y, e.x, e.y) < C.VOLATILE_RADIUS + e.radius then damageEnemy(i, damage, "magic", false, x, y) end
     end
     table.insert(blasts, { x = x, y = y, radius = C.VOLATILE_RADIUS, timer = C.PORTAL_BLAST_TIME,
                            color = { 0.75, 0.45, 1 } })
@@ -239,9 +239,9 @@ local function explode(x, y)
 end
 
 -- A golem's hit on enemy `index`, with the chance of a burst if it kills
-local function golemHit(index, amount, stat)
+local function golemHit(index, amount, stat, fromX, fromY)
     local e = enemies[index]
-    damageEnemy(index, amount, stat)
+    damageEnemy(index, amount, stat, false, fromX, fromY)
     if enemies[index] ~= e and Skills.find(player, "volatile_golems")
         and math.random() < C.VOLATILE_CHANCE then
         explode(e.x, e.y)
@@ -313,7 +313,7 @@ local function attack(g, index)
         end
         for _, target in ipairs(targets) do
             for i, current in ipairs(enemies) do
-                if current == target then golemHit(i, damage, g.type.stat) break end
+                if current == target then golemHit(i, damage, g.type.stat, g.x, g.y) break end
             end
         end
         table.insert(blasts, { x = x, y = y, radius = radius, timer = C.PORTAL_BLAST_TIME * 0.6,
@@ -434,7 +434,7 @@ local function updateBolts(dt)
         for e_idx = #enemies, 1, -1 do
             local e = enemies[e_idx]
             if getDistance(b.x, b.y, e.x, e.y) < C.GOLEM_BOLT_RADIUS + e.radius then
-                golemHit(e_idx, b.damage, b.stat)
+                golemHit(e_idx, b.damage, b.stat, e.x - b.dx, e.y - b.dy)
                 hit = true
                 break
             end

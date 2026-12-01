@@ -54,11 +54,15 @@ function World.start(round)
     return VIEW_W / 2, VIEW_H / 2
 end
 
--- The top left corner of what is on screen: centred on the first hero still standing
+-- The top left corner of what is on this computer's screen: centred on its own hero, or
+-- the partner while that one is down. For drawing and aiming only, since it differs from
+-- one computer to the other; anything in the fight uses World.view.
 function World.camera()
     if not World.big then return 0, 0 end
-    local hero = Heroes.get(1) or player
-    if hero.down and Heroes.get(2) and not Heroes.get(2).down then hero = Heroes.get(2) end
+    local mine = World.localHero and World.localHero() or 1
+    local hero = Heroes.get(mine) or player
+    local other = Heroes.get(3 - mine)
+    if hero.down and other and not other.down then hero = other end
     local x = math.max(0, math.min(World.width - VIEW_W, hero.x - VIEW_W / 2))
     local y = math.max(0, math.min(World.height - VIEW_H, hero.y - VIEW_H / 2))
     return math.floor(x + 0.5), math.floor(y + 0.5)
@@ -69,6 +73,9 @@ local function viewOf(hero)
     return math.max(0, math.min(World.width - VIEW_W, hero.x - VIEW_W / 2)),
            math.max(0, math.min(World.height - VIEW_H, hero.y - VIEW_H / 2))
 end
+
+-- The same corner for a screen centred on this hero, the same on both computers
+function World.view(hero) return viewOf(hero) end
 
 -- Moves the drawing so that map coordinates land where the camera has them
 function World.attach()

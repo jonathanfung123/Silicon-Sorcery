@@ -3,6 +3,7 @@
 -- Uses the globals `player`, `enemies`, `blasts`, `waveSize`, `screenWidth` and
 -- `screenHeight` from main.lua.
 
+local Effects = require 'effects'
 local C = require 'constants'
 local World = require 'world'
 local Heroes = require 'heroes'
@@ -222,7 +223,6 @@ end
 
 -- (r, g, b) carries the poison, slow and stun tints; `flash` runs 1 to 0 after a hit
 function Vampire.drawEnemy(e, r, g, b, flash)
-    g, b = g * (1 - 0.8 * flash), b * (1 - 0.8 * flash)
     local sheen = Levels.list[e.level].color
     if sheen then       -- glow around it, in the level's color
         local pulse = 0.5 + 0.5 * math.sin(love.timer.getTime() * 5)
@@ -231,11 +231,16 @@ function Vampire.drawEnemy(e, r, g, b, flash)
         love.graphics.setColor(sheen[1], sheen[2], sheen[3], 0.9)
         love.graphics.circle("line", e.x, e.y, e.radius * C.HALO_SCALE)
     end
-    if e.kind == "bat" then
-        drawBat(e, r, g, b)
-    else
-        drawVampire(e, r, g, b)
+    local function body()
+        if e.kind == "bat" then
+            drawBat(e, r, g, b)
+        else
+            drawVampire(e, r, g, b)
+        end
     end
+    body()
+    Effects.drawHitPulse(flash, body)
+    love.graphics.setColor(1, 1, 1, 1)
 end
 
 -- Health bars over the vampires, and the blood running to the one feeding on the player.

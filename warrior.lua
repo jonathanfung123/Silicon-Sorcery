@@ -1,6 +1,8 @@
 -- The Warrior's sword and skills. Nothing here fires a projectile.
 -- Uses the globals `player`, `enemies`, `enemyShots` and `blasts` from main.lua.
 
+local Effects = require 'effects'
+local Knock = require 'knock'
 local Skills = require 'skills'
 local Levels = require 'levels'
 local Sfx = require 'sfx'
@@ -9,16 +11,34 @@ local C = require 'constants'
 local Skins = require 'skins'
 local Desert = require 'desert'
 local Anim = require 'anim'
+local CharSheet = require 'charsheet'
 
 local Warrior = {}
 
+-- Left click swings: a tap is one slice, and holding it runs the combo
 local SWING_TIME = 0.7              -- seconds between swings
-local SWING_DAMAGE_PCT = 2.5        -- 2.5x physical power
+local SWING_DAMAGE_PCT = 1.2        -- 1.2x physical power: two swings fell an early grunt
 local SWING_REACH = 80              -- from the player to an enemy's edge (pixels)
 local SWING_ARC = math.rad(120)
-local KNOCKBACK = 25                -- pixels; tanks and bosses don't budge
+local KNOCKBACK = 100               -- pixels; tanks and bosses don't budge
+local SWING_SHAKE, HEAVY_SHAKE = 4.8, 12.96-- the screen, when a swing connects
+local SKILL_SHAKE = 14.4                   -- ...or a skill does (a Whirlwind hit counts as a swing)
+local RECOIL, HEAVY_RECOIL = 24, 48     -- pixels the Warrior is thrown back by a swing that connects
 local SWING_SHOW_TIME = 0.22        -- how long a swing is drawn, and can deflect shots
-local BACKSWING_EVERY = 3           -- Whirling Backswing: every third swing is a full circle
+local COMBO = 3                     -- swings in a held combo; the last is a heavy overhead slash
+-- The waits between swings, as shares of the time between swings
+local CLICK_WAIT = 0.4              -- before a fresh click: quicker than holding the button
+-- ...and within a held combo:
+local SECOND_WAIT = 0.65            -- before the second swing
+local HEAVY_WAIT = 0.75             -- before the last
+local AFTER_HEAVY_WAIT = 5 / 7      -- after the last, before the next swing of any kind (0.5 s)
+local HEAVY_DAMAGE_MULT = 2         -- the heavy slash, against an ordinary swing
+local HEAVY_ARC = math.rad(70)
+local HEAVY_REACH_MULT = 1.2
+local HEAVY_KNOCKBACK = 180
+local HEAVY_SHOW_TIME = 0.2
+local HEAVY_HOLD = 0.08             -- its pose stays this much longer, only for looks (no deflecting)
+-- Whirling Backswing: the combo's last swing is a full circle instead of the heavy slash
 
 local WHIRLWIND_TIME = 2
 local WHIRLWIND_TICK = 0.25         -- seconds between hits while spinning
@@ -67,6 +87,15 @@ local ARM_REST = math.rad(72)
 local GRIP = 15                     -- pixels from the middle of the sword image to the hand
 
 local EYES = { { 14.5, 9.5 }, { 17.5, 9.5 } }
+
+local WINDUP_SHOW = 0.1             -- seconds before a swing that it is drawn winding up
+local FOLLOW_THROUGH = 0.45         -- share of a swing shown striking, before the follow-through
+local SLASH_INNER = 0.55            -- the slash over a sheet's swing starts at this share of the reach
+local SLASH_SPEED = 2.5             -- ...and sweeps the whole arc in this share of the time shown
+local SLASH_SEGMENTS = 16
+local SLASH_ALPHA = 0.55
+local SLAM_TIP = 0.5                -- the sheet's heavy slash lands at this share of its reach
+local HEAVY_WINDUP_SHOW = 0.125     -- the heavy slash raises the sword for a little longer
 local SKIN_EYES = { black_knight = { { 14, 10.5 }, { 18, 10.5 } } }
 
 Warrior.WARCRY_REDUCTION = 0.3
@@ -82,6 +111,7 @@ function Warrior.setup(deps)
     damageEnemy, getPower = deps.damageEnemy, deps.getPower
     swordImage = love.graphics.newImage("sprites/sword.png")
     swordImage:setFilter("nearest", "nearest")
+    CharSheet.pose("sword", Warrior.sheetPose)
     rageFont = love.graphics.newFont(96)
 end
 
@@ -100,6 +130,10 @@ function Warrior.reset()
     wave = nil
     cryAge = nil
     player.ironSkinTimer = 0        -- ready again each round
+    player.swingCount = 0           -- the combo starts over
+    player.swingIdle = SWING_TIME   -- ready to swing at once
+    player.swingHeld = false
+    player.swingQueued = false
     player.cleaveCount = 0
     player.whirlwindTimer = 0
     player.whirlwindTick = 0
@@ -263,9 +297,15 @@ function Warrior.drawEyes()
     if not Warrior.raging() then return end
     local skin = Skins.equipped("Warrior")
     local glow = 0.8 + 0.2 * math.sin(love.timer.getTime() * 11)
+    local eyes, inSpace = skin and SKIN_EYES[skin.id] or EYES, Anim.inSpriteSpace
+    if CharSheet.drewHero() then        -- a sheet says where its eyes are
+        eyes = CharSheet.eyes()
+        if not eyes then return end         -- facing away
+        inSpace = function(_, _, draw) CharSheet.inBody(draw) end
+    end
 
-    Anim.inSpriteSpace(player, 1.5, function()
-        for _, eye in ipairs(skin and SKIN_EYES[skin.id] or EYES) do
+    inSpace(player, 1.5, function()
+        for _, eye in ipairs(eyes) do
             local x, y = eye[1], eye[2]
             love.graphics.setBlendMode("add")
             love.graphics.setColor(1, 0, 0, 0.3 * glow)
@@ -355,22 +395,25 @@ local function hitEnemies(damage, angle, arc, reach, each)
     local ahead = arc >= 2 * math.pi and 0 or reach / 2
     World.cut(player.x + math.cos(angle) * ahead, player.y + math.sin(angle) * ahead, reach - ahead)
     -- backwards, since a kill removes the enemy
+    local hits = 0
     for i = #enemies, 1, -1 do
         local e = enemies[i]
         if inArc(e, e.radius, angle, arc, reach) and World.sameHeight(player, e) then
+            hits = hits + 1
             if each then each(e) end
             damageEnemy(i, damage, "physical")
         end
     end
+    return hits
 end
 
-local function knockBack(e)
-    if e.kind == "tank" or e.kind == "boss" then return end
-    local d = distanceTo(e)
-    if d > 0 then
-        e.x = e.x + (e.x - player.x) / d * KNOCKBACK
-        e.y = e.y + (e.y - player.y) / d * KNOCKBACK
-    end
+local function knockBack(e, distance)
+    if e.kind == "tank" or e.kind == "boss" or e.kind == "worm" then return end
+    Knock.shove(e, player.x, player.y, distance or KNOCKBACK)
+end
+
+local function heavyKnockBack(e)
+    knockBack(e, HEAVY_KNOCKBACK)
 end
 
 -- Deflect: destroys enemy shots inside the area
@@ -423,6 +466,7 @@ local function cleave(angle)
         local across = math.abs((e.x - player.x) * dy - (e.y - player.y) * dx)
         if along > 0 and along < CLEAVE_LENGTH + e.radius and across < width / 2 + e.radius then
             damageEnemy(i, damage, "physical")
+            Effects.shake(SKILL_SHAKE)
         end
     end
     -- the wave cuts down enemy shots in its path too
@@ -454,26 +498,90 @@ function Warrior.attackInterval()
     return SWING_TIME / speed
 end
 
--- The basic attack
-function Warrior.swing(angle)
-    if player.whirlwindTimer > 0 then return end    -- already spinning
+-- Whether the hero swings a sword, which attacks with left click
+function Warrior.equipped()
+    return player.weapon == "sword"
+end
 
-    Sfx.play("swing")
+-- A left click: swings as soon as the last swing allows, even if let go before then
+function Warrior.press()
+    if Warrior.equipped() then player.swingQueued = true end
+end
+
+-- The swing that comes next, 1 to COMBO: a fresh click starts the combo, and only
+-- holding the button on through each swing carries on to the next
+local function nextStep()
+    return player.swingHeld and player.swingCount % COMBO + 1 or 1
+end
+
+-- Seconds after the last swing before `step` can come
+local function waitFor(step)
+    local share = 1
+    if not player.swingHeld then share = CLICK_WAIT      -- let go since the last swing
+    elseif step == COMBO then share = HEAVY_WAIT
+    elseif step > 1 then share = SECOND_WAIT
+    elseif player.swingCount == COMBO then share = AFTER_HEAVY_WAIT end
+    return Warrior.attackInterval() * share
+end
+
+-- The basic attack, each step of the fight: `held` is whether left click is down, and
+-- nothing swings while `blocked` (rooted). Returns true when it swings.
+function Warrior.attack(held, angle, blocked)
+    if not held then player.swingHeld = false end   -- let go: the combo starts over
+    if not (held or player.swingQueued) or blocked or player.whirlwindTimer > 0
+        or Levels.frozen(player.status) then
+        return false
+    end
+    local step = nextStep()
+    if player.swingIdle < waitFor(step) then return false end
+    player.swingQueued = false
+    Warrior.swing(angle, step)
+    player.swingHeld = held
+    return true
+end
+
+-- A swing toward `angle`: the combo's `step`, 1 to COMBO
+function Warrior.swing(angle, step)
+    player.swingCount = step
+    player.swingIdle = 0
+
     local mods = Skills.mods(player, "basic")
-    local arc = SWING_ARC
-    if Skills.find(player, "whirling_backswing") then
-        player.swingCount = player.swingCount + 1
-        if player.swingCount % BACKSWING_EVERY == 0 then
-            -- its own tags are the sword's, so relics still count once
-            mods = Skills.mods(player, "whirling_backswing")
-            arc = 2 * math.pi
+    local arc, reachMult, damageMult, push, show = SWING_ARC, 1, 1, knockBack, SWING_SHOW_TIME
+    local spin = step == COMBO and Skills.find(player, "whirling_backswing")
+    if spin then
+        -- its own tags are the sword's, so relics still count once
+        mods = Skills.mods(player, "whirling_backswing")
+        arc = 2 * math.pi
+    elseif step == COMBO then      -- the heavy slash
+        arc, reachMult, damageMult = HEAVY_ARC, HEAVY_REACH_MULT, HEAVY_DAMAGE_MULT
+        push, show = heavyKnockBack, HEAVY_SHOW_TIME
+    end
+    Sfx.play("swing", step == COMBO and not spin and 0.8 or 1)
+
+    local reach = SWING_REACH * reachMult * mods.area
+    local struck = push
+    if step == COMBO then       -- the last of the combo bursts out of whatever it hits
+        local bursts = 0
+        struck = function(e)
+            bursts = bursts + 1
+            if bursts <= 6 then     -- enough to fill the screen
+                Effects.blast(e.x, e.y, e.radius, math.atan2(e.y - player.y, e.x - player.x))
+            end
+            push(e)
         end
     end
-
-    local reach = SWING_REACH * mods.area
-    hitEnemies(getPower("attack") * SWING_DAMAGE_PCT * mods.damage, angle, arc, reach, knockBack)
+    if hitEnemies(getPower("attack") * SWING_DAMAGE_PCT * damageMult * mods.damage, angle, arc, reach, struck) > 0 then
+        Effects.shake(step == COMBO and HEAVY_SHAKE or SWING_SHAKE)
+        -- back along the way he swung; a full circle has no one way to go
+        if not spin then
+            Knock.shove(player, player.x + math.cos(angle), player.y + math.sin(angle),
+                        step == COMBO and HEAVY_RECOIL or RECOIL)
+        end
+    end
     deflectShots(angle, arc, reach)
-    swing = { angle = angle, arc = arc, reach = reach, timer = SWING_SHOW_TIME }
+    -- timer runs down past 0 for the hold, while the pose shows but the swing does nothing
+    swing = { angle = angle, arc = arc, reach = reach, timer = show, show = show, step = step,
+              spin = spin or nil, hold = step == COMBO and not spin and HEAVY_HOLD or 0 }
 
     if Skills.on(player, "cleaving_wave") then
         player.cleaveCount = player.cleaveCount + 1
@@ -489,10 +597,11 @@ end
 function Warrior.castGroundSlam()
     local mods = Skills.mods(player, "ground_slam")
     local radius = SLAM_RADIUS * mods.area
-    hitEnemies(getPower("attack") * SLAM_DAMAGE_PCT * mods.damage, 0, 2 * math.pi, radius, function(e)
+    local hits = hitEnemies(getPower("attack") * SLAM_DAMAGE_PCT * mods.damage, 0, 2 * math.pi, radius, function(e)
         e.slowTimer = SLAM_SLOW_DURATION
         e.slowMult = SLAM_SLOW_MULT
     end)
+    if hits > 0 then Effects.shake(SKILL_SHAKE) end
     table.insert(blasts, { x = player.x, y = player.y, radius = radius,
                            timer = BLAST_TIME, color = { 0.85, 0.65, 0.3 } })
 end
@@ -557,6 +666,7 @@ end
 
 function Warrior.update(dt)
     updateRage(dt)
+    player.swingIdle = player.swingIdle + dt
     if player.ironSkinTimer > 0 then player.ironSkinTimer = player.ironSkinTimer - dt end
     if wave then
         wave.timer = wave.timer - dt
@@ -577,16 +687,16 @@ function Warrior.update(dt)
             player.whirlwindTick = player.whirlwindTick + WHIRLWIND_TICK
             local damage = getPower("attack") * WHIRLWIND_DAMAGE_PCT * Skills.mods(player, "whirlwind").damage
             Sfx.play("swing", 1.15)
-            hitEnemies(damage, 0, 2 * math.pi, reach)
+            if hitEnemies(damage, 0, 2 * math.pi, reach) > 0 then Effects.shake(SWING_SHAKE) end
         end
         deflectShots(0, 2 * math.pi, reach)
         player.whirlwindTimer = player.whirlwindTimer - dt
     end
 
     if swing then
-        deflectShots(swing.angle, swing.arc, swing.reach)
+        if swing.timer > 0 then deflectShots(swing.angle, swing.arc, swing.reach) end
         swing.timer = swing.timer - dt
-        if swing.timer <= 0 then swing = nil end
+        if swing.timer <= -swing.hold then swing = nil end
     end
 end
 
@@ -597,9 +707,33 @@ local function drawSword(angle, reach)
         angle + math.rad(45), reach / 68, reach / 68, 16, 16)
 end
 
+-- The forehand's or backhand's slash, over a sheet-drawn blade with no swipe sheet: a
+-- crescent out to the swing's real reach, sweeping across the area hit the way the blade swings
+local function drawSlash(fade)
+    local _, mirror = CharSheet.facing(swing.angle)
+    -- the forehand sweeps from the sword hand across, the backhand back; mirrored
+    -- art holds the sword in the other hand
+    local sweep = (swing.step == 2 and 1 or -1) * mirror
+    local from = swing.angle - sweep * swing.arc / 2
+    local swept = math.min(1, (1 - fade) * SLASH_SPEED)
+    local inner, outer = swing.reach * SLASH_INNER, swing.reach
+    for i = 0, SLASH_SEGMENTS - 1 do
+        local t0, t1 = i / SLASH_SEGMENTS, (i + 1) / SLASH_SEGMENTS
+        if t1 > swept then break end
+        local a0, a1 = from + sweep * swing.arc * t0, from + sweep * swing.arc * t1
+        local c0, s0, c1, s1 = math.cos(a0), math.sin(a0), math.cos(a1), math.sin(a1)
+        -- brightest at the leading edge, thinning toward where it started
+        love.graphics.setColor(1, 1, 1, SLASH_ALPHA * fade * (0.25 + 0.75 * t1 / swept))
+        love.graphics.polygon("fill", player.x + c0 * inner, player.y + s0 * inner,
+            player.x + c0 * outer, player.y + s0 * outer, player.x + c1 * outer, player.y + s1 * outer,
+            player.x + c1 * inner, player.y + s1 * inner)
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
 -- The angle of the blade partway through the swing being shown
 local function bladeAngle()
-    return swing.angle - swing.arc / 2 + swing.arc * (1 - swing.timer / SWING_SHOW_TIME)
+    return swing.angle - swing.arc / 2 + swing.arc * (1 - swing.timer / swing.show)
 end
 
 -- `angle` as the sprite sees it, which may be mirrored
@@ -610,7 +744,7 @@ local function inSprite(angle)
 end
 
 local function swinging()
-    return swing and player.weapon == "sword" and player.whirlwindTimer <= 0
+    return swing and swing.timer > 0 and player.weapon == "sword" and player.whirlwindTimer <= 0
 end
 
 -- How the Warrior's own arm is held for Anim.draw, or nil while it hangs
@@ -623,6 +757,37 @@ end
 local function hand(angle, face)
     return player.x + face * (SHOULDER_X + math.cos(angle) * HAND_LENGTH - 16) * 1.5,
            player.y + (SHOULDER_Y + math.sin(angle) * HAND_LENGTH - 16) * 1.5
+end
+
+--
+-- Drawn from a sheet (see charsheet.lua)
+--
+
+-- The frame and facing for the sheet: the swing being shown (turning with it for
+-- Whirling Backswing), the wind-up just before the next, or standing and walking.
+-- A swing is two frames: wound up before it, then already through the moment it hits,
+-- so the blade snaps across. False while Whirlwind spins, which draws the sword itself.
+function Warrior.sheetPose()
+    if player.whirlwindTimer > 0 then return false end
+    if swing and swing.step then
+        local through = 1 - swing.timer / swing.show
+        if swing.spin then return "swing1c", swing.angle + 2 * math.pi * through end
+        if swing.step == COMBO then return "swing3d", swing.angle end
+        -- struck, then carried on through, the body turning after the blade
+        return ("swing%d%s"):format(swing.step, through < FOLLOW_THROUGH and "c" or "d"), swing.angle
+    end
+    -- winding up for the next swing of a held combo
+    if not player.swingHeld or Levels.frozen(player.status) then return nil end
+    local step = nextStep()
+    local wait = waitFor(step)
+    local left = wait - player.swingIdle
+    local heavy = step == COMBO and not Skills.find(player, "whirling_backswing")
+    local lead = math.min(heavy and HEAVY_WINDUP_SHOW or WINDUP_SHOW, wait * 0.4)
+    if left < lead and left > -0.05 then
+        if heavy then return "swing3b" end
+        return step == COMBO and "swing1a" or "swing" .. step .. "a"
+    end
+    return nil      -- standing or walking, toward the cursor
 end
 
 function Warrior.draw()
@@ -653,9 +818,24 @@ function Warrior.draw()
         local spin = love.timer.getTime() * 18
         drawSword(spin, reach)
         drawSword(spin + math.pi, reach)
-    elseif swing then
-        local fade = swing.timer / SWING_SHOW_TIME
-        love.graphics.setColor(0.9, 0.95, 1, 0.4 * fade)
+    elseif swing and swing.timer > 0 then
+        local fade = swing.timer / swing.show
+        local sheet = CharSheet.drewHero()
+        local swipe = sheet and CharSheet.effect("slash")
+        if swipe then       -- the swipe shows the whole area the swing reaches
+            local _, mirror = CharSheet.facing(swing.angle)
+            local kind, flip = "sweep", 1
+            if swing.spin then kind = "spin"
+            elseif swing.step == COMBO then kind = "chop"
+            -- the forehand sweeps from the sword hand across, the backhand back; mirrored
+            -- art holds the sword in the other hand
+            else flip = (swing.step == 2 and 1 or -1) * mirror end
+            love.graphics.setColor(1, 1, 1, 1)
+            CharSheet.drawEffect(swipe, kind, 1 - fade, swing.angle, flip, swing.reach)
+            return
+        end
+        -- the whole area hit, faint under the slash when the sheet draws the blade
+        love.graphics.setColor(0.9, 0.95, 1, (sheet and 0.18 or 0.4) * fade)
         if swing.arc >= 2 * math.pi then
             love.graphics.circle("fill", player.x, player.y, swing.reach)
         else
@@ -663,6 +843,20 @@ function Warrior.draw()
                 swing.angle - swing.arc / 2, swing.angle + swing.arc / 2)
         end
         love.graphics.setColor(1, 1, 1, 1)
+        if swing.step == COMBO and not swing.spin then      -- the heavy slash lands
+            local t = 1 - fade
+            local d = swing.reach * (sheet and SLAM_TIP or 0.7)
+            love.graphics.setColor(1, 0.95, 0.85, 0.8 * fade)
+            love.graphics.setLineWidth(3)
+            love.graphics.circle("line", player.x + math.cos(swing.angle) * d,
+                player.y + math.sin(swing.angle) * d, 8 + 26 * t)
+            love.graphics.setLineWidth(1)
+            love.graphics.setColor(1, 1, 1, 1)
+        end
+        if sheet then       -- the sheet has the blade; the slash shows how far it reaches
+            if swing.step < COMBO then drawSlash(fade) end
+            return
+        end
         local at = bladeAngle()
         -- the bright edge trailing the blade
         love.graphics.setColor(1, 1, 1, 0.85 * fade)
@@ -676,7 +870,7 @@ function Warrior.draw()
         local size = swing.reach / 68
         love.graphics.draw(swordImage, hx + math.cos(at) * GRIP * size, hy + math.sin(at) * GRIP * size,
             at + math.rad(45), size, size, 16, 16)
-    elseif player.weapon == "sword" then
+    elseif player.weapon == "sword" and not CharSheet.drewHero() then
         -- at rest in the hand, tipped up and outward
         local _, face = Anim.pose(player)
         local hx, hy = hand(ARM_REST, face)

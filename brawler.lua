@@ -2,6 +2,7 @@
 -- Uses the globals `player`, `enemies`, `enemyShots`, `blasts`, `screenWidth` and `screenHeight`
 -- from main.lua.
 
+local Knock = require 'knock'
 local C = require 'constants'
 local World = require 'world'
 local Controls = require 'controls'
@@ -10,17 +11,42 @@ local Skins = require 'skins'
 local Anim = require 'anim'
 local Levels = require 'levels'
 local Sfx = require 'sfx'
+local Effects = require 'effects'
+local CharSheet = require 'charsheet'
 
 local Brawler = {}
 
-local PUNCH_TIME = 0.25             -- seconds between punches
-local PUNCH_DAMAGE_PCT = 0.9        -- x physical power
-local PUNCH_REACH = 50              -- from the player to an enemy's edge (pixels)
-local PUNCH_ARC = math.rad(80)
-local COMBO_EVERY = 3               -- every third punch is the heavy one
-local COMBO_DAMAGE_MULT = 2
-local KNOCKBACK = 30                -- pixels; tanks and bosses don't budge
-local PUNCH_SHOW_TIME = 0.18
+-- Left click punches: a tap is one punch, and holding it runs the combo
+local PUNCH_TIME = 0.24             -- seconds between punches
+local PUNCH_DAMAGE_PCT = 1.0        -- x physical power
+local FIST_REACH = 39               -- from the player to the front of the outstretched glove
+local PUNCH_REACH = 105             -- ...and to where the energy wave off it dies (to an enemy's edge)
+local PUNCH_WIDTH = 16              -- either side of the arm's line
+local WAVE_SPREAD = 8               -- the wave widens by this much on each side by its end
+local FIST_OUT_FROM = 20            -- where the glove starts out from
+local FIST_TIME = 0.05              -- the glove getting to full stretch
+local WAVE_TIME = 0.1               -- ...then the wave running on to its end
+local SHOULDER_SIDE = 5             -- how far to the punching side the arm's line runs
+local COMBO = 5                     -- punches in a held combo: right, left, right, left, hook
+local HOOK_DAMAGE_MULT = 2.5        -- the finishing hook, against a punch
+local HOOK_ARC = math.rad(160)
+local HOOK_REACH = 80
+local HOOK_TIME = 0.1               -- the arm swinging across the arc
+local KNOCKBACK = 14                -- pixels; tanks and bosses don't budge
+local HOOK_KNOCKBACK = 120
+local PUNCH_SHAKE, HOOK_SHAKE = 4.8, 12.96   -- the screen, when a blow connects
+local SKILL_SHAKE = 14.4            -- ...or a skill does
+local PUNCH_RECOIL, HOOK_RECOIL = 14, 36    -- pixels the Brawler is thrown back by a blow that connects
+local SKILL_RECOIL = 36             -- ...or an aimed skill
+local SMASH_RECOIL = 64             -- ...or Final Smash
+-- The waits between punches, as shares of the time between punches
+local CLICK_WAIT = 0.85             -- before a fresh click
+local HOOK_WAIT = 1.2               -- before the hook, within a held combo
+local AFTER_HOOK_WAIT = 1.5         -- after it, before the next punch of any kind
+local PUNCH_SHOW_TIME = 0.24        -- how long a punch and its wave are drawn
+local HOOK_SHOW_TIME = 0.22
+local POSE_TIME, HOOK_POSE_TIME = 0.17, 0.3    -- how long the sheet holds the blow's frames
+local WINDUP_SHOW, HOOK_WINDUP_SHOW = 0.07, 0.12    -- ...and is drawn winding up before it
 
 local DASH_DAMAGE_PCT = 2.0
 local DASH_MARGIN = 14              -- how close the dash has to pass an enemy
@@ -46,25 +72,27 @@ local PLATING_COOLDOWN = 1          -- seconds between bursts
 local BLAST_TIME = 0.25             -- matches the blast fade in main.lua
 
 local damageEnemy, getPower         -- from main.lua
-local punch = nil                   -- the punch being shown
+local punches = {}                  -- punches still out: their waves can overlap the next
 local smash = nil                   -- the Final Smash being charged or shown (see below)
-local holding = nil                 -- left click is down with the meter full: { age, tap }
 local retry = 0                     -- seconds until a cancelled Final Smash can be tried again
 local dashHits = {}                 -- enemies already struck by the current dash
 
 function Brawler.setup(deps)
     damageEnemy, getPower = deps.damageEnemy, deps.getPower
+    CharSheet.pose("fists", Brawler.sheetPose)
 end
 
 -- Clears anything still going when a round starts
 function Brawler.reset()
-    punch = nil
+    punches = {}
     smash = nil
-    holding = nil
     retry = 0
     dashHits = {}
     player.overdriveTimer = 0
-    player.punchCount = 0
+    player.punchCount = 0           -- the combo starts over
+    player.punchIdle = PUNCH_TIME   -- ready to punch at once
+    player.punchHeld = false
+    player.punchQueued = false
     player.platingTimer = 0
     player.platingPending = false
 end
@@ -80,6 +108,11 @@ local function inArc(e, angle, arc, reach)
     local diff = math.atan2(e.y - player.y, e.x - player.x) - angle
     diff = math.abs((diff + math.pi) % (2 * math.pi) - math.pi)
     return diff <= arc / 2 + math.asin(e.radius / d)    -- touching the arc counts
+end
+
+-- Throws the Brawler back, away from the way they struck
+local function recoil(angle, distance)
+    Knock.shove(player, player.x + math.cos(angle), player.y + math.sin(angle), distance)
 end
 
 -- Damages every enemy in the area, running `each` on it first. Returns how many.
@@ -112,45 +145,178 @@ function Brawler.attackInterval()
     return PUNCH_TIME / speed
 end
 
-function Brawler.punch(angle)
-    player.punchCount = player.punchCount + 1
-    local combo = player.punchCount % COMBO_EVERY == 0
+-- Whether the hero fights with their fists, which attack with left click
+function Brawler.equipped()
+    return player.weapon == "fists"
+end
+
+-- The punch that comes next, 1 to COMBO: a fresh click starts the combo, and only
+-- holding the button on through each punch carries on to the next
+local function nextStep()
+    return player.punchHeld and player.punchCount % COMBO + 1 or 1
+end
+
+-- Seconds after the last punch before `step` can come
+local function waitFor(step)
+    local share = 1
+    if not player.punchHeld then share = CLICK_WAIT
+    elseif step == COMBO then share = HOOK_WAIT
+    elseif step == 1 and player.punchCount == COMBO then share = AFTER_HOOK_WAIT end
+    return Brawler.attackInterval() * share
+end
+
+-- The side of the aim a blow comes from on screen, 1 clockwise of it or -1: the combo
+-- goes right, left, right, left, right, and the sheet's mirrored art swaps the hands
+local function sideOf(step, angle)
+    local _, mirror = CharSheet.facing(angle)
+    return (step % 2 == 1 and 1 or -1) * mirror
+end
+
+-- How far out a straight punch has got: the glove first, then the wave off it
+local function front(p)
+    if p.age < FIST_TIME then
+        return FIST_OUT_FROM + (p.fist - FIST_OUT_FROM) * p.age / FIST_TIME
+    end
+    return p.fist + (p.reach - p.fist) * math.min(1, (p.age - FIST_TIME) / WAVE_TIME)
+end
+
+-- Has the blow got to this enemy? The area follows the arm: out along it for a punch
+-- (then on with the wave), round the arc with it for the hook.
+local function touches(p, e)
+    local dx, dy = e.x - player.x, e.y - player.y
+    local c, s = math.cos(p.angle), math.sin(p.angle)
+    if p.hook then
+        local d = math.sqrt(dx * dx + dy * dy)
+        if d >= p.reach + e.radius then return false end
+        if d <= e.radius + player.radius then return true end
+        -- the angle toward the side the arm starts from
+        local from = ((math.atan2(dy, dx) - p.angle + math.pi) % (2 * math.pi) - math.pi) * p.side
+        local size = math.asin(math.min(1, e.radius / d))
+        local swept = math.min(1, p.age / HOOK_TIME)
+        return from - size <= HOOK_ARC / 2 and from + size >= HOOK_ARC / 2 - HOOK_ARC * swept
+    end
+    local x = dx + s * SHOULDER_SIDE * p.side       -- from where the arm's line starts
+    local y = dy - c * SHOULDER_SIDE * p.side
+    local along = x * c + y * s
+    local near = math.max(0, math.min(front(p), along))
+    local width = PUNCH_WIDTH * p.wide
+        + WAVE_SPREAD * math.max(0, math.min(1, (near - p.fist) / (p.reach - p.fist)))
+    return (x - c * near)^2 + (y - s * near)^2 <= (width + e.radius)^2
+end
+
+-- Lands the blow on whatever it has newly got to, each enemy once
+local function strike(p)
+    local landed = false
+    -- backwards, since a kill removes the enemy
+    for i = #enemies, 1, -1 do
+        local e = enemies[i]
+        if e and not p.struck[e] and touches(p, e) then
+            p.struck[e] = true
+            landed = true
+            if p.hook then
+                p.bursts = p.bursts + 1
+                if p.bursts <= 6 then
+                    Effects.blast(e.x, e.y, e.radius, math.atan2(e.y - player.y, e.x - player.x))
+                end
+            end
+            if e.kind ~= "tank" and e.kind ~= "boss" and e.kind ~= "worm" then
+                Knock.shove(e, player.x, player.y, p.push)
+            end
+            damageEnemy(i, p.damage, "physical")
+        end
+    end
+    if landed and not p.connected then      -- once for each blow
+        p.connected = true
+        Effects.shake(p.hook and HOOK_SHAKE or PUNCH_SHAKE)
+        recoil(p.angle, p.hook and HOOK_RECOIL or PUNCH_RECOIL)
+        if player.overdriveTimer > 0 then
+            player.hp = math.min(player.maxHp, player.hp + OVERDRIVE_HEAL)
+        end
+    end
+end
+
+-- A punch toward `angle`: the combo's `step`, 1 to COMBO
+function Brawler.punch(angle, step)
+    player.punchCount = step
+    player.punchIdle = 0
+    local hook = step == COMBO
 
     local mods = Skills.mods(player, "basic")
-    local reach = PUNCH_REACH * mods.area
-    local push = KNOCKBACK
+    local area = mods.area
+    local push = hook and HOOK_KNOCKBACK or KNOCKBACK
     if Skills.on(player, "hydraulic_arms") then
-        reach = reach * HYDRAULIC_REACH * Skills.mods(player, "hydraulic_arms").area
+        area = area * HYDRAULIC_REACH * Skills.mods(player, "hydraulic_arms").area
         push = push * HYDRAULIC_KNOCKBACK
     end
 
-    local damage = getPower("attack") * PUNCH_DAMAGE_PCT * mods.damage
-    local knockBack
-    if combo then
-        damage = damage * COMBO_DAMAGE_MULT
-        knockBack = function(e)
-            local d = distanceTo(e)
-            if e.kind ~= "tank" and e.kind ~= "boss" and d > 0 then
-                e.x = e.x + (e.x - player.x) / d * push
-                e.y = e.y + (e.y - player.y) / d * push
-            end
-        end
-    end
-    local hits = hitEnemies(damage, angle, PUNCH_ARC, reach, knockBack)
+    local p = {
+        angle = angle, step = step, hook = hook, age = 0, struck = {}, bursts = 0, push = push,
+        side = sideOf(step, angle),
+        damage = getPower("attack") * PUNCH_DAMAGE_PCT * (hook and HOOK_DAMAGE_MULT or 1) * mods.damage,
+        reach = (hook and HOOK_REACH or PUNCH_REACH) * area,
+        fist = FIST_REACH,      -- the arm is only so long; area stretches the wave
+        wide = math.max(1, mods.area),
+    }
+    p.fist = math.min(p.fist, p.reach - 1)
+    table.insert(punches, p)
+    Sfx.play("swing", hook and 0.8 or 1.35)
+    strike(p)
 
-    if combo and Skills.on(player, "shockwave_combo") then
+    if hook and Skills.on(player, "shockwave_combo") then
         local wave = Skills.mods(player, "shockwave_combo")
         local radius = SHOCKWAVE_RADIUS * wave.area
-        hits = hits + hitEnemies(getPower("attack") * SHOCKWAVE_DAMAGE_PCT * wave.damage, 0, 2 * math.pi, radius)
+        if hitEnemies(getPower("attack") * SHOCKWAVE_DAMAGE_PCT * wave.damage, 0, 2 * math.pi, radius) > 0 then
+            Effects.shake(SKILL_SHAKE)
+        end
         showBlast(radius, { 0.55, 0.8, 1 })
     end
-    if hits > 0 and player.overdriveTimer > 0 then
-        player.hp = math.min(player.maxHp, player.hp + OVERDRIVE_HEAL)
-    end
+end
 
-    Sfx.play("swing", combo and 0.8 or 1.35)
-    punch = { angle = angle, reach = reach, timer = PUNCH_SHOW_TIME, combo = combo,
-              side = player.punchCount % 2 == 0 and 1 or -1 }
+-- A left click: punches as soon as the last punch allows, even if let go before then
+function Brawler.queue()
+    if Brawler.equipped() then player.punchQueued = true end
+end
+
+-- The basic attack, each step of the fight: `held` is whether left click is down, and
+-- nothing is thrown while `blocked` (rooted). Returns true when it punches.
+function Brawler.attack(held, angle, blocked)
+    if not held then player.punchHeld = false end   -- let go: the combo starts over
+    if not (held or player.punchQueued) or blocked or Brawler.charging()
+        or Levels.frozen(player.status) then
+        return false
+    end
+    local step = nextStep()
+    if player.punchIdle < waitFor(step) then return false end
+    player.punchQueued = false
+    Brawler.punch(angle, step)
+    player.punchHeld = held
+    return true
+end
+
+-- The frame and facing for the sheet: Final Smash, the punch being thrown, the wind-up
+-- just before the next, or standing and walking
+function Brawler.sheetPose()
+    if Brawler.charging() then return "punch1a", player.rotation end
+    if smash and smash.age < 0.4 then return "punch1c", smash.angle end
+    local p = punches[#punches]
+    if p and p.age < (p.hook and HOOK_POSE_TIME or POSE_TIME) then
+        if p.hook then
+            return p.age < 0.035 and "hook3b" or p.age < 0.09 and "hook3c" or "hook3d", p.angle
+        end
+        local hand = p.step % 2 == 1 and 1 or 2
+        return "punch" .. hand .. (p.age < 0.1 and "c" or "d"), p.angle
+    end
+    -- winding up for the next punch of a held combo
+    if not player.punchHeld or Levels.frozen(player.status) then return nil end
+    local step = nextStep()
+    local wait = waitFor(step)
+    local left = wait - player.punchIdle
+    local lead = math.min(step == COMBO and HOOK_WINDUP_SHOW or WINDUP_SHOW, wait * 0.4)
+    if left < lead and left > -0.05 then
+        if step == COMBO then return "hook3a" end
+        return "punch" .. (step % 2 == 1 and 1 or 2) .. "a"
+    end
+    return nil
 end
 
 --
@@ -168,6 +334,7 @@ function Brawler.dashStrike()
     for i = #enemies, 1, -1 do
         local e = enemies[i]
         if not dashHits[e] and distanceTo(e) < e.radius + (player.radius + DASH_MARGIN) * mods.area then
+            if not next(dashHits) then Effects.shake(PUNCH_SHAKE) end      -- once a dash
             dashHits[e] = true
             damageEnemy(i, damage, "physical")
         end
@@ -192,7 +359,10 @@ function Brawler.castPistonLunge(aimX, aimY)
     player.invulnTimer = math.max(player.invulnTimer, 0.3)
 
     local radius = LUNGE_RADIUS * mods.area
-    hitEnemies(getPower("attack") * LUNGE_DAMAGE_PCT * mods.damage, 0, 2 * math.pi, radius)
+    if hitEnemies(getPower("attack") * LUNGE_DAMAGE_PCT * mods.damage, 0, 2 * math.pi, radius) > 0 then
+        Effects.shake(SKILL_SHAKE)
+        if dist > 1 then recoil(math.atan2(dy, dx), SKILL_RECOIL) end
+    end
     showBlast(radius, { 1, 0.45, 0.3 })
     Sfx.play("explosion")
 end
@@ -201,10 +371,14 @@ function Brawler.castSeismicFist(aimX, aimY)
     local mods = Skills.mods(player, "seismic_fist")
     local angle = math.atan2(aimY - player.y, aimX - player.x)
     local range = SEISMIC_RANGE * mods.area
-    hitEnemies(getPower("attack") * SEISMIC_DAMAGE_PCT * mods.damage, angle, SEISMIC_ARC, range, function(e)
+    local hits = hitEnemies(getPower("attack") * SEISMIC_DAMAGE_PCT * mods.damage, angle, SEISMIC_ARC, range, function(e)
         e.slowTimer = SEISMIC_SLOW_DURATION
         e.slowMult = SEISMIC_SLOW_MULT
     end)
+    if hits > 0 then
+        Effects.shake(SKILL_SHAKE)
+        recoil(angle, SKILL_RECOIL)
+    end
     -- a line of dust bursts out along the cone
     for i = 1, 3 do
         local d = range * i / 3.3
@@ -244,45 +418,22 @@ function Brawler.fillSmash()
     charge(1)
 end
 
--- Final Smash is thrown by holding left click with the meter full. It plays in two
--- parts: a wind-up ("charge"), where the Brawler is rooted and can't be hurt, then
--- the punch and its explosion ("blast"). The aim follows the cursor until the punch
--- is thrown, and letting go before then calls it off with the meter kept.
+-- Final Smash is thrown by holding Shift with the meter full. It plays in two parts: a
+-- wind-up ("charge"), where the Brawler is rooted and can't be hurt, then the punch and
+-- its explosion ("blast"). The aim follows the cursor until the punch is thrown, and
+-- letting go before then calls it off with the meter kept.
 local function ready()
     return player.class.id == "brawler" and player.smashCharge >= 1
         and player.hp > 0 and not Levels.frozen(player.status)
 end
 
-local function windUp()
-    if not ready() then return end
+-- Shift went down: starts the wind-up, if the meter is full
+function Brawler.press()
+    if smash or retry > 0 or not ready() then return end
     player.dashing = false
-    punch = nil
+    punches = {}
     smash = { phase = "charge", x = player.x, y = player.y, angle = player.rotation, age = 0 }
     Sfx.play("charge")
-end
-
--- Left click went down. Returns true if Final Smash takes the click; `tap` is then
--- called if it turns out to be a quick click after all.
-function Brawler.press(tap)
-    if smash or retry > 0 or not ready() then return false end
-    holding = { age = 0, tap = tap }
-    return true
-end
-
-local function updateHold(dt)
-    if retry > 0 then retry = retry - dt end
-    if not holding then return end
-    if not Controls.down("fire") then
-        local tap = holding.tap
-        holding = nil
-        tap()
-        return
-    end
-    holding.age = holding.age + dt
-    if holding.age >= C.SMASH_TAP_TIME then
-        holding = nil
-        windUp()
-    end
 end
 
 -- True during the wind-up: no walking, dashing, attacking or skills
@@ -304,11 +455,13 @@ local function release()
     local radius, angle = C.SMASH_RADIUS, player.rotation     -- rotation follows the cursor
     -- backwards, since a kill removes the enemy
     player.smashCharge = 0
+    local hits = 0
     for i = #enemies, 1, -1 do
         local e = enemies[i]
         if inArc(e, angle, C.SMASH_ARC, radius) then
             local damage = e.kind == "boss" and e.maxHp * C.SMASH_BOSS_PCT or e.enemy_hp
             damageEnemy(i, damage, "physical", true)    -- exactly this much
+            hits = hits + 1
         end
     end
     for i = #enemyShots, 1, -1 do
@@ -341,6 +494,7 @@ local function release()
         table.insert(smash.cracks, points)
     end
     Sfx.play("smash")
+    if hits > 0 then recoil(angle, SMASH_RECOIL) end
 end
 
 -- True while the game should hold still on the moment of impact. Call once a frame.
@@ -354,8 +508,8 @@ end
 function Brawler.shake()
     if not smash then return 0, 0 end
     local strength
-    if smash.phase == "charge" then strength = 3 * (smash.age / C.SMASH_CHARGE_TIME) ^ 2
-    else strength = 16 * math.max(0, 1 - smash.age / 0.6) ^ 2 end
+    if smash.phase == "charge" then strength = 6 * (smash.age / C.SMASH_CHARGE_TIME) ^ 2
+    else strength = 38.4 * math.max(0, 1 - smash.age / 0.6) ^ 2 end
     local t = smash.age + (smash.stop or 0)
     return math.sin(t * 97) * strength, math.cos(t * 131) * strength
 end
@@ -551,7 +705,7 @@ function Brawler.drawMeter(y)
     local x = (screenWidth - w) / 2
     local full = player.smashCharge >= 1
     local alpha = full and 0.7 + 0.3 * math.sin(love.timer.getTime() * 8) or 1
-    local text = full and "Final Smash ready - hold left click"
+    local text = full and "Final Smash ready - hold Shift"
         or "Final Smash " .. math.floor(player.smashCharge * 100) .. "%"
     local fill, tint = player.smashCharge, { 0.25, 0.7, 1 }
     if Brawler.charging() then      -- the bar fills again, in gold, as the punch winds up
@@ -582,7 +736,9 @@ end
 local function plateBurst()
     local mods = Skills.mods(player, "reactive_plating")
     local radius = PLATING_RADIUS * mods.area
-    hitEnemies(getPower("attack") * PLATING_DAMAGE_PCT * mods.damage, 0, 2 * math.pi, radius)
+    if hitEnemies(getPower("attack") * PLATING_DAMAGE_PCT * mods.damage, 0, 2 * math.pi, radius) > 0 then
+        Effects.shake(SKILL_SHAKE)
+    end
     showBlast(radius, { 1, 0.85, 0.3 })
 end
 
@@ -596,13 +752,14 @@ function Brawler.update(dt)
     if player.overdriveTimer > 0 and not Levels.frozen(player.status) then
         player.overdriveTimer = player.overdriveTimer - dt
     end
-    updateHold(dt)
+    if retry > 0 then retry = retry - dt end
+    player.punchIdle = player.punchIdle + dt
     if smash then
         smash.age = smash.age + dt
         if smash.phase == "charge" then
             -- only a frame or two ahead, so letting go ends the protection at once
             player.invulnTimer = math.max(player.invulnTimer, 0.1)
-            if not Controls.down("fire") then
+            if not Controls.down("shift") then
                 smash = nil
                 retry = C.SMASH_RETRY_TIME
             elseif smash.age >= C.SMASH_CHARGE_TIME then
@@ -612,52 +769,171 @@ function Brawler.update(dt)
             smash = nil
         end
     end
-    if punch then
-        punch.timer = punch.timer - dt
-        if punch.timer <= 0 then punch = nil end
+    for i = #punches, 1, -1 do
+        local p = punches[i]
+        p.age = p.age + dt
+        -- the blow only lasts as long as the arm and its wave are travelling
+        if p.age - dt < (p.hook and HOOK_TIME or FIST_TIME + WAVE_TIME) then strike(p) end
+        if p.age >= (p.hook and HOOK_SHOW_TIME or PUNCH_SHOW_TIME) then table.remove(punches, i) end
     end
 end
 
--- Where the punching glove is: how far out it has got (0 to 1) and its place on screen
-local function glove()
-    local t = 1 - punch.timer / PUNCH_SHOW_TIME     -- 0 to 1 over the punch
-    -- out fast, held a moment, then pulled back
-    local ext = t < 0.35 and t / 0.35 or t < 0.65 and 1 or 1 - (t - 0.65) / 0.35
-    local d = punch.reach * 0.75
-    -- left and right take turns
-    local ox, oy = -math.sin(punch.angle) * 7 * punch.side, math.cos(punch.angle) * 7 * punch.side
-    return t, ext, player.x + math.cos(punch.angle) * d + ox, player.y + math.sin(punch.angle) * d + oy
+local WAVE_COLORS = {       -- by skin: the fire off a punch, from its edge to near its heart
+    original  = { { 0.08, 0.25, 0.85 }, { 0.15, 0.65, 1 },    { 0.65, 0.95, 1 } },
+    endoskeleton = { { 0.6, 0.02, 0.02 }, { 1, 0.3, 0.08 },   { 1, 0.82, 0.35 } },
+    boxer     = { { 0.04, 0.4, 0.12 },  { 0.2, 0.85, 0.3 },   { 0.8, 1, 0.55 } },
+    luchador  = { { 0.85, 0.22, 0.02 }, { 1, 0.62, 0.05 },    { 1, 0.93, 0.45 } },
+}
+-- Fire in the shape of a curved blade, drawn pixel by pixel from drifting noise so that
+-- no edge of it is straight. The quad it is drawn on has x pointing ahead (for a straight
+-- punch) with the blade's leading edge at 0; for the hook, it is centred on the Brawler.
+local FLAME_SHADER = [[
+    extern vec2 corner;     // of the quad, in pixels
+    extern vec2 span;
+    extern number time;
+    extern number seed;
+    extern number around;   // 0: a punch's front. 1: the hook's, curving round the Brawler
+    extern number radius;   // of the curve
+    extern number half_;    // a punch: half its width. The hook: how far round it trails
+    extern number depth;    // how deep it burns in the middle
+    extern number tongue;   // ...and how much farther its flames lick back
+    extern vec3 outer;
+    extern vec3 middle;
+    extern vec3 inner;
+
+    number hash(vec2 p) {
+        p = fract(p * vec2(0.3183099, 0.3678794));
+        p += dot(p, p.yx + 19.19);
+        return fract((p.x + p.y) * p.x * 43.0);
+    }
+    number noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                   mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+    number rough(vec2 p) {
+        return 0.57 * noise(p) + 0.29 * noise(p * 2.1 + 7.3) + 0.14 * noise(p * 4.3 + 2.9);
+    }
+
+    vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+        vec2 at = corner + uv * span;
+        at = (floor(at / 2.0) + 0.5) * 2.0;     // in blocks, like the rest of the art
+        // u runs along the blade from -1 to 1, v back from its leading edge
+        number u, v, along;
+        if (around < 0.5) {
+            u = at.y / half_;
+            number a = asin(clamp(at.y / radius, -1.0, 1.0));
+            v = -radius * (1.0 - cos(a)) - at.x;
+            along = at.y;
+        } else {
+            number a = atan(at.y, at.x);
+            u = a / half_ * 2.0 - 1.0;
+            v = radius - length(at);
+            along = a * radius;
+        }
+        // the flames drift back off the edge, and the whole shape boils
+        vec2 flow = vec2(along * 0.11 + seed * 3.7, v * 0.07 - time * 7.0);
+        number big = rough(flow);
+        number fine = rough(flow * 2.3 + vec2(time * 2.0, -time * 5.0));
+        u += (fine - 0.5) * 0.34;
+        v += (big - 0.5) * 11.0 + (fine - 0.5) * 5.0;
+
+        number body = max(0.0, 1.0 - u * u);
+        number reach = pow(body, 0.7) * (depth + tongue * smoothstep(0.3, 0.8, big) * 1.8) + 0.001;
+        number front = smoothstep(-5.0, 2.0, v);
+        number back = 1.0 - clamp(v / reach, 0.0, 1.0);
+        number heat = front * back * smoothstep(0.0, 0.35, body) * (0.55 + 0.9 * fine)
+                    * (0.6 + 0.6 * body) * 1.15;
+
+        vec3 flame = mix(outer, middle, smoothstep(0.2, 0.48, heat));
+        flame = mix(flame, inner, smoothstep(0.55, 0.82, heat));
+        flame = mix(flame, vec3(1.0, 1.0, 0.96), smoothstep(0.92, 1.18, heat));
+        return vec4(flame, smoothstep(0.02, 0.3, heat) * color.a);
+    }
+]]
+local flameShader, blank
+
+-- Draws a flame on the quad from (left, top), `width` by `height`, about (x, y) turned to
+-- `angle` and flipped across it if `flip` is -1
+local function flame(x, y, angle, flip, left, top, width, height, shape, colors, fade)
+    if not flameShader then
+        flameShader = love.graphics.newShader(FLAME_SHADER)
+        local pixel = love.image.newImageData(1, 1)
+        pixel:setPixel(0, 0, 1, 1, 1, 1)
+        blank = love.graphics.newImage(pixel)
+    end
+    flameShader:send("corner", { left, top })
+    flameShader:send("span", { width, height })
+    flameShader:send("time", love.timer.getTime() % 100)
+    for name, value in pairs(shape) do flameShader:send(name, value) end
+    flameShader:send("outer", colors[1])
+    flameShader:send("middle", colors[2])
+    flameShader:send("inner", colors[3])
+
+    love.graphics.push()
+    love.graphics.translate(x, y)
+    love.graphics.rotate(angle)
+    love.graphics.scale(1, flip)
+    love.graphics.setShader(flameShader)
+    love.graphics.setColor(1, 1, 1, fade)
+    love.graphics.draw(blank, left, top, 0, width, height)
+    love.graphics.setShader()
+    love.graphics.pop()
 end
 
--- How the Brawler's own glove is thrown for Anim.draw, or nil between punches.
--- `arm` is where it rests: { px, py } in the sprite, from Anim.armRest.
-function Brawler.armPose(image)
-    if player.class.id ~= "brawler" then return end
-    -- Final Smash: the fist drawn back and swelling, then thrown huge
-    local charging = Brawler.charging()
-    if charging or (smash and smash.age < 0.4) then
-        local px = Anim.armRest(image, "right")
-        if not px then return end
-        local _, face = Anim.pose(player)
-        local cx, cy = math.cos(smash.angle) * face, math.sin(smash.angle)
-        if charging then
-            local p = smash.age / C.SMASH_CHARGE_TIME
-            cx, cy = math.cos(player.rotation) * face, math.sin(player.rotation)
-            return { side = "right", dx = -cx * 7 * p, dy = -cy * 7 * p - 3 * p, grow = 1 + 1.3 * p }
-        end
-        local back = math.min(1, (0.4 - smash.age) / 0.15)
-        return { side = "right", dx = cx * 20 * back, dy = cy * 20 * back, grow = 1 + 2 * back }
+-- A few sparks drifting off a flame. `place(i, run)` says where the `i`th is.
+local function embers(place, colors, fade, seed)
+    local t = love.timer.getTime()
+    for i = 1, 10 do
+        local run = (t * 3.2 + i * 0.618 + seed) % 1
+        local x, y = place(i, run)
+        local color = colors[2 + i % 2]
+        love.graphics.setColor(color[1], color[2], color[3], (1 - run) * fade)
+        love.graphics.circle("fill", x, y, (i % 3 == 0 and 2.6 or 1.7) * (1 - run * 0.5), 8)
     end
-    if not punch then return end
-    local side = punch.side > 0 and "right" or "left"
-    local px, py = Anim.armRest(image, side)
-    if not px then return end
-    local _, face = Anim.pose(player)
-    local _, ext, x, y = glove()
-    return { side = side,
-             dx = (face * (x - player.x) / 1.5 + 16 - px) * ext,
-             dy = ((y - player.y) / 1.5 + 16 - py) * ext,
-             grow = 1 + (punch.combo and 0.6 or 0.25) * ext }
+end
+
+-- The energy wave thrown off the end of a punch: a curved front of fire running out
+-- from the glove, as wide as it hits
+local function drawWave(p, colors)
+    if p.age < FIST_TIME * 0.6 then return end
+    local c, s = math.cos(p.angle), math.sin(p.angle)
+    local ox, oy = player.x - s * SHOULDER_SIDE * p.side, player.y + c * SHOULDER_SIDE * p.side
+    local at = front(p)
+    -- whole until it gets there, then burning out
+    local fade = math.max(0, math.min(1, (PUNCH_SHOW_TIME - p.age) / (PUNCH_SHOW_TIME - FIST_TIME - WAVE_TIME * 0.8)))
+    local grown = math.max(0, math.min(1, (at - p.fist) / (p.reach - p.fist)))
+    local half = PUNCH_WIDTH * p.wide + WAVE_SPREAD * grown
+    local radius = half * 1.15
+    local tail = math.max(6, math.min(24, at - p.fist))
+    local back, side = radius + tail * 2 + 20, half * 1.35
+    flame(ox + c * at, oy + s * at, p.angle, 1, -back, -side, back + 8, side * 2,
+        { seed = p.step, around = 0, radius = radius, half_ = half * 1.15, depth = 15, tongue = tail }, colors, fade)
+    embers(function(i, run)
+        local across = (love.math.noise(i * 3.3, p.step) - 0.5) * half * 2.4
+        local along = at - 8 - run * (tail + 24)
+        return ox + c * along - s * across, oy + s * along + c * across
+    end, colors, fade, p.step)
+end
+
+-- The hook's swipe: fire dragged round behind the fist, curving along the edge of its reach
+local function drawHookFire(p, colors)
+    local swept = math.min(1, p.age / HOOK_TIME)
+    local fade = math.min(1, (HOOK_SHOW_TIME - p.age) / 0.1)
+    local head = p.angle + p.side * (HOOK_ARC / 2 - HOOK_ARC * swept)
+    local trail = HOOK_ARC * swept
+    if trail <= 0.05 then return end
+    local radius = p.reach * 0.96
+    local size = p.reach + 12
+    -- turned so its front is at angle 0, trailing back toward where the swing began
+    flame(player.x, player.y, head, p.side, -size, -size, size * 2, size * 2,
+        { seed = 7, around = 1, radius = radius, half_ = trail * 1.05, depth = 24, tongue = 18 }, colors, fade)
+    embers(function(i, run)
+        local a = head + p.side * trail * love.math.noise(i * 3.3, 7) * 1.1
+        local r = radius - run * 34
+        return player.x + math.cos(a) * r, player.y + math.sin(a) * r
+    end, colors, fade, 7)
 end
 
 function Brawler.draw()
@@ -669,40 +945,25 @@ function Brawler.draw()
         love.graphics.setLineWidth(1)
     end
 
-    if punch then     -- the glove itself is the sprite's own, moved by armPose
-        local t, ext, gx, gy = glove()
-        local x, y = player.x + (gx - player.x) * ext, player.y + (gy - player.y) * ext
-        local size = punch.combo and 13 or 9
-        if t < 0.35 then    -- speed lines behind the fist
-            love.graphics.setColor(1, 1, 1, 0.7 * (1 - t * 2))
-            for line = -1, 1 do
-                local sx, sy = -math.sin(punch.angle) * 5 * line, math.cos(punch.angle) * 5 * line
-                love.graphics.line(player.x + sx, player.y + sy, x + sx, y + sy)
-            end
-        end
-        if t > 0.3 then     -- impact
-            local burst = (t - 0.3) / 0.7
-            love.graphics.setColor(1, punch.combo and 0.85 or 1, punch.combo and 0.3 or 1, 1 - burst)
-            love.graphics.setLineWidth(punch.combo and 4 or 2)
-            love.graphics.arc("line", "open", x, y, size + (punch.combo and 18 or 10) * burst,
-                punch.angle - 1.2, punch.angle + 1.2)
-            love.graphics.setLineWidth(1)
-        end
+    local skin = Skins.equipped("Brawler")
+    local colors = skin and WAVE_COLORS[skin.id] or WAVE_COLORS.original
+    for _, p in ipairs(punches) do
+        if p.hook then drawHookFire(p, colors) else drawWave(p, colors) end
     end
     love.graphics.setColor(1, 1, 1, 1)
 end
 
 -- What is under way for one hero (see heroes.lua)
 function Brawler.export()
-    return { punch, smash, holding, retry, dashHits }
+    return { punches, smash, retry, dashHits }
 end
 
 function Brawler.import(s)
-    punch, smash, holding, retry, dashHits = s[1], s[2], s[3], s[4], s[5]
+    punches, smash, retry, dashHits = s[1], s[2], s[3], s[4]
 end
 
 function Brawler.fresh()
-    return { nil, nil, nil, 0, {} }
+    return { {}, nil, 0, {} }
 end
 
 return Brawler

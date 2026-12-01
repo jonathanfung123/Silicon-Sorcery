@@ -212,7 +212,7 @@ local function explode(g)
                 table.insert(pops, { x = e.x, y = e.y, radius = e.radius, marks = marks, age = 0 })
                 detonated = true
             end
-            damageEnemy(i, g.damage + marks * perMark, "physical")
+            damageEnemy(i, g.damage + marks * perMark, "physical", false, g.x, g.y)
         end
     end
     if detonated then Sfx.play("emp", 1.8) end

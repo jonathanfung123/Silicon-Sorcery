@@ -75,10 +75,10 @@ local function closest(x, y, range, count)
 end
 
 -- damageEnemy wants an index, which a kill elsewhere in the list can shift
-local function hit(e, amount)
+local function hit(e, amount, fromX, fromY)
     for i, current in ipairs(enemies) do
         if current == e then
-            damageEnemy(i, amount, "magic")
+            damageEnemy(i, amount, "magic", false, fromX, fromY)
             return
         end
     end
@@ -91,7 +91,7 @@ local function hitArea(x, y, radius, amount)
     for _, e in ipairs(enemies) do
         if distance(x, y, e.x, e.y) < radius + e.radius then table.insert(inside, e) end
     end
-    for _, e in ipairs(inside) do hit(e, amount) end
+    for _, e in ipairs(inside) do hit(e, amount, x, y) end
 end
 
 -- Seconds between beam hits: one second, sped up by attack speed

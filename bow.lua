@@ -120,7 +120,7 @@ function Bow.updateRain(dt)
                 local e = enemies[i]
                 local reach = rain.radius + e.radius
                 if (e.x - rain.x)^2 + (e.y - rain.y)^2 < reach * reach then
-                    damageEnemy(i, rain.damage, "physical")
+                    damageEnemy(i, rain.damage, "physical", false, rain.x, rain.y)
                 end
             end
             Sfx.play("hit", 1.6)

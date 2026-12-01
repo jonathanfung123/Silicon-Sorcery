@@ -36,7 +36,7 @@ function Bot.frame(n)
         local dx, dy = Nav.direction(me.x, me.y, 12)        -- round the wall between them
         if dx then goX, goY = dx * 100, dy * 100 end
     end
-    local melee = me.weapon == "sword" or me.weapon == "fists"
+    local melee = me.weapon == "sword" or me.weapon == "fists" or me.weapon == "hammer"
     if target then
         local keep = melee and 40 or 190
         if distance < keep then goX, goY = me.x - target.x, me.y - target.y

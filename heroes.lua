@@ -120,6 +120,14 @@ function Heroes.first()
     return 1
 end
 
+-- Whether there are two to fight with: not alone, and nobody has left
+function Heroes.partnered()
+    for _, entry in ipairs(list) do
+        if entry.player.gone then return false end
+    end
+    return #list > 1
+end
+
 function Heroes.anyStanding()
     for _, entry in ipairs(list) do
         if not entry.player.down and entry.player.hp > 0 then return true end

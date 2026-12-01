@@ -5,6 +5,8 @@
 -- The hammer never speeds up: one slam every C.HAMMER_INTERVAL seconds, and attack speed
 -- upgrades and relics are never offered to the Dwarf (see `fixedAttackSpeed` in classes.lua).
 
+local Effects = require 'effects'
+local Knock = require 'knock'
 local C = require 'constants'
 local World = require 'world'
 local Skills = require 'skills'
@@ -21,6 +23,9 @@ local HAMMER_SCALE = 2          -- 64 pixels from grip to head: taller than the 
 local LIFT_GROW = 0.25          -- held overhead it is nearer the camera, so drawn bigger
 local GRIP_X, GRIP_Y = 16, 30   -- the end of the handle in hammer.png
 local CRACK_LINES = 9           -- jagged lines in one Fissure
+local KNOCKBACK = 180           -- pixels a slam sends monsters; tanks and bosses don't budge
+local RECOIL = 48               -- pixels the Dwarf is thrown back by a slam that connects
+local SLAM_SHAKE = 6            -- the screen, when a slam connects
 local DUST = { 0.85, 0.65, 0.3 }
 
 local damageEnemy, getPower     -- from main.lua
@@ -127,8 +132,17 @@ local function land(angle)
     local mods = Skills.mods(player, "basic")
     local length, width = C.HAMMER_LENGTH * mods.area, C.HAMMER_WIDTH * mods.area
     local x, y = player.x, player.y
-    hitWhere(function(e) return inRect(e, x, y, angle, length, width) end,
-        getPower("attack") * C.HAMMER_PCT * mods.damage)
+    local struck = hitWhere(function(e) return inRect(e, x, y, angle, length, width) end,
+        getPower("attack") * C.HAMMER_PCT * mods.damage,
+        function(e)
+            if e.kind ~= "tank" and e.kind ~= "boss" and e.kind ~= "worm" then
+                Knock.shove(e, x, y, KNOCKBACK)
+            end
+        end)
+    if #struck > 0 then
+        Effects.shake(SLAM_SHAKE)
+        Knock.shove(player, x + math.cos(angle), y + math.sin(angle), RECOIL)
+    end
     table.insert(marks, { kind = "rect", x = x, y = y, angle = angle, length = length, width = width,
                           timer = MARK_TIME })
     dust(x + math.cos(angle) * length * 0.55, y + math.sin(angle) * length * 0.55, width * 0.45)

@@ -25,7 +25,7 @@ local WARRIOR_ARMS = arms({ 5, 14, 5, 8, 9, 15 }, { 22, 14, 5, 8, 23, 15 })     
 local BRAWLER_ARMS = arms({ 1, 18, 9, 7, 6, 21 }, { 22, 18, 9, 7, 26, 21 })
 local PLAYER_ARMS = {       -- by image file; a Brawler's "arms" are the gloves
     warrior = WARRIOR_ARMS, warrior_black_knight = WARRIOR_ARMS,
-    warrior_paladin = WARRIOR_ARMS, warrior_viking = WARRIOR_ARMS,
+    warrior_paladin = WARRIOR_ARMS, warrior_mercenary = WARRIOR_ARMS,
     brawler = BRAWLER_ARMS, brawler_boxer = BRAWLER_ARMS,
     brawler_endoskeleton = BRAWLER_ARMS, brawler_luchador = BRAWLER_ARMS,
 }
