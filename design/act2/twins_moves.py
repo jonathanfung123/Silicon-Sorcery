@@ -563,114 +563,139 @@ def hab_at(turn, p, origin):
     x, y = turn.point((HAB_MID + p[0], p[1] + HAB_PAD))
     return (x + origin[0] - HAB_PAD, y + origin[1] - HAB_PAD)
 
-def with_arm(rest, side, arm):
-    return tuple(arm if i == side else rest[i] for i in (0, 1))
-
-# lightning from the falcon's upper left arm, pitched overhand at a foe on the left
-B_COCK = ((-58, 86), (-50, 48))          # the elbow out and the hand up beside the falcon's head
-B_HURL = ((-72, 92), (-106, 104))        # whipped out and down toward the foe
-B_THROUGH = ((-42, 114), (-16, 130))     # carried on down across the body
-B_COCK_BODY, B_HURL_BODY, B_THROUGH_BODY = (0.4, 6, (4, 0)), (-0.4, -10, (-6, 2)), (-0.7, -13, (-9, 4))
-# a tornado of sand from the jackal's lower right arm, flung at a foe on the right
-T_GATHER = ((30, 140), (-12, 152))       # swung across low to the far side, winding up the sand
-T_FLING = ((66, 128), (106, 122))        # flung out wide
-T_SWEEP = ((62, 140), (98, 158))         # and on round
-T_GATHER_BODY, T_FLING_BODY, T_SWEEP_BODY = (-0.6, -8, (-4, 0)), (0.5, 10, (6, 2)), (0.7, 13, (9, 4))
-
-def storm_throw_frames(together=False):
-    """Lightning from the falcon's side and a sand tornado from the jackal's: one after
-    the other, or (`together`) both at once, the body rising and bursting outward."""
-    W, H = 660, 300
-    origin = (W//2 - 112, 30)
-    bolt_at, spin_at = (70, 276), None
-    if together:
-        beats = (["idle"]*3 + ["cock"]*3 + ["hurl", "through", "through2"] + ["after"]*10 + ["idle"]*2)
-    else:
-        beats = (["idle"]*3 + ["cock"]*3 + ["hurl", "through", "through2", "ease"]
-                 + ["gather"]*3 + ["fling", "sweep", "sweep2"] + ["after"]*8 + ["idle"]*2)
-    times = {"idle": 90, "cock": 120, "gather": 120, "hurl": 60, "fling": 60, "through": 70,
-             "sweep": 70, "through2": 80, "sweep2": 80, "ease": 90, "after": 70}
-    frames, struck, run, hurled = [], None, 0, None
-    for i, beat in enumerate(beats):
-        phase(i/len(beats))
-        sky, sand, body, orbs = SKY_REST, SAND_REST, STILL, (True, True)
-        bolt_beat = beat if beat in ("cock", "hurl", "through", "through2") else None
-        spin_beat = {"gather": "cock", "fling": "hurl", "sweep": "through", "sweep2": "through2"}.get(beat)
-        if together: spin_beat = bolt_beat
-        if bolt_beat:
-            arm = {"cock": B_COCK, "hurl": B_HURL, "through": B_THROUGH, "through2": B_THROUGH}[bolt_beat]
-            sky = with_arm(SKY_REST, 0, arm)
-            body = {"cock": B_COCK_BODY, "hurl": B_HURL_BODY}.get(bolt_beat, B_THROUGH_BODY)
-            orbs = (bolt_beat == "cock", True)
-        if spin_beat:
-            arm = {"cock": T_GATHER, "hurl": T_FLING, "through": T_SWEEP, "through2": T_SWEEP}[spin_beat]
-            sand = with_arm(SAND_REST, 1, arm)
-            if not together:
-                body = {"cock": T_GATHER_BODY, "hurl": T_FLING_BODY}.get(spin_beat, T_SWEEP_BODY)
-        if together and bolt_beat:                  # both arms at once: no turn, it rises then bursts out
-            body = {"cock": (0, 0, (0, -6)), "hurl": (0, 0, (0, 4))}.get(bolt_beat, (0, 0, (0, 2)))
-        if beat == "ease": body = blend(B_THROUGH_BODY, STILL, 0.5)
-        art, turn = haboob_turned(body, sky, sand, orbs)
-        im = stage(W, H)
-        shadow(im, W//2 + int(body[2][0]), 268, 64, 10)
-        c = Canvas(W)
-        rng = random.Random(90 + i)
-        if hurled is not None:                      # scorched sand where the bolt struck
-            age = i - hurled
-            r = 18 - min(6, age)
-            d = ImageDraw.Draw(im)
-            d.ellipse((bolt_at[0]-r*1.6, bolt_at[1]-r*0.5, bolt_at[0]+r*1.6, bolt_at[1]+r*0.5), fill=C("6d5536"))
-            d.ellipse((bolt_at[0]-r, bolt_at[1]-r*0.3, bolt_at[0]+r, bolt_at[1]+r*0.3), fill=C("4a3a26"))
-        if spin_beat == "hurl":
-            spin_at = hab_at(turn, T_FLING[1], origin)
-        if spin_at and spin_beat != "cock":         # the sand tornado, running out to the right
-            run += 1
-            f = run/13
-            x = spin_at[0] + 14 + f*(W - 56 - spin_at[0])
-            size = 30 + f*44
-            fade = 1 if f < 0.75 else max(0, 1 - (f - 0.75)/0.25)
-            if fade > 0:
-                shadow(im, int(x), 280, int(size*0.45), 6)
-                t = Canvas(W)
-                tornado(t, int(x), int(280 - size*2.3), 280, size*1.5, f*4, sky=False, sand=True)
-                if fade < 1:
-                    t.im.putalpha(t.im.getchannel("A").point(lambda a: int(a*fade)))
-                im.alpha_composite(t.im.crop((0, 0, W, H)))
-        hab_place(im, art, origin)
-        if bolt_beat == "cock":                     # the charge crackling bigger beside the falcon's head
-            k = i - beats.index("cock") + 1
-            x, y = hab_at(turn, (B_COCK[1][0], B_COCK[1][1] - 17), origin)
-            c.glow(x, y, 16 + 6*k, CYANS[3], 160)
-            c.oval(int(x), int(y), 5 + 2*k, 5 + 2*k, CYANS, lit=2, dark=2)
-            for end in ((x-18-3*k, y-16), (x+14, y-20-3*k), (x-6, y+16)):
-                bolt(c, (x, y), end, rng, forks=1, w=1)
-        if spin_beat == "cock":                     # sand wound up round the gathering claw
-            k = i - beats.index("cock" if together else "gather") + 1
-            cx, cy = hab_at(turn, T_GATHER[1], origin)
-            d = ImageDraw.Draw(c.im)
-            for j in range(k + 2):
-                r = 7 + j*5
-                a = (i*70 + j*90) % 360
-                d.arc((cx-r, cy-r*0.6, cx+r, cy+r*0.6), a, a+200, fill=SANDS[4 if j % 2 else 5], width=2)
-        if bolt_beat == "hurl":
-            struck, hurled = hab_at(turn, B_HURL[1], origin), i
-            strike(c, struck, bolt_at, rng, 16)
-        if bolt_beat == "through":
-            strike(c, struck, bolt_at, rng, 22)
-        if bolt_beat == "through2":
-            long_bolt(c, struck, bolt_at, rng, w=2, jag=6)
-            c.glow(bolt_at[0], bolt_at[1], 26, CYANS[3], 90)
-        im.alpha_composite(c.im.crop((0, 0, W, H)))
-        frames.append((im, times[beat]))
-    return frames
-
-# ------------------------------------------------------------------ the Haboob: swipes and ground smashes
-
 def mirror_arm(arm):
     return tuple((-x, y) for x, y in arm)
 
 def mirror_body(body):
     return (-body[0], -body[1], (-body[2][0], body[2][1]))
+
+def with_arm(rest, side, arm):
+    return tuple(arm if i == side else rest[i] for i in (0, 1))
+
+# lightning from the storm's upper arms, pitched overhand: given for the left arm, at a
+# foe on the left; the right arm throws the mirror, at a foe on the right
+B_COCK = ((-58, 86), (-50, 48))          # the elbow out and the hand up beside the head
+B_HURL = ((-72, 92), (-106, 104))        # whipped out and down toward the foe
+B_THROUGH = ((-42, 114), (-16, 130))     # carried on down across the body
+B_COCK_BODY, B_HURL_BODY, B_THROUGH_BODY = (0.4, 6, (4, 0)), (-0.4, -10, (-6, 2)), (-0.7, -13, (-9, 4))
+# the tornado: all four hands swung round together to the left, winding up the storm,
+# then flung out wide to the right, and on round
+T_GATHER_SKY = (((-70, 96), (-98, 110)), ((10, 96), (-40, 104)))
+T_GATHER_SAND = (((-66, 134), (-100, 150)), ((6, 146), (-44, 154)))
+T_FLING_SKY = (((2, 92), (50, 84)), ((70, 82), (108, 72)))
+T_FLING_SAND = (((8, 140), (52, 140)), ((68, 128), (108, 124)))
+T_SWEEP_SKY = (((14, 104), (58, 108)), ((72, 96), (104, 102)))
+T_SWEEP_SAND = (((16, 150), (58, 160)), ((66, 140), (100, 158)))
+T_GATHER_BODY, T_FLING_BODY, T_SWEEP_BODY = (-0.8, -12, (-8, 0)), (0.7, 13, (9, 2)), (0.9, 16, (12, 4))
+
+def storm_throw_frames(together=False):
+    """Lightning pitched from both of the storm's upper hands, the left then the right
+    (or, `together`, both at once), then all four hands swung round together and flung
+    out in one throw: a tornado of storm and sand, lightning in its cloud, running out
+    across the ground."""
+    W, H = 680, 300
+    origin = (W//2 - 112, 30)
+    targets = ((70, 276), (W - 70, 276))
+    bolts = [("bolt", (0, 1))] if together else [("bolt", (0,)), ("bolt", (1,))]
+    beats = [("idle", (), 0)]*3
+    for _, sides in bolts:
+        beats += [("cock", sides, k) for k in range(3)] + [("hurl", sides, 0), ("through", sides, 0),
+                                                           ("through", sides, 1), ("ease", sides, 0)]
+    beats += [("gather", (), k) for k in range(4)] + [("fling", (), 0), ("sweep", (), 0), ("sweep", (), 1)]
+    beats += [("after", (), k) for k in range(10)] + [("idle", (), 0)]*2
+    times = {"idle": 90, "cock": 110, "hurl": 60, "through": 75, "ease": 90, "gather": 110,
+             "fling": 60, "sweep": 80, "after": 70}
+    frames, struck, hurled, spin_at, run = [], {}, {}, None, 0
+    for i, (beat, sides, k) in enumerate(beats):
+        phase(i/len(beats))
+        sky, sand, body = SKY_REST, SAND_REST, STILL
+        orbs, front = [True, True], ()
+        if beat in ("cock", "hurl", "through"):
+            arm = {"cock": B_COCK, "hurl": B_HURL, "through": B_THROUGH}[beat]
+            b = {"cock": B_COCK_BODY, "hurl": B_HURL_BODY, "through": B_THROUGH_BODY}[beat]
+            if beat == "through" and k: b = blend(b, STILL, 0.35)
+            for side in sides:
+                sky = with_arm(sky, side, arm if side == 0 else mirror_arm(arm))
+                orbs[side] = beat == "cock"
+                if beat == "through": front += (("sky", side),)
+            # one arm throwing turns the body with it; both at once, it rises then bursts out
+            body = (b if sides == (0,) else mirror_body(b)) if len(sides) == 1 else \
+                {"cock": (0, 0, (0, -6)), "hurl": (0, 0, (0, 4))}.get(beat, (0, 0, (0, 2)))
+        if beat == "ease":
+            body = blend(B_THROUGH_BODY if sides == (0,) else mirror_body(B_THROUGH_BODY), STILL, 0.6) \
+                if len(sides) == 1 else STILL
+            for side in sides: orbs[side] = False
+        if beat == "gather":
+            sky, sand, body = T_GATHER_SKY, T_GATHER_SAND, blend(STILL, T_GATHER_BODY, min(1, (k + 1)/2))
+            front = (("sky", 1), ("sand", 1))
+        if beat in ("fling", "sweep"):
+            sky, sand = (T_FLING_SKY, T_FLING_SAND) if beat == "fling" else (T_SWEEP_SKY, T_SWEEP_SAND)
+            body = T_FLING_BODY if beat == "fling" else blend(T_SWEEP_BODY, STILL, 0.3*k)
+            orbs, front = [False, False], (("sky", 0), ("sand", 0))
+        if beat == "after" and k < 3:               # easing back, the lightning growing back in its hands
+            body, orbs = blend(T_SWEEP_BODY, STILL, (k + 1)/3), [k == 2, k == 2]
+        art, turn = haboob_turned(body, sky, sand, tuple(orbs), (False, False), (False,)*4, front)
+        im = stage(W, H)
+        shadow(im, W//2 + int(body[2][0]), 268, 64, 10)
+        c = Canvas(W)
+        rng = random.Random(90 + i)
+        for side, at_frame in hurled.items():       # scorched sand where each bolt struck
+            x, y = targets[side]
+            r = 18 - min(6, i - at_frame)
+            d = ImageDraw.Draw(im)
+            d.ellipse((x-r*1.6, y-r*0.5, x+r*1.6, y+r*0.5), fill=C("6d5536"))
+            d.ellipse((x-r, y-r*0.3, x+r, y+r*0.3), fill=C("4a3a26"))
+        if beat == "fling":
+            spin_at = hab_at(turn, T_FLING_SKY[1][1], origin)
+        if spin_at:                                 # the tornado, running out to the right
+            run += 1
+            f = run/13
+            x = spin_at[0] + 14 + f*(W - 60 - spin_at[0])
+            size = 30 + f*44
+            fade = 1 if f < 0.75 else max(0, 1 - (f - 0.75)/0.25)
+            if fade > 0:
+                shadow(im, int(x), 280, int(size*0.45), 6)
+                t = Canvas(W)
+                tornado(t, int(x), int(280 - size*2.3), 280, size*1.5, f*4, sky=True, sand=f > 0.2,
+                        sparks=random.Random(i))
+                if fade < 1:
+                    t.im.putalpha(t.im.getchannel("A").point(lambda a: int(a*fade)))
+                im.alpha_composite(t.im.crop((0, 0, W, H)))
+        hab_place(im, art, origin)
+        if beat == "cock":                          # the charge crackling bigger by the head
+            for side in sides:
+                hand = B_COCK[1] if side == 0 else mirror_arm(B_COCK)[1]
+                x, y = hab_at(turn, (hand[0], hand[1] - 17), origin)
+                c.glow(x, y, 16 + 6*(k + 1), CYANS[3], 160)
+                c.oval(int(x), int(y), 5 + 2*(k + 1), 5 + 2*(k + 1), CYANS, lit=2, dark=2)
+                for end in ((x-18-3*k, y-16), (x+16+3*k, y-18), (x, y-24-3*k)):
+                    bolt(c, (x, y), end, rng, forks=1, w=1)
+        if beat == "hurl":
+            for side in sides:
+                hand = B_HURL[1] if side == 0 else mirror_arm(B_HURL)[1]
+                struck[side], hurled[side] = hab_at(turn, hand, origin), i
+                strike(c, struck[side], targets[side], rng, 16)
+        if beat == "through":
+            for side in sides:
+                if k == 0: strike(c, struck[side], targets[side], rng, 22)
+                else:
+                    long_bolt(c, struck[side], targets[side], rng, w=2, jag=6)
+                    c.glow(targets[side][0], targets[side][1], 26, CYANS[3], 90)
+        if beat == "gather":                        # the storm wound up between all four hands
+            cx, cy = hab_at(turn, (-74, 128), origin)
+            d = ImageDraw.Draw(c.im)
+            for j in range(k + 3):
+                r = 8 + j*6
+                a = (i*70 + j*90) % 360
+                col = (CLOUD if j % 2 else SANDS)[4 + (j // 2) % 2]
+                d.arc((cx-r, cy-r*0.6, cx+r, cy+r*0.6), a, a+210, fill=col, width=2)
+            if k >= 2:
+                bolt(c, (cx - 8, cy - 10), (cx + 10, cy + 8), rng, forks=1, w=1)
+        im.alpha_composite(c.im.crop((0, 0, W, H)))
+        frames.append((im, times[beat]))
+    return frames
+
+# ------------------------------------------------------------------ the Haboob: swipes and ground smashes
 
 # the jackal's lower arms only; the storm's stay up, holding their lightning. Given for
 # the left arm; the right is the mirror.
