@@ -163,6 +163,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
         amount = amount * (1 + Golems.damageBonus())            -- Fire Golem
         amount = amount * Priest.damageTakenMult(e)             -- Repentance in Divinity
         amount = amount * Foes.damageTakenMult(e)               -- a Mecha Mage's plating
+        amount = amount * sim.warden.damageTakenMult(e)         -- the Warden with no taps left
     end
     -- critical strike: a chance for extra damage (chance past 100% does nothing)
     local crit = not raw and math.random() < player.critChance + Golems.critBonus()   -- Gold Golem
@@ -188,6 +189,12 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
  
     if e.enemy_hp <= 0 then
         table.remove(enemies, index)
+        if e.fixed then             -- a root tap isn't a kill
+            Effects.death(e)
+            Sfx.play("death", 0.75)
+            return
+        end
+        if e.warden then sim.warden.onDeath(e) end
         if e.kind == "boss" then bossSlain = true end
         if e.kind == "boss" then Effects.shake(10) elseif e.kind == "tank" then Effects.shake(5) end
         -- thrown back from the last blow, to fall and burst (a lit mummy drops where it
@@ -1747,6 +1754,7 @@ local function startRound()
     bossSlain = false
     toSpawn = waveSize
     BossEntrance.reset()
+    sim.warden.reset()
     local lastMap = World.map()
     Arenas.reset(round)           -- this round's map and its hazards
     local newMap = round == 1 or World.map() ~= lastMap
@@ -2414,7 +2422,7 @@ function love.keypressed(key)
     end
  
     if love.update == love.gameplay then
-        if BossEntrance.active() then       -- skip it; nothing else works until the fight starts
+        if BossEntrance.active() or sim.warden.speaking() then       -- skip it; nothing else works until the fight starts
             if key == "space" or key == "return" or key == "kpenter" then Controls.press("skip") end
             return
         end
@@ -2864,7 +2872,7 @@ function sim.coopKey(key)
     elseif love.update == love.shop then
         if not coop.sent then buy(Shop.keypressed(key)) end
     elseif love.update == love.gameplay then
-        if BossEntrance.active() then
+        if BossEntrance.active() or sim.warden.speaking() then
             if key == "space" or key == "return" or key == "kpenter" then Controls.press("skip") end
         elseif key == "escape" or key == "e" then
             Controls.press("pause")
@@ -2956,6 +2964,9 @@ function love.load(args)
         return math.max(1, math.max(getPower("attack"), getPower("magic")) / C.THORN_TOUGHNESS_POWER)
     end
     sim.horde = require 'horde'
+    sim.warden = require 'warden'
+    sim.warden.setup({ spawnEnemy = Enemies.spawn, room = Enemies.room, hurt = hurtPlayer,
+        hush = function() Heroes.standing(function() Bow.cancel() Staff.cancel() end) end })
     sim.hurtPlayer = hurtPlayer
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder, room = Enemies.room })
     Desert.setup({ hurtPlayer = hurtPlayer })
@@ -3410,6 +3421,9 @@ function sim.applyEvent(name, number)
         ignoreDash = true
     elseif name == "skip" then
         BossEntrance.skip()
+        sim.warden.dismiss()
+    elseif sim.warden.speaking() then
+        if name == "click" then sim.warden.dismiss() end
     elseif BossEntrance.active() then
         if name == "click" then BossEntrance.skip() end
     elseif name == "cast" then
@@ -3465,7 +3479,13 @@ local function watchEntrance(dt)
     updateBlasts(dt)
     updateDamageNumbers(dt)
 
-    if BossEntrance.update(dt) then     -- it has landed: the real boss takes its place
+    if BossEntrance.update(dt) then
+        if BossEntrance.waking() then   -- the Warden is up: its minions follow
+            sim.warden.arise()
+            enemySpawnTimer = 0
+            return
+        end
+        -- it has landed: the real boss takes its place
         local x, y, level = BossEntrance.landing()
         table.remove(spawnQueue)
         table.remove(levelQueue)
@@ -3721,6 +3741,13 @@ function sim.stepGame(dt, frames)
     Heroes.standing(function() held = Brawler.holdFrame(dt) or held end)
     if held then return end
     -- a boss next in line makes an entrance first
+    -- the Warden doesn't fall from the sky: he is already there, asleep
+    if toSpawn > 0 and spawnQueue[#spawnQueue] == "boss" and sim.warden.claims() then
+        table.remove(spawnQueue)
+        toSpawn = toSpawn - 1
+        local x, y = sim.warden.lair()
+        Enemies.spawn("boss", x, y, table.remove(levelQueue))
+    end
     if toSpawn > 0 and spawnQueue[#spawnQueue] == "boss" and not BossEntrance.active() then
         BossEntrance.start(levelQueue[#levelQueue])
         Heroes.standing(function() Bow.cancel() Staff.cancel() end)
@@ -3751,7 +3778,7 @@ function sim.stepGame(dt, frames)
     -- Spawn the rest of this wave: all over a walled map, or in from the sides of a screen
     enemySpawnTimer = enemySpawnTimer + dt
     if World.big then
-        sim.horde.update(dt)
+        if not sim.warden.holding() then sim.horde.update(dt) end      -- quiet until the Warden wakes
     elseif toSpawn > 0 and Enemies.waveReady(spawnQueue[#spawnQueue] or "grunt", enemySpawnTimer) then
         enemySpawnTimer = 0
         toSpawn = toSpawn - 1
@@ -3812,8 +3839,10 @@ function sim.stepGame(dt, frames)
             -- sliding back from a blow
         elseif e.asleep then
             sim.horde.wander(e, dt)     -- no one in view yet (see horde.lua)
-        elseif e.kind == "worm" then
-            -- rooted where it came up
+        elseif e.kind == "worm" or e.fixed then
+            -- rooted where it is
+        elseif sim.warden.planted(e) then
+            -- asleep, or in the middle of an attack
         elseif Melee.holds(e) then
             -- planted while it winds up a punch
         elseif sim.horde.leap(e, dt, e.lure or player) then
@@ -3864,6 +3893,7 @@ function sim.stepGame(dt, frames)
     Enemies.updateShots(dt)
     Enemies.updateTanks(dt)
     Boss.update(dt)
+    sim.warden.update(dt)
     Vampire.update(dt)
     Desert.update(dt)
     Foes.update(dt)
@@ -4054,6 +4084,10 @@ function sim.stepGame(dt, frames)
             end
         elseif Effects.busy() or smashing then
             -- let the last death play out; nothing left over can hurt the winner meanwhile
+            enemyShots = {}
+            boulders = {}
+            cleanse()
+        elseif sim.warden.speaking() then      -- his last words come before any rewards
             enemyShots = {}
             boulders = {}
             cleanse()
@@ -4742,7 +4776,7 @@ function sim.drawEnemy(e)
         love.graphics.pop()
         return
     end
-    if e.kind ~= "bat" and Wading.at(e.x, e.y, World.footprint(e)) then
+    if e.kind ~= "bat" and not e.warden and not e.fixed and Wading.at(e.x, e.y, World.footprint(e)) then
         Wading.draw(e.x, e.y, e.radius * 0.7, e.radius * 1.05, e.x * 0.05 + (e.maxHp or 0), function()
             sim.drawBody(e)
         end)
@@ -4856,7 +4890,7 @@ end
 -- own, wider bar (see Vampire.drawOverlay).
 function sim.drawHealthBars()
     for _, e in ipairs(enemies) do
-        if e.kind ~= "vampire" then
+        if e.kind ~= "vampire" and not e.warden then        -- his is the bar at the top
             local w, h = e.radius * 2, 3
             local x, y = e.x - w / 2, math.max(2, e.y - e.radius * 1.5 - 5)
             love.graphics.setColor(0, 0, 0, 0.65)
@@ -4876,7 +4910,17 @@ function sim.drawBody(e, flash)
     if e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                    -- slowed: blue
     if e.burnTime then r, g, b = 1, 0.55, 0.25 end                        -- on fire: orange
     if (e.stunTimer or 0) > 0 then r, g, b = 0.45, 0.9, 1 end             -- stunned: electric blue
-    if e.kind == "vampire" or e.kind == "bat" then
+    if e.warden then
+        love.graphics.setColor(r, g, b, 1)
+        sim.warden.draw(e)
+        Effects.drawHitPulse(flash, function() sim.warden.draw(e) end)
+    elseif e.fixed then
+        -- a root tap is drawn by the map; only the hit shows
+        if flash > 0 then
+            love.graphics.setColor(1, 1, 1, 0.6 * flash)
+            love.graphics.circle("fill", e.x, e.y - 8, e.radius)
+        end
+    elseif e.kind == "vampire" or e.kind == "bat" then
         Vampire.drawEnemy(e, r, g, b, flash)
     elseif e.kind == "worm" or e.kind == "mummy" then
         Desert.drawEnemy(e, r, g, b, flash)
@@ -5004,6 +5048,7 @@ local function drawScreen()
         Desert.drawBombs()
         Foes.drawGround()
         sim.horde.drawGround()  -- summoning circles
+        sim.warden.drawGround()
         sim.drawStanding()      -- heroes, monsters, walls and trees, farther ones first
     else
         Heroes.each(sim.drawHero)
@@ -5042,13 +5087,17 @@ local function drawScreen()
  
     -- Enemy shots: red orbs with a pale core
     for _, shot in ipairs(enemyShots) do
-        local color = Levels.list[shot.level or 1].color or { 0.9, 0.1, 0.2 }
-        love.graphics.setColor(color[1], color[2], color[3], 1)
-        love.graphics.circle("fill", shot.x, shot.y, C.ENEMY_SHOT_RADIUS)
-        love.graphics.setColor(0, 0, 0, 0.8)
-        love.graphics.circle("line", shot.x, shot.y, C.ENEMY_SHOT_RADIUS)
-        love.graphics.setColor(1, 0.85, 0.85, 1)
-        love.graphics.circle("fill", shot.x, shot.y, C.ENEMY_SHOT_RADIUS * 0.4)
+        if shot.seed then
+            sim.warden.drawShot(shot)
+        else
+            local color = Levels.list[shot.level or 1].color or { 0.9, 0.1, 0.2 }
+            love.graphics.setColor(color[1], color[2], color[3], 1)
+            love.graphics.circle("fill", shot.x, shot.y, C.ENEMY_SHOT_RADIUS)
+            love.graphics.setColor(0, 0, 0, 0.8)
+            love.graphics.circle("line", shot.x, shot.y, C.ENEMY_SHOT_RADIUS)
+            love.graphics.setColor(1, 0.85, 0.85, 1)
+            love.graphics.circle("fill", shot.x, shot.y, C.ENEMY_SHOT_RADIUS * 0.4)
+        end
     end
  
     -- Boulders in the air, arcing from the tank to the landing spot
@@ -5223,6 +5272,7 @@ local function drawScreen()
         love.graphics.setColor(1, 1, 1, 1)
     end
     Boss.draw(hudFont)
+    sim.warden.drawTitle()
     BossEntrance.drawTitle()
     if love.update == love.gameplay then Dev.drawHud(defaultFont) end
     love.graphics.setFont(defaultFont)

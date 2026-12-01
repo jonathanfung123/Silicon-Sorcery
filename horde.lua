@@ -275,7 +275,7 @@ end
 -- True with nothing left on the board but perhaps the boss
 local function cleared()
     for _, e in ipairs(enemies) do
-        if e.kind ~= "boss" then return false end
+        if e.kind ~= "boss" and not e.fixed and not e.fromBoss then return false end
     end
     return Desert.burrowed() == 0
 end

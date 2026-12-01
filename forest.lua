@@ -1,5 +1,5 @@
 -- The first map: a forest built afresh for each run from its seed (see generate.lua):
--- five areas joined by gates, with ruins, vine thickets and trees, a river with bridges
+-- five areas joined by gates (the last is the hand-built grove, see grove.lua), with ruins, vine thickets and trees, a river with bridges
 -- and hills with stairs. This module turns that into solids and draws it. Walls, vines
 -- and trees are drawn in order of depth with everyone else (see depth.lua), so you can
 -- walk in front of them or behind.
@@ -14,6 +14,7 @@ local Forest = {}
 
 local CELL, ROWS = Generate.CELL, Generate.ROWS
 local TRUNK_RADIUS = 12
+local TAP_RADIUS = 26           -- the grove's root taps (see grove.lua)
 local TREE_SCALE = 2            -- screen pixels to each pixel of the tree art
 -- the trees: where the foot is in the art, how high the crown leans from, and half the
 -- width and the height of the leaves on screen
@@ -229,7 +230,12 @@ local function lines(L, kind, fn)
 end
 
 local function arrange(L)
-    local t = { walls = {}, vines = {}, trees = {}, gates = {} }
+    local t = { walls = {}, vines = {}, trees = {}, gates = {}, taps = {} }
+    for _, a in ipairs(L.areas) do
+        for _, tap in ipairs(a.taps or {}) do
+            t.taps[#t.taps + 1] = { x = a.left + tap[1] * CELL, y = tap[2] * CELL }
+        end
+    end
     lines(L, "wall", function(x, y, w, h) t.walls[#t.walls + 1] = { x = x, y = y, w = w, h = h } end)
     lines(L, "vine", function(x, y, w, h)
         local along = w >= h
@@ -398,6 +404,10 @@ function Forest.build()
     for _, t in ipairs(things.trees) do
         if t.solid then Collide.add({ class = "trunk", x = t.x, y = t.y - 8, r = TRUNK_RADIUS }) end
     end
+    for _, tap in ipairs(things.taps) do
+        tap.broken = nil
+        Collide.add({ class = "tap", low = true, x = tap.x, y = tap.y, r = TAP_RADIUS })
+    end
     for i, g in ipairs(things.gates) do
         gateSolids[i] = Collide.add({ class = "gate", x = g.x, y = g.y, w = g.w, h = g.h })
     end
@@ -412,6 +422,34 @@ function Forest.build()
         end
     end
     Collide.setGround(isWater, heightAt)
+end
+
+-- Where the boss of a round's area sleeps, if it has a place of its own (see grove.lua)
+function Forest.lair(round)
+    local a = ensureLand().areas[round]
+    if a and a.hollow then return a.left + a.hollow[1] * CELL, a.hollow[2] * CELL end
+end
+
+-- The root taps of a round's area, each { x, y, broken }
+function Forest.taps(round)
+    local a, list = ensureLand().areas[round], {}
+    for _, tap in ipairs(things and things.taps or {}) do
+        if a and tap.x >= a.left and tap.x < a.right then list[#list + 1] = tap end
+    end
+    return list
+end
+
+-- Raises a thicket of the map's own thorns centred on (x, y) in the middle of a fight, on
+-- whatever of that ground is open. It is cut like any other, and gone next round.
+function Forest.growThorns(x, y)
+    for side = -1, 0 do
+        local left, top = math.floor(x + side * 56), math.floor(y - CELL / 2)
+        local cx, cy = left + 28, top + CELL / 2
+        if Collide.freeBeyondThorns(cx, cy, 16) and not Collide.vineAt(cx, cy, 12) and not Collide.inWater(cx, cy) then
+            local vine = Collide.add({ class = "vine", grown = true, x = left, y = top, w = 56, h = CELL })
+            standingVines[#standingVines + 1] = vine
+        end
+    end
 end
 
 -- Takes down the gate out of a round's area
@@ -942,6 +980,56 @@ local function paintStairs(a, rng)
     end
 end
 
+-- The grove's floor: the hollow where the Warden sleeps, and a cable running into it
+-- from each root tap. Drawn in blocks of 2, like the rest of the art.
+local function paintGrove(a)
+    local hx, hy = a.hollow[1] * CELL, a.hollow[2] * CELL
+    local function oval(x, y, rx, ry)
+        for dy = -ry, ry, 2 do
+            local half = math.floor(rx * math.sqrt(math.max(0, 1 - (dy / ry) ^ 2)) / 2) * 2
+            love.graphics.rectangle("fill", x - half, y + dy, half * 2, 2)
+        end
+    end
+    -- bare, trampled earth with a rim, and roots coiled round it
+    rgb(78, 66, 54) oval(hx, hy, 70, 84)
+    rgb(158, 130, 90) oval(hx, hy, 66, 80)
+    rgb(124, 100, 70) oval(hx + 2, hy + 4, 48, 62)
+    for i = 0, 8 do
+        local turn = i * math.pi * 2 / 9 + 0.3
+        for step = 0, 26 do
+            local far, bend = 52 + step * 1.8, turn + math.sin(step * 0.22 + i) * 0.16
+            local x, y = hx + math.cos(bend) * far, hy + math.sin(bend) * far * 1.15
+            local size = math.max(2, 12 - math.floor(step / 3))
+            rgb(78, 66, 54) love.graphics.rectangle("fill", x - size / 2 - 1, y - size / 2 - 1, size + 2, size + 2)
+            rgb(step % 5 < 2 and 118 or 150, step % 5 < 2 and 94 or 122, 70)
+            love.graphics.rectangle("fill", x - size / 2, y - size / 2, size, size - 2)
+        end
+    end
+    for _, tap in ipairs(a.taps) do
+        local x, y = tap[1] * CELL, tap[2] * CELL
+        -- each sags away to one side of the straight line
+        local bow = (y < hy and -1 or 1) * 46
+        local mx, my = (x + hx) / 2, (y + hy) / 2 + bow
+        local long = math.sqrt((hx - x) ^ 2 + (hy - y) ^ 2)
+        local points = {}
+        for i = 0, math.floor(long / 3) do
+            local t = i / math.floor(long / 3)
+            points[#points + 1] = { math.floor(((1 - t) ^ 2 * x + 2 * (1 - t) * t * mx + t ^ 2 * hx) / 2) * 2,
+                                    math.floor(((1 - t) ^ 2 * y + 2 * (1 - t) * t * my + t ^ 2 * hy) / 2) * 2, i }
+        end
+        rgb(0, 30, 20, 0.2)
+        for _, p in ipairs(points) do love.graphics.rectangle("fill", p[1] - 4, p[2], 10, 10) end
+        rgb(58, 60, 74)
+        for _, p in ipairs(points) do love.graphics.rectangle("fill", p[1] - 5, p[2] - 5, 10, 10) end
+        for _, p in ipairs(points) do
+            local band = p[3] % 9 == 0
+            if band then rgb(174, 102, 64) else rgb(122, 128, 140) end
+            love.graphics.rectangle("fill", p[1] - 3, p[2] - 3, 6, 6)
+            if not band then rgb(178, 186, 196) love.graphics.rectangle("fill", p[1] - 2, p[2] - 3, 4, 2) end
+        end
+    end
+end
+
 local function paintGround(a, rng)
     local terrain = paintTerrain(a)
     love.graphics.setColor(1, 1, 1, 1)
@@ -950,6 +1038,7 @@ local function paintGround(a, rng)
     love.graphics.setBlendMode("alpha")
     terrain:release()
     paintStairs(a, rng)
+    if a.shape == "grove" then paintGrove(a) end
 end
 
 -- Where the water lies, as colors the shader reads: red is how deep (the rim, the
@@ -1676,6 +1765,38 @@ local function drawTree(t)
     love.graphics.setColor(1, 1, 1, 1)
 end
 
+-- A root tap: a rusty pump driven into the ground among roots, its red lamp pulsing
+local function drawTap(t)
+    local x, y = math.floor(t.x), math.floor(t.y)
+    local beat = t.broken and 0 or 0.5 + 0.5 * math.sin(love.timer.getTime() * 3 + x * 0.01 + y * 0.02)
+    love.graphics.setColor(0, 0.12, 0.08, 0.25)
+    love.graphics.ellipse("fill", x + 4, y + 14, 36, 16)
+    local function box(dx, dy, w, h, r, g, b)
+        rgb(58, 60, 74) love.graphics.rectangle("fill", x + dx - 2, y + dy - 2, w + 4, h + 4)
+        rgb(r, g, b) love.graphics.rectangle("fill", x + dx, y + dy, w, h)
+    end
+    for _, root in ipairs({ { -34, 12, 20 }, { 14, 14, 20 }, { -22, 20, 14 }, { 8, 22, 14 } }) do
+        rgb(78, 66, 54) love.graphics.rectangle("fill", x + root[1] - 2, y + root[2] - 2, root[3] + 4, 10)
+        rgb(170, 138, 96) love.graphics.rectangle("fill", x + root[1], y + root[2], root[3], 6)
+    end
+    box(-20, -22, 40, 38, 174, 102, 64)             -- the drum
+    box(-20, -22, 8, 38, 196, 124, 76)
+    box(-24, -14, 48, 6, 122, 128, 140)             -- its bands
+    box(-24, 6, 48, 6, 122, 128, 140)
+    box(-14, -34, 28, 10, 122, 128, 140)            -- the cap
+    if t.broken then                                -- dead: the lamp gone, the drum split
+        rgb(38, 30, 34)
+        love.graphics.polygon("fill", x - 6, y - 22, x + 4, y - 6, x - 2, y + 2, x + 6, y + 16, x + 10, y - 22)
+        love.graphics.setColor(1, 1, 1, 1)
+        return
+    end
+    box(-6, -46, 12, 10, 140 + beat * 92, 40 + beat * 24, 44)
+    rgb(255, 178, 150) love.graphics.rectangle("fill", x - 4, y - 44, 4, 4)
+    love.graphics.setColor(1, 0.25, 0.2, 0.12 + beat * 0.14)
+    love.graphics.circle("fill", x, y - 41, 16 + beat * 4)
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
 -- Adds to `list` everything standing on screen (left, top, w, h), each with the y of
 -- its foot and how to draw it
 function Forest.standing(list, left, top, w, h)
@@ -1707,6 +1828,11 @@ function Forest.standing(list, left, top, w, h)
                 love.graphics.setColor(1, 1, 1, 1)
                 love.graphics.draw(r.image, r.x, r.y, 0, 2, 2)
             end }
+        end
+    end
+    for _, tap in ipairs(things.taps) do
+        if seen(tap.x - 40, tap.y - 64, tap.x + 40, tap.y + 34) then
+            list[#list + 1] = { y = tap.y + 18, draw = drawTap, what = tap }
         end
     end
     -- shadows go down first, under everyone

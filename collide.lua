@@ -187,10 +187,12 @@ function Collide.free(x, y, r)
 end
 
 -- Where a circle overlapping solids ends up once pushed clear of them
-function Collide.push(x, y, r)
+-- `pastThorns`: thorns don't count, for what tramples over them
+function Collide.push(x, y, r, pastThorns)
     for _ = 1, 6 do
         local moved = false
         near(x - r, y - r, x + r, y + r, function(s)
+            if pastThorns and s.class == "vine" then return end
             local dx, dy = overlap(s, x, y, r)
             if dx then x, y, moved = x + dx, y + dy, true end
         end)
@@ -201,11 +203,11 @@ end
 
 -- Moves a circle from (x, y) toward (tx, ty), sliding along whatever is in the way.
 -- Fast moves are taken in short steps, so nothing is jumped through.
-function Collide.move(x, y, tx, ty, r)
+function Collide.move(x, y, tx, ty, r, pastThorns)
     local dx, dy = tx - x, ty - y
     local steps = math.max(1, math.ceil(math.sqrt(dx * dx + dy * dy) / math.max(4, math.min(r, 12))))
     for _ = 1, steps do
-        x, y = Collide.push(x + dx / steps, y + dy / steps, r)
+        x, y = Collide.push(x + dx / steps, y + dy / steps, r, pastThorns)
     end
     return x, y
 end

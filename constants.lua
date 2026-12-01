@@ -335,6 +335,8 @@ C.ENEMY_TYPES = {
     tank    = { slots = 3, hp = 12,  damage = 2, speed = 60,  radius = 36, tint = { 0.8, 0.35, 0.35 },
                 firstRound = 6, share = 0.05, shareStep = 0.01, maxShare = 0.15 },
     boss    = Boss.TYPE,    -- leads every 5th round
+    -- the Hollow Warden's root taps (see warden.lua): they stand still and mend him
+    tap     = { hp = 6, damage = 0, speed = 0, radius = 28, tint = { 0.7, 0.45, 0.3 } },
     -- from the poison rounds; see foes.lua
     darkmage = { slots = 2, hp = 3,  damage = 1.2, speed = 80, radius = 18, tint = { 0.45, 0.2, 0.65 },
                  firstRound = 14, share = 0.05, shareStep = 0.005, maxShare = 0.10 },

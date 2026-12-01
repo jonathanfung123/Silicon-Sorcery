@@ -8,6 +8,7 @@
 -- ground, 1 to 3 up the tiers of a cliff, and halfway between on stairs.
 
 local Pieces = require 'pieces'
+local Grove = require 'grove'
 
 local Generate = {}
 
@@ -652,6 +653,7 @@ function Generate.land(seed)
     end
     local gates = {}
     for i = 0, AREAS do gates[i] = rng:random(15, ROWS - 16) end
+    gates[AREAS - 1] = Grove.GATE      -- the last passage leads into the grove's way in
     -- the second and fourth areas have the river; of the first and third, one gets a lake
     -- and the other a great cliff in tiers. The boss's ground has neither.
     local rivers = { [2] = true, [4] = true }
@@ -663,8 +665,9 @@ function Generate.land(seed)
     for index = 1, AREAS do
         local shape = index == AREAS and "clearing" or order[index]
         local pair = { gates[index - 1], gates[index] }
-        local area
-        for attempt = 1, 60 do
+        -- the last area, the boss's, is laid out by hand (see grove.lua)
+        local area = index == AREAS and Grove.area() or nil
+        for attempt = 1, area and 0 or 60 do
             local plain = { attempt = attempt, fewer = attempt > 40 and 1 or 0 }
             local features = { river = rivers[index], lake = lakes[index], great = index == great }
             local try = build(seed, index, attempt > 50 and "clearing" or shape, pair, features, plain)

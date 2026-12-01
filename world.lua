@@ -65,6 +65,14 @@ function World.camera()
     if hero.down and other and not other.down then hero = other end
     local x = math.max(0, math.min(World.width - VIEW_W, hero.x - VIEW_W / 2))
     local y = math.max(0, math.min(World.height - VIEW_H, hero.y - VIEW_H / 2))
+    -- a scene may take the camera elsewhere for a moment (see bossentrance.lua)
+    if World.focus then
+        local fx, fy, k = World.focus()
+        if fx then
+            x = x + (math.max(0, math.min(World.width - VIEW_W, fx - VIEW_W / 2)) - x) * k
+            y = y + (math.max(0, math.min(World.height - VIEW_H, fy - VIEW_H / 2)) - y) * k
+        end
+    end
     return math.floor(x + 0.5), math.floor(y + 0.5)
 end
 
@@ -199,7 +207,7 @@ local function settle(a, radius, wade)
         if wade and Collide.inWater(fromX, fromY + radius * 0.5) then
             tx, ty = fromX + (tx - fromX) * WATER_MULT, fromY + (ty - fromY) * WATER_MULT
         end
-        a.x, a.y = World.clamp(Collide.move(fromX, fromY, tx, ty, radius))
+        a.x, a.y = World.clamp(Collide.move(fromX, fromY, tx, ty, radius, a.warden ~= nil))  -- he tramples thorns
     end
     a.settledX, a.settledY = a.x, a.y
 end
@@ -223,7 +231,7 @@ function World.settle()
         for _, g in ipairs(golems()) do settle(g, g.radius * 0.7, true) end
     end)
     for _, e in ipairs(enemies) do
-        if e.kind ~= "bat" and not e.leap then settle(e, World.footprint(e), true) end
+        if e.kind ~= "bat" and not e.leap and not e.fixed then settle(e, World.footprint(e), true) end
     end
 end
 
@@ -272,7 +280,11 @@ function World.shotStopped(shot)
     if not shot.high then shot.high = Collide.level(shot.x, shot.y) end
     local solid = Collide.at(shot.x, shot.y, 3, shot.high, true)
     if not solid then return false end
-    Collide.strike(solid, shot.owner and World.weight() or 1)     -- a monster's shot is just a blow
+    if shot.seed and solid.class == "vine" then return false end   -- the Warden's own go over them
+    -- thorns he raised stand until a hero breaks them
+    if not (solid.grown and not shot.owner) then
+        Collide.strike(solid, shot.owner and World.weight() or 1)     -- a monster's shot is just a blow
+    end
     return true
 end
 

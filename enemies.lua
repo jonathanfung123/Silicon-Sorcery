@@ -6,6 +6,7 @@ local C = require 'constants'
 local Heroes = require 'heroes'
 local Records = require 'records'
 local Boss = require 'boss'
+local Warden = require 'warden'
 local Levels = require 'levels'
 local Vampire = require 'vampire'
 local Desert = require 'desert'
@@ -37,7 +38,7 @@ function Enemies.separate()
     -- bats are left out: they fly through the crowd and the player
     local walkers = {}
     for _, e in ipairs(enemies) do
-        if e.kind ~= "bat" and e.kind ~= "worm" and not e.leap then walkers[#walkers + 1] = e end
+        if e.kind ~= "bat" and e.kind ~= "worm" and not e.leap and not e.fixed then walkers[#walkers + 1] = e end
     end
 
     for _ = 1, C.SEPARATION_PASSES do
@@ -249,7 +250,7 @@ function Enemies.spawn(kind, x, y, level)
     if kind == "sludge" and level < 3 then          -- acid, fire or ice, as far as the round goes
         level = math.random(3, math.max(3, Levels.newest(round)))
     end
-    Records.monster(kind, level, "seen")
+    if kind ~= "tap" then Records.monster(kind, level, "seen") end
     local power = Levels.list[level]
     local newEnemy = {
         kind = kind,
@@ -282,6 +283,7 @@ function Enemies.spawn(kind, x, y, level)
     newEnemy.animation:gotoFrame(math.random(1, 4)) -- so they don't all animate in sync
     if kind == "boss" and Heroes.partnered() then newEnemy.enemy_hp = newEnemy.enemy_hp * C.COOP_BOSS_HP end
     if kind == "boss" then Boss.init(newEnemy) end
+    if kind == "boss" and Warden.claims() then Warden.init(newEnemy) end
     if kind == "vampire" then Vampire.init(newEnemy) end
     if kind == "bat" then newEnemy.wingPhase = math.random() * 2 * math.pi end
     newEnemy.maxHp = newEnemy.enemy_hp

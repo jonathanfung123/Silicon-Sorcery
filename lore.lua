@@ -52,7 +52,8 @@ add("vampire.4", VAMPIRE, 4, "First among the thirsting. He felt your ritual fro
 add("vampire.5", VAMPIRE, 5, "She froze her own heart so that nothing could stop it again. Her guests are kept in the ice until she is hungry.")
 
 -- Bosses
-add("boss.1", BOSS, 1, "The first thing through the breach. The machines sent it to batter down whatever your world had left standing, and it is not finished.")
+add("boss.1", "Sleeps in his grove as a tree until you come near. Flings seeds and spores, raises roots, calls drones and sweeps with his arm, or below half health his saw. His root taps mend him until broken.", 1,
+    "For a thousand years he kept the forest whole. The machines bored out his heartwood to learn whether old magic could be wired up like anything else. It could.")
 add("boss.2", BOSS, 2, "Master of the live wire, who ruled the machine world by deciding who got power. You wanted to be synonymous with it. So did he.")
 add("boss.3", BOSS, 3, "A demon of your old world that wore the machines like armour. Nothing grows where it steps, and it steps everywhere.")
 add("boss.4", BOSS, 4, "The furnace that forged the invaders' bodies, up on its own two legs. It would like to melt you down and see what you are good for.")
