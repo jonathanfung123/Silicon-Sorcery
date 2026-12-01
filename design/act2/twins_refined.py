@@ -125,17 +125,23 @@ def bolt(c, a, b, rng, forks=2, w=2):
 
 # ------------------------------------------------------------------ the parts they share
 
-def hair(c, cx, cy, r, side=None, wild=0, top=True):
-    """Locks streaming out and up. `side` -1 or 1 keeps them to one side."""
+def hair(c, cx, cy, r, side=None, wild=0, top=True, drag=(0, 0)):
+    """Locks streaming out and up. `side` -1 or 1 keeps them to one side. Each lock
+    sways on its own beat, and all of them trail by `drag` (x, y) when the body moves."""
     locks = ((-1, (-12,-8), (-30,-18), (-46,-8-wild), 8), (-1, (-14,0), (-30,0), (-42,12-wild), 7),
              (-1, (-10,8), (-22,14), (-26,30-wild), 5), (1, (12,-8), (30,-18), (46,-8-wild), 8),
              (1, (14,0), (30,0), (42,12-wild), 7), (1, (10,8), (22,14), (26,30-wild), 5))
-    for s, a, b, end, w in locks:
+    for k, (s, a, b, end, w) in enumerate(locks):
         if side is None or s == side:
-            c.limb((cx+s*8, cy-6), (cx+a[0], cy+a[1]), (cx+b[0], cy+b[1]), (cx+end[0], cy+end[1]), w, 1, r)
-    for dx, tip, w in ((-9, (-14,-30), 5), (0, (6,-38-wild), 7), (9, (18,-27), 5)) if top else ():
+            # longer locks swing further; each starts its sway at its own point in the loop
+            jx, jy = wave(0.13*k + 0.05, 3) + drag[0], wave(0.13*k + 0.3, 3) + drag[1]
+            c.limb((cx+s*8, cy-6), (cx+a[0]+jx//3, cy+a[1]+jy//3), (cx+b[0]+jx*2//3, cy+b[1]+jy*2//3),
+                   (cx+end[0]+jx, cy+end[1]+jy), w, 1, r)
+    for k, (dx, tip, w) in enumerate(((-9, (-14,-30), 5), (0, (6,-38-wild), 7), (9, (18,-27), 5)) if top else ()):
         if side is None or (dx*side >= 0):
-            c.limb((cx+dx, cy-10), (cx+dx-3, cy-20), (cx+tip[0]-5, cy+tip[1]+6), (cx+tip[0], cy+tip[1]), w, 1, r)
+            jx, jy = wave(0.21*k + 0.6, 2) + drag[0], wave(0.21*k + 0.85, 2) + drag[1]
+            c.limb((cx+dx, cy-10), (cx+dx-3, cy-20), (cx+tip[0]-5+jx//2, cy+tip[1]+6+jy//2),
+                   (cx+tip[0]+jx, cy+tip[1]+jy), w, 1, r)
 
 def head(c, cx, cy, skin, eyes="lit", mouth="calm"):
     for s in (-1, 1):                                                    # pointed ears with a ring
@@ -162,15 +168,20 @@ def head(c, cx, cy, skin, eyes="lit", mouth="calm"):
         c.line([(cx-2,cy+13), (cx+2,cy+13)], skin[4])
     c.dot(cx-1, cy+16, skin[2], 3)
 
-def jackal_ears(c, cx, cy, wild=0, skin=SANDS, dark=HAIRD):
+def jackal_ears(c, cx, cy, wild=0, skin=SANDS, dark=HAIRD, drag=(0, 0)):
+    """Tall ears, each turning and twitching on its own (one flicks once a loop), and
+    pushed back by `drag` (x, y) when the head moves."""
     for s in (-1, 1):
-        c.poly([(cx+s*5,cy-10), (cx+s*(15+wild),cy-44), (cx+s*(20+wild),cy-36), (cx+s*19,cy-4)], skin, lit=3, dark=4)
-        c.poly([(cx+s*9,cy-12), (cx+s*(15+wild),cy-35), (cx+s*16,cy-10)], dark, lit=1, dark=2)
-        c.line([(cx+s*12,cy-14), (cx+s*(15+wild),cy-29)], dark[0])
+        flick = 4 if PHASE is not None and s == 1 and int(PHASE*FRAMES) in (9, 10) else 0
+        tx = s*(wild + wave(0.17 + 0.41*(s > 0), 2) + flick) + drag[0]      # the tip, turned out or in
+        ty = wave(0.42 + 0.29*(s > 0), 2) + flick//2 + drag[1]
+        c.poly([(cx+s*5,cy-10), (cx+s*15+tx,cy-44+ty), (cx+s*20+tx,cy-36+ty), (cx+s*19,cy-4)], skin, lit=3, dark=4)
+        c.poly([(cx+s*9,cy-12), (cx+s*15+tx,cy-35+ty), (cx+s*16,cy-10)], dark, lit=1, dark=2)
+        c.line([(cx+s*12,cy-14), (cx+s*15+tx,cy-29+ty)], dark[0])
 
-def jackal_head(c, cx, cy, mouth="calm", skin=SANDS, dark=HAIRD, eyes="lit"):
+def jackal_head(c, cx, cy, mouth="calm", skin=SANDS, dark=HAIRD, eyes="lit", drag=(0, 0)):
     """Front on: broad at the brow, narrowing to a long dark muzzle."""
-    jackal_ears(c, cx, cy, 3 if mouth == "open" else 0, skin, dark)
+    jackal_ears(c, cx, cy, 3 if mouth == "open" else 0, skin, dark, drag)
     for s in (-1, 1):
         c.oval(cx+s*17, cy+9, 3, 4, GOLDS, lit=1, dark=1)
     c.blob([(cx-15,cy-9), (cx-8,cy-15), (cx,cy-16), (cx+8,cy-15), (cx+15,cy-9), (cx+18,cy+3),
@@ -425,11 +436,12 @@ def wraps(c, cx, y, skin_mask_rows):
         c.line([(cx-w+4,y+off+3), (cx+w-6,y+off-tilt+3)], LINEN[2])
 
 def simoom(pose="up", jackal=False, hands=None, lean=0, slash=None, snarl=False, wired=True,
-           claws_up=(False, False)):
+           claws_up=(False, False), drag=(0, 0)):
     """`hands` ((elbow, hand) left, then right) poses the arms, `lean` tips the upper body
     that many pixels sideways, `slash` ((four points of a curve, as the hands are given),
     fade) draws the claws' trail along it, `snarl` opens the jaws, and without `wired` the
-    cable is left for the caller to draw; `claws_up` raises either hand's claws
+    cable is left for the caller to draw; `claws_up` raises either hand's claws, and `drag`
+    (x, y) blows the hair and ears back as the body moves
     (see twins_moves.py)."""
     c, rng = Canvas(160), random.Random(6)
     cx, given = 80, hands
@@ -438,13 +450,13 @@ def simoom(pose="up", jackal=False, hands=None, lean=0, slash=None, snarl=False,
                              ((98,138), (108,122), (120,110), 7)):
             if not jackal: c.limb(a, ((a[0]+b[0])//2, b[1]+8), b, tip, w, 0.8, HAIRD)
         if jackal:
-            jackal_ears(c, 80, 138, wild=3)
+            jackal_ears(c, 80, 138, wild=3, drag=drag)
         mound(c, cx, 130, 58, rng)
         grains(c, (30, 84, 130, 134), 46, SANDS[4], rng)
         return c.im
     sweep = pose == "sweep"
     hy = (52 if not sweep else 55) + wave(0, 2) + abs(lean)//3
-    hair(c, cx, hy, HAIRD, wild=8 if sweep else 0, top=not jackal)
+    hair(c, cx, hy, HAIRD, wild=8 if sweep else 0, top=not jackal, drag=drag)
     # a column of pouring sand for legs
     c.blob([(cx-13,hy+56), (cx+13,hy+56), (cx+19,hy+70), (cx+30,134), (cx+8,140), (cx-10,138),
             (cx-30,134), (cx-19,hy+70)], SANDS, lit=4, dark=7)
@@ -475,7 +487,8 @@ def simoom(pose="up", jackal=False, hands=None, lean=0, slash=None, snarl=False,
         circlet(c, cx-17, cx+17, hy-15, [(cx, 2)])
     collar(c, cx, hy+24)
     if jackal:                                        # over the collar, so the muzzle clears it
-        jackal_head(c, cx, hy, mouth="open" if sweep or snarl else "calm", eyes="shut" if blinking(5) else "lit")
+        jackal_head(c, cx, hy, mouth="open" if sweep or snarl else "calm", eyes="shut" if blinking(5) else "lit",
+                    drag=drag)
         circlet(c, cx-14, cx+14, hy-15, [(cx, 0)])
     if wired: cable(c, (cx-10,hy+38), (cx-30,hy+44), (cx-20,hy+80), (cx-42,138))
     plug(c, cx-9, hy+38)
@@ -499,6 +512,10 @@ def simoom(pose="up", jackal=False, hands=None, lean=0, slash=None, snarl=False,
                 d.line(seg, fill=GLASS[3][:3] + (alpha,), width=int(2+4*t))
                 d.line(seg, fill=GLASS[5][:3] + (alpha,), width=int(1+2*t))
         c.im.alpha_composite(trail)
+    if sweep:
+        d = ImageDraw.Draw(c.im)
+        for k, col in enumerate((GLASS[5], GLASS[4], GLASS[3])):
+            d.arc((14+k*6, 36+k*6, 146-k*6, 156-k*6), 150-k*8, 236-k*14, fill=col, width=3-k)
     grains(c, (14, 92, 146, 146), 40, SANDS[4], rng)
     grains(c, (cx-30, hy+70, cx+30, 134), 30, SANDS[5], rng)
     return c.im

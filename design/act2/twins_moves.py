@@ -193,8 +193,8 @@ def rewire(art, turn, plug, bend1, bend2, end):
     out.alpha_composite(c.im)
     return out
 
-def simoom_turned(hands, body, snarl=False, claws_up=(False, False)):
-    art = T.simoom("up", True, hands=hands, snarl=snarl, wired=False, claws_up=claws_up)
+def simoom_turned(hands, body, snarl=False, claws_up=(False, False), drag=(0, 0)):
+    art = T.simoom("up", True, hands=hands, snarl=snarl, wired=False, claws_up=claws_up, drag=drag)
     turn = Turn(SIMOOM_PIVOT, body[0], body[1], body[2])
     hy = SIMOOM_HY
     art = turn.apply(art, SIMOOM_PIVOT[1], (80-14, 80+14, 132))
@@ -227,9 +227,17 @@ def swipe_frames():
                   (follow, body(FOLLOW_BODY), (wind, body(WIND_BODY), 0.9), True, down, 90),
                   (follow, body(FOLLOW_BODY), (wind, body(WIND_BODY), 0.4), True, down, 110),
                   (pose(REST), body(SETTLE_BODY), None, False, down, 90)]
+    head = lambda b: Turn(SIMOOM_PIVOT, *b).point((80, SIMOOM_HY))
+    last, drag = head(beats[-1][1]), (0, 0)
     for i, (hands, bodyp, trail, snarl, up, ms) in enumerate(beats):
         phase(i/len(beats))
-        art, turn = simoom_turned(hands, bodyp, snarl, up)
+        # the hair and ears lag behind the head: blown back the way it just came from,
+        # then easing back
+        now = head(bodyp)
+        moved = (now[0] - last[0], now[1] - last[1])
+        drag = tuple(max(-10, min(10, round(0.5*d - 0.55*m))) for d, m in zip(drag, moved))
+        last = now
+        art, turn = simoom_turned(hands, bodyp, snarl, up, drag)
         im = stage(176, 180)
         shadow(im, 88, 160, 66, 12)
         im.alpha_composite(art, (8, 8))
@@ -272,7 +280,7 @@ def burrow_frames(count=28, width=420):
                 d.ellipse((fx - r*1.4, 150 + dy - r*0.7, fx + r*1.4, 150 + dy + r*0.4), fill=DUNE[3])
                 d.ellipse((fx - r*1.0, 148 + dy - r*0.5, fx + r*1.0, 148 + dy + r*0.1), fill=DUNE[5 if k > 0.5 else 4])
         shadow(im, int(x), 156, 58, 10)
-        art = T.simoom("under", True)
+        art = T.simoom("under", True, drag=(-3 + int(round(2*math.sin(i/count*2*math.pi*6 + 1))), 0))
         bob = int(round(2*math.sin(i/count*2*math.pi*6)))
         im.alpha_composite(art, (int(x) - 80, 8 + bob))
         spray = random.Random(i)                    # grit thrown up behind it
