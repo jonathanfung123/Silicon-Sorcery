@@ -21,7 +21,7 @@ Classes.weapons = {
     fists = { damageType = "physical" },
     focus = { projectile = "orb",      damageType = "magic" },
     scepter = { damageType = "magic" },     -- a beam, not a projectile (see priest.lua)
-    hammer = { damageType = "physical" },   -- slams in a rectangle (see dwarf.lua)
+    hammer = { damageType = "physical" },   -- sweeps and a leaping smash (see dwarf.lua)
 }
  
 Classes.byId = {
@@ -150,7 +150,7 @@ Classes.byId = {
         sprite = "Dwarf",
         skillGroups = { "Dwarf" },
         fillSkillChoices = true,
-        fixedAttackSpeed = true,    -- one slam every 1.5 seconds, always
+        fixedAttackSpeed = true,    -- the hammer never speeds up
         stats = { maxHp = 200, defense = 30, speed = 170, attackPower = 20 },
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
         masteries = { "big_heart", "aftershock" },

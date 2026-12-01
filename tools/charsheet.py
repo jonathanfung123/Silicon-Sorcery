@@ -338,7 +338,8 @@ class Character:
                body moves the character into the attack, in pixels unless said:
                twist (degrees, by 45: the torso turned toward its right hand, drawn with
                that direction's art), lean (the upper body bent the way it faces), lunge
-               (the whole character stepped forward) and dip (the upper body lowered)
+               (the whole character stepped forward), dip (the upper body lowered)
+               and jump (the whole character up off the ground)
     rest       the pose held while standing and walking
     hits       {attack frame: (arc in degrees, reach in game pixels)}: where the attack
                really hits, copied from the class's module, only to draw it on previews
@@ -363,6 +364,7 @@ class Character:
     """
 
     directions = DIRECTIONS     # which way each row faces (see SIXTEEN)
+    head_rows = HEAD_ROWS       # how many rows of a body grid are the head
     bodies = {}
     colors = {}
     skins = {}
@@ -425,7 +427,7 @@ class Character:
         colors = self.palette(skin)
         grid = [[opaque(colors[t]) if t else None for t in row] for row in self.tags(direction, skin)]
         if skin.get("bare_head"):       # the skin draws its own head (in `face`) instead
-            for y in range(HEAD_ROWS):
+            for y in range(self.head_rows):
                 grid[y] = [None] * BODY
         face = skin.get("face")
         if face and direction in face:
@@ -445,7 +447,7 @@ class Character:
             for x, colour in enumerate(row):
                 if not colour:
                     continue
-                if y < HEAD_ROWS:
+                if y < self.head_rows:
                     head[oy + y][ox + x] = colour
                 elif y < spec["hip"]:
                     top[oy + y][ox + x] = colour
@@ -494,7 +496,7 @@ class Character:
         lunge, lean, dip = body.get("lunge", 0), body.get("lean", 0), body.get("dip", 0)
         if lunge or lean or dip:
             hip = BODY_AT[1] + self.bodies[look]["hip"]
-            neck = BODY_AT[1] + HEAD_ROWS
+            neck = BODY_AT[1] + self.head_rows
 
             def moved(layer, bend):
                 return shifted(layer, round(fx * (lunge + lean * bend)),
@@ -531,7 +533,8 @@ class Character:
                 for layer, where in held:
                     if where == place:
                         over(cell, layer)
-        return cell
+        jump = body.get("jump", 0)
+        return shifted(cell, 0, -jump) if jump else cell
 
     def build(self, skin):
         frames = self.frames()
