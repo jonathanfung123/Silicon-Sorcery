@@ -98,8 +98,7 @@ C.EXTRA_LIFE_INVULN_TIME = 2       -- seconds nothing can hit you afterwards
 C.SHOP_HEAL_PCT = 0.5              -- share of max HP the shop's healing restores
 C.SHOP_SKILL_PRICE = 100
 C.SHOP_REALLOCATE_PRICE = 100
-C.MASTERY_EVERY_ROUNDS = 5         -- a mastery can be activated after every 5th (boss) round
-C.MASTERY_MAX = 4                  -- ...up to this many times
+C.MASTERY_MAX = 4          -- a mastery can be activated after each of this many boss rounds
 C.BOSS_ACTIVE_CHOICES = 3          -- active skills offered when the mastery tree is passed over
 C.ARMOR_SCALE = 100                -- hits deal ARMOR_SCALE / (ARMOR_SCALE + armor) of their damage
 C.ARMOR_POWER_PCT = 0.25           -- share of armor that counts as physical power (Reinforced Bullets)
@@ -194,7 +193,7 @@ C.IMMOLATE_RADIUS_BASE = 80        -- pixels at 0 max HP
 C.IMMOLATE_RADIUS_PER_HP = 0.3     -- extra pixels per point of max HP
 C.IMMOLATE_RADIUS_MAX = 260        -- the radius never grows past this
 C.IMMOLATE_HP_PCT = 0.1            -- its burn also adds 10% of max HP
-C.IMMOLATE_SELF_PCT = 0.05         -- share of max HP you lose a second while it is on
+C.IMMOLATE_SELF_PCT = 0.025        -- share of max HP you lose a second while it is on
 C.IMMOLATE_COLOR = { 1, 0.2, 0.15 }
 C.SOUL_SIPHON_DAMAGE = 0.25        -- increased damage
 C.PULSE_CANNON_LESS = 0.25         -- Pulse Cannon (and the shelved Extra Arms): less damage
@@ -336,10 +335,10 @@ C.SLUDGE_SPIT_ARC = 90               -- how high the blob rises (pixels)
 -- How the first four poison rounds bring in the new monsters: the fewest (min) and most
 -- (max) of a type in that round's wave. Later rounds go by their shares alone.
 C.WAVE_RULES = {
-    [11] = { sludge = { min = 1 }, vampire = { max = 0 } },
-    [12] = { sludge = { min = 1 }, vampire = { max = 1 } },
-    [13] = { vampire = { min = 2 } },
-    [14] = { darkmage = { min = 1 } },
+    [12] = { sludge = { min = 1 }, vampire = { max = 0 } },
+    [13] = { sludge = { min = 1 }, vampire = { max = 1 } },
+    [14] = { vampire = { min = 2 } },
+    [15] = { darkmage = { min = 1 } },
 }
 
 -- Mecha Mages strengthen the monsters around them: harder hits, tougher plating
@@ -358,18 +357,18 @@ C.ENEMY_TYPES = {
                 firstRound = 3, share = 0.10, shareStep = 0.02, maxShare = 0.25 },
     tank    = { slots = 3, hp = 12,  damage = 2, speed = 60,  radius = 36, tint = { 0.8, 0.35, 0.35 },
                 firstRound = 3, share = 0.05, shareStep = 0.01, maxShare = 0.15 },
-    boss    = Boss.TYPE,    -- leads every 5th round
+    boss    = Boss.TYPE,    -- leads the last round of each act
     -- the Hollow Warden's root taps (see warden.lua): they stand still and mend him
     tap     = { hp = 6, damage = 0, speed = 0, radius = 28, tint = { 0.7, 0.45, 0.3 } },
     -- from the poison rounds; see foes.lua
     darkmage = { slots = 2, hp = 3,  damage = 1.2, speed = 80, radius = 18, tint = { 0.45, 0.2, 0.65 },
-                 firstRound = 14, share = 0.05, shareStep = 0.005, maxShare = 0.10 },
+                 firstRound = 15, share = 0.05, shareStep = 0.005, maxShare = 0.10 },
     mechamage = { slots = 2, hp = 4, damage = 1.2, speed = 75, radius = 18, tint = { 0.95, 0.6, 0.15 },
-                  firstRound = 16, share = 0.05, shareStep = 0.005, maxShare = 0.10 },
+                  firstRound = 17, share = 0.05, shareStep = 0.005, maxShare = 0.10 },
     sludge   = { slots = 2, hp = 3,  damage = 1,   speed = 45, radius = 20, tint = { 0.4, 0.75, 0.2 },
-                 firstRound = 11, share = 0.06, shareStep = 0.005, maxShare = 0.12 },
+                 firstRound = 12, share = 0.06, shareStep = 0.005, maxShare = 0.12 },
     vampire = { hp = 4,    damage = 1,   speed = 90,  radius = 22, tint = { 0.6, 0.05, 0.2 }, slots = 3,
-                firstRound = 11, share = 0.04, shareStep = 0.005, maxShare = 0.10 },
+                firstRound = 12, share = 0.04, shareStep = 0.005, maxShare = 0.10 },
     bat     = { hp = 0.25, damage = 0.4, speed = 320, radius = 9,  tint = { 0.4, 0.15, 0.45 }, slots = 0 },  -- summoned only; their vampire's slots cover them
 }
 -- Vampires keep their distance and call in bats, which circle the player and dive as a swarm
@@ -391,7 +390,6 @@ C.SHOOTER_RETREAT_RANGE = 180        -- and back away when the player is closer 
 C.SHOOTER_STRAFE_MULT = 0.5          -- sideways speed while holding range
 C.SHOOTER_FIRE_INTERVAL = 2.5        -- seconds between shots
 C.SHOOTER_FIRST_SHOT_MIN = 1.0       -- shortest wait before the first shot
-C.SHOOTER_ROUNDS_PER_SHOT = 5        -- shooters fire one more bullet every this many rounds
 C.SHOOTER_MAX_SHOTS = 5              -- bullets in one volley at most
 C.SHOOTER_SHOT_SPREAD = math.rad(12) -- angle between neighbouring bullets
 C.ENEMY_SHOT_SPEED = 220
@@ -540,7 +538,8 @@ C.GOLEM_BAR_W = 40                 -- the health bar under each golem
 C.GOLEM_BAR_H = 5
 C.GOLEM_HUD_BAR_W = 90             -- and its copy on the HUD, under the status bar
 C.GOLEM_HUD_BAR_H = 8
-C.MELEE_GOLEM_ARMOR = 50           -- Stone and Fire Golems' own armor
+C.MELEE_GOLEM_ARMOR = 50           -- Stone, Fire and Gold Golems' own armor
+C.RANGED_GOLEM_ARMOR = 25          -- Water and Wind Golems' own armor
 C.VOLATILE_CHANCE = 0.25           -- Volatile Golems: chance a golem's kill bursts
 C.VOLATILE_RADIUS = 80
 C.STONE_GOLEM_ARMOR = 50           -- to every ally while it lives

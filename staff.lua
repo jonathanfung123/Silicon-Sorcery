@@ -75,7 +75,7 @@ end
 
 -- An orb has struck a monster
 function Staff.orbHit()
-    Effects.shake(ORB_SHAKE)
+    Effects.hitShake(ORB_SHAKE)
 end
 
 local function release(which)
@@ -146,7 +146,7 @@ function Staff.updateSlam(dt)
     if before < DROP_TIME then      -- the staff follows the Wizard until it strikes
         slam.x, slam.y = player.x, player.y
         if slam.age >= DROP_TIME then
-            Effects.shake(slam.shake)
+            Effects.hitShake(slam.shake)
             World.crush(slam.x, slam.y, slam.radius)     -- thorns are shattered
             Sfx.play("explosion", slam.tier == 2 and 0.8 or 1.5)
         end

@@ -1,5 +1,6 @@
 -- The first map: a forest built afresh for each run from its seed (see generate.lua):
--- five areas joined by gates (the last is the hand-built grove, see grove.lua), with ruins, vine thickets and trees, a river with bridges
+-- six areas joined by gates (the fourth and last are hand-built, see crossing.lua and
+-- grove.lua), with ruins, vine thickets and trees, a river with bridges
 -- and hills with stairs. This module turns that into solids and draws it. Walls, vines
 -- and trees are drawn in order of depth with everyone else (see depth.lua), so you can
 -- walk in front of them or behind.
@@ -15,6 +16,7 @@ local Forest = {}
 local CELL, ROWS = Generate.CELL, Generate.ROWS
 local TRUNK_RADIUS = 12
 local TAP_RADIUS = 26           -- the grove's root taps (see grove.lua)
+local PERCH_RADIUS = 13         -- the crossing's crossbow perches (see crossing.lua)
 local TREE_SCALE = 2            -- screen pixels to each pixel of the tree art
 -- the trees: where the foot is in the art, how high the crown leans from, and half the
 -- width and the height of the leaves on screen
@@ -253,8 +255,19 @@ local function lines(L, kind, fn)
 end
 
 local function arrange(L)
-    local t = { walls = {}, vines = {}, trees = {}, gates = {}, taps = {} }
+    local t = { walls = {}, vines = {}, trees = {}, gates = {}, taps = {}, perches = {}, cages = {},
+                snares = {} }
     for _, a in ipairs(L.areas) do
+        for _, perch in ipairs(a.perches or {}) do
+            t.perches[#t.perches + 1] = { x = a.left + perch[1] * CELL, y = perch[2] * CELL }
+        end
+        for _, snare in ipairs(a.snares or {}) do
+            t.snares[#t.snares + 1] = { x = a.left + snare[1] * CELL, y = snare[2] * CELL }
+        end
+        if a.cage then
+            local c, r, w, h = unpack(a.cage)
+            t.cages[#t.cages + 1] = { x = a.left + c * CELL, y = r * CELL, w = w * CELL, h = h * CELL }
+        end
         for _, tap in ipairs(a.taps or {}) do
             t.taps[#t.taps + 1] = { x = a.left + tap[1] * CELL, y = tap[2] * CELL }
         end
@@ -431,6 +444,18 @@ function Forest.build()
         tap.broken = nil
         Collide.add({ class = "tap", low = true, x = tap.x, y = tap.y, r = TAP_RADIUS })
     end
+    for i = #things.snares, 1, -1 do
+        local snare = things.snares[i]
+        if snare.dropped then table.remove(things.snares, i) else snare.broken = nil end
+    end
+    for _, cage in ipairs(things.cages) do cage.open = nil end
+    for _, perch in ipairs(things.perches) do
+        perch.broken, perch.armed = nil, nil
+        Collide.add({ class = "perch", low = true, x = perch.x, y = perch.y, r = PERCH_RADIUS })
+    end
+    for _, cage in ipairs(things.cages) do
+        Collide.add({ class = "cage", x = cage.x, y = cage.y, w = cage.w, h = cage.h })
+    end
     for i, g in ipairs(things.gates) do
         gateSolids[i] = Collide.add({ class = "gate", x = g.x, y = g.y, w = g.w, h = g.h })
     end
@@ -460,6 +485,43 @@ function Forest.taps(round)
         if a and tap.x >= a.left and tap.x < a.right then list[#list + 1] = tap end
     end
     return list
+end
+
+-- Those of `list` standing in a round's area
+local function within(round, list)
+    local a, mine = ensureLand().areas[round], {}
+    for _, thing in ipairs(list or {}) do
+        if a and thing.x >= a.left and thing.x < a.right then mine[#mine + 1] = thing end
+    end
+    return mine
+end
+
+-- Where the mini boss of a round's area waits, if it is the crossing
+function Forest.den(round)
+    local a = ensureLand().areas[round]
+    if a and a.den then return a.left + a.den[1] * CELL, a.den[2] * CELL end
+end
+
+-- The crossbow perches and snares of a round's area; allSnares is every one on the map
+function Forest.perches(round) return within(round, things and things.perches) end
+function Forest.snares(round) return within(round, things and things.snares) end
+function Forest.allSnares() return things and things.snares or {} end
+
+-- Drops a snare in a round's area, keeping no more than `most` dropped ones
+function Forest.addSnare(round, x, y, most)
+    if not things then return end
+    things.snares[#things.snares + 1] = { x = x, y = y, dropped = true }
+    local count = 0
+    for i = #things.snares, 1, -1 do
+        if things.snares[i].dropped then
+            count = count + 1
+            if count > most then table.remove(things.snares, i) end
+        end
+    end
+end
+
+function Forest.openCage(round)
+    for _, cage in ipairs(within(round, things and things.cages)) do cage.open = true end
 end
 
 -- Raises a thicket of the map's own thorns centred on (x, y) in the middle of a fight, on
@@ -1920,6 +1982,67 @@ local function drawTap(t)
     love.graphics.setColor(1, 1, 1, 1)
 end
 
+-- A crossbow on a post, steel like the machine that works it
+local function drawPerch(p)
+    local x, y = math.floor(p.x), math.floor(p.y)
+    love.graphics.setColor(0, 0.12, 0.08, 0.25)
+    love.graphics.ellipse("fill", x + 4, y + 10, 20, 8)
+    local function box(dx, dy, w, h, r, g, b)
+        rgb(20, 16, 26) love.graphics.rectangle("fill", x + dx - 2, y + dy - 2, w + 4, h + 4)
+        rgb(r, g, b) love.graphics.rectangle("fill", x + dx, y + dy, w, h)
+    end
+    box(-6, -14, 12, 26, 44, 49, 65)                 -- the post
+    if p.broken then
+        box(-14, -18, 22, 10, 72, 80, 100)
+        box(8, -10, 8, 8, 38, 30, 34)
+        love.graphics.setColor(1, 1, 1, 1)
+        return
+    end
+    if p.armed then
+        love.graphics.setColor(1, 0.2, 0.15, 0.35)
+        love.graphics.circle("fill", x, y - 20, 28)
+    end
+    for i = 0, 5 do                                  -- the bow's two limbs
+        box(-8 - i * 4, -32 + i * i / 2, 4, 4, 115, 125, 152)
+        box(4 + i * 4, -32 + i * i / 2, 4, 4, 115, 125, 152)
+    end
+    rgb(255, 42, 36) love.graphics.rectangle("fill", x - 28, y - 20, 56, 2)      -- its string
+    box(-12, -30, 24, 18, 72, 80, 100)               -- the head
+    rgb(115, 125, 152) love.graphics.rectangle("fill", x - 12, y - 30, 24, 4)
+    box(-4, -24, 8, 8, 255, 42, 36)                  -- the lens
+    rgb(255, 176, 160) love.graphics.rectangle("fill", x - 2, y - 22, 2, 2)
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+-- The Ranger's cage, grown of the Warden's roots, with her inside unless she is the one
+-- who came to open it
+local function drawCage(c)
+    local mid, foot = c.x + c.w / 2, c.y + c.h
+    rgb(78, 66, 54) love.graphics.ellipse("fill", mid, foot - 10, c.w / 2, 12)
+    rgb(124, 100, 70) love.graphics.ellipse("fill", mid, foot - 12, c.w / 2 - 5, 8)
+    if not (player and player.class and player.class.id == "ranger") then
+        images.captive = images.captive or love.graphics.newImage("sprites/ranger.png")
+        images.captive:setFilter("nearest", "nearest")
+        images.captiveFrame = images.captiveFrame or love.graphics.newQuad(0, 0, 32, 32, images.captive:getDimensions())
+        love.graphics.setColor(1, 1, 1, 1)
+        -- freed, she steps out in front
+        love.graphics.draw(images.captive, images.captiveFrame, mid - 24, foot - (c.open and 36 or 58), 0, 1.5, 1.5)
+    end
+    local width = love.graphics.getLineWidth()
+    for i = 0, c.open and -1 or math.floor((c.w - 16) / 16) do
+        local x = c.x + 8 + i * 16
+        local bars = { x, foot - 8, x + (x - mid) * 0.12, c.y + 14, mid + (x - mid) * 0.35, c.y - 14 }
+        love.graphics.setLineWidth(8) rgb(78, 66, 54) love.graphics.line(bars)
+        love.graphics.setLineWidth(4) rgb(170, 138, 96) love.graphics.line(bars)
+    end
+    love.graphics.setLineWidth(width)
+    if not c.open then
+        rgb(78, 66, 54) love.graphics.ellipse("fill", mid, c.y - 14, 18, 9)
+        rgb(150, 122, 70) love.graphics.ellipse("fill", mid, c.y - 16, 12, 6)
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
 -- Adds to `list` everything standing on screen (left, top, w, h), each with the y of
 -- its foot and how to draw it
 function Forest.standing(list, left, top, w, h)
@@ -1970,6 +2093,16 @@ function Forest.standing(list, left, top, w, h)
     for _, tap in ipairs(things.taps) do
         if seen(tap.x - 40, tap.y - 64, tap.x + 40, tap.y + 34) then
             list[#list + 1] = { y = tap.y + 18, draw = drawTap, what = tap }
+        end
+    end
+    for _, perch in ipairs(things.perches) do
+        if seen(perch.x - 32, perch.y - 40, perch.x + 32, perch.y + 18) then
+            list[#list + 1] = { y = perch.y + 12, draw = drawPerch, what = perch }
+        end
+    end
+    for _, cage in ipairs(things.cages) do
+        if seen(cage.x - 8, cage.y - 28, cage.x + cage.w + 8, cage.y + cage.h) then
+            list[#list + 1] = { y = cage.y + cage.h, draw = drawCage, what = cage }
         end
     end
     -- shadows go down first, under everyone

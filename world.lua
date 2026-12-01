@@ -143,6 +143,7 @@ end
 -- A heavy or charged blow: every thorn thicket it reaches is shattered at once
 function World.crush(x, y, radius)
     if World.big then Collide.strikeArea(x, y, radius, math.huge) end
+    if World.onCut then World.onCut(x, y, radius) end
 end
 
 -- Whether water is what is seen at (x, y), where that differs from where one can wade
@@ -381,6 +382,7 @@ end
 -- A swing or blast reaching this far also strikes the vines there
 function World.cut(x, y, radius)
     if World.big then Collide.strikeArea(x, y, radius + THORN_CUT_REACH, World.weight()) end
+    if World.onCut then World.onCut(x, y, radius) end
 end
 
 return World

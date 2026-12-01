@@ -79,12 +79,12 @@ volcano. Each of those became one of its generals.
 | 6 | 26 on | The Silicon Throne (steel, electric) | all | **King Null** | the Demon King himself |
 
 **Recommended placement for the castle: act 3, in place of the Wasteland.** Vampires
-already first appear in round 12, the Wasteland's rounds, and Dracula's castle can keep
+already first appear in round 13, the Wasteland's rounds, and Dracula's castle can keep
 the green poison as rotten blood, so the monster levels, sludges and round rules don't
 change. Its moors and graveyards replace the Wasteland's dead trees. The other option
-is a seventh act of its own (rounds 16-20, pushing the rest back five rounds), which
+is a seventh act of its own (rounds 17-21, pushing the rest back five rounds), which
 needs a new monster level and effect (vampire leech is the obvious one) and moves the
-steel arena to round 31.
+steel arena to round 32.
 
 ### The first choice: magic or machine
 
@@ -154,14 +154,14 @@ and sent against the player. Beating the copy breaks the scan, and the hero walk
 | --- | --- | --- | --- |
 | Start | **Wizard** or **Gunslinger** | none | the first choice: magic or machine |
 | Act 1: forest | **Ranger** | **The Stalker**, a machine copy of the Ranger | keeps its distance like the Ranger and fires bolts from a crossbow turret, with a charged shot the player must sidestep; she's held in a cage of the Warden's roots |
-| Act 2: desert | **Priest** | **The Overlord**, the dig's viceroy | holds the Oracle's acolyte to force the temple open; shocks and calls in drones (the old round 10 boss, back as a mini boss) |
+| Act 2: desert | **Priest** | **The Overlord**, the dig's viceroy | holds the Oracle's acolyte to force the temple open; shocks and calls in drones (the old round 11 boss, back as a mini boss) |
 | Act 3: Dracula's Castle | **Warrior**, as the Dark Knight | **The Thrall Knight**: the knight himself, under Dracula's spell | swings a long blade like the Warrior; beating him breaks the spell. The one rescue with no machine, as it's Dracula's house |
 | Act 4: Emberdeep | **Dwarf** | **Ironvein Mk II**, a giant machine copy of Brokka built from her own designs | slams a piston hammer like the Dwarf, with shockwaves |
 | Act 5: Cold Vaults | **Golemancer** | **The Golem Engine**, a machine copy of the Golemancer | raises four steel golems (the class's stone, flame, water and wind, in metal) and hides behind them |
 | Act 6: Silicon Throne | **Brawler** | **The Null Breaker**, a machine copy of the Brawler | fast punches and a dash that hits like the Brawler's, and King Null's personal guard |
 
 **When:** a mini boss leads a round partway through its act (the third round, say:
-rounds 3, 8, 13, 18, 23 and 28), so it doesn't clash with the act's main boss. Beating it
+rounds 4, 9, 14, 19, 24 and 29, counting the forest's six), so it doesn't clash with the act's main boss. Beating it
 unlocks the hero for every run after, and the scene of the hero walking free plays
 then.
 
@@ -239,7 +239,7 @@ knows how it can be broken."* That's the player's first hint about what happened
 Demon King, and the reason to head for the desert. The Warden then crumbles into a
 mound of leaves and scrap.
 
-It replaces the Siege Mech as the round 5 boss. The Siege Mech can stay as a regular
+It replaces the Siege Mech as the round 6 boss. The Siege Mech can stay as a regular
 tank.
 
 ### Act 2: The Sunken Sands
@@ -331,7 +331,7 @@ and asks its riddle one last time: *"What wears a crown but has no head?"* Then 
 down opens, and the Oracle gives the answer: King Null. The Oracle scene plays after
 this fight, before the portal to the next act.
 
-It replaces the Overlord as the round 10 boss.
+It replaces the Overlord as the round 11 boss.
 
 ### Act 3: Dracula's Castle
 
@@ -465,7 +465,7 @@ still on the belts. It's the first act where the player frees something (two thi
 the dwarves and the dragon) instead of only destroying it, and it pays off the good
 ending, where everything the machines took is set loose.
 
-She replaces the Magma Colossus as the round 20 boss.
+She replaces the Magma Colossus as the round 21 boss.
 
 ### Act 5: The Cold Vaults
 
@@ -522,7 +522,7 @@ the way she guarded herself.
 A final, quiet King Null line: *"There are no more copies."* The player now knows it
 can die.
 
-She replaces the Frost Warden as the round 25 boss.
+She replaces the Frost Warden as the round 26 boss.
 
 ### Act 6: The Silicon Throne
 

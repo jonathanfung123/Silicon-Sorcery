@@ -222,7 +222,7 @@ local function strike(p)
     end
     if landed and not p.connected then      -- once for each blow
         p.connected = true
-        Effects.shake(p.hook and HOOK_SHAKE or PUNCH_SHAKE)
+        Effects.hitShake(p.hook and HOOK_SHAKE or PUNCH_SHAKE)
         recoil(p.angle, p.hook and HOOK_RECOIL or PUNCH_RECOIL)
         if player.overdriveTimer > 0 then
             player.hp = math.min(player.maxHp, player.hp + OVERDRIVE_HEAL)
@@ -265,7 +265,7 @@ function Brawler.punch(angle, step)
         local wave = Skills.mods(player, "shockwave_combo")
         local radius = SHOCKWAVE_RADIUS * wave.area
         if hitEnemies(getDamage(C.DAMAGE.shockwave_combo) * wave.damage, 0, 2 * math.pi, radius) > 0 then
-            Effects.shake(SKILL_SHAKE)
+            Effects.hitShake(SKILL_SHAKE)
         end
         showBlast(radius, { 0.55, 0.8, 1 })
     end
@@ -333,7 +333,7 @@ function Brawler.dashStrike()
     for i = #enemies, 1, -1 do
         local e = enemies[i]
         if not dashHits[e] and distanceTo(e) < e.radius + (player.radius + DASH_MARGIN) * mods.area then
-            if not next(dashHits) then Effects.shake(PUNCH_SHAKE) end      -- once a dash
+            if not next(dashHits) then Effects.hitShake(PUNCH_SHAKE) end      -- once a dash
             dashHits[e] = true
             damageEnemy(i, damage, "physical")
         end
@@ -359,7 +359,7 @@ function Brawler.castPistonLunge(aimX, aimY)
 
     local radius = LUNGE_RADIUS * mods.area
     if hitEnemies(getDamage(C.DAMAGE.piston_lunge) * mods.damage, 0, 2 * math.pi, radius) > 0 then
-        Effects.shake(SKILL_SHAKE)
+        Effects.hitShake(SKILL_SHAKE)
         if dist > 1 then recoil(math.atan2(dy, dx), SKILL_RECOIL) end
     end
     showBlast(radius, { 1, 0.45, 0.3 })
@@ -375,7 +375,7 @@ function Brawler.castSeismicFist(aimX, aimY)
         e.slowMult = SEISMIC_SLOW_MULT
     end)
     if hits > 0 then
-        Effects.shake(SKILL_SHAKE)
+        Effects.hitShake(SKILL_SHAKE)
         recoil(angle, SKILL_RECOIL)
     end
     -- a line of dust bursts out along the cone
@@ -736,7 +736,7 @@ local function plateBurst()
     local mods = Skills.mods(player, "reactive_plating")
     local radius = PLATING_RADIUS * mods.area
     if hitEnemies(getDamage(C.DAMAGE.reactive_plating) * mods.damage, 0, 2 * math.pi, radius) > 0 then
-        Effects.shake(SKILL_SHAKE)
+        Effects.hitShake(SKILL_SHAKE)
     end
     showBlast(radius, { 1, 0.85, 0.3 })
 end

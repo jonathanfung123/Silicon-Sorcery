@@ -177,6 +177,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
         amount = amount * Stats.incMult(Priest.increasedDamageTaken(e))    -- Repentance
         amount = amount * Foes.damageTakenMult(e)               -- a Mecha Mage's plating (less)
         amount = amount * sim.warden.damageTakenMult(e)         -- the Warden: asleep, or exposed
+        amount = amount * sim.stalker.damageTakenMult(e)        -- the Stalker: during its scene
     end
     -- critical strike: a chance for more damage (chance past 100% does nothing)
     local crit = not raw and math.random() < player.critChance + Golems.critBonus()   -- Gold Golem
@@ -208,8 +209,9 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
             return
         end
         if e.warden then sim.warden.onDeath(e) end
+        if e.stalker then sim.stalker.onDeath(e) end
         if e.kind == "boss" then bossSlain = true end
-        if e.kind == "boss" then Effects.shake(10) elseif e.kind == "tank" then Effects.shake(5) end
+        if e.kind == "boss" then Effects.hitShake(10) elseif e.kind == "tank" then Effects.hitShake(5) end
         -- thrown back from the last blow, to fall and burst (a lit mummy drops where it
         -- is, as the bomb it becomes)
         if e.kind == "mummy" and e.fuse then
@@ -222,7 +224,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
         Sfx.play(e.kind == "boss" and "bossDeath" or "death", e.kind == "tank" and 0.75 or 1)
         score = score + 1
         Records.addKill(player.class.id)
-        Records.monster(e.kind, e.level, "killed")
+        if not e.stalker then Records.monster(e.kind, e.level, "killed") end
         Warrior.onKill()                -- counted while raging
         -- Bloodthirst
         if player.killHeal > 0 and player.hp > 0 then
@@ -285,7 +287,7 @@ Buffs.add(function(p)
     end
     if p.immolateOn and Skills.on(p, "immolate") then
         table.insert(list, { name = "Immolate", icon = "burst", color = C.IMMOLATE_COLOR,
-            text = "Burning nearby enemies every second, and losing " .. math.floor(C.IMMOLATE_SELF_PCT * 100 + 0.5)
+            text = "Burning nearby enemies every second, and losing " .. string.format("%g", C.IMMOLATE_SELF_PCT * 100)
                 .. "% of your max health a second (never below 1). Cast it again to put it out." })
     end
     if p.smokeTimer > 0 then
@@ -433,7 +435,7 @@ local function hurtPlayer(amount, level, attacker, source)
     damage = loseHealth(damage)
     source = attacker or source
     -- poison or burn finishing you off later is put down to this one too
-    if source then player.lastHurtBy = { kind = source.kind, level = source.level } end
+    if source and source.kind then player.lastHurtBy = { kind = source.kind, level = source.level } end
     Warrior.addRage()                   -- Berserk
     player.hitFlashTimer = C.HIT_FLASH_TIME
     player.invulnTimer = C.PLAYER_INVULN_TIME
@@ -1815,6 +1817,9 @@ local function startRound()
         waveSize = escorts + 1
         levelQueue = Levels.queue(round, escorts)
         table.insert(levelQueue, Levels.newest(round))     -- the boss's level
+    elseif round == sim.stalker.ROUND then
+        -- the mini boss alone: it calls its own escorts (see stalker.lua)
+        spawnQueue, levelQueue, waveSize = { "boss" }, { Levels.newest(round) }, 1
     else
         spawnQueue = Enemies.buildSpawnQueue(waveSize)
         levelQueue = Levels.queue(round, waveSize)
@@ -1823,12 +1828,14 @@ local function startRound()
         player.status = Levels.newStatus()      -- effects don't carry into the next round
         player.lastHurtBy = nil
         player.smokeUsed, player.smokeTimer = false, 0     -- Smoke Bomb is ready again
+        player.rootTime = 0
         player.wet, player.plunge, player.climb, player.hop, player.lastX = nil, nil, nil, nil, nil    -- a new place to stand
     end)
     bossSlain = false
     toSpawn = waveSize
     BossEntrance.reset()
     sim.warden.reset()
+    sim.stalker.reset()
     local lastMap = World.map()
     Arenas.reset(round)           -- this round's map and its hazards
     local newMap = round == 1 or World.map() ~= lastMap
@@ -2210,7 +2217,7 @@ local function finishRound()
         table.insert(pendingRewards, "relic")                         -- sometimes a random relic
     end
     -- after every boss round, up to 4 times
-    if round % C.MASTERY_EVERY_ROUNDS == 0 and round <= C.MASTERY_EVERY_ROUNDS * C.MASTERY_MAX then
+    if Boss.isBossRound(round) and Levels.act(round) <= C.MASTERY_MAX then
         table.insert(pendingRewards, "mastery")
     end
     damageNumbers = {}
@@ -2497,7 +2504,7 @@ function love.keypressed(key)
     end
  
     if love.update == love.gameplay then
-        if BossEntrance.active() or sim.warden.speaking() then       -- skip it; nothing else works until the fight starts
+        if BossEntrance.active() or sim.warden.speaking() or sim.stalker.speaking() then       -- skip it; nothing else works until the fight starts
             if key == "space" or key == "return" or key == "kpenter" then Controls.press("skip") end
             return
         end
@@ -2683,7 +2690,7 @@ function sim.coopRewards()
         if not player.gone then
             pendingRewards = { "minor" }
             if math.random() < Relics.CHANCE then table.insert(pendingRewards, "relic") end
-            if round % C.MASTERY_EVERY_ROUNDS == 0 and round <= C.MASTERY_EVERY_ROUNDS * C.MASTERY_MAX then
+            if Boss.isBossRound(round) and Levels.act(round) <= C.MASTERY_MAX then
                 table.insert(pendingRewards, "mastery")
             end
             nextReward()
@@ -2953,7 +2960,7 @@ function sim.coopKey(key)
     elseif love.update == love.shop then
         if not coop.sent then buy(Shop.keypressed(key)) end
     elseif love.update == love.gameplay then
-        if BossEntrance.active() or sim.warden.speaking() then
+        if BossEntrance.active() or sim.warden.speaking() or sim.stalker.speaking() then
             if key == "space" or key == "return" or key == "kpenter" then Controls.press("skip") end
         elseif key == "escape" or key == "e" then
             Controls.press("pause")
@@ -3053,6 +3060,9 @@ function love.load(args)
     sim.horde = require 'horde'
     sim.warden = require 'warden'
     sim.warden.setup({ spawnEnemy = Enemies.spawn, room = Enemies.room, hurt = hurtPlayer,
+        hush = function() Heroes.standing(function() Bow.cancel() Staff.cancel() end) end })
+    sim.stalker = require 'stalker'
+    sim.stalker.setup({ spawnEnemy = Enemies.spawn, hurt = hurtPlayer,
         hush = function() Heroes.standing(function() Bow.cancel() Staff.cancel() end) end })
     sim.hurtPlayer = hurtPlayer
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder, room = Enemies.room })
@@ -3518,8 +3528,12 @@ function sim.applyEvent(name, number)
     elseif name == "skip" then
         BossEntrance.skip()
         sim.warden.dismiss()
-    elseif sim.warden.speaking() then
-        if name == "click" then sim.warden.dismiss() end
+        sim.stalker.dismiss()
+    elseif sim.warden.speaking() or sim.stalker.speaking() then
+        if name == "click" then
+            sim.warden.dismiss()
+            sim.stalker.dismiss()
+        end
     elseif BossEntrance.active() then
         if name == "click" then BossEntrance.skip() end
     elseif name == "cast" then
@@ -3576,8 +3590,9 @@ local function watchEntrance(dt)
     updateDamageNumbers(dt)
 
     if BossEntrance.update(dt) then
-        if BossEntrance.waking() then   -- the Warden is up: its minions follow
+        if BossEntrance.waking() then   -- the scene is over: its minions follow
             sim.warden.arise()
+            sim.stalker.arise()
             enemySpawnTimer = 0
             return
         end
@@ -3682,7 +3697,8 @@ function sim.heroMove(dt)
     local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed, dt)
     -- rooted while Final Smash builds, or holding Stillwater Counter; the Dwarf's leap
     -- carries him itself
-    if Brawler.charging() or Sorcery.rooted() or Dwarf.leaping() then velocityX, velocityY = 0, 0 end
+    local snared = (player.rootTime or 0) > 0           -- one of the Stalker's snares
+    if Brawler.charging() or Sorcery.rooted() or Dwarf.leaping() or snared then velocityX, velocityY = 0, 0 end
     player.x = player.x + velocityX * dt
     player.y = player.y + velocityY * dt
     if sim.knock.slide(player, dt) then
@@ -3701,7 +3717,7 @@ function sim.heroMove(dt)
  
     if Controls.down("dash") and not ignoreDash and (player.plunge or 0) <= 0 and not player.hop
         and not Levels.frozen(player.status) and not Brawler.charging() and not Sorcery.rooted()
-        and not Dwarf.leaping()
+        and not Dwarf.leaping() and not snared
         and not player.dashing and player.dashCooldown <= 0 then
         local dx, dy = mouseX - player.x, mouseY - player.y
         local dist = math.sqrt(dx * dx + dy * dy)
@@ -3834,6 +3850,12 @@ function sim.stepGame(dt, frames)
         local x, y = sim.warden.lair()
         Enemies.spawn("boss", x, y, table.remove(levelQueue))
     end
+    if toSpawn > 0 and spawnQueue[#spawnQueue] == "boss" and sim.stalker.claims() then     -- nor the Stalker
+        table.remove(spawnQueue)
+        toSpawn = toSpawn - 1
+        local x, y = sim.stalker.lair()
+        Enemies.spawn("boss", x, y, table.remove(levelQueue))
+    end
     if toSpawn > 0 and spawnQueue[#spawnQueue] == "boss" and not BossEntrance.active() then
         BossEntrance.start(levelQueue[#levelQueue])
         Heroes.standing(function() Bow.cancel() Staff.cancel() end)
@@ -3864,7 +3886,8 @@ function sim.stepGame(dt, frames)
     -- Spawn the rest of this wave: all over a walled map, or in from the sides of a screen
     enemySpawnTimer = enemySpawnTimer + dt
     if World.big then
-        if not sim.warden.holding() then sim.horde.update(dt) end      -- quiet until the Warden wakes
+        -- quiet until the scene of the Warden or the Stalker is over
+        if not (sim.warden.holding() or sim.stalker.holding()) then sim.horde.update(dt) end
     elseif toSpawn > 0 and Enemies.waveReady(spawnQueue[#spawnQueue] or "grunt", enemySpawnTimer) then
         enemySpawnTimer = 0
         toSpawn = toSpawn - 1
@@ -3927,8 +3950,8 @@ function sim.stepGame(dt, frames)
             -- falling into the water, or jumping out of it
         elseif e.asleep then
             sim.horde.wander(e, dt)     -- no one in view yet (see horde.lua)
-        elseif e.kind == "worm" or e.fixed then
-            -- rooted where it is
+        elseif e.kind == "worm" or e.fixed or e.stalker then
+            -- rooted where it is, or moving in its own way (stalker.lua)
         elseif sim.warden.planted(e) then
             -- asleep, or in the middle of an attack
         elseif Melee.holds(e) then
@@ -3989,6 +4012,7 @@ function sim.stepGame(dt, frames)
     Enemies.updateTanks(dt)
     Boss.update(dt)
     sim.warden.update(dt)
+    sim.stalker.update(dt)
     Vampire.update(dt)
     Desert.update(dt)
     Foes.update(dt)
@@ -4183,7 +4207,7 @@ function sim.stepGame(dt, frames)
             enemyShots = {}
             boulders = {}
             cleanse()
-        elseif sim.warden.speaking() then      -- his last words come before any rewards
+        elseif sim.warden.speaking() or sim.stalker.speaking() then     -- last words come before any rewards
             enemyShots = {}
             boulders = {}
             cleanse()
@@ -4286,7 +4310,7 @@ local function drawTutorial()
  
     y = y + 8
     heading("UPGRADES")
-    entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Potions sometimes drop and soon vanish. Every 5th round is a boss: kill it to win, then choose a mastery.")
+    entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Potions sometimes drop and soon vanish. Each map ends in a boss: kill it to win, then choose a mastery.")
     entry("Skills", "Choose a first skill as you start. Bosses reward a mastery or an active. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
     entry("Monster levels", "Each new map is tougher: yellow (shock), green (poison), red (burn) and ice (freeze). Vampires leech: damage heals them. Mages heal or buff; Sludges spill pools.")
@@ -4632,69 +4656,89 @@ function drawPauseMenu()
     -- "+15%" for an increase, "-10%" for a reduction
     local function signedPct(x) return (x >= 0 and "+" or "") .. pct(x) end
  
-    local stats = {
+    -- Three bands across the page: the character's stats in four columns, then increased
+    -- damage and the buffs that are up, then the relics with what is left of the room
+    local usesMana = Skills.usesMana(player) and not Skills.bloodMagic(player)
+    local health = {
         "Health: " .. math.floor(math.max(0, player.hp)) .. " / " .. fmt(player.maxHp),
-        string.format("Health regen: %.1f HP/s", player.regen),
-        "Mana: " .. math.floor(player.mana) .. " / " .. fmt(player.maxMana),
-        string.format("Mana regen: %.1f per second", player.manaRegen),
+        string.format("Regen: %.1f HP/s", player.regen),
+        usesMana and ("Mana: " .. math.floor(player.mana) .. " / " .. fmt(player.maxMana)) or nil,
+        usesMana and string.format("Mana regen: %.1f/s", player.manaRegen) or nil,
         "Speed: " .. pct(Stats.moveSpeed(player) / C.BASE_SPEED),
-        "",
-        "Defense",
-        "    Armor: " .. fmt(player.defense + Golems.armorBonus()) .. " (hits deal " .. pct(armorMult()) .. ")",
-        "    Damage reduction: " .. pct(getDamageReduction()),
-        "    Lifesteal: " .. pct(player.lifesteal),
-        "    Rage: " .. math.floor(player.rageCharge) .. " / " .. Warrior.RAGE_MAX,
-        "",
-        "Damage",
-        "    Physical power: " .. fmt(basePhysicalPower()),
-        "    Magic power: " .. fmt(getPower("magic")),
-        player.class.fixedAttackSpeed and "    Attack speed: never changes"
-            or "    Attack speed: " .. pct(Stats.attackSpeed(player)),
-        "    Crit chance: " .. pct(math.min(1, player.critChance + Golems.critBonus()))
-            .. " (+" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " damage)",
-        "    Cast speed: " .. pct(player.castSpeed),
-        "",
-        "Increased damage",
-        "    All: " .. signedPct(Skills.increasedDamage(player, nil)),
-        "    Magic: " .. signedPct(player.increasedDamage.magic),
-        "    Physical: " .. signedPct(player.increasedDamage.physical),
-        "    Projectile: " .. signedPct(player.increasedDamage.projectile),
-        "    Melee: " .. signedPct(player.increasedDamage.melee),
-        "    Ranged: " .. signedPct(player.increasedDamage.ranged),
-        "",
-        "Kills: " .. score,
-        "Scrap: " .. player.gold,
     }
-    -- golem buffs and the Priest's auras that are up, at the end
-    local function addSection(title, lines)
-        if #lines == 0 then return end
-        table.insert(stats, "")
-        table.insert(stats, title)
-        for _, line in ipairs(lines) do table.insert(stats, "    " .. line) end
-    end
-    addSection("Golem buffs", Golems.describeBuffs())
-    addSection("Aura buffs", Priest.describeAuras())
-    if not Skills.usesMana(player) or Skills.bloodMagic(player) then
-        for i = #stats, 1, -1 do
-            if stats[i]:find("^Mana") then table.remove(stats, i) end
+    local defense = {
+        "Armor: " .. fmt(player.defense + Golems.armorBonus()) .. " (hits deal " .. pct(armorMult()) .. ")",
+        "Damage reduction: " .. pct(getDamageReduction()),
+        "Lifesteal: " .. pct(player.lifesteal),
+        player.class.id == "warrior" and ("Rage: " .. math.floor(player.rageCharge) .. " / " .. Warrior.RAGE_MAX) or nil,
+    }
+    local damage = {
+        "Physical power: " .. fmt(basePhysicalPower()),
+        "Magic power: " .. fmt(getPower("magic")),
+        player.class.fixedAttackSpeed and "Attack speed: never changes"
+            or "Attack speed: " .. pct(Stats.attackSpeed(player)),
+        "Cast speed: " .. pct(player.castSpeed),
+        "Crit chance: " .. pct(math.min(1, player.critChance + Golems.critBonus())),
+        "Crit damage: +" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " more",
+    }
+    local run = { "Kills: " .. score, "Scrap: " .. player.gold, "Round: " .. round }
+
+    local lineH = 16
+    local left, right = boxX + 24, boxX + boxW - 24
+    local HEADING = { 0.6, 0.85, 1 }
+    -- a titled column of lines from (x, y); nil lines are skipped. Returns the bottom.
+    local function column(title, lines, x, y, w)
+        love.graphics.setColor(HEADING[1], HEADING[2], HEADING[3], 1)
+        love.graphics.print(title, x, y)
+        y = y + lineH + 2
+        love.graphics.setColor(1, 1, 1, 1)
+        for i = 1, 8 do
+            if lines[i] then
+                love.graphics.printf(lines[i], x, y, w, "left")
+                local _, wrapped = love.graphics.getFont():getWrap(lines[i], w)
+                y = y + lineH * math.max(1, #wrapped)
+            end
         end
+        return y
     end
-    if player.class.id ~= "warrior" then
-        for i = #stats, 1, -1 do
-            if stats[i]:find("^    Rage") then table.remove(stats, i) end
-        end
+    local function divider(y)
+        love.graphics.setColor(1, 1, 1, 0.18)
+        love.graphics.line(left, y, right, y)
+        love.graphics.setColor(1, 1, 1, 1)
     end
-    local spacing = math.min(18, (boxH - 55 - 24) / #stats)     -- clear of the footer however long
-    for i, line in ipairs(stats) do
-        love.graphics.print(line, boxX + 24, boxY + 55 + (i - 1) * spacing)
+
+    -- the stats, four columns
+    local top = boxY + 58
+    local widths = { 150, 200, 200, 110 }
+    local gap = ((right - left) - (widths[1] + widths[2] + widths[3] + widths[4])) / 3
+    local x, bottom = left, top
+    for i, col in ipairs({ { "Health", health }, { "Defense", defense }, { "Damage", damage }, { "Run", run } }) do
+        bottom = math.max(bottom, column(col[1], col[2], x, top, widths[i]))
+        x = x + widths[i] + gap
     end
- 
-    -- the relics you hold, in the right-hand column
-    local x, y = boxX + 270, boxY + 45
-    local width = boxW - 270 - 16
+    divider(bottom + 6)
+
+    -- increased damage, two short columns, and the buffs that are up beside them
+    top = bottom + 14
+    local inc = player.increasedDamage
+    local first = { "All: " .. signedPct(Skills.increasedDamage(player, nil)),
+                    "Magic: " .. signedPct(inc.magic), "Physical: " .. signedPct(inc.physical) }
+    local second = { "Projectile: " .. signedPct(inc.projectile),
+                     "Melee: " .. signedPct(inc.melee), "Ranged: " .. signedPct(inc.ranged) }
+    bottom = column("Increased damage", first, left, top, 130)
+    bottom = math.max(bottom, column("", second, left + 140, top, 130))
+    local buffs = {}
+    for _, line in ipairs(Golems.describeBuffs()) do table.insert(buffs, "Golem: " .. line) end
+    for _, line in ipairs(Priest.describeAuras()) do table.insert(buffs, line) end
+    if #buffs == 0 then buffs[1] = "(none right now)" end
+    bottom = math.max(bottom, column("Buffs", buffs, left + 300, top, right - left - 300))
+    divider(bottom + 6)
+
+    -- the relics you hold, across the bottom
     local footerY = boxY + boxH - 22
+    local relicY = bottom + 14
     local mx, my = love.mouse.getPosition()
-    local drawRelicTip = RelicPanel.draw(player.relics, x, y, width, footerY - y - 4, mx, my)
+    local drawRelicTip = RelicPanel.draw(player.relics, left, relicY, right - left, footerY - relicY - 4, mx, my)
     love.graphics.setColor(1, 1, 1, 1)
  
     love.graphics.printf(footer, boxX, footerY, boxW, "center")
@@ -4944,7 +4988,7 @@ end
 -- own, wider bar (see Vampire.drawOverlay).
 function sim.drawHealthBars()
     for _, e in ipairs(enemies) do
-        if e.kind ~= "vampire" and not e.warden then        -- his is the bar at the top
+        if e.kind ~= "vampire" and not e.warden and not e.stalker then    -- theirs is the bar at the top
             local w, h = e.radius * 2, 3
             local x, y = e.x - w / 2, math.max(2, e.y - e.radius * 1.5 - 5)
             love.graphics.setColor(0, 0, 0, 0.65)
@@ -4968,6 +5012,10 @@ function sim.drawBody(e, flash)
         love.graphics.setColor(r, g, b, 1)
         sim.warden.draw(e)
         Effects.drawHitPulse(flash, function() sim.warden.draw(e) end)
+    elseif e.stalker then
+        love.graphics.setColor(r, g, b, 1)
+        sim.stalker.draw(e)
+        Effects.drawHitPulse(flash, function() sim.stalker.draw(e) end)
     elseif e.fixed then
         -- a root tap is drawn by the map; only the hit shows
         if flash > 0 then
@@ -5103,6 +5151,7 @@ local function drawScreen()
         Foes.drawGround()
         sim.horde.drawGround()  -- summoning circles
         sim.warden.drawGround()
+        sim.stalker.drawGround()
         sim.drawStanding()      -- heroes, monsters, walls and trees, farther ones first
     else
         Heroes.each(sim.drawHero)
@@ -5136,6 +5185,7 @@ local function drawScreen()
     Heroes.each(function() Sorcery.draw() end)
     Effects.draw()
     Gold.draw()
+    sim.stalker.drawAir()
     Heroes.each(sim.drawNameTag)
     love.graphics.setColor(1, 1, 1, 1)
  
@@ -5319,6 +5369,7 @@ local function drawScreen()
     end
     Boss.draw(hudFont)
     sim.warden.drawTitle()
+    sim.stalker.drawTitle()
     BossEntrance.drawTitle()
     if love.update == love.gameplay then Dev.drawHud(defaultFont) end
     love.graphics.setFont(defaultFont)

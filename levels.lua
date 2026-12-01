@@ -6,8 +6,9 @@ local Buffs = require 'buffs'
 
 local Levels = {}
 
-local ROUNDS_PER_LEVEL = 5      -- a new level joins every this many rounds
-local MIX_ROUND = 26            -- the steel arena, where every element fights together
+local FOREST_ROUNDS = 6         -- the first map is a round longer, for its mini boss
+local ROUNDS_PER_LEVEL = 5      -- every map after it, each bringing a new level
+local MIX_ROUND = 27            -- the steel arena, where every element fights together
 
 -- hp, damage and speed multiply the round's values; color is the sheen
 Levels.list = {
@@ -34,9 +35,16 @@ Levels.SLOW_TIME = 5            -- slow that follows a freeze
 Levels.SLOW_SPEED = 5           -- move speed while slowed, whatever the player's bonuses
 Levels.FREEZE_IMMUNITY = 2      -- after the slow ends, before another freeze can happen
 
+-- Which stretch of the run a round is in: 1 for the forest, then 2, 3 and so on, each
+-- ending in a boss
+function Levels.act(round)
+    if round <= FOREST_ROUNDS then return 1 end
+    return 2 + math.floor((round - FOREST_ROUNDS - 1) / ROUNDS_PER_LEVEL)
+end
+
 -- The highest level that appears in a round
 function Levels.newest(round)
-    return math.min(#Levels.list, 1 + math.floor((math.max(1, round) - 1) / ROUNDS_PER_LEVEL))
+    return math.min(#Levels.list, Levels.act(round))
 end
 
 -- How many of each level a wave of `size` holds: { [level] = count }. Each map has only
