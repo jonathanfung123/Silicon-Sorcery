@@ -15,6 +15,7 @@ local Sfx = require 'sfx'
 local Heroes = require 'heroes'
 
 local World = require 'world'
+local Effects = require 'effects'
 
 local BossEntrance = {}
 
@@ -191,7 +192,7 @@ function BossEntrance.shake()
         strength = 20 * math.max(0, 1 - (t - IMPACT) / 0.6) ^ 2
         if t > ROAR then strength = strength + 5 * math.max(0, 1 - (t - ROAR) / 1.1) end
     end
-    return math.sin(t * 91) * strength, math.cos(t * 123) * strength
+    return Effects.sway(t, strength)
 end
 
 local function progress(from, to)

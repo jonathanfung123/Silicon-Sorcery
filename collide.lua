@@ -12,7 +12,8 @@
 local Collide = {}
 
 local CELL = 64
-local VINE_HP = 3
+local VINE_HP = 2                   -- blows to cut a piece of thicket away
+Collide.VINE_HP = VINE_HP
 
 local solids, grid = {}, {}
 local waterAt, heightAt            -- the map's answers, by point
@@ -38,6 +39,26 @@ local function nearest(s, x, y)
     local dx, dy = s.bx - s.ax, s.by - s.ay
     local t = math.max(0, math.min(1, ((x - s.ax) * dx + (y - s.ay) * dy) / (dx * dx + dy * dy)))
     return s.ax + dx * t, s.ay + dy * t
+end
+
+-- How far along a path (0 to 1) a body `wide` either side of it meets a rail: where it
+-- crosses, or where it passes too close to an end. Nil if it doesn't.
+local function railMeets(s, x1, y1, x2, y2, wide)
+    local dx, dy, ex, ey = x2 - x1, y2 - y1, s.bx - s.ax, s.by - s.ay
+    local best
+    local cross = dx * ey - dy * ex
+    if cross ~= 0 then
+        local u = ((s.ax - x1) * ey - (s.ay - y1) * ex) / cross
+        local v = ((s.ax - x1) * dy - (s.ay - y1) * dx) / cross
+        if u >= 0 and u <= 1 and v >= 0 and v <= 1 then best = u end
+    end
+    local length = dx * dx + dy * dy
+    for k = 1, 2 do
+        local px, py = k == 1 and s.ax or s.bx, k == 1 and s.ay or s.by
+        local t = length > 0 and math.max(0, math.min(1, ((px - x1) * dx + (py - y1) * dy) / length)) or 0
+        if (px - x1 - dx * t) ^ 2 + (py - y1 - dy * t) ^ 2 < (s.r + wide) ^ 2 and (not best or t < best) then best = t end
+    end
+    return best
 end
 
 local function bounds(s)
@@ -182,6 +203,24 @@ function Collide.freeBeyondThorns(x, y, r)
     end) == nil
 end
 
+-- True if the way from one point to another passes through a rail, or within `slack`
+-- of its end. Rails are thin, so being clear at both points says nothing about between.
+function Collide.railed(x1, y1, x2, y2, slack)
+    return near(math.min(x1, x2) - slack, math.min(y1, y2) - slack, math.max(x1, x2) + slack, math.max(y1, y2) + slack,
+        function(s)
+            if s.ax and railMeets(s, x1, y1, x2, y2, slack) then return true end
+        end) == true
+end
+
+-- The rails standing, for charting the way round them
+function Collide.rails()
+    local list = {}
+    for _, s in ipairs(solids) do
+        if s.ax and not s.gone then list[#list + 1] = s end
+    end
+    return list
+end
+
 function Collide.free(x, y, r)
     return Collide.at(x, y, r) == nil
 end
@@ -223,15 +262,7 @@ function Collide.ray(x1, y1, x2, y2, pad, above, overLow, pastThorns)
             if under(s, above) or (overLow and s.low) or (pastThorns and s.class == "vine") then return end
             local t
             if s.ax then
-                -- where the look crosses the rail's line, give or take its thickness
-                local ex, ey = s.bx - s.ax, s.by - s.ay
-                local cross = dx * ey - dy * ex
-                if cross ~= 0 then
-                    local u = ((s.ax - x1) * ey - (s.ay - y1) * ex) / cross
-                    local v = ((s.ax - x1) * dy - (s.ay - y1) * dx) / cross
-                    local slack = (s.r + pad) / math.sqrt(ex * ex + ey * ey)
-                    if u >= 0 and u <= 1 and v >= -slack and v <= 1 + slack then t = u end
-                end
+                t = railMeets(s, x1, y1, x2, y2, pad)
             elseif s.r then
                 local fx, fy = x1 - s.x, y1 - s.y
                 local a, b, c = dx * dx + dy * dy, 2 * (fx * dx + fy * dy), fx * fx + fy * fy - (s.r + pad) ^ 2

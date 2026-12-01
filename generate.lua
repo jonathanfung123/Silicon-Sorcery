@@ -19,6 +19,7 @@ local AREAS = 5
 Generate.CELL, Generate.ROWS, Generate.AREAS = CELL, ROWS, AREAS
 
 local BIG_ROOM = 40         -- the clearance a boss needs, as in nav.lua
+local BARRIER_CHANCE = 0.2  -- of an area having thorns grown right across it: about once a run
 local WIDEN = 14            -- cells added to an area's shape, for its cliffs and lake
 
 --
@@ -397,7 +398,7 @@ end
 --
 
 -- A wall of thorns: a straight run, as often as not with a turn at its end
-local function thicket(a, rng, gates)
+local function thicket(a, rng, gates, boss)
     for _ = 1, 150 do
         local c, r = rng:random(2, a.w - 3), rng:random(3, ROWS - 4)
         local across = rng:random() < 0.55
@@ -417,8 +418,11 @@ local function thicket(a, rng, gates)
         end
         local clear = true
         for _, at in ipairs(run) do
-            -- three cells clear about it, so a boss can always get round
-            clear = clear and room(a, at[1] - 3, at[2] - 3, 7, 7, gates) and not byPath(a, at[1], at[2], 2.5)
+            -- the boss can't leap, so on its ground there is room all round for it; elsewhere
+            -- monsters go over, and a cell between is enough for a hero
+            local clearance = boss and 3 or 1
+            clear = clear and room(a, at[1] - clearance, at[2] - clearance, clearance * 2 + 1, clearance * 2 + 1, gates)
+                and not byPath(a, at[1], at[2], 2.5)
         end
         if clear then
             for _, at in ipairs(run) do set(a, at[1], at[2], "vine") end
@@ -459,8 +463,8 @@ end
 local OPEN = { ground = true, water = true, bridge = true, stair = true, hedge = true }
 
 -- Every open cell must be reachable from the way in: for a hero on foot, and for a
--- boss, which needs three cells by three. Vines count as shut, so nothing depends on
--- cutting one.
+-- boss, which needs three cells by three. On the boss's ground vines count as shut;
+-- elsewhere they can be cut by heroes and leapt by monsters, so they don't.
 local function walkable(a, gates)
     local function flood(passable, startC, startR)
         local seen, queue, n = { [key(a, startC, startR)] = true }, { { startC, startR } }, 1
@@ -479,7 +483,10 @@ local function walkable(a, gates)
         end
         return seen, n
     end
-    local function open(c, r) return OPEN[get(a, c, r)] == true end
+    local function open(c, r)
+        local kind = get(a, c, r)
+        return OPEN[kind] == true or (a.leapable == true and kind == "vine")
+    end
     if not open(1, gates[1]) or not open(a.w - 2, gates[2]) then return false end
     local _, reached = flood(open, 1, gates[1])
     local total = 0
@@ -621,7 +628,8 @@ local function build(seed, index, shape, gates, features, plain)
     end
     for _ = 1, (boss and 2 or rng:random(2, 3)) - fewer do stamp(a, rng, Pieces.ruins, gates) end
     if not features.river and not features.lake and fewer == 0 then stamp(a, rng, Pieces.ponds, gates) end
-    for _ = 1, (boss and 4 or rng:random(18, 22)) - fewer * 6 do thicket(a, rng, gates) end
+    a.leapable = not boss
+    for _ = 1, (boss and 4 or rng:random(15, 19)) - fewer * 6 do thicket(a, rng, gates, boss) end
     for _ = 1, rng:random(2, 4) - fewer do stamp(a, rng, Pieces.groves, gates) end
     -- single trees
     for _ = 1, 10 - fewer * 5 do
@@ -632,7 +640,7 @@ local function build(seed, index, shape, gates, features, plain)
         end
     end
     tidy(a)
-    if not boss then barriers(a, rng, gates, 2) end
+    if not boss and rng:random() < BARRIER_CHANCE then barriers(a, rng, gates, 1) end
     return a
 end
 

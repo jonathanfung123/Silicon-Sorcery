@@ -10,6 +10,10 @@ local Collide = require 'collide'
 local Nav = require 'nav'
 local Heroes = require 'heroes'
 
+-- Every blow cuts thorns this much further out than it hits (kept here: constants.lua needs
+-- this module, through boss.lua)
+local THORN_CUT_REACH = 14
+
 local World = {}
 
 local VIEW_W, VIEW_H = 800, 600
@@ -54,26 +58,44 @@ function World.start(round)
     return VIEW_W / 2, VIEW_H / 2
 end
 
+-- The camera glides after its hero rather than being bolted to them, so a knockback or a
+-- dash doesn't jerk the whole screen: each second it closes all but e^-CAMERA_CATCHUP of
+-- the gap. A jump bigger than SNAP (a new round, a partner taking over) cuts straight there.
+local CAMERA_CATCHUP = 12
+local SNAP = 300
+local cam                           -- { x, y, t }: where it is, and when it got there
+
 -- The top left corner of what is on this computer's screen: centred on its own hero, or
 -- the partner while that one is down. For drawing and aiming only, since it differs from
 -- one computer to the other; anything in the fight uses World.view.
 function World.camera()
-    if not World.big then return 0, 0 end
+    if not World.big then
+        cam = nil
+        return 0, 0
+    end
     local mine = World.localHero and World.localHero() or 1
     local hero = Heroes.get(mine) or player
     local other = Heroes.get(3 - mine)
     if hero.down and other and not other.down then hero = other end
     local x = math.max(0, math.min(World.width - VIEW_W, hero.x - VIEW_W / 2))
     local y = math.max(0, math.min(World.height - VIEW_H, hero.y - VIEW_H / 2))
+    local now = love.timer.getTime()
+    if not cam or math.abs(x - cam.x) > SNAP or math.abs(y - cam.y) > SNAP then
+        cam = { x = x, y = y, t = now }
+    elseif now > cam.t then
+        local k = 1 - math.exp(-CAMERA_CATCHUP * math.min(0.1, now - cam.t))
+        cam.x, cam.y, cam.t = cam.x + (x - cam.x) * k, cam.y + (y - cam.y) * k, now
+    end
+    local cx, cy = cam.x, cam.y
     -- a scene may take the camera elsewhere for a moment (see bossentrance.lua)
     if World.focus then
         local fx, fy, k = World.focus()
         if fx then
-            x = x + (math.max(0, math.min(World.width - VIEW_W, fx - VIEW_W / 2)) - x) * k
-            y = y + (math.max(0, math.min(World.height - VIEW_H, fy - VIEW_H / 2)) - y) * k
+            cx = cx + (math.max(0, math.min(World.width - VIEW_W, fx - VIEW_W / 2)) - cx) * k
+            cy = cy + (math.max(0, math.min(World.height - VIEW_H, fy - VIEW_H / 2)) - cy) * k
         end
     end
-    return math.floor(x + 0.5), math.floor(y + 0.5)
+    return math.floor(cx + 0.5), math.floor(cy + 0.5)
 end
 
 -- The screen's corner when it is centred on this hero
@@ -116,6 +138,17 @@ function World.burn(x, y, angle, range)
     if not (solid and solid.class == "vine") then return end
     Collide.strike(solid, World.weight())
     return x + dx * t, y + dy * t
+end
+
+-- A heavy or charged blow: every thorn thicket it reaches is shattered at once
+function World.crush(x, y, radius)
+    if World.big then Collide.strikeArea(x, y, radius, math.huge) end
+end
+
+-- Whether water is what is seen at (x, y), where that differs from where one can wade
+function World.surface(x, y)
+    if map and map.surface then return map.surface(x, y) end
+    return Collide.inWater(x, y)
 end
 
 -- Whether (x, y) is on this hero's screen
@@ -259,7 +292,14 @@ end
 function World.chase(e, target, speed, dt)
     if not World.big or e.kind == "bat" then return false end
     if Nav.clear(e.x, e.y, target.x, target.y, e.radius * 0.7) and Nav.dry(e.x, e.y, target.x, target.y) then
-        return false
+        -- by a rail, straight at them: curving in to flank would grind along it. Ranged
+        -- monsters keep their own ways.
+        if e.kind ~= "grunt" and e.kind ~= "tank" or not Nav.byRail(e.x, e.y, 56) then return false end
+        local dx, dy = target.x - e.x, target.y - e.y
+        local d = math.sqrt(dx * dx + dy * dy)
+        if d <= e.radius then return false end
+        e.x, e.y = e.x + dx / d * speed * dt, e.y + dy / d * speed * dt
+        return true
     end
     local dx, dy = Nav.direction(e.x, e.y, e.radius)
     if not dx then return false end
@@ -281,7 +321,11 @@ function World.shotStopped(shot)
     local solid = Collide.at(shot.x, shot.y, 3, shot.high, true)
     if not solid then return false end
     if shot.seed and solid.class == "vine" then return false end   -- the Warden's own go over them
-    -- thorns he raised stand until a hero breaks them
+    if shot.crush and solid.class == "vine" then        -- on through, taking all about it
+        Collide.strikeArea(shot.x, shot.y, 14, math.huge)
+        return false
+    end
+    -- thorns the Warden raised stand until a hero breaks them
     if not (solid.grown and not shot.owner) then
         Collide.strike(solid, shot.owner and World.weight() or 1)     -- a monster's shot is just a blow
     end
@@ -315,7 +359,7 @@ end
 
 -- A swing or blast reaching this far also strikes the vines there
 function World.cut(x, y, radius)
-    if World.big then Collide.strikeArea(x, y, radius, World.weight()) end
+    if World.big then Collide.strikeArea(x, y, radius + THORN_CUT_REACH, World.weight()) end
 end
 
 return World

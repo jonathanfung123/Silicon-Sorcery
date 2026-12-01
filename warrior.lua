@@ -4,6 +4,8 @@
 local Effects = require 'effects'
 local Knock = require 'knock'
 local Skills = require 'skills'
+local Stats = require 'stats'
+local Buffs = require 'buffs'
 local Levels = require 'levels'
 local Sfx = require 'sfx'
 local World = require 'world'
@@ -17,7 +19,6 @@ local Warrior = {}
 
 -- Left click swings: a tap is one slice, and holding it runs the combo
 local SWING_TIME = 0.7              -- seconds between swings
-local SWING_DAMAGE_PCT = 1.2        -- 1.2x physical power: two swings fell an early grunt
 local SWING_REACH = 80              -- from the player to an enemy's edge (pixels)
 local SWING_ARC = math.rad(120)
 local KNOCKBACK = 100               -- pixels; tanks and bosses don't budge
@@ -43,39 +44,37 @@ local HEAVY_HOLD = 0.08             -- its pose stays this much longer, only for
 local WHIRLWIND_TIME = 2
 local WHIRLWIND_TICK = 0.25         -- seconds between hits while spinning
 local WHIRLWIND_RADIUS = 75
-local WHIRLWIND_DAMAGE_PCT = 1.0    -- per hit
 local SLAM_RADIUS = 130
-local SLAM_DAMAGE_PCT = 4.0
 local SLAM_SLOW_MULT = 0.4          -- 60% slower
 local SLAM_SLOW_DURATION = 3
 local WARCRY_TIME = 5
-local WARCRY_ATTACK_SPEED = 0.3
+local WARCRY_ATTACK_SPEED = 0.3     -- increased
+local WARCRY_REDUCTION = 0.3        -- damage reduction
 local CRY_BURST_TIME = 0.6          -- the shockwave as War Cry goes out
 local CRY_BURST_RADIUS = 170        -- how far it travels (for show: it hits nothing)
 local BLAST_TIME = 0.25             -- matches the blast fade in main.lua
 
 local EXECUTE_BELOW = 0.3           -- Executioner: share of an enemy's health
-local EXECUTE_MULT = 2
+local EXECUTE_MORE = 1              -- 100% more damage
 local IRON_SKIN_COOLDOWN = 8
 local LAST_STAND_BELOW = 0.35       -- share of the player's health
-local LAST_STAND_REDUCTION = 0.3
-local LAST_STAND_DAMAGE = 0.3
+local LAST_STAND_LESS_TAKEN = 0.2   -- less damage taken
+local LAST_STAND_MORE_DAMAGE = 0.2  -- more damage
 local CLEAVE_EVERY = 4              -- Cleaving Wave: every fourth swing
 local CLEAVE_LENGTH = 260
 local CLEAVE_WIDTH = 70
-local CLEAVE_DAMAGE_PCT = 2.0
 local CLEAVE_SHOW_TIME = 0.25
 -- Rage: every Warrior's power-up. Hits dealt and taken fill the meter; Shift spends it.
 local RAGE_MAX = 30                 -- points to fill, one per hit
 local RAGE_DURATION = 7             -- seconds of Rage, as the meter drains
 local UNDYING_RAGE_DURATION = 15    -- with Undying Rage
 local RAGE_LOCKOUT = 5              -- seconds after Rage before the meter fills again
-local RAGE_SPEED_MULT = 2           -- move speed while raging
-local RAGE_ATTACK_SPEED = 0.5
+local RAGE_MOVE_SPEED = 0.5         -- increased move speed while raging
+local RAGE_ATTACK_SPEED = 0.5       -- increased attack speed
 local RAGE_KILL_HEAL_PCT = 0.01     -- max health restored for each kill once Rage ends
-local RAGE_DAMAGE_MULT = 2
-local BERSERK_REDUCTION_PCT = 0.005 -- Berserk: per point on the meter while building
-local BERSERK_DAMAGE_PCT = 0.01
+local RAGE_DAMAGE = 1               -- increased damage
+local BERSERK_REDUCTION_PCT = 0.005 -- Berserk: damage reduction per point on the meter while building
+local BERSERK_DAMAGE_PCT = 0.01     -- ...and increased damage
 local RAGE_BURST_TIME = 0.8         -- the eruption of flame as Rage starts
 local RAGE_TEXT_TIME = 1.2
 
@@ -98,9 +97,7 @@ local SLAM_TIP = 0.5                -- the sheet's heavy slash lands at this sha
 local HEAVY_WINDUP_SHOW = 0.125     -- the heavy slash raises the sword for a little longer
 local SKIN_EYES = { black_knight = { { 14, 10.5 }, { 18, 10.5 } } }
 
-Warrior.WARCRY_REDUCTION = 0.3
-
-local damageEnemy, getPower         -- from main.lua
+local damageEnemy, getDamage        -- from main.lua
 local swordImage
 local swing = nil                   -- the swing being shown: angle, arc, reach, timer
 local wave = nil                    -- the Cleaving Wave being shown
@@ -108,7 +105,7 @@ local cryAge = nil                  -- seconds since War Cry went out, while its
 local rageFont
 
 function Warrior.setup(deps)
-    damageEnemy, getPower = deps.damageEnemy, deps.getPower
+    damageEnemy, getDamage = deps.damageEnemy, deps.getDamage
     swordImage = love.graphics.newImage("sprites/sword.png")
     swordImage:setFilter("nearest", "nearest")
     CharSheet.pose("sword", Warrior.sheetPose)
@@ -192,10 +189,6 @@ end
 function Warrior.capDamage(damage)
     if not Warrior.raging() then return damage end
     return math.max(0, math.min(damage, player.hp - 1))
-end
-
-function Warrior.speedMult()
-    return Warrior.raging() and RAGE_SPEED_MULT or 1
 end
 
 -- Berserk's share: the meter's points, while it is building
@@ -429,19 +422,13 @@ local function lastStanding()
     return Skills.on(player, "last_stand") and player.hp < player.maxHp * LAST_STAND_BELOW
 end
 
--- Last Stand's and Berserk's share of damage ignored right now
-function Warrior.damageReduction()
-    return (lastStanding() and LAST_STAND_REDUCTION or 0) + berserkPoints() * BERSERK_REDUCTION_PCT
-end
-
--- Executioner, Last Stand, Rage and Berserk: how much harder to hit this enemy
-function Warrior.damageMult(e)
-    local mult = Warrior.raging() and RAGE_DAMAGE_MULT or 1 + berserkPoints() * BERSERK_DAMAGE_PCT
-    if lastStanding() then mult = mult * (1 + LAST_STAND_DAMAGE) end
+-- Executioner: more damage against this enemy if it is low. (Rage, Last Stand and Berserk
+-- apply to every hit and are registered with Stats at the end of this file.)
+function Warrior.moreAgainst(e)
     if e.maxHp and e.enemy_hp < e.maxHp * EXECUTE_BELOW and Skills.on(player, "executioner") then
-        mult = mult * EXECUTE_MULT
+        return 1 + EXECUTE_MORE
     end
-    return mult
+    return 1
 end
 
 -- Iron Skin: true if this hit is blocked entirely
@@ -458,7 +445,7 @@ end
 local function cleave(angle)
     local mods = Skills.mods(player, "cleaving_wave")
     local width = CLEAVE_WIDTH * mods.area
-    local damage = getPower("attack") * CLEAVE_DAMAGE_PCT * mods.damage
+    local damage = getDamage(C.DAMAGE.cleaving_wave) * mods.damage
     local dx, dy = math.cos(angle), math.sin(angle)
     for i = #enemies, 1, -1 do
         local e = enemies[i]
@@ -492,10 +479,7 @@ function Warrior.carnageAttackSpeed()
 end
 
 function Warrior.attackInterval()
-    local speed = player.attackSpeed + Warrior.carnageAttackSpeed()
-        + (player.warCryTimer > 0 and WARCRY_ATTACK_SPEED or 0)
-        + (Warrior.raging() and RAGE_ATTACK_SPEED or 0)
-    return SWING_TIME / speed
+    return SWING_TIME / Stats.attackSpeed(player)
 end
 
 -- Whether the hero swings a sword, which attacks with left click
@@ -570,13 +554,17 @@ function Warrior.swing(angle, step)
             push(e)
         end
     end
-    if hitEnemies(getPower("attack") * SWING_DAMAGE_PCT * damageMult * mods.damage, angle, arc, reach, struck) > 0 then
+    if hitEnemies(getDamage(C.DAMAGE.sword) * damageMult * mods.damage, angle, arc, reach, struck) > 0 then
         Effects.shake(step == COMBO and HEAVY_SHAKE or SWING_SHAKE)
         -- back along the way he swung; a full circle has no one way to go
         if not spin then
             Knock.shove(player, player.x + math.cos(angle), player.y + math.sin(angle),
                         step == COMBO and HEAVY_RECOIL or RECOIL)
         end
+    end
+    if step == COMBO then       -- the heavy end of the combo shatters thorns
+        local ahead = spin and 0 or reach / 2
+        World.crush(player.x + math.cos(angle) * ahead, player.y + math.sin(angle) * ahead, reach - ahead + 12)
     end
     deflectShots(angle, arc, reach)
     -- timer runs down past 0 for the hold, while the pose shows but the swing does nothing
@@ -597,7 +585,7 @@ end
 function Warrior.castGroundSlam()
     local mods = Skills.mods(player, "ground_slam")
     local radius = SLAM_RADIUS * mods.area
-    local hits = hitEnemies(getPower("attack") * SLAM_DAMAGE_PCT * mods.damage, 0, 2 * math.pi, radius, function(e)
+    local hits = hitEnemies(getDamage(C.DAMAGE.ground_slam) * mods.damage, 0, 2 * math.pi, radius, function(e)
         e.slowTimer = SLAM_SLOW_DURATION
         e.slowMult = SLAM_SLOW_MULT
     end)
@@ -685,9 +673,10 @@ function Warrior.update(dt)
         -- the half tick stops a rounding leftover from adding a ninth hit at the very end
         if player.whirlwindTick <= 0 and player.whirlwindTimer > WHIRLWIND_TICK / 2 then
             player.whirlwindTick = player.whirlwindTick + WHIRLWIND_TICK
-            local damage = getPower("attack") * WHIRLWIND_DAMAGE_PCT * Skills.mods(player, "whirlwind").damage
+            local damage = getDamage(C.DAMAGE.whirlwind) * Skills.mods(player, "whirlwind").damage
             Sfx.play("swing", 1.15)
             if hitEnemies(damage, 0, 2 * math.pi, reach) > 0 then Effects.shake(SWING_SHAKE) end
+            World.crush(player.x, player.y, reach)      -- Whirlwind mows thorns down
         end
         deflectShots(0, 2 * math.pi, reach)
         player.whirlwindTimer = player.whirlwindTimer - dt
@@ -894,5 +883,60 @@ end
 function Warrior.fresh()
     return {  }
 end
+
+-- The Warrior's modifiers (see stats.lua). Last Stand is more and less; Rage, Berserk,
+-- Carnage and War Cry's attack speed are increases; War Cry also gives damage reduction.
+local function warCry(p) return (p.warCryTimer or 0) > 0 end
+Stats.add("damage", "increased", function() return Warrior.raging() and RAGE_DAMAGE or 0 end)
+Stats.add("damage", "more", function() return lastStanding() and LAST_STAND_MORE_DAMAGE or 0 end)
+Stats.add("damage", "increased", function() return berserkPoints() * BERSERK_DAMAGE_PCT end)
+Stats.add("damageReduction", "increased", function(p) return warCry(p) and WARCRY_REDUCTION or 0 end)
+Stats.add("damageTaken", "more", function() return lastStanding() and -LAST_STAND_LESS_TAKEN or 0 end)
+Stats.add("damageReduction", "increased", function() return berserkPoints() * BERSERK_REDUCTION_PCT end)
+Stats.add("attackSpeed", "increased", function() return Warrior.carnageAttackSpeed() end)
+Stats.add("attackSpeed", "increased", function(p) return warCry(p) and WARCRY_ATTACK_SPEED or 0 end)
+Stats.add("attackSpeed", "increased", function() return Warrior.raging() and RAGE_ATTACK_SPEED or 0 end)
+Stats.add("moveSpeed", "increased", function() return Warrior.raging() and RAGE_MOVE_SPEED or 0 end)
+
+-- On the status bar
+Buffs.add(function(p)
+    local list = {}
+    local function pct(x) return math.floor(x * 100 + 0.5) .. "%" end
+    if Warrior.raging() then
+        table.insert(list, { name = "Rage", icon = "burst", color = { 1, 0.3, 0.15 }, time = p.rageTime,
+            text = pct(RAGE_DAMAGE) .. " increased damage, " .. pct(RAGE_ATTACK_SPEED) .. " increased attack speed and "
+                .. pct(RAGE_MOVE_SPEED) .. " increased move speed. You can't drop below 1 health." })
+    end
+    if warCry(p) then
+        table.insert(list, { name = "War Cry", icon = "aegis", color = { 1, 0.6, 0.25 }, time = p.warCryTimer,
+            text = pct(WARCRY_REDUCTION) .. " damage reduction and " .. pct(WARCRY_ATTACK_SPEED) .. " increased attack speed." })
+    end
+    local points = berserkPoints()
+    if points > 0 then
+        table.insert(list, { name = "Berserk", icon = "sword", color = { 1, 0.4, 0.3 }, count = points,
+            text = pct(points * BERSERK_DAMAGE_PCT) .. " increased damage and " .. pct(points * BERSERK_REDUCTION_PCT)
+                .. " damage reduction, while Rage builds." })
+    end
+    if lastStanding() then
+        table.insert(list, { name = "Last Stand", icon = "heart", color = { 1, 0.35, 0.4 },
+            text = pct(LAST_STAND_MORE_DAMAGE) .. " more damage and " .. pct(LAST_STAND_LESS_TAKEN)
+                .. " less damage taken, while below " .. pct(LAST_STAND_BELOW) .. " health." })
+    end
+    local steps = Warrior.carnageSteps()
+    if steps > 0 then
+        table.insert(list, { name = "Carnage", icon = "chevrons", color = { 1, 0.5, 0.35 }, count = steps,
+            text = "+" .. steps * C.CARNAGE_POWER .. " physical power and " .. pct(Warrior.carnageAttackSpeed())
+                .. " increased attack speed, from missing health." })
+    end
+    if Skills.on(p, "iron_skin") and (p.ironSkinTimer or 0) <= 0 then
+        table.insert(list, { name = "Iron Skin", icon = "shield", color = { 0.75, 0.8, 0.9 },
+            text = "The next hit against you is blocked completely." })
+    end
+    if isWarrior() and (p.rageLockout or 0) > 0 then
+        table.insert(list, { name = "Exhausted", icon = "hourglass", color = { 0.8, 0.5, 0.4 }, time = p.rageLockout,
+            text = "Rage can't build until this wears off.", debuff = true })
+    end
+    return list
+end)
 
 return Warrior

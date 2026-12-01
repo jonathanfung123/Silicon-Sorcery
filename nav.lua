@@ -18,6 +18,7 @@ local cols, rows = 0, 0
 local left = 0              -- where the grid starts, across the map
 local wet = {}              -- cell -> true if it is water
 local open = {}             -- size -> cell -> true if a monster can stand there
+local cut = {}              -- cell * 8 + neighbour -> true if a rail stands between them
 local field = {}            -- size -> cell -> steps to the nearest hero
 local goals = {}
 local steps, built = 0, -1
@@ -41,6 +42,24 @@ local function chart()
             end
         end
         open[size] = cells
+    end
+    -- only the cells about a rail need looking at
+    cut = {}
+    for _, rail in ipairs(Collide.rails()) do
+        local x1 = math.floor((math.min(rail.ax, rail.bx) - left) / CELL) - 2
+        local x2 = math.floor((math.max(rail.ax, rail.bx) - left) / CELL) + 2
+        local y1 = math.floor(math.min(rail.ay, rail.by) / CELL) - 2
+        local y2 = math.floor(math.max(rail.ay, rail.by) / CELL) + 2
+        for cy = math.max(0, y1), math.min(rows - 1, y2) do
+            for cx = math.max(0, x1), math.min(cols - 1, x2) do
+                local x, y = left + (cx + 0.5) * CELL, (cy + 0.5) * CELL
+                for k, n in ipairs(NEIGHBORS) do
+                    if Collide.railed(x, y, x + n[1] * CELL, y + n[2] * CELL, 12) then
+                        cut[(cy * cols + cx) * 8 + k] = true
+                    end
+                end
+            end
+        end
     end
     built = Collide.version()
 end
@@ -69,13 +88,13 @@ local function flood(size)
         for _, i in ipairs(buckets[d] or {}) do
             if dist[i] == d then
                 local cx, cy = i % cols, math.floor(i / cols)
-                for _, n in ipairs(NEIGHBORS) do
+                for k, n in ipairs(NEIGHBORS) do
                     local x, y = cx + n[1], cy + n[2]
                     if x >= 0 and y >= 0 and x < cols and y < rows then
                         local j = y * cols + x
                         local cost = d + (wet[j] and WATER_COST or 1)
                         -- no cutting a corner between two solid cells
-                        if cells[j] and (not dist[j] or cost < dist[j])
+                        if cells[j] and not cut[i * 8 + k] and (not dist[j] or cost < dist[j])
                             and (n[1] == 0 or n[2] == 0 or (cells[cy * cols + x] and cells[y * cols + cx])) then
                             dist[j] = cost
                             buckets[cost] = buckets[cost] or {}
@@ -89,6 +108,13 @@ local function flood(size)
         d = d + 1
     end
     return dist
+end
+
+-- True if there is a rail within `reach` of (x, y)
+function Nav.byRail(x, y, reach)
+    return Collide.railed(x - reach, y, x + reach, y, 0) or Collide.railed(x, y - reach, x, y + reach, 0)
+        or Collide.railed(x - reach, y - reach, x + reach, y + reach, 0)
+        or Collide.railed(x - reach, y + reach, x + reach, y - reach, 0)
 end
 
 -- Once a fight step. `targets` is a list of { x, y } for the heroes standing.
@@ -138,13 +164,17 @@ function Nav.direction(x, y, radius, size)
     local dist = field[size or sizeFor(radius)]
     if not dist then return end
     local i, cx, cy = index(x, y)
-    local best, bestD, bx, by = nil, dist[i] or math.huge, 0, 0
+    -- its own cell counts for nothing if a rail lies between it and that cell's middle
+    local own = not Collide.railed(x, y, left + (cx + 0.5) * CELL, (cy + 0.5) * CELL, radius * 0.85) and dist[i]
+    local best, bestD, bx, by = nil, own or math.huge, 0, 0
     for reach = 1, 3 do             -- standing where no cell is open: look a little wider
         for _, n in ipairs(NEIGHBORS) do
             local nx, ny = cx + n[1] * reach, cy + n[2] * reach
             if nx >= 0 and ny >= 0 and nx < cols and ny < rows then
                 local d = dist[ny * cols + nx]
-                if d and d < bestD then best, bestD, bx, by = true, d, nx, ny end
+                if d and d < bestD and not Collide.railed(x, y, left + (nx + 0.5) * CELL, (ny + 0.5) * CELL, radius * 0.85) then
+                    best, bestD, bx, by = true, d, nx, ny
+                end
             end
         end
         if best then break end

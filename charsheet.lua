@@ -59,8 +59,9 @@ function CharSheet.forSprite(sprite)
 end
 
 -- A class's own frames. `pose()` is called for the hero being drawn and returns:
---   the frame to show (nil for standing or walking) and the angle to face (nil for
---   toward the cursor), or false to have this hero drawn without the sheet
+--   the frame to show (nil for standing or walking), the angle to face (nil for
+--   toward the cursor) and true to keep the legs still even while moving; or false
+--   to have this hero drawn without the sheet
 function CharSheet.pose(weapon, pose)
     poses[weapon] = pose
 end
@@ -101,10 +102,10 @@ function CharSheet.drawHero(sprite)
     drawn = nil
     local sheet = CharSheet.forSprite(sprite)
     if not sheet then return false end
-    local frame, angle
+    local frame, angle, planted
     local pose = poses[player.weapon]
     if pose then
-        frame, angle = pose()
+        frame, angle, planted = pose()
         if frame == false then return false end
     end
     local move = CharSheet.moveFrame(player)
@@ -113,7 +114,7 @@ function CharSheet.drawHero(sprite)
     local row, mirror, faced = CharSheet.facing(angle, sheet.ways)
     if not frame then
         frame = move
-    elseif move ~= "idle" and sheet.quads[row][frame .. "_" .. move] then
+    elseif not planted and move ~= "idle" and sheet.quads[row][frame .. "_" .. move] then
         frame = frame .. "_" .. move        -- attacking on the move: the legs keep stepping
     end
     Anim.crisp(sheet.image, function()
