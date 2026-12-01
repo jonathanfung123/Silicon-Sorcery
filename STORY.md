@@ -62,6 +62,32 @@ is a seventh act of its own (rounds 16-20, pushing the rest back five rounds), w
 needs a new monster level and effect (vampire leech is the obvious one) and moves the
 steel arena to round 31.
 
+### Heroes: who you start with, and who joins
+
+Two heroes are always available; the rest are unlocked one per act, as the player
+takes the world back and meets them.
+
+| Where | Hero unlocked | Who they are in the story |
+| --- | --- | --- |
+| Start | **Wizard**, **Brawler** | Wizardo, who cast the ritual; and a fighter who had machine arms bolted on and kept them |
+| Act 1: the forest | **Ranger** | a hunter of the Whispering Wood who watched the Warden fall |
+| Act 2: the desert | **Priest** | an acolyte of the Oracle, who has kept her temple through the dig |
+| Act 3: Dracula's Castle | **Warrior**, as the Dark Knight | a knight in black armour found in the castle |
+| Act 4: Emberdeep | **Dwarf** | Brokka Ironvein, freed from the robot factory |
+| Act 5: the Cold Vaults | **Golemancer** | someone who wakes the vaults' frozen elements to fight |
+| Act 6: the Silicon Throne | **Gunslinger** | a rebel from the machine world |
+
+**The Gunslinger last** is the story's final temptation. The Gunslinger comes from the
+machine world itself: they fought King Null on its own side of the breach long before
+it crossed, lost, and followed it here. The player finds them in the citadel, still
+fighting with the machines' own weapons. They're the one hero who says outright that
+the way to beat the machine is to *use* it, right where the Oracle's warning matters
+most, and they become playable for later runs.
+
+Unlocking happens the first time the player reaches that point in a run (beats the
+act's boss; for the Gunslinger, reaches the steel arena or beats King Null) and lasts
+for every run after.
+
 ### Act 1: The Whispering Wood
 
 The forest at the edge of the kingdom, where the breach first opened. Things here still
@@ -295,14 +321,9 @@ every one of them. She also knows the factory: she tells the player the fire tha
 the whole place isn't a furnace, it's a captive dragon, the creature the dwarves feared
 for a thousand years, now a prisoner like them. That sends the player to the boss.
 
-How this links to the playable Dwarf (an open question):
-
-- **She is the Dwarf.** The Dwarf class is Brokka, so playing her, act 4 is coming home
-  to take Emberdeep back, with her own lines in the story scenes.
-- **Unlock:** saving her in act 4 could unlock the Dwarf for later runs, if the game
-  ever wants unlockable classes.
-- **An ally:** in other classes' runs, she could fight beside the player for the rest
-  of the act.
+**Saving her unlocks the Dwarf** for later runs (see the heroes table). The Dwarf class
+is Brokka, so when the player picks her, act 4 is coming home to take Emberdeep back,
+with her own lines in the story scenes.
 
 #### Boss: Pyrrhavex, the Forge Dragon
 
@@ -443,6 +464,15 @@ army home.
   explicit that the cycle has started again, with the player as the new Demon King.
 
 ## Open questions
+
+- **Unlocks in the game:** every class is open from the start now (the castle hall and
+  `scripts/intro.ink` offer all eight). Locking them needs a saved record of what's
+  unlocked, locked characters shown greyed out in the hall, and the intro's choices
+  limited to the unlocked ones. Is the Dark Knight unlock the Warrior class itself
+  (assumed here) or only its Black Knight skin? And does the Gunslinger unlock on
+  reaching the steel arena or on beating King Null?
+- **The Ranger, Warrior and Golemancer's stories** in the table above are one-line
+  placeholders.
 
 - **Castle placement:** in place of the Wasteland (recommended), or as its own act?
 - **The forest map** is called the Meadow in code and in the README; rename it to the
