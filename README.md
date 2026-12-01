@@ -386,6 +386,8 @@ Armor scales every hit down: a hit deals 100 / (100 + armor) of its damage, so 5
 
 Monsters don't hurt you just by touching you (bats do). One in reach stops, raises its arm and brings it down a quarter of a second later, which is when you are hit: step or dash away before then and it misses. A stun cancels the wind-up. Shooters glow before firing, tanks and bosses raise a rock before throwing, bosses show a closing ring before a volley, and bats flash red before they dive.
 
+**Dashing.** A dash leaves a quick whoosh of air behind your hero, with a few faint wisps of air peeling off both sides.
+
 **Hits.** A monster that is hit flashes white, then red, and sparks fly out of the far side from the blow, whatever struck it. The Warrior's swings, the Dwarf's hammer slam and the Brawler's Hydraulic Arms send monsters sliding back (tanks and bosses stand firm). When you are hit you are knocked back too, and the screen shakes; it also shakes as the Warrior's swing or the Dwarf's slam connects (which also throws them back a little) and when a tank or boss falls. The last strike of the Warrior's combo bursts out of the far side of whatever it hits, with a roll of smoke. A monster that dies is thrown far back from the last blow, falls flat and then explodes.
 
 **Monster levels**

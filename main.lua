@@ -3530,6 +3530,7 @@ function sim.heroMove(dt)
                 Brawler.dashStart()
                 player.dashDirX = dx / dist
                 player.dashDirY = dy / dist
+                Effects.dashStart(player, player.dashDirX, player.dashDirY)
                 player.dashRemaining = travel
                 player.dashCooldown = Skills.dashCooldown(player)
             end
@@ -3542,6 +3543,7 @@ function sim.heroMove(dt)
         player.y = player.y + player.dashDirY * step
         player.dashRemaining = player.dashRemaining - step
         if player.weapon == "fists" then Brawler.dashStrike() end
+        Effects.dashTrail(player)
  
         if player.dashRemaining <= 0 then
             player.dashing = false
@@ -4561,6 +4563,7 @@ function sim.drawHero()
     elseif status.shock > 0 then tr, tg, tb = 1, 0.95, 0.35
     elseif status.poison > 0 then tr, tg, tb = 0.5, 1, 0.45
     elseif status.slow > 0 then tr, tg, tb = 0.7, 0.85, 1 end
+    if not player.down then Effects.drawDash(player, untargetable() and 0.35 or 1) end
     -- Smoke Bomb: faded out while hidden
     love.graphics.setColor(tr, tg * (1 - 0.8 * flash), tb * (1 - 0.8 * flash), untargetable() and 0.35 or 1)
     if player.down then love.graphics.setColor(0.35, 0.35, 0.4, 0.6) end     -- fallen
