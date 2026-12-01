@@ -7,6 +7,7 @@ local Heroes = require 'heroes'
 local Records = require 'records'
 local Boss = require 'boss'
 local Warden = require 'warden'
+local Stalker = require 'stalker'
 local Levels = require 'levels'
 local Vampire = require 'vampire'
 local Desert = require 'desert'
@@ -250,7 +251,8 @@ function Enemies.spawn(kind, x, y, level)
     if kind == "sludge" and level < 3 then          -- acid, fire or ice, as far as the round goes
         level = math.random(3, math.max(3, Levels.newest(round)))
     end
-    if kind ~= "tap" then Records.monster(kind, level, "seen") end
+    -- (the Stalker has no page in the bestiary yet)
+    if kind ~= "tap" and not (kind == "boss" and Stalker.claims()) then Records.monster(kind, level, "seen") end
     local power = Levels.list[level]
     local newEnemy = {
         kind = kind,
@@ -284,6 +286,7 @@ function Enemies.spawn(kind, x, y, level)
     if kind == "boss" and Heroes.partnered() then newEnemy.enemy_hp = newEnemy.enemy_hp * C.COOP_BOSS_HP end
     if kind == "boss" then Boss.init(newEnemy) end
     if kind == "boss" and Warden.claims() then Warden.init(newEnemy) end
+    if kind == "boss" and Stalker.claims() then Stalker.init(newEnemy) end
     if kind == "vampire" then Vampire.init(newEnemy) end
     if kind == "bat" then newEnemy.wingPhase = math.random() * 2 * math.pi end
     newEnemy.maxHp = newEnemy.enemy_hp

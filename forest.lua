@@ -255,10 +255,14 @@ local function lines(L, kind, fn)
 end
 
 local function arrange(L)
-    local t = { walls = {}, vines = {}, trees = {}, gates = {}, taps = {}, perches = {}, cages = {} }
+    local t = { walls = {}, vines = {}, trees = {}, gates = {}, taps = {}, perches = {}, cages = {},
+                snares = {} }
     for _, a in ipairs(L.areas) do
         for _, perch in ipairs(a.perches or {}) do
             t.perches[#t.perches + 1] = { x = a.left + perch[1] * CELL, y = perch[2] * CELL }
+        end
+        for _, snare in ipairs(a.snares or {}) do
+            t.snares[#t.snares + 1] = { x = a.left + snare[1] * CELL, y = snare[2] * CELL }
         end
         if a.cage then
             local c, r, w, h = unpack(a.cage)
@@ -440,7 +444,13 @@ function Forest.build()
         tap.broken = nil
         Collide.add({ class = "tap", low = true, x = tap.x, y = tap.y, r = TAP_RADIUS })
     end
+    for i = #things.snares, 1, -1 do
+        local snare = things.snares[i]
+        if snare.dropped then table.remove(things.snares, i) else snare.broken = nil end
+    end
+    for _, cage in ipairs(things.cages) do cage.open = nil end
     for _, perch in ipairs(things.perches) do
+        perch.broken, perch.armed = nil, nil
         Collide.add({ class = "perch", low = true, x = perch.x, y = perch.y, r = PERCH_RADIUS })
     end
     for _, cage in ipairs(things.cages) do
@@ -475,6 +485,43 @@ function Forest.taps(round)
         if a and tap.x >= a.left and tap.x < a.right then list[#list + 1] = tap end
     end
     return list
+end
+
+-- Those of `list` standing in a round's area
+local function within(round, list)
+    local a, mine = ensureLand().areas[round], {}
+    for _, thing in ipairs(list or {}) do
+        if a and thing.x >= a.left and thing.x < a.right then mine[#mine + 1] = thing end
+    end
+    return mine
+end
+
+-- Where the mini boss of a round's area waits, if it is the crossing
+function Forest.den(round)
+    local a = ensureLand().areas[round]
+    if a and a.den then return a.left + a.den[1] * CELL, a.den[2] * CELL end
+end
+
+-- The crossbow perches and snares of a round's area; allSnares is every one on the map
+function Forest.perches(round) return within(round, things and things.perches) end
+function Forest.snares(round) return within(round, things and things.snares) end
+function Forest.allSnares() return things and things.snares or {} end
+
+-- Drops a snare in a round's area, keeping no more than `most` dropped ones
+function Forest.addSnare(round, x, y, most)
+    if not things then return end
+    things.snares[#things.snares + 1] = { x = x, y = y, dropped = true }
+    local count = 0
+    for i = #things.snares, 1, -1 do
+        if things.snares[i].dropped then
+            count = count + 1
+            if count > most then table.remove(things.snares, i) end
+        end
+    end
+end
+
+function Forest.openCage(round)
+    for _, cage in ipairs(within(round, things and things.cages)) do cage.open = true end
 end
 
 -- Raises a thicket of the map's own thorns centred on (x, y) in the middle of a fight, on
@@ -1075,26 +1122,6 @@ local function paintGrove(a)
     end
 end
 
--- The crossing's snares: a loop of cord lying open, tied to a peg
-local function paintSnares(a)
-    for _, snare in ipairs(a.snares) do
-        local x, y = math.floor(snare[1] * CELL), math.floor(snare[2] * CELL)
-        local function loop(dy)
-            for i = 0, 27 do
-                local turn = i * math.pi / 14
-                love.graphics.rectangle("fill", math.floor((x + math.cos(turn) * 12) / 2) * 2,
-                    math.floor((y + dy + math.sin(turn) * 8) / 2) * 2, 2, 2)
-            end
-        end
-        rgb(78, 66, 54) loop(2)
-        rgb(232, 222, 192) loop(0)
-        for i = 0, 5 do love.graphics.rectangle("fill", x + 10 + i * 2, y - 6 - i * 2, 2, 2) end
-        rgb(78, 66, 54) love.graphics.rectangle("fill", x + 20, y - 22, 8, 10)
-        rgb(170, 138, 96) love.graphics.rectangle("fill", x + 22, y - 20, 4, 6)
-        rgb(174, 102, 64) love.graphics.rectangle("fill", x - 2, y - 2, 4, 4)
-    end
-end
-
 local function paintGround(a, rng)
     local terrain = paintTerrain(a)
     love.graphics.setColor(1, 1, 1, 1)
@@ -1104,7 +1131,6 @@ local function paintGround(a, rng)
     terrain:release()
     paintStairs(a, rng)
     if a.shape == "grove" then paintGrove(a) end
-    if a.shape == "crossing" then paintSnares(a) end
 end
 
 -- Where the water lies, as colors the shader reads: red is how deep (the rim, the
@@ -1966,6 +1992,16 @@ local function drawPerch(p)
         rgb(r, g, b) love.graphics.rectangle("fill", x + dx, y + dy, w, h)
     end
     box(-6, -14, 12, 26, 44, 49, 65)                 -- the post
+    if p.broken then
+        box(-14, -18, 22, 10, 72, 80, 100)
+        box(8, -10, 8, 8, 38, 30, 34)
+        love.graphics.setColor(1, 1, 1, 1)
+        return
+    end
+    if p.armed then
+        love.graphics.setColor(1, 0.2, 0.15, 0.35)
+        love.graphics.circle("fill", x, y - 20, 28)
+    end
     for i = 0, 5 do                                  -- the bow's two limbs
         box(-8 - i * 4, -32 + i * i / 2, 4, 4, 115, 125, 152)
         box(4 + i * 4, -32 + i * i / 2, 4, 4, 115, 125, 152)
@@ -1989,18 +2025,21 @@ local function drawCage(c)
         images.captive:setFilter("nearest", "nearest")
         images.captiveFrame = images.captiveFrame or love.graphics.newQuad(0, 0, 32, 32, images.captive:getDimensions())
         love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.draw(images.captive, images.captiveFrame, mid - 24, foot - 58, 0, 1.5, 1.5)
+        -- freed, she steps out in front
+        love.graphics.draw(images.captive, images.captiveFrame, mid - 24, foot - (c.open and 36 or 58), 0, 1.5, 1.5)
     end
     local width = love.graphics.getLineWidth()
-    for i = 0, math.floor((c.w - 16) / 16) do
+    for i = 0, c.open and -1 or math.floor((c.w - 16) / 16) do
         local x = c.x + 8 + i * 16
         local bars = { x, foot - 8, x + (x - mid) * 0.12, c.y + 14, mid + (x - mid) * 0.35, c.y - 14 }
         love.graphics.setLineWidth(8) rgb(78, 66, 54) love.graphics.line(bars)
         love.graphics.setLineWidth(4) rgb(170, 138, 96) love.graphics.line(bars)
     end
     love.graphics.setLineWidth(width)
-    rgb(78, 66, 54) love.graphics.ellipse("fill", mid, c.y - 14, 18, 9)
-    rgb(150, 122, 70) love.graphics.ellipse("fill", mid, c.y - 16, 12, 6)
+    if not c.open then
+        rgb(78, 66, 54) love.graphics.ellipse("fill", mid, c.y - 14, 18, 9)
+        rgb(150, 122, 70) love.graphics.ellipse("fill", mid, c.y - 16, 12, 6)
+    end
     love.graphics.setColor(1, 1, 1, 1)
 end
 

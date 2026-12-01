@@ -177,6 +177,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
         amount = amount * Stats.incMult(Priest.increasedDamageTaken(e))    -- Repentance
         amount = amount * Foes.damageTakenMult(e)               -- a Mecha Mage's plating (less)
         amount = amount * sim.warden.damageTakenMult(e)         -- the Warden: asleep, or exposed
+        amount = amount * sim.stalker.damageTakenMult(e)        -- the Stalker: during its scene
     end
     -- critical strike: a chance for more damage (chance past 100% does nothing)
     local crit = not raw and math.random() < player.critChance + Golems.critBonus()   -- Gold Golem
@@ -208,6 +209,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
             return
         end
         if e.warden then sim.warden.onDeath(e) end
+        if e.stalker then sim.stalker.onDeath(e) end
         if e.kind == "boss" then bossSlain = true end
         if e.kind == "boss" then Effects.shake(10) elseif e.kind == "tank" then Effects.shake(5) end
         -- thrown back from the last blow, to fall and burst (a lit mummy drops where it
@@ -222,7 +224,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
         Sfx.play(e.kind == "boss" and "bossDeath" or "death", e.kind == "tank" and 0.75 or 1)
         score = score + 1
         Records.addKill(player.class.id)
-        Records.monster(e.kind, e.level, "killed")
+        if not e.stalker then Records.monster(e.kind, e.level, "killed") end
         Warrior.onKill()                -- counted while raging
         -- Bloodthirst
         if player.killHeal > 0 and player.hp > 0 then
@@ -433,7 +435,7 @@ local function hurtPlayer(amount, level, attacker, source)
     damage = loseHealth(damage)
     source = attacker or source
     -- poison or burn finishing you off later is put down to this one too
-    if source then player.lastHurtBy = { kind = source.kind, level = source.level } end
+    if source and source.kind then player.lastHurtBy = { kind = source.kind, level = source.level } end
     Warrior.addRage()                   -- Berserk
     player.hitFlashTimer = C.HIT_FLASH_TIME
     player.invulnTimer = C.PLAYER_INVULN_TIME
@@ -1815,6 +1817,9 @@ local function startRound()
         waveSize = escorts + 1
         levelQueue = Levels.queue(round, escorts)
         table.insert(levelQueue, Levels.newest(round))     -- the boss's level
+    elseif round == sim.stalker.ROUND then
+        -- the mini boss alone: it calls its own escorts (see stalker.lua)
+        spawnQueue, levelQueue, waveSize = { "boss" }, { Levels.newest(round) }, 1
     else
         spawnQueue = Enemies.buildSpawnQueue(waveSize)
         levelQueue = Levels.queue(round, waveSize)
@@ -1823,12 +1828,14 @@ local function startRound()
         player.status = Levels.newStatus()      -- effects don't carry into the next round
         player.lastHurtBy = nil
         player.smokeUsed, player.smokeTimer = false, 0     -- Smoke Bomb is ready again
+        player.rootTime = 0
         player.wet, player.plunge, player.climb, player.hop, player.lastX = nil, nil, nil, nil, nil    -- a new place to stand
     end)
     bossSlain = false
     toSpawn = waveSize
     BossEntrance.reset()
     sim.warden.reset()
+    sim.stalker.reset()
     local lastMap = World.map()
     Arenas.reset(round)           -- this round's map and its hazards
     local newMap = round == 1 or World.map() ~= lastMap
@@ -2498,7 +2505,7 @@ function love.keypressed(key)
     end
  
     if love.update == love.gameplay then
-        if BossEntrance.active() or sim.warden.speaking() then       -- skip it; nothing else works until the fight starts
+        if BossEntrance.active() or sim.warden.speaking() or sim.stalker.speaking() then       -- skip it; nothing else works until the fight starts
             if key == "space" or key == "return" or key == "kpenter" then Controls.press("skip") end
             return
         end
@@ -2954,7 +2961,7 @@ function sim.coopKey(key)
     elseif love.update == love.shop then
         if not coop.sent then buy(Shop.keypressed(key)) end
     elseif love.update == love.gameplay then
-        if BossEntrance.active() or sim.warden.speaking() then
+        if BossEntrance.active() or sim.warden.speaking() or sim.stalker.speaking() then
             if key == "space" or key == "return" or key == "kpenter" then Controls.press("skip") end
         elseif key == "escape" or key == "e" then
             Controls.press("pause")
@@ -3054,6 +3061,9 @@ function love.load(args)
     sim.horde = require 'horde'
     sim.warden = require 'warden'
     sim.warden.setup({ spawnEnemy = Enemies.spawn, room = Enemies.room, hurt = hurtPlayer,
+        hush = function() Heroes.standing(function() Bow.cancel() Staff.cancel() end) end })
+    sim.stalker = require 'stalker'
+    sim.stalker.setup({ spawnEnemy = Enemies.spawn, hurt = hurtPlayer,
         hush = function() Heroes.standing(function() Bow.cancel() Staff.cancel() end) end })
     sim.hurtPlayer = hurtPlayer
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder, room = Enemies.room })
@@ -3514,8 +3524,12 @@ function sim.applyEvent(name, number)
     elseif name == "skip" then
         BossEntrance.skip()
         sim.warden.dismiss()
-    elseif sim.warden.speaking() then
-        if name == "click" then sim.warden.dismiss() end
+        sim.stalker.dismiss()
+    elseif sim.warden.speaking() or sim.stalker.speaking() then
+        if name == "click" then
+            sim.warden.dismiss()
+            sim.stalker.dismiss()
+        end
     elseif BossEntrance.active() then
         if name == "click" then BossEntrance.skip() end
     elseif name == "cast" then
@@ -3572,8 +3586,9 @@ local function watchEntrance(dt)
     updateDamageNumbers(dt)
 
     if BossEntrance.update(dt) then
-        if BossEntrance.waking() then   -- the Warden is up: its minions follow
+        if BossEntrance.waking() then   -- the scene is over: its minions follow
             sim.warden.arise()
+            sim.stalker.arise()
             enemySpawnTimer = 0
             return
         end
@@ -3678,7 +3693,8 @@ function sim.heroMove(dt)
     local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed, dt)
     -- rooted while Final Smash builds, or holding Stillwater Counter; the Dwarf's leap
     -- carries him itself
-    if Brawler.charging() or Sorcery.rooted() or Dwarf.leaping() then velocityX, velocityY = 0, 0 end
+    local snared = (player.rootTime or 0) > 0           -- one of the Stalker's snares
+    if Brawler.charging() or Sorcery.rooted() or Dwarf.leaping() or snared then velocityX, velocityY = 0, 0 end
     player.x = player.x + velocityX * dt
     player.y = player.y + velocityY * dt
     if sim.knock.slide(player, dt) then
@@ -3697,7 +3713,7 @@ function sim.heroMove(dt)
  
     if Controls.down("dash") and not ignoreDash and (player.plunge or 0) <= 0 and not player.hop
         and not Levels.frozen(player.status) and not Brawler.charging() and not Sorcery.rooted()
-        and not Dwarf.leaping()
+        and not Dwarf.leaping() and not snared
         and not player.dashing and player.dashCooldown <= 0 then
         local dx, dy = mouseX - player.x, mouseY - player.y
         local dist = math.sqrt(dx * dx + dy * dy)
@@ -3830,6 +3846,12 @@ function sim.stepGame(dt, frames)
         local x, y = sim.warden.lair()
         Enemies.spawn("boss", x, y, table.remove(levelQueue))
     end
+    if toSpawn > 0 and spawnQueue[#spawnQueue] == "boss" and sim.stalker.claims() then     -- nor the Stalker
+        table.remove(spawnQueue)
+        toSpawn = toSpawn - 1
+        local x, y = sim.stalker.lair()
+        Enemies.spawn("boss", x, y, table.remove(levelQueue))
+    end
     if toSpawn > 0 and spawnQueue[#spawnQueue] == "boss" and not BossEntrance.active() then
         BossEntrance.start(levelQueue[#levelQueue])
         Heroes.standing(function() Bow.cancel() Staff.cancel() end)
@@ -3860,7 +3882,8 @@ function sim.stepGame(dt, frames)
     -- Spawn the rest of this wave: all over a walled map, or in from the sides of a screen
     enemySpawnTimer = enemySpawnTimer + dt
     if World.big then
-        if not sim.warden.holding() then sim.horde.update(dt) end      -- quiet until the Warden wakes
+        -- quiet until the scene of the Warden or the Stalker is over
+        if not (sim.warden.holding() or sim.stalker.holding()) then sim.horde.update(dt) end
     elseif toSpawn > 0 and Enemies.waveReady(spawnQueue[#spawnQueue] or "grunt", enemySpawnTimer) then
         enemySpawnTimer = 0
         toSpawn = toSpawn - 1
@@ -3923,8 +3946,8 @@ function sim.stepGame(dt, frames)
             -- falling into the water, or jumping out of it
         elseif e.asleep then
             sim.horde.wander(e, dt)     -- no one in view yet (see horde.lua)
-        elseif e.kind == "worm" or e.fixed then
-            -- rooted where it is
+        elseif e.kind == "worm" or e.fixed or e.stalker then
+            -- rooted where it is, or moving in its own way (stalker.lua)
         elseif sim.warden.planted(e) then
             -- asleep, or in the middle of an attack
         elseif Melee.holds(e) then
@@ -3985,6 +4008,7 @@ function sim.stepGame(dt, frames)
     Enemies.updateTanks(dt)
     Boss.update(dt)
     sim.warden.update(dt)
+    sim.stalker.update(dt)
     Vampire.update(dt)
     Desert.update(dt)
     Foes.update(dt)
@@ -4179,7 +4203,7 @@ function sim.stepGame(dt, frames)
             enemyShots = {}
             boulders = {}
             cleanse()
-        elseif sim.warden.speaking() then      -- his last words come before any rewards
+        elseif sim.warden.speaking() or sim.stalker.speaking() then     -- last words come before any rewards
             enemyShots = {}
             boulders = {}
             cleanse()
@@ -4940,7 +4964,7 @@ end
 -- own, wider bar (see Vampire.drawOverlay).
 function sim.drawHealthBars()
     for _, e in ipairs(enemies) do
-        if e.kind ~= "vampire" and not e.warden then        -- his is the bar at the top
+        if e.kind ~= "vampire" and not e.warden and not e.stalker then    -- theirs is the bar at the top
             local w, h = e.radius * 2, 3
             local x, y = e.x - w / 2, math.max(2, e.y - e.radius * 1.5 - 5)
             love.graphics.setColor(0, 0, 0, 0.65)
@@ -4964,6 +4988,10 @@ function sim.drawBody(e, flash)
         love.graphics.setColor(r, g, b, 1)
         sim.warden.draw(e)
         Effects.drawHitPulse(flash, function() sim.warden.draw(e) end)
+    elseif e.stalker then
+        love.graphics.setColor(r, g, b, 1)
+        sim.stalker.draw(e)
+        Effects.drawHitPulse(flash, function() sim.stalker.draw(e) end)
     elseif e.fixed then
         -- a root tap is drawn by the map; only the hit shows
         if flash > 0 then
@@ -5099,6 +5127,7 @@ local function drawScreen()
         Foes.drawGround()
         sim.horde.drawGround()  -- summoning circles
         sim.warden.drawGround()
+        sim.stalker.drawGround()
         sim.drawStanding()      -- heroes, monsters, walls and trees, farther ones first
     else
         Heroes.each(sim.drawHero)
@@ -5132,6 +5161,7 @@ local function drawScreen()
     Heroes.each(function() Sorcery.draw() end)
     Effects.draw()
     Gold.draw()
+    sim.stalker.drawAir()
     Heroes.each(sim.drawNameTag)
     love.graphics.setColor(1, 1, 1, 1)
  
@@ -5315,6 +5345,7 @@ local function drawScreen()
     end
     Boss.draw(hudFont)
     sim.warden.drawTitle()
+    sim.stalker.drawTitle()
     BossEntrance.drawTitle()
     if love.update == love.gameplay then Dev.drawHud(defaultFont) end
     love.graphics.setFont(defaultFont)

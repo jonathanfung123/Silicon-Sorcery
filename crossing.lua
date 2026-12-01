@@ -1,9 +1,9 @@
 -- The Poacher's Crossing: the Stalker's arena, the forest's fourth area (round 4).
 -- A thorn-ringed lake with an island, laid out by hand, the same every run, so it can be
 -- learned. See ACT1.md for the design. One letter to a 32 pixel cell:
---   F  thick forest      .  ground      W  stone      V  thorns      T  tree
+--   F  thick forest      .  ground      V  thorns      T  tree
 --   ~  water             =  bridge
---   S  snare (only drawn for now)       P  crossbow perch            G  the Ranger's cage
+--   S  snare                            P  crossbow perch            G  the Ranger's cage
 
 local Crossing = {}
 
@@ -19,16 +19,16 @@ local LAYOUT = {
     "FV.......~~~~~~~~~~~~.......VF",
     "FV.S...~~~~~~GGGG~~~~~~...S.VF",
     ".......~~~~~.GGGG.~~~~~.......",
-    "....W.~~~~~........~~~~~.W....",
-    "....W.====..........====.W....",
+    "......~~~~~........~~~~~......",
     "......====..........====......",
-    "....W.~~~~~WW....WW~~~~~.W....",
-    "....W..~~~~~......~~~~~..W....",
+    "......====..........====......",
+    "......~~~~~........~~~~~......",
+    ".......~~~~~......~~~~~.......",
     "FV.....~~~~~~~~~~~~~~~~.....VF",
     "FV.......~~~~~~~~~~~~.......VF",
     "FV........~~~~~~~~~~........VF",
     "FV..P....................P..VF",
-    "FVV....WWW.S......S.WWW....VVF",
+    "FVV........S......S........VVF",
     "FFVV......................VVFF",
     "FFFVVV..................VVVFFF",
     "FFFFFVVVVVVVVVVVVVVVVVVVVFFFFF",
@@ -60,6 +60,7 @@ function Crossing.area()
     end
     -- the cage's left, top, width and height, in cells
     a.cage = { cage.c1, cage.r1, cage.c2 - cage.c1 + 1, cage.r2 - cage.r1 + 1 }
+    a.den = { a.w / 2, TOP + 10 }       -- the island's middle, where the Stalker waits
     a.gates = { Crossing.GATE, Crossing.GATE }
     a.path = { { 0, Crossing.GATE }, { a.w - 1, Crossing.GATE } }
     return a

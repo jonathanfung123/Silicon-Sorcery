@@ -9,7 +9,7 @@ run, so it can be learned. HP and damage are multiples of the round's grunt.
 
 | Round | Fight | Arena | HP | Damage | Speed | Radius |
 | --- | --- | --- | --- | --- | --- | --- |
-| 4 | The Stalker | The Poacher's Crossing, 30 x 22 cells | 18 | 1.5 | 160 | 20 |
+| 4 | The Stalker | The Poacher's Crossing, 30 x 22 cells | 18 | 1.5 | 160 | 32 |
 | 6 | The Hollow Warden | The Heartwood Grove, 36 x 30 cells | 60 | 3 | 35 | 64 |
 
 A cell is 32 px. Letters: `.` ground, `F` thick forest, `W` stone, `V` thorns, `T` tree,
@@ -25,8 +25,8 @@ from the way in.
   round is won.
 - **The edge** is thorns the whole way round, so there is nowhere to back into.
 - **The lake:** two bridges, west and east. Wading is possible but slow and has no cover.
-- **The island:** the cage, and two short walls to hide from bolts once you are across.
-- **The shore:** stone cover, snares and four crossbow perches.
+- **The island:** the cage, and open ground.
+- **The shore:** snares and four crossbow perches. No stone cover: it cluttered the fight.
 
 New letters: `S` snare, `P` perch, `G` cage.
 
@@ -39,16 +39,16 @@ FVV.P.T...~~~~~~~~~~...T.P.VVF
 FV.......~~~~~~~~~~~~.......VF
 FV.S...~~~~~~GGGG~~~~~~...S.VF
 .......~~~~~.GGGG.~~~~~.......
-....W.~~~~~........~~~~~.W....
-....W.====..........====.W....
+......~~~~~........~~~~~......
 ......====..........====......
-....W.~~~~~WW....WW~~~~~.W....
-....W..~~~~~......~~~~~..W....
+......====..........====......
+......~~~~~........~~~~~......
+.......~~~~~......~~~~~.......
 FV.....~~~~~~~~~~~~~~~~.....VF
 FV.......~~~~~~~~~~~~.......VF
 FV........~~~~~~~~~~........VF
 FV..P....................P..VF
-FVV....WWW.S......S.WWW....VVF
+FVV........S......S........VVF
 FFVV......................VVFF
 FFFVVV..................VVVFFF
 FFFFFVVVVVVVVVVVVVVVVVVVVFFFFF
@@ -63,14 +63,18 @@ FFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
 
 ### The Stalker
 
+**The scene:** a few steps in, the camera goes to the island, where the iron archer stands
+in front of the Ranger's cage. They speak, the name card drops, and only then do the
+escorts come: one tank and two shooters, with no wave behind them. Space or a click skips it.
+
 A machine copy of the Ranger, **the iron archer**: broad black steel plate, a crested helm
 with one red lens, a red core in the chest, two quivers of red-tipped bolts and a great bow
 taller than it is.
 
 | Move | Tell | What happens | Answer |
 | --- | --- | --- | --- |
-| Bolt | bow raised, 0.4 s | one fast aimed bolt | sidestep, or stand behind stone |
-| Charged Shot | a red line on you, 1 s | piercing bolt that goes through thorns | step off the line; stone stops it |
+| Bolt | bow raised, 0.4 s | one fast aimed bolt | sidestep |
+| Charged Shot | a red line on you, 1 s | piercing bolt that goes through thorns, not trees or the cage | step off the line |
 | Arrow Rain | a circle under you | bolts fall in it for 1.5 s | leave the circle |
 | Relocate | a puff of leaves | leaps from the island to a perch, or back, dropping a snare | chase while it moves |
 
@@ -154,7 +158,8 @@ He speaks his line about the crown and the Oracle (see STORY.md).
 - New things: root taps, snares, perches, the cage, thorns that grow mid-fight, and
   floor warnings (circle, line, cracks).
 - The fight must stay deterministic for online play (see `CONTRIBUTING.md`).
-- Order: the two arenas, floor warnings, the Stalker, then the Warden.
+- Built: both arenas and both fights (`stalker.lua`, `warden.lua`). Still to do for the
+  Stalker: unlocking the Ranger (every class can be picked today) and a bestiary page.
 
 ## To decide
 

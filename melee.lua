@@ -30,7 +30,7 @@ function Melee.update(dt, hurt)
     for _, e in ipairs(enemies) do
         local m = e.melee
         Heroes.target(e.x, e.y)         -- it goes for whoever is nearest
-        if e.warden or e.fixed then
+        if e.warden or e.stalker or e.fixed then
             e.melee = nil           -- the Warden's blows are his own (warden.lua); a tap has none
         elseif e.leap then
             e.melee = nil               -- nothing is swung in mid-air

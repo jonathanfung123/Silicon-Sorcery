@@ -2,8 +2,9 @@
 -- of the sky and slams down, then roars while a card names it. The fight waits for
 -- it (main.lua only lets the player walk), and main.lua spawns the real boss where
 -- and when this says.
--- The Hollow Warden (warden.lua) is there already, so its scene is a waking instead: the
--- camera goes to it, it stirs, says who it is, and the same card names it.
+-- The Hollow Warden (warden.lua) and the Stalker (stalker.lua) are there already, so their
+-- scenes are wakings instead: the camera goes over, those in it speak their script, and
+-- the same card names the boss.
 -- Uses the globals `player`, `screenWidth` and `screenHeight` from main.lua.
 
 local C = require 'constants'
@@ -22,12 +23,16 @@ local BossEntrance = {}
 -- When each part starts, in seconds
 local FALL, IMPACT, ROAR, LENGTH = 0.8, 1.4, 1.65, 3.4
 local SKIP_DELAY = 0.25         -- so a press already on its way can't skip it
--- the Warden's waking: stirring, its two lines, the roar with its name, and the end
-local STIR, FIRST_LINE, SECOND_LINE, WAKE_ROAR, WAKE_LENGTH = 0.9, 2.0, 5.4, 8.8, 11.4
 local PAN = 0.9                 -- the camera going over, and coming back
-local SPEECH_Y = 205            -- where its lines show: above its antlers, clear of the HUD
+local LETTERS = 38              -- spelled out this many a second
+-- The Warden's waking. A script says when it stirs, who says what and when, when the card
+-- comes, and how long it all lasts; `look` is where the camera goes.
 local WARDEN = { name = "THE HOLLOW WARDEN", under = "Keeper of the Whispering Wood",
-                 lines = { "Who treads in my grove?", "A thousand years I kept this wood. Now it keeps me." },
+                 lines = { { at = 2.0, text = "Who treads in my grove?" },
+                           { at = 5.4, text = "A thousand years I kept this wood. Now it keeps me." } },
+                 stir = 0.9, roar = 8.8, length = 11.4,
+                 speechY = 205,          -- above its antlers, clear of the HUD
+                 size = 0.9, ink = { 0.86, 0.95, 0.8 },
                  colour = { 0.55, 0.85, 0.45 } }
 local SETTLE = 2.2              -- how long the crater takes to fade afterwards
 local TOP_SPOT, LOW_SPOT = 215, 420
@@ -100,10 +105,11 @@ function BossEntrance.start(level)
     Sfx.play("rumble")
 end
 
--- The Warden, asleep at (x, y), starts to wake
-function BossEntrance.wake(x, y)
-    scene = { waking = true, level = 1, x = x, y = y, t = 0, cue = 0, done = false, hit = false,
-              debris = {}, cracks = {} }
+-- A boss already at (x, y) starts to wake, playing `script`, the Warden's if none
+function BossEntrance.wake(x, y, script)
+    script = script or WARDEN
+    scene = { waking = true, script = script, level = 1, x = x, y = y, t = 0, cue = 0, done = false,
+              hit = false, debris = {}, cracks = {} }
 end
 
 function BossEntrance.waking()
@@ -113,14 +119,17 @@ end
 -- How far into the waking it is, in seconds, with when its parts begin; nil otherwise
 function BossEntrance.wakeTime()
     if not (scene and scene.waking and not scene.done) then return end
-    return scene.t, STIR, FIRST_LINE, WAKE_ROAR
+    local script = scene.script
+    return scene.t, script.stir, script.lines[1].at, script.roar
 end
 
 -- Where the camera should look, and how far it has gone over from the hero (0 to 1)
 local function focus()
     if not (scene and scene.waking and not scene.done) then return end
-    local k = math.max(0, math.min(1, scene.t / PAN, (WAKE_LENGTH - scene.t) / PAN))
-    return scene.x, scene.y - 140, k * k * (3 - 2 * k)     -- it, low enough to clear its card
+    local script = scene.script
+    local k = math.max(0, math.min(1, scene.t / PAN, (script.length - scene.t) / PAN))
+    local look = script.look or { x = scene.x, y = scene.y - 140 }  -- it, low enough to clear its card
+    return look.x, look.y, k * k * (3 - 2 * k)
 end
 
 World.focus = focus
@@ -141,8 +150,6 @@ local function pushClear()
 end
 
 local CUES = { { IMPACT, "smash" }, { ROAR, "roar" } }
-local WAKE_CUES = { { STIR, "rumble" }, { WAKE_ROAR, "roar" } }
-
 -- Returns true on the frame the boss should be spawned
 function BossEntrance.update(dt)
     if not scene then return false end
@@ -152,13 +159,14 @@ function BossEntrance.update(dt)
         return false
     end
     scene.t = scene.t + dt
-    local nextCue = (scene.waking and WAKE_CUES or CUES)[scene.cue + 1]
+    local cues = scene.waking and { { scene.script.stir, "rumble" }, { scene.script.roar, "roar" } } or CUES
+    local nextCue = cues[scene.cue + 1]
     if nextCue and scene.t >= nextCue[1] then
         Sfx.play(nextCue[2])
         scene.cue = scene.cue + 1
     end
     if scene.waking then
-        if scene.t >= WAKE_LENGTH or scene.skipped then
+        if scene.t >= scene.script.length or scene.skipped then
             scene.done, scene.settled = true, SETTLE       -- nothing left behind to fade
             return true
         end
@@ -185,8 +193,9 @@ function BossEntrance.shake()
     if not scene or scene.done then return 0, 0 end
     local t, strength = scene.t, 0
     if scene.waking then            -- the ground stirring with it, then its roar
-        if t > STIR then strength = 4 * math.max(0, 1 - (t - STIR) / 1.4) end
-        if t > WAKE_ROAR then strength = 14 * math.max(0, 1 - (t - WAKE_ROAR) / 1.2) end
+        local stir, roar = scene.script.stir, scene.script.roar
+        if t > stir then strength = 4 * math.max(0, 1 - (t - stir) / 1.4) end
+        if t > roar then strength = 14 * math.max(0, 1 - (t - roar) / 1.2) end
     elseif t < IMPACT then strength = 4 * (t / IMPACT) ^ 2
     else
         strength = 20 * math.max(0, 1 - (t - IMPACT) / 0.6) ^ 2
@@ -355,30 +364,33 @@ local function skipHint()
     printOutlined("Space or click to skip", screenWidth - 90, 182, 0.55, { 1, 1, 1 }, 0.85)
 end
 
--- The Warden's waking: bars closing in, what it says, then its name
+-- A waking: bars closing in, what is said, then the boss's name
 local function drawWaking()
-    local t = scene.t
-    local bars = 56 * math.max(0, math.min(1, t / 0.5, (WAKE_LENGTH - t) / 0.5))
+    local t, script = scene.t, scene.script
+    local bars = 56 * math.max(0, math.min(1, t / 0.5, (script.length - t) / 0.5))
     love.graphics.setColor(0, 0, 0, 1)
     love.graphics.rectangle("fill", 0, 0, screenWidth, bars)
     love.graphics.rectangle("fill", 0, screenHeight - bars, screenWidth, bars)
 
-    for i, from in ipairs({ FIRST_LINE, SECOND_LINE }) do
-        local to = i == 1 and SECOND_LINE or WAKE_ROAR
-        if t >= from and t < to then
+    for i, line in ipairs(script.lines) do
+        local to = script.lines[i + 1] and script.lines[i + 1].at or script.roar
+        if t >= line.at and t < to then
             -- spelled out as it is said
-            local line = WARDEN.lines[i]
-            local shown = line:sub(1, math.floor((t - from) * 38))
+            local shown = line.text:sub(1, math.floor((t - line.at) * LETTERS))
             local alpha = math.min(1, (to - t) * 4)
-            printOutlined("\"" .. shown .. "\"", screenWidth / 2, SPEECH_Y, 0.9, { 0.86, 0.95, 0.8 }, alpha)
+            if line.who then
+                printOutlined(line.who, screenWidth / 2, script.speechY - 28, 0.75, line.colour, alpha)
+            end
+            printOutlined("\"" .. shown .. "\"", screenWidth / 2, script.speechY, script.size or 0.8,
+                script.ink or { 0.92, 0.96, 0.88 }, alpha)
         end
     end
-    if t >= WAKE_ROAR then
-        local flash = math.max(0, 1 - (t - WAKE_ROAR) / 0.2)
+    if t >= script.roar then
+        local flash = math.max(0, 1 - (t - script.roar) / 0.2)
         love.graphics.setColor(1, 1, 1, 0.45 * flash)
         love.graphics.rectangle("fill", 0, 0, screenWidth, screenHeight)
-        drawCard({ WARDEN.name, WARDEN.under }, WARDEN.colour, 68,
-            math.min(1, (t - WAKE_ROAR) / 0.28), math.max(0, math.min(1, (WAKE_LENGTH - t) / 0.35)))
+        drawCard({ script.name, script.under }, script.colour, 68,
+            math.min(1, (t - script.roar) / 0.28), math.max(0, math.min(1, (script.length - t) / 0.35)))
     end
     skipHint()
 end
