@@ -7,6 +7,7 @@ local Skills = require 'skills'
 local Sfx = require 'sfx'
 local Controls = require 'controls'
 local Wave = require 'wave'
+local World = require 'world'
 
 local Sorcery = {}
 
@@ -38,6 +39,7 @@ local function fireballDamage()
 end
 
 local function hitCircle(x, y, radius, damage)
+    World.cut(x, y, radius)
     -- backwards, since a kill removes the enemy
     for i = #enemies, 1, -1 do
         local e = enemies[i]
@@ -128,7 +130,7 @@ local function targetsAt(aimX, aimY)
     local aim = { x = aimX, y = aimY }
     local first
     for _, e in ipairs(enemies) do
-        if distance(player, e) <= C.SIPHON_RANGE
+        if distance(player, e) <= C.SIPHON_RANGE and World.sight(player.x, player.y, e.x, e.y)
             and (not first or distance(aim, e) < distance(aim, first)) then first = e end
     end
     if not first or distance(aim, first) > C.SIPHON_AIM + first.radius then return {} end
@@ -136,7 +138,8 @@ local function targetsAt(aimX, aimY)
     local reach = C.SIPHON_CLUSTER_RADIUS * Skills.mods(player, "serenity_siphon").area
     local near = {}
     for _, e in ipairs(enemies) do
-        if e ~= first and distance(first, e) <= reach and distance(player, e) <= C.SIPHON_RANGE then
+        if e ~= first and distance(first, e) <= reach and distance(player, e) <= C.SIPHON_RANGE
+            and World.sight(player.x, player.y, e.x, e.y) then
             table.insert(near, e)
         end
     end
@@ -198,7 +201,8 @@ local function updateSiphon(dt)
     -- a tether breaks when its enemy dies or gets too far away
     for i = #targets, 1, -1 do
         local e = targets[i]
-        if not indexOf(e) or distance(player, e) > C.SIPHON_BREAK_RANGE then
+        if not indexOf(e) or distance(player, e) > C.SIPHON_BREAK_RANGE
+            or not World.sight(player.x, player.y, e.x, e.y) then
             release(e)
             table.remove(targets, i)
         end

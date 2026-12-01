@@ -11,6 +11,7 @@
 -- player.weapon stays "gun" whichever is in hand, so gun skills work with both.
 
 local C = require 'constants'
+local World = require 'world'
 local Heroes = require 'heroes'
 local Controls = require 'controls'
 local Anim = require 'anim'
@@ -192,6 +193,7 @@ function Gun.lobTurret(fromX, fromY, target, mods)
 end
 
 local function explode(g)
+    World.cut(g.x, g.y, g.radius)
     local detonated = false
     -- backwards, since a kill removes the enemy
     for i = #enemies, 1, -1 do

@@ -121,7 +121,7 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 
 Every 5th round a boss drops from the sky and is introduced by name. The fight waits while it arrives: you can walk, and **Space**, **Enter** or a click skips it.
 
-The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds, even after a boss (the shop sells healing), and health regen stops while a portal is waiting for you: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. The board holds at most 20 monsters (tanks and vampires count as 3, Dark Mages, Mecha Mages and Sludges as 2, bats don't count). When it is full, the rest of the wave waits until there is room for 5, then rushes in together; grunts summoned by tanks and bosses follow the same limit. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. Killing the boss ends the round, even with other enemies still standing, and after the first four boss rounds you also take a node on your class's mastery tree, or a new active skill instead. Your health is the glass globe in the bottom left corner, filled to the share you have left (it pulses when health is critical). The filling is red, or shows what a monster has done to you: green and bubbling when poisoned, yellow and crackling when shocked, orange and burning when on fire, and icy blue when frozen. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
+The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds, even after a boss (the shop sells healing), and health regen stops while a portal is waiting for you: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. The board holds at most 20 monsters (tanks and vampires count as 3, Dark Mages, Mecha Mages and Sludges as 2, bats don't count). When it is full, the rest of the wave waits until there is room for 5, then rushes in together; grunts summoned by tanks and bosses follow the same limit. In the forest, monsters don't come in from the sides: a wave of up to that limit is spread over the area and summoned out of the ground, where it strolls about until it is on a hero's screen with a clear view between them, or is hurt, and the next wave rises once the board is clear. Thorns there hurt you and knock you back if you touch them. Every 5th round is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. Killing the boss ends the round, even with other enemies still standing, and after the first four boss rounds you also take a node on your class's mastery tree, or a new active skill instead. Your health is the glass globe in the bottom left corner, filled to the share you have left (it pulses when health is critical). The filling is red, or shows what a monster has done to you: green and bubbling when poisoned, yellow and crackling when shocked, orange and burning when on fire, and icy blue when frozen. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
 
 Every monster has a thin red bar above it showing the health it has left (a vampire's is wider, and the boss has a second, large one at the top of the screen).
 
@@ -421,12 +421,22 @@ The arena changes with the monster level, and from round 26 the fight moves to a
 
 | Rounds | Map | Hazard |
 | --- | --- | --- |
-| 1-5 | Meadow | none |
+| 1-5 | Forest | See below: rivers, hills, walls and vines |
 | 6-10 | Desert | Quicksand: you move at half speed |
 | 11-15 | Wasteland | Poison pools: poison you |
 | 16-20 | Volcano | Lava: burns you |
 | 21-25 | Ice Land | Ice sheets: you slide |
 | 26 on | Steel Arena | Shock plates: off for 4 seconds, flash a warning for 1, then shock you for 1.5 |
+
+**The forest** is grown afresh for every run. Rounds 1-5 each have their own area, joined into one long land that the camera follows you across: clearings, crescents, gorges, bends and twin glades, walled in by raised, rocky ledges with trees on top. When you have cleared a round and taken your reward, the vine gate ahead opens. Walk through it and the next round starts; the gate shuts behind you, and your partner comes along. The boss waits in the fifth area. Red arrows at the edge point to monsters out of view.
+
+- **Walls and trees** stop heroes, monsters and shots. You can walk behind or in front of trees, which turn see-through while they hide someone.
+- **Rivers** run through two or three areas. Wading halves your speed; a bridge crosses at full speed. Shots and bats pass over water, and monsters prefer a bridge when it is worth the walk.
+- **Hills** are climbed by their stairs. Walkers cannot cross a cliff; bats fly over. Shots and beams fired from up top go down over the edge, but from below they hit the cliff face. Melee only reaches your own level (stairs reach both), and blasts aimed with the cursor land on either.
+- **Vine thickets** block the way until struck three times by shots, swings or blasts, and grow back each round.
+- A wind rolls across the land, swaying tree crowns, grass, reeds and flowers.
+
+The same run seed always grows the same land, so replays and online play match. The land is made in `generate.lua` from hand-made pieces in `pieces.lua`, which you can edit or add to. `forest.lua` builds and draws it, collisions are in `collide.lua`, pathfinding in `nav.lua` and the camera in `world.lua`.
 
 Portals appear only when the map changes. Once you have chosen your rewards after the last round on a map, a portal opens in the arena and you have to walk into it. A screen then shows the new map and a warning about its hazard, and waits for **Enter**, **Space** or a click. Otherwise the next round starts straight away.
 

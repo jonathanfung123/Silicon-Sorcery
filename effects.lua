@@ -2,6 +2,7 @@
 -- the screen, the burst it leaves when it dies, and the whoosh of a hero's dash. Looks only.
 
 local C = require 'constants'
+local World = require 'world'
 
 local Effects = {}
 
@@ -144,7 +145,7 @@ function Effects.corpse(e, x, y, draw)
     local far = FLY_FAR / math.max(1, e.radius / C.ENEMY_TYPES.grunt.radius)
     local tx, ty = e.x + math.cos(way) * far, e.y + math.sin(way) * far
     -- one that died on screen bursts on screen
-    local w, h = love.graphics.getDimensions()
+    local w, h = World.width, World.height
     if e.x > 0 and e.x < w and e.y > 0 and e.y < h then
         tx = math.max(e.radius, math.min(w - e.radius, tx))
         ty = math.max(e.radius, math.min(h - e.radius, ty))

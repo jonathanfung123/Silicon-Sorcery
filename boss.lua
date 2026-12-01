@@ -5,6 +5,8 @@
 
 local Heroes = require 'heroes'
 
+local World = require 'world'
+
 local Boss = {}
 
 Boss.EVERY_ROUNDS = 5
@@ -82,9 +84,7 @@ local function throwVolley(e)
     for i = 1, THROW_COUNT - 1 do
         local a = start + i * (2 * math.pi / (THROW_COUNT - 1))
         local d = THROW_SPREAD_MIN + math.random() * (THROW_SPREAD_MAX - THROW_SPREAD_MIN)
-        throwBoulder(e,
-            math.max(0, math.min(screenWidth, player.x + math.cos(a) * d)),
-            math.max(0, math.min(screenHeight, player.y + math.sin(a) * d)))
+        throwBoulder(e, World.clamp(player.x + math.cos(a) * d, player.y + math.sin(a) * d))
     end
 end
 
@@ -119,7 +119,7 @@ function Boss.update(dt)
     for _, e in ipairs(bosses) do
         Heroes.target(e.x, e.y)         -- it aims at whoever is nearest
         -- attacks start once it has walked on screen
-        e.onScreen = e.onScreen or (e.x >= 0 and e.x <= screenWidth and e.y >= 0 and e.y <= screenHeight)
+        e.onScreen = e.onScreen or World.seen(e.x, e.y)
         if e.onScreen and (e.stunTimer or 0) <= 0 then
             local function ready(timer, interval)
                 e[timer] = e[timer] - dt * (e.attackRate or 1)

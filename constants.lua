@@ -222,6 +222,18 @@ C.WAVE_SCALE = 0.85                  -- applied to the size the two above give
 C.MAX_ON_BOARD = 20                  -- slots; most enemies take 1 (see `slots` in ENEMY_TYPES)
 C.BATCH_SIZE = 5                     -- once full, slots to free before more of the wave comes
 C.BATCH_INTERVAL = 0.15              -- seconds between the enemies of such a batch
+-- Walled maps only: waves are summoned all over the area instead (see horde.lua)
+-- Until a monster is on a hero's screen with a clear view between them, it strolls about
+C.WANDER_RANGE = 110                 -- how far from where it rose
+C.WANDER_SPEED = 0.35                -- share of its usual speed
+C.WANDER_MIN_SPEED = 28              -- ...but never slower than this
+-- Walled maps only: thorn thickets and hedges prick a hero who touches them
+C.THORN_DAMAGE = 8                   -- before armor
+C.THORN_INTERVAL = 0.8               -- seconds between pricks while still touching
+C.THORN_REACH = 4                    -- pixels from the thorns that counts as touching
+C.THORN_KNOCKBACK = 60               -- pixels a prick throws the hero back
+C.WAVE_CLEARANCE = 330               -- none is summoned closer to a hero than this
+C.RISE_TIME = 1.2                    -- seconds to climb out of the ground
 C.BASE_SPAWNS_PER_SECOND = 2         -- spawn rate in round 1
 C.SPAWN_RATE_PER_ROUND = 0.08        -- extra spawns per second each round
 C.MAX_SPAWNS_PER_SECOND = 8          -- cap so it can't flood the screen
