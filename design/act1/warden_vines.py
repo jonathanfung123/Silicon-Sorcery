@@ -221,16 +221,20 @@ def cable(c, pts, live=True):
 W, H = 300, 240
 CX, EYE_Y, GROUND = 150, 136, 214
 SLIME = ramp("2e4a3a", "4a6e54", "6e9474", "9cc09a", "c8e2bc", "f0fff0")
+EARTH = ramp("1a120a", "33251a", "4a3826", "625036", "7c684a", "988462")
+STONE = ramp("26262a", "3e3e44", "56565e", "707078", "8c8c94", "aeaeb6")
 
 def ell(cx, cy, rx, ry, a, k=1.0):
     return (cx + math.cos(a)*rx*k, cy + math.sin(a)*ry*k)
 
 def warden(pose="idle"):
-    """One picture of the Warden: a slug-like mound of tangled thorn vines with the machine
+    """One picture of the Warden: a mound of tangled thorn vines rooted to the spot, the machine
     eye in the middle of it. Poses: asleep (sunk low, the eye shut), idle, flare (Spore
     Burst), volley (Thorn Volley), lash (Vine Lash), plunge (Root Eruption)."""
     c = Canvas(W, H)
     asleep = pose == "asleep"
+    torn = pose in ("exposed", "eyehit")                   # the root taps all broken: the eye torn loose
+    fed = not asleep and not torn
     w = lambda off, amp=1.0: wave(off, amp)
     sink = 22 if asleep else 0
     # the body: a long low mound, the head end to the right and taller, the tail tapering left
@@ -239,25 +243,45 @@ def warden(pose="idle"):
     heave = lambda a: w(a/(2*math.pi) + 0.1, 3)          # a slow swell rolling along it, like a slug's
     rng = random.Random(1)
 
-    # the slime trail behind it and the wet foot it glides on
+    # rooted where it stands: surface roots spread out over the ground on both sides, humping up
+    # and diving back into the soil, the way an old tree's do
     d = ImageDraw.Draw(c.im)
-    d.ellipse((CX - 150, GROUND - 4, CX + 20, GROUND + 9), fill=SLIME[3][:3] + (110,))
-    d.ellipse((CX - 140, GROUND - 1, CX - 30, GROUND + 5), fill=SLIME[5][:3] + (90,))
-    c.blob([(CX - 132, GROUND + 2), (CX - 70, GROUND - 14), (CX, GROUND - 20), (CX + 80, GROUND - 16),
-            (CX + 108, GROUND - 4), (CX + 70, GROUND + 6), (CX - 40, GROUND + 7)], SLIME, lit=2, dark=3)
+    for s in (-1, 1):
+        for k in range(4):
+            x0 = CX + s*(30 + k*12)
+            reach = 70 + k*16 + rng.randint(-6, 6)
+            x3 = CX + s*min(reach + 40, 140)
+            hump = 10 + rng.randint(0, 8) - k*2
+            path = vine(c, ((x0, GROUND - 8), (x0 + s*reach*0.35, GROUND - 8 - hump), (x0 + s*reach*0.75, GROUND - hump*0.6),
+                     (x3, GROUND + 3)), 8 - k, 2.5, BARK if k % 2 == 0 else VINED, thorns=0.25, seed=120 + k + (s > 0)*10)
+            if fed:                                       # red sap pulsing in from the root taps: while it flows, it can't be hurt
+                n = len(path)
+                for j in (0, n//2):
+                    x, y = path[int((1 - (PHASE if PHASE is not None else 0.3))*n + j + k*9) % n]
+                    bud(c, x, y - 1, 0.9)
+            d.ellipse((x3 - 6, GROUND, x3 + 6, GROUND + 6), fill=EARTH[1])     # the soil it dives into
+            d.arc((x3 - 6, GROUND - 1, x3 + 6, GROUND + 5), 180, 360, fill=EARTH[4])
 
-    # roots: many, rising out of the ground into the underside
+    # the heap of torn-up earth it grows out of, with stones turned up in it
+    c.blob([(CX - 112, GROUND + 6), (CX - 88, GROUND - 10), (CX - 40, GROUND - 20), (CX + 30, GROUND - 21),
+            (CX + 84, GROUND - 12), (CX + 110, GROUND + 6), (CX, GROUND + 10)], EARTH, lit=2, dark=3)
+    st = random.Random(11)
+    for k in range(9):
+        x = CX - 96 + k*24 + st.randint(-6, 6)
+        y = GROUND - 2 - st.randint(0, 10) + abs(x - CX)*0.08
+        c.oval(x, y, st.uniform(2, 4), st.uniform(1.5, 3), STONE, lit=1, dark=1)
+    for k in range(6):                                    # cracks splitting the heap
+        x = CX - 80 + k*32 + st.randint(-5, 5)
+        d.line([(x, GROUND + 6), (x + st.randint(-6, 6), GROUND - 4), (x + st.randint(-8, 8), GROUND - 12)],
+               fill=EARTH[0], width=1)
+
+    # the trunk of roots: thick ones bunched out of the heap, splaying up into the underside
     for k in range(15):
-        gx = CX - 128 + k*18 + rng.randint(-5, 5)
-        top = (bx + (gx - bx)*0.6 + rng.randint(-8, 8), by + ry*0.5)
-        vine(c, ((gx + (gx - bx)*0.15, GROUND + 5), (gx + rng.randint(-6, 6), GROUND - 10),
-                 (top[0] + rng.randint(-8, 8), top[1] + 22), top), 4 + rng.random()*3, 3,
+        gx = CX - 84 + k*12 + rng.randint(-4, 4)
+        top = (bx + (gx - bx)*0.75 + rng.randint(-6, 6), by + ry*0.45)
+        vine(c, ((gx + (gx - bx)*0.2, GROUND - 2), (gx + rng.randint(-5, 5), GROUND - 18),
+                 (top[0] + rng.randint(-6, 6), top[1] + 18), top), 6 + rng.random()*3, 4,
              BARK if k % 3 == 0 else VINED, thorns=0.4, seed=100 + k)
-
-    # the tail: a few thick vines drawn out low behind, tapering to the ground
-    for k in range(4):
-        vine(c, ((bx - 40, by + 8 - k*8), (bx - 80, by + 10 - k*6 + w(0.1*k, 2)), (bx - 110, by + 30 - k*4),
-                 (CX - 140 + k*6, GROUND - 6 - k*3)), 9 - k, 2, VINED, thorns=0.6, seed=110 + k)
 
     # behind: a dark tangle backing the whole mound, so no gaps show through
     m = c.mask(lambda dd: dd.ellipse((bx - rx, by - ry, bx + rx, by + ry), fill=255))
@@ -307,6 +331,8 @@ def warden(pose="idle"):
         "volley": ((-50, -40, -80, -84, -54, -100), (60, -40, 92, -84, 66, -100)),
         "lash":   ((-60, 40, -110, 20, -128, 56), (40, -60, -40, -70, -120, -20)),
         "plunge": ((-70, 20, -100, 60, -96, 76), (76, 20, 106, 60, 104, 76)),
+        "exposed": ((-60, 50, -104, 60, -124, 72), (60, 50, 100, 64, 120, 76)),     # slumped, the whips gone slack
+        "eyehit":  ((-80, -20, -130, -40, -140, -10), (80, -20, 130, -50, 140, -24)),  # thrown up in pain
     }[pose]
     tips = []
     for s, (a1x, a1y, a2x, a2y, tx, ty) in zip((-1, 1), arms):
@@ -340,13 +366,23 @@ def warden(pose="idle"):
     # the eye in the middle, wreathed in vines from every side
     ey = by - 8
     ex = bx + 6
-    opened = {"asleep": 0.0, "flare": 1.0, "volley": 0.75, "plunge": 0.55}.get(pose, 0.82)
+    opened = {"asleep": 0.0, "flare": 1.0, "volley": 0.75, "plunge": 0.55, "exposed": 1.0, "eyehit": 0.4}.get(pose, 0.82)
     if pose in ("idle", "lash") and PHASE is not None:
         opened = 0.82 + 0.12*math.sin(2*math.pi*PHASE*2)
     look = (wave(0.0, 1.0), wave(0.3, 0.5)) if pose == "idle" else {"lash": (0.7, 0.2), "volley": (0, -0.4),
                                                                      "plunge": (0, 0.6)}.get(pose, (0, 0))
     c.oval(ex, ey + 2, 40, 36, VINED, lit=2, dark=4)       # the socket in the tangle
-    eye(c, ex, ey, 27, opened, look, 1.0 if pose == "flare" else 0.15 + 0.1*wave(0, 1))
+    if torn:                                               # the empty socket: dark, torn wiring, sparking
+        c.oval(ex, ey, 30, 29, ramp("050605", "0a0c0b", "121614", "1a201d", "26302b", "34403a"), lit=1, dark=4)
+        for a in (0.8, 2.2, 4.4):
+            x, y = ex + math.cos(a)*18, ey + math.sin(a)*17
+            c.line([(x, y), (x + math.cos(a)*9, y + math.sin(a)*9)], METAL[3], 2)
+        sp = random.Random(int((PHASE or 0)*FRAMES))
+        for k in range(6):
+            a = sp.uniform(0, 2*math.pi)
+            c.dot(int(ex + math.cos(a)*sp.uniform(6, 22)), int(ey + math.sin(a)*sp.uniform(6, 20)), C("ffe08a"), 2)
+    else:
+        eye(c, ex, ey, 27, opened, look, 1.0 if pose == "flare" else 0.15 + 0.1*wave(0, 1))
     wr = random.Random(9)
     for k in range(12):                                   # the wreath: vines curled round the housing on all sides
         a = k*2*math.pi/12 + wr.uniform(-0.2, 0.2)
@@ -368,18 +404,31 @@ def warden(pose="idle"):
         vine(c, (p0, p1, p2, p3), 5, 3.5, VINE, thorns=0.6, seed=450 + k)
     cable(c, ((ex - 20, ey + 18), (ex - 46, ey + 36), (ex - 64, ey + 30), (ex - 84, ey + 44)), live=not asleep)
     cable(c, ((ex + 22, ey + 16), (ex + 48, ey + 34), (ex + 70, ey + 26), (ex + 86, ey + 40)), live=not asleep)
+    if torn:                                               # the eye, hanging out of its socket on its cables
+        hit = pose == "eyehit"
+        hx = ex + 44 + wave(0.0, 4) + (8 if hit else 0)
+        hy = ey + 42 + wave(0.25, 3) - (6 if hit else 0)
+        for k, (dx, bend) in enumerate(((-8, 30), (2, 44), (10, 38))):
+            cable(c, ((ex + dx, ey + 4), (ex + bend, ey - 6 + k*4), (hx + 14 - k*6, hy - 44), (hx - 6 + k*6, hy - 24)), live=k == 1)
+        vine(c, ((ex - 4, ey + 8), (ex + 26, ey - 4), (hx + 22, hy - 30), (hx + 8, hy - 26)), 5, 3, VINE, thorns=0.6, seed=480)
+        look2 = (0.6, 0.3) if hit else (wave(0.0, 0.8), 0.4 + wave(0.3, 0.3))
+        eye(c, hx, hy, 27, opened, look2, 1.0 if hit else 0.45)
+        d = ImageDraw.Draw(c.im)
+        if hit:                                           # struck: the glass cracks, a white burst of sparks
+            for a, l in ((0.4, 18), (2.1, 14), (3.6, 20), (5.0, 12)):
+                d.line([(hx - 4, hy - 2), (hx - 4 + math.cos(a)*l, hy - 2 + math.sin(a)*l)], fill=REDS[5], width=1)
+            for k in range(10):
+                a = k*2*math.pi/10
+                d.line([(hx - 30 + math.cos(a)*10, hy - 6 + math.sin(a)*10), (hx - 30 + math.cos(a)*22, hy - 6 + math.sin(a)*22)],
+                       fill=(255, 250, 220, 255), width=2)
 
-    # the vines are wet: glints all over, and drips off the underside
+    # the vines are wet: glints all over
     gl = random.Random(5)
     for k in range(40):
         a, r = gl.uniform(0, 2*math.pi), gl.uniform(0.2, 1.0)
         x, y = ell(bx, by, rx, ry, a, r)
         if math.hypot(x - ex, y - ey) > 42 and (k + int((PHASE or 0)*FRAMES)) % 3:
             c.dot(int(x), int(y), SLIME[5], 1 + (k % 5 == 0))
-    for k in range(5):
-        x = bx - 60 + k*30 + gl.randint(-6, 6)
-        y = by + ry*0.8 + (int((PHASE or 0)*12 + k*5) % 12 if PHASE is not None else 4)
-        c.oval(x, y, 1.5, 2.5, SLIME, lit=1, dark=1)
 
     # leaves still on it, and red sensor buds where the machine has grown in
     for k in range(9):
@@ -415,6 +464,40 @@ def warden(pose="idle"):
                 dd.line([(x, y + 4), (x + math.cos(a)*18, y + 4 - math.sin(a)*5)], fill=C("4a3a26"), width=2)
     return c.im
 
+DEAD = ramp("2a2420", "3e3630", "564c42", "6e6254", "867a6a", "a09482")    # withered root
+
+def tap(c, x, y, broken):
+    """A root tap: a rusty pump driven into the earth, roots grown round it and down into the
+    soil; it sends red sap along them to the Warden while its lamp burns."""
+    skin = DEAD if broken else BARK
+    for k, (dx, s) in enumerate(((-30, -1), (-14, -1), (14, 1), (32, 1))):     # roots gripping it, into the ground
+        p = vine(c, ((x + dx*0.3, y - 28 + k*3), (x + dx*0.9, y - 22), (x + dx*1.2, y - 2), (x + dx*1.6, GROUND + 2)),
+                 6, 2.5, skin, thorns=0 if broken else 0.4, seed=900 + k + broken*10)
+        if not broken:
+            n = len(p)
+            px, py = p[int(((PHASE if PHASE is not None else 0.3)*n) + k*11) % n]
+            bud(c, px, py, 0.9)
+    c.blob([(x - 18, y - 40), (x + 18, y - 40), (x + 20, y + 4), (x, y + 8), (x - 20, y + 4)], RUST, lit=2, dark=3)
+    for by_ in (-30, -8):
+        c.poly([(x - 21, by_), (x + 21, by_), (x + 21, by_ + 6), (x - 21, by_ + 6)], METAL, lit=1, dark=1)
+    c.poly([(x - 12, y - 50), (x + 12, y - 50), (x + 12, y - 40), (x - 12, y - 40)], METAL, lit=1, dark=1)
+    vine(c, ((x - 22, y - 16), (x - 6, y - 24), (x + 10, y - 14), (x + 24, y - 22)), 5, 3.5, DEAD if broken else VINE,
+         thorns=0 if broken else 0.7, seed=950 + broken)
+    if broken:                                            # split open, the lamp smashed and dark
+        c.poly([(x - 4, y - 40), (x + 6, y - 24), (x - 1, y - 16), (x + 7, y + 2), (x + 11, y - 40)], [C("201a1c")]*6, flat=True)
+        c.poly([(x - 6, y - 58), (x + 6, y - 58), (x + 4, y - 50), (x - 4, y - 50)], METAL, lit=1, dark=1)
+    else:
+        beat = 0.5 + 0.5*wave(0, 1)
+        c.glow(x, y - 58, 14, REDS[3], int(80 + 60*beat))
+        c.oval(x, y - 58, 6, 6, REDS, lit=2, dark=2)
+        c.dot(x - 3, y - 61, REDS[5], 2)
+
+def taps():
+    c = Canvas(W, H)
+    tap(c, 90, GROUND - 10, False)
+    tap(c, 210, GROUND - 10, True)
+    return c.im
+
 # ------------------------------------------------------------------ sheet and loop
 
 def on_floor(art, k=1):
@@ -427,13 +510,15 @@ def on_floor(art, k=1):
 def sheet():
     poses = (("asleep", "Asleep", "one more thicket"), ("idle", "Awake", "the eye on you"),
              ("flare", "Spore Burst", "the eye blazes"), ("volley", "Thorn Volley", "thorns torn loose"),
-             ("lash", "Vine Lash", "the great vine swept"), ("plunge", "Root Eruption", "driven into the ground"))
+             ("lash", "Vine Lash", "the great vine swept"), ("plunge", "Root Eruption", "driven into the ground"),
+             ("exposed", "Eye Torn Loose", "all four taps broken: hit the eye"), ("eyehit", "Eye Struck", "the only place it hurts"),
+             ("taps", "Root Taps", "fed while lit; break all four"))
     k, cw = 2, (W + 16)*2 + 20
-    im = Image.new("RGBA", (cw*3, ((H + 8)*k + 110)*2), C("6f8a5a"))
+    im = Image.new("RGBA", (cw*3, ((H + 8)*k + 110)*3), C("6f8a5a"))
     d = ImageDraw.Draw(im)
     for i, (pose, label, note) in enumerate(poses):
         x, y = (i % 3)*cw + 10, (i // 3)*((H + 8)*k + 110)
-        im.alpha_composite(on_floor(warden(pose), k), (x, y + 10))
+        im.alpha_composite(on_floor(taps() if pose == "taps" else warden(pose), k), (x, y + 10))
         d.text((x + cw//2 - 10, y + (H + 8)*k + 40), label, font=font(30), fill="white", anchor="mm",
                stroke_width=2, stroke_fill=C("14101a"))
         d.text((x + cw//2 - 10, y + (H + 8)*k + 76), note, font=font(20), fill="white", anchor="mm",

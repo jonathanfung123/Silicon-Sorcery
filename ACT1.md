@@ -85,12 +85,20 @@ three bolts it reloads for 1.5 s, every time. A copy never changes its count.
 
 **The Warden's look:** the canopy bearer (see STORY.md).
 
-**A redesign in progress** (art only; the game still draws the tree): a low, slug-like
-mound of tangled thorn vines, wound every which way, standing on a skirt of roots and
-gliding on a wet foot that leaves a slime trail, with two feelers tipped with red sensors
-and a great red machine eye in the middle, wreathed in vines; its iris of steel blades
-shuts while it sleeps as one more thicket. See `design/act1/warden_vines.png` and the idle
-loop `anim_warden_vines.gif`, drawn by `design/act1/warden_vines.py` (Python with Pillow).
+**A redesign in progress** (art only; the game still draws the tree). Two drafts:
+
+- *Rooted* (`design/act1/warden_vines.png`, idle loop `anim_warden_vines.gif`, drawn by
+  `warden_vines.py`): a mound of tangled thorn vines rooted to the spot in a heap of torn-up
+  earth, surface roots spread out round it, two feelers tipped with red sensors, and the great
+  red machine eye in the middle, wreathed in vines; its iris of steel blades shuts while it
+  sleeps as one more thicket. Proposed fight: while any of the four root taps stands, red sap
+  pulses along its roots and it can't be hurt at all (today the taps only heal it). Break all
+  four and the eye tears loose from its socket, hanging out on its cables; the eye is then the
+  only place it takes damage. The sheet shows the taps redrawn to match, lit and broken.
+- *Vine ape* (`design/act1/warden_gorilla.png`, walk loop `anim_warden_gorilla_walk.gif`,
+  drawn by `warden_gorilla.py`): a hulking body made entirely of braided vines, walking on its
+  knuckles like a gorilla, with the eye for its head, set low between huge shoulders under a
+  brow of vines. Poses: asleep, idle, walk, rear up, Root Eruption (a two-fisted pound), Vine Lash.
 
 ## The Heartwood Grove (round 6)
 
