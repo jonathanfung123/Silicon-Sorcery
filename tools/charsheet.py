@@ -134,6 +134,33 @@ def direction(facing, turn, elevation):
     return math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), math.sin(e)
 
 
+# The eight ways to face, by 45 degree steps clockwise from east: the body art drawn for
+# each, and whether it is mirrored
+TURNED = [("E", False), ("SE", False), ("S", False), ("SE", True),
+          ("E", True), ("NE", True), ("N", False), ("NE", False)]
+
+
+def turned(facing):
+    """The body art (direction, mirrored) for facing `facing` degrees, to the nearest 45."""
+    return TURNED[round(facing / 45) % 8]
+
+
+def mirrored(layer):
+    """A cell layer flipped left to right about the body's middle."""
+    assert BODY_AT[0] * 2 + BODY == CELL
+    return [row[::-1] for row in layer]
+
+
+def shifted(layer, dx, dy):
+    out = blank(len(layer[0]), len(layer))
+    h, w = len(layer), len(layer[0])
+    for y, row in enumerate(layer):
+        for x, p in enumerate(row):
+            if p[3] and 0 <= x + dx < w and 0 <= y + dy < h:
+                out[y + dy][x + dx] = p
+    return out
+
+
 def body_point(facing, side, forward, z):
     """A point on the character: `side` toward its right hand, `forward` the way it faces."""
     a, r = math.radians(facing), math.radians(facing + 90)
@@ -304,7 +331,11 @@ class Character:
     bodies     {direction: dict(hip=, split=, rows=[32 strings of palette letters])}
     colors     {letter: "rrggbb"} for the first (default) skin
     skins      {sheet name: dict(colors={...}, face=..., horns=..., wings=..., halo=...)}
-    attacks    [(name, pose, smear)]: the character's own frames after MOVES
+    attacks    [(name, pose, smear[, body])]: the character's own frames after MOVES.
+               body moves the character into the attack, in pixels unless said:
+               twist (degrees, by 45: the torso turned toward its right hand, drawn with
+               that direction's art), lean (the upper body bent the way it faces), lunge
+               (the whole character stepped forward) and dip (the upper body lowered)
     rest       the pose held while standing and walking
     hits       {attack frame: (arc in degrees, reach in game pixels)}: where the attack
                really hits, copied from the class's module, only to draw it on previews
@@ -322,7 +353,8 @@ class Character:
     held(facing, pose, skin)   -> (layer, place) for what is in hand, or a list of them
                for parts that go different places (a blade behind, hands in front), or
                None. place is FRONT, BEHIND or UNDER_HEAD (True and False for the first two)
-    swept(facing, before, after) -> layer streaking behind a frame with `smear`, or None
+    swept(facing, before, after) -> layer streaking behind a frame with `smear`, or None;
+               before and after are (pose, twist): the torso may turn between them
     retag(direction, x, y, letter) -> the letter to color it as, to split one color
                into parts a skin can color apart
     """
@@ -361,16 +393,18 @@ class Character:
         return dict(self.colors, **skin.get("colors", {}))
 
     def frames(self):
-        """Every frame: (name, legs, pose, smear_from) where smear_from is the pose a
-        streak runs from (the attack frame before), or None"""
-        out = [(name, legs, self.rest, None) for name, legs in MOVES]
-        attacks, before = [], self.rest
-        for name, pose, streak in self.attacks:
-            attacks.append((name, pose, before if streak else None))
-            before = pose
-        out += [(name, 0, pose, start) for name, pose, start in attacks]
-        out += [(name + "_" + step, legs, pose, start) for step, legs in WALKING
-                for name, pose, start in attacks]
+        """Every frame: (name, legs, pose, smear_from, body) where smear_from is the
+        (pose, twist) a streak runs from (the attack frame before), or None, and body
+        how the character moves into it (see `attacks`)"""
+        out = [(name, legs, self.rest, None, {}) for name, legs in MOVES]
+        attacks, before = [], (self.rest, 0)
+        for name, pose, streak, *body in self.attacks:
+            body = body[0] if body else {}
+            attacks.append((name, pose, before if streak else None, body))
+            before = (pose, body.get("twist", 0))
+        out += [(name, 0, pose, start, body) for name, pose, start, body in attacks]
+        out += [(name + "_" + step, legs, pose, start, body) for step, legs in WALKING
+                for name, pose, start, body in attacks]
         return out
 
     # The body
@@ -432,18 +466,51 @@ class Character:
 
     # The sheet
 
-    def frame(self, direction, facing, legs, pose, previous, skin, around):
-        cell = blank()
-        head, top, bottom = self.body_layers(direction, legs, skin)
-        held = self.held(facing, pose, skin) or []
+    def frame(self, direction, facing, legs, pose, previous, skin, around, body=None):
+        body = body or {}
+        twist = body.get("twist", 0)
+        torso = facing + twist
+        look, flip = turned(torso) if twist else (direction, False)
+        head, top, bottom = self.body_layers(look, legs, skin)
+        if flip:
+            head, top, bottom = mirrored(head), mirrored(top), mirrored(bottom)
+        if twist:
+            around = self.extras(torso, skin)
+        # what's in hand turns with the torso, still pointing the same way
+        held = self.held(torso, (pose[0] - twist,) + tuple(pose[1:]), skin) or []
         held = [held] if isinstance(held, tuple) else held
         # True and False from `held` mean in front and behind
         held = [(layer, FRONT if place is True else BEHIND if place is False else place)
                 for layer, place in held]
-        if previous:
-            streak = self.swept(facing, previous, pose)
-            if streak:
-                over(cell, streak)
+        streak = self.swept(facing, previous, (pose, twist)) if previous else None
+
+        # moving into the attack: the whole character steps forward, the upper body
+        # bends forward from the hips (more at the head) and drops
+        fx, fy = math.cos(math.radians(facing)), math.sin(math.radians(facing)) * DEPTH
+        lunge, lean, dip = body.get("lunge", 0), body.get("lean", 0), body.get("dip", 0)
+        if lunge or lean or dip:
+            hip = BODY_AT[1] + self.bodies[look]["hip"]
+            neck = BODY_AT[1] + HEAD_ROWS
+
+            def moved(layer, bend):
+                return shifted(layer, round(fx * (lunge + lean * bend)),
+                               round(fy * (lunge + lean * bend)) + (dip if bend else 0))
+            bent = blank()
+            for y, row in enumerate(top):
+                bend = max(0, min(1, (hip - y) / (hip - neck)))
+                dx, dy = round(fx * (lunge + lean * bend)), round(fy * (lunge + lean * bend)) + dip
+                for x, p in enumerate(row):
+                    if p[3] and 0 <= x + dx < CELL and 0 <= y + dy < CELL:
+                        bent[y + dy][x + dx] = p
+            top, head, bottom = bent, moved(head, 1), moved(bottom, 0)
+            # the arms come from the shoulders, most of the way up the bend
+            held = [(moved(layer, 0.8), place) for layer, place in held]
+            around = [(moved(layer, 1), depth) for layer, depth in around]
+            streak = streak and moved(streak, 0.8)
+
+        cell = blank()
+        if streak:
+            over(cell, streak)
         for layer, depth in around:
             if depth <= 1:
                 over(cell, layer)
@@ -468,8 +535,8 @@ class Character:
         sheet = blank(width, height)
         for row, (direction, facing) in enumerate(DIRECTIONS):
             around = self.extras(facing, skin)
-            for col, (name, legs, pose, start) in enumerate(frames):
-                cell = self.frame(direction, facing, legs, pose, start, skin, around)
+            for col, (name, legs, pose, start, body) in enumerate(frames):
+                cell = self.frame(direction, facing, legs, pose, start, skin, around, body)
                 for y in range(CELL):
                     sheet[row * CELL + y][col * CELL:(col + 1) * CELL] = cell[y]
         return width, height, sheet

@@ -77,6 +77,7 @@ local GRIP = 15                     -- pixels from the middle of the sword image
 local EYES = { { 14.5, 9.5 }, { 17.5, 9.5 } }
 
 local WINDUP_SHOW = 0.1             -- seconds before a swing that it is drawn winding up
+local FOLLOW_THROUGH = 0.45         -- share of a swing shown striking, before the follow-through
 local SLASH_INNER = 0.55            -- the slash over a sheet's swing starts at this share of the reach
 local SLASH_SPEED = 2.5             -- ...and sweeps the whole arc in this share of the time shown
 local SLASH_SEGMENTS = 16
@@ -701,7 +702,8 @@ function Warrior.sheetPose()
         local through = 1 - swing.timer / swing.show
         if swing.spin then return "swing1c", swing.angle + 2 * math.pi * through end
         if swing.step == COMBO then return "swing3d", swing.angle end
-        return ("swing%dc"):format(swing.step), swing.angle
+        -- struck, then carried on through, the body turning after the blade
+        return ("swing%d%s"):format(swing.step, through < FOLLOW_THROUGH and "c" or "d"), swing.angle
     end
     local interval = Warrior.attackInterval()
     local left = interval - player.swingIdle

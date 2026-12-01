@@ -349,17 +349,23 @@ class Warrior(Character):
     # flat (as long facing north as east, as they reach in the game); resting, it takes
     # the view's depth like the body, so it leans back rather than standing up.
     rest = (140, 45, CARRY)  # back, out past the shoulder and up, so it shows from behind too
-    # Each swing is two frames: wound up, then already through, with a streak over the
-    # whole sweep between; no frames in between, so the blade snaps across. The forehand
-    # and backhand sweep the 120 degrees warrior.lua hits (SWING_ARC); the heavy slash
-    # comes straight down the middle of its narrower wedge.
+    # Each swing is wound up, struck and followed through, with no frames between, so the
+    # blade snaps from one to the next with a streak over the sweep. The whole body goes
+    # into it: wound up, the torso turns back toward the side the blade starts from;
+    # striking, it steps in and leans over the blow; following through, it turns on past
+    # the target the way the blade went. The strike lands at the edge of the 120 degrees
+    # warrior.lua hits (SWING_ARC); the wind-up and follow-through reach well past it, for
+    # a deeper arc. The heavy slash rears back overhead and comes straight down the middle
+    # of its narrower wedge, the body crouching into it.
     attacks = [
-        ("swing1a", (60, 15), False),       # forehand: from the right hand's side...
-        ("swing1c", (-60, -5), True),       # ...across
-        ("swing2a", (-60, 10), False),      # backhand: from the other side...
-        ("swing2c", (60, -5), True),        # ...back across
-        ("swing3b", (0, 135), False),       # heavy slash: raised overhead...
-        ("swing3d", (0, -20), True),        # ...brought straight down
+        ("swing1a", (105, 20), False, dict(twist=45, lean=-2)),             # forehand: wound up to the right...
+        ("swing1c", (-60, -5), True, dict(lunge=4, lean=3, dip=1)),          # ...across, stepping in...
+        ("swing1d", (-120, -15), True, dict(twist=-45, lunge=6, lean=3, dip=2)),  # ...and on through
+        ("swing2a", (-105, 15), False, dict(twist=-45, lean=-2)),           # backhand: wound up to the left...
+        ("swing2c", (60, -5), True, dict(lunge=4, lean=3, dip=1)),           # ...back across...
+        ("swing2d", (120, -15), True, dict(twist=45, lunge=6, lean=3, dip=2)),   # ...and on through
+        ("swing3b", (0, 135), False, dict(lean=-3)),                        # heavy slash: reared back overhead...
+        ("swing3d", (0, -20), True, dict(lunge=5, lean=4, dip=3)),           # ...brought down, crouched into it
     ]
     eyes = {"S": [(13.5, 11.5), (18.5, 11.5)], "SE": [(15.5, 11.5), (20.5, 11.5)], "E": [(19.5, 11.5)]}
     # warrior.lua's SWING_ARC and SWING_REACH, and the heavy slash's HEAVY_ARC and
@@ -367,7 +373,8 @@ class Warrior(Character):
     hits = {"swing1c": (120, 80), "swing2c": (120, 80), "swing3d": (70, 96)}
     # The swipe over each strike, for previews (warrior.lua plays it through the swing):
     # the forehand sweeps against the drawn direction, so it is flipped
-    shows = {"swing1c": ("slash", "sweep", 3, -1), "swing2c": ("slash", "sweep", 3, 1),
+    shows = {"swing1c": ("slash", "sweep", 3, -1), "swing1d": ("slash", "sweep", 4, -1),
+             "swing2c": ("slash", "sweep", 3, 1), "swing2d": ("slash", "sweep", 4, 1),
              "swing3d": ("slash", "chop", 3, 1)}
     # warrior.lua's HEAVY_SHOW_TIME + HEAVY_HOLD: the heavy slash lands and stays a moment
     holds = {"swing3d": 0.45}
@@ -527,14 +534,16 @@ class Warrior(Character):
         return [(outline(blade), blade_place), (outline(layer), hands_place)]
 
     def swept(self, facing, before, after):
-        """A solid crescent over the path the blade swept between two poses, brightest
-        at the tip and at the newest end."""
+        """A solid crescent over the path the blade swept between two (pose, twist),
+        brightest at the tip and at the newest end."""
         layer = blank()
         steps = 60
+        (before, twist_before), (after, twist_after) = before, after
         for i in range(steps + 1):
             t = i / steps
-            pose = tuple(b + (a - b) * t for b, a in zip(before, after))
-            hx, hy, hz, dx, dy, dz = grip(facing, pose)
+            pose = tuple(b + (a - b) * t for b, a in zip(before[:2], after[:2]))
+            torso = twist_before + (twist_after - twist_before) * t
+            hx, hy, hz, dx, dy, dz = grip(facing + torso, (pose[0] - torso, pose[1]))
             reach = BLADE * 0.4
             while reach <= BLADE:
                 out = (reach - BLADE * 0.4) / (BLADE * 0.6)
@@ -545,6 +554,7 @@ class Warrior(Character):
                     layer[py][px] = (255, 255, 255, alpha)
                 reach += 0.5
         return layer
+
 
 if __name__ == "__main__":
     Warrior().run()
