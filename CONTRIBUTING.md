@@ -20,6 +20,10 @@ It's the other way round: use `love.math.random`, never `math.random`. An extra
 `math.random` call while drawing shifts every roll that follows. The clock, keyboard and
 mouse are fine here.
 
+Drawing and screens run for your own hero only, so the same goes for anything they call:
+a function that rolls `math.random` must not be used to work out what to show. Online,
+that rolls on one computer and not the other.
+
 ## Changes made on a menu
 
 If a screen changes something that matters in a fight (as moving skills between buttons
@@ -27,7 +31,7 @@ does), record it too, with `Controls.press` or `Replay.menu`.
 
 ## State about the player
 
-Online will have two heroes, and `player` is switched between them (`heroes.lua`). A
+Online has two heroes, and `player` is switched between them (`heroes.lua`). A
 module that keeps something about the player in its own locals (a swing in flight, a list
 of golems) needs `export`, `import` and `fresh`, and to be registered in `main.lua`.
 Otherwise the two heroes share it.
@@ -40,6 +44,9 @@ Otherwise the two heroes share it.
 ```
 
 Don't use `--dev` for this: its tools aren't recorded.
+
+Menus work differently online (both choose at once, `sim.coopStep`): a new kind of menu or
+purchase needs adding there too, and only reaching the other computer as `Controls.press`.
 
 ## Two heroes
 

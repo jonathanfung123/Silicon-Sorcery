@@ -2,9 +2,6 @@
 -- between rounds) and plays it back, to check that the same input gives the same game.
 -- Online co-op depends on that. Start the game with --record, play, then start it
 -- with --replay. A checksum every second says whether the playback still matches.
---
--- Watching a partner online is the same thing, live: the recorded lines go to
--- Replay.sink as they happen, and the watcher feeds them in with Replay.feed.
 
 local Controls = require 'controls'
 
@@ -15,9 +12,6 @@ local CHECK_EVERY = 60          -- steps between checksums
 
 Replay.recording = false        -- started with --record
 Replay.playing = false          -- the game is following a recording
-Replay.live = false             -- ...one that is still arriving
-Replay.sink = nil               -- given each recorded line as it happens (see online.lua)
-Replay.onCheck = nil            -- told (matched, second) at each checksum played back
 
 local lines                     -- the run being recorded
 local entries, at               -- the run being played, and where it has got to
@@ -28,7 +22,6 @@ local pending = 0               -- steps fed in and not yet played
 
 local function emit(line)
     if lines then table.insert(lines, line) end
-    if Replay.sink then Replay.sink(line) end
 end
 
 -- Compares recorded checksums with ours. They can arrive a moment after the step.
@@ -39,7 +32,6 @@ local function resolve()
             local second = math.floor(steps / CHECK_EVERY)
             if not matched then problem = problem or "differs at second " .. second end
             due = nil
-            if Replay.onCheck then Replay.onCheck(matched, second) end
         end
         at = at + 1
     end
@@ -57,7 +49,6 @@ end
 function Replay.begin(seed, classId, skins, partnerClass)
     steps = 0
     if Replay.recording then lines = {} end
-    if Replay.sink then Replay.sink("begin " .. seed .. " " .. classId .. " " .. skins) end
     if lines then
         lines[1], lines[2], lines[3] = "seed " .. seed, "class " .. classId, "skins " .. skins
         if partnerClass then table.insert(lines, "partner " .. partnerClass) end
@@ -68,7 +59,6 @@ end
 function Replay.finish()
     Replay.save()
     lines = nil
-    if Replay.sink then Replay.sink("end") end
 end
 
 -- A step's controls as text: one frame for each hero
@@ -82,7 +72,7 @@ end
 function Replay.step(frames, checksum)
     steps = steps + 1
     local check = steps % CHECK_EVERY == 0
-    if lines or Replay.sink then
+    if lines then
         emit("s " .. encode(frames))
         if check then emit("h " .. checksum()) end
     elseif Replay.playing and entries and check then
@@ -94,7 +84,7 @@ end
 -- A choice made between rounds: written down while recording, and checked off while
 -- playing back
 function Replay.menu(kind, value)
-    if lines or Replay.sink then
+    if lines then
         emit("m " .. kind .. " " .. tostring(value))
     elseif Replay.playing and entries then
         if Replay.peekMenu(kind) == tostring(value) then
@@ -131,17 +121,6 @@ function Replay.load()
     return seed, text:match("class (%a+)"), text:match("skins ([%d,]+)"), text:match("partner (%a+)")
 end
 
--- Follow a run that is arriving: feed it in as it comes
-function Replay.listen()
-    Replay.playing, Replay.live = true, true
-    start()
-end
-
-function Replay.stop()
-    Replay.playing, Replay.live = false, false
-    entries = nil
-end
-
 -- The next step's frames, one for each hero, or nil if there is no step here
 function Replay.nextFrame()
     resolve()
@@ -175,7 +154,7 @@ function Replay.backlog()
 end
 
 function Replay.finished()
-    return not Replay.live and Replay.waiting()
+    return Replay.waiting()
 end
 
 function Replay.problem()

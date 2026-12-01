@@ -128,10 +128,13 @@ function Portal.draw(font)
     if shopSpot then swirl(shopSpot.x, shopSpot.y, Portal.RADIUS + 6, true) end
     local previous = love.graphics.getFont()
     love.graphics.setFont(font)
+    local both = Portal.together
     if shopSpot then
-        shadowed("Gold portal: the shop.  Purple portal: onward", 110, { 1, 0.85, 0.45 })
+        shadowed(both and "Gold: the shop.  Purple: onward.  Step in together" or
+            "Gold portal: the shop.  Purple portal: onward", 110, { 1, 0.85, 0.45 })
     else
-        shadowed("The portal is open - step into it", 110, { 0.8, 0.75, 1 })
+        shadowed(both and "The portal is open - step in together" or "The portal is open - step into it",
+            110, { 0.8, 0.75, 1 })
     end
     love.graphics.setFont(previous)
     love.graphics.setColor(1, 1, 1, 1)

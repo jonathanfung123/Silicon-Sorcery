@@ -49,12 +49,23 @@ The window opens at 1200x900 where there is room. Drag its edges to resize it, o
 
 ## Playing online
 
-For now one player plays and the other watches the same game, live. Playing side by side is still to come.
+Two players on two computers fight side by side against the same monsters.
 
 1. Both install [Tailscale](https://tailscale.com) and get onto the same network (or share one computer with the other from Tailscale's website). On the same Wi-Fi you don't need it.
 2. Both need the same version of the game. It won't connect otherwise.
 3. One chooses **Online → Host a game** and passes on the address shown. The other chooses **Online → Join a game** and types or pastes it. Allow incoming connections if macOS asks.
-4. The host chooses **Start a game**. Only the host's controls count; the guest can press **Escape** to leave.
+4. Each picks a character. The guest presses **Ready**, then the host presses **Start**.
+
+While playing:
+
+- Each of you picks your own skills, boons and relics, at the same time. The next round starts once you've both chosen.
+- Scrap is given to both. Potions go to whoever picks them up.
+- A fallen hero comes back at the next round, with less health. The run ends if you're both down.
+- Portals open the way only when you're both standing in them.
+- Either of you can pause, and either can resume.
+- If one of you leaves, the other carries on alone.
+
+Accomplishments aren't counted online, and there is no story or castle yet.
 
 It uses UDP port 22122. Online play isn't offered in dev mode.
 

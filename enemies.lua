@@ -279,7 +279,7 @@ function Enemies.spawn(kind, x, y, level)
         animation = cyborgAnimation:clone()     -- each enemy gets its own animation clock
     }
     newEnemy.animation:gotoFrame(math.random(1, 4)) -- so they don't all animate in sync
-    if kind == "boss" and Heroes.count() > 1 then newEnemy.enemy_hp = newEnemy.enemy_hp * C.COOP_BOSS_HP end
+    if kind == "boss" and Heroes.partnered() then newEnemy.enemy_hp = newEnemy.enemy_hp * C.COOP_BOSS_HP end
     if kind == "boss" then Boss.init(newEnemy) end
     if kind == "vampire" then Vampire.init(newEnemy) end
     if kind == "bat" then newEnemy.wingPhase = math.random() * 2 * math.pi end

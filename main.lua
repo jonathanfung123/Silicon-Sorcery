@@ -32,6 +32,7 @@ local Controls = require 'controls'
 local Replay = require 'replay'
 local Online = require 'online'
 local Heroes = require 'heroes'
+local Lockstep = require 'lockstep'
 local Bot = require 'bot'
 local sim = { accumulator = 0, wait = 0 }   -- the fixed steps, and replay's pacing
 local Sorcery = require 'sorcery'
@@ -1432,6 +1433,14 @@ local function pickTreeMasteries()
 end
 
 -- Up to `n` active skills the player hasn't learned, offered when the mastery tree is passed over
+-- Whether there is still an active skill to learn
+function sim.activeLeft()
+    for _, def in ipairs(unlearnedSkills()) do
+        if def.type == "active" and not def.mastery then return true end
+    end
+    return false
+end
+
 local function pickBossActives(n)
     local actives = {}
     -- unlearnedSkills leaves out actives once every cast key is taken
@@ -1587,6 +1596,13 @@ local rewardPicker = RewardPick  -- the screen the current choices are shown on
 -- `picker` is the screen that shows the choices: RewardPick's tiles unless given
 -- (MasteryTree for the mastery tree). Either one says which choice was picked.
 local function startUpgrade(choices, intro, picker)
+    if sim.coop then
+        local cards = {}
+        for i, u in ipairs(choices) do cards[i] = u.card end
+        sim.heroMenu = { kind = "reward", choices = choices, cards = cards, intro = intro, picker = picker or RewardPick }
+        quietNextMenu = false
+        return
+    end
     pendingUpgrade = nil
     if not quietNextMenu then Music.chime() end
     quietNextMenu = false
@@ -1657,9 +1673,9 @@ local function startRound()
     -- the fallen get back up, and more monsters come when there are two to fight them
     for n = 1, Heroes.count() do
         local hero = Heroes.get(n)
-        if hero.down then hero.down, hero.hp = false, hero.maxHp * C.COOP_REVIVE_PCT end
+        if hero.down and not hero.gone then hero.down, hero.hp = false, hero.maxHp * C.COOP_REVIVE_PCT end
     end
-    local crowd = Heroes.count() > 1 and C.COOP_WAVE or 1
+    local crowd = Heroes.partnered() and C.COOP_WAVE or 1
     waveSize = math.floor((C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)) * C.WAVE_SCALE * crowd + 0.5)
     if Boss.isBossRound(round) then
         local escorts = math.floor(waveSize * Boss.ESCORT_SHARE)
@@ -1796,7 +1812,7 @@ local function nextReward()
             if #choices == 0 then choices = pickTreeMasteries() end
             reallocRemoved = nil
             if #choices > 0 then
-                MasteryTree.prepare(player.class, hasSkill)
+                if not sim.coop then MasteryTree.prepare(player.class, hasSkill) end
                 startUpgrade(choices, "Choose a new mastery.", MasteryTree)
                 return
             end
@@ -1822,7 +1838,7 @@ local function nextReward()
                         end,
                     })
                 end
-                MasteryTree.prepare(player.class, hasSkill)
+                if not sim.coop then MasteryTree.prepare(player.class, hasSkill) end
                 startUpgrade(choices, "Your training bears fruit. Choose a mastery.", MasteryTree)
                 return
             elseif canLearnActive then
@@ -1865,6 +1881,8 @@ local function nextReward()
         reopenShop()
         return
     end
+
+    if sim.coop then return end     -- online, the way on opens once both have chosen
 
     -- the way on is a portal to walk into; after a boss there is a shop portal too
     local afterBoss = round > 0 and Boss.isBossRound(round)     -- round 0 is the start of a run
@@ -1921,7 +1939,8 @@ local function shopWares()
     wares[4] = { title = "Boon", detail = "Choose one of three boons, like the one after each round.",
                  tag = "Minor upgrade", icon = "up", iconColor = { 0.55, 0.9, 0.55 }, price = C.SHOP_BOON_PRICE,
                  sold = shopOffer.boonSold }
-    local canLearn = #pickBossActives(1) > 0
+    -- no random rolls here: online only the buyer's computer draws up the shelves
+    local canLearn = sim.activeLeft()
     wares[5] = { title = "Active skill", detail = "Choose one of three active skills you don't have yet.",
                  tag = "New skill", icon = "book", iconColor = { 0.9, 0.8, 0.55 }, border = { 0.5, 0.85, 1 },
                  price = C.SHOP_SKILL_PRICE, sold = shopOffer.skillSold,
@@ -1941,6 +1960,10 @@ local function shopWares()
 end
 
 function reopenShop()
+    if sim.coop then
+        sim.heroMenu = { kind = "shop" }
+        return
+    end
     Shop.open(shopWares())
     love.update = love.shop
 end
@@ -1958,25 +1981,34 @@ local function leaveShop()
     love.update = love.gameplay
 end
 
+-- The shopkeeper's remarks and the shelves, on the buyer's own screen
+function sim.flash(text)
+    if not sim.coop or Heroes.current() == sim.coop.localIndex then Shop.flash(text) end
+end
+
+function sim.refresh()
+    if not sim.coop or Heroes.current() == sim.coop.localIndex then Shop.refresh(shopWares()) end
+end
+
 -- Tries to buy ware `i`
 local function buyWare(i)
     local ware = shopWares()[i]
     if ware.sold or ware.unavailable then return end
     if player.gold < ware.price then
-        Shop.flash("Not enough scrap, friend.")
+        sim.flash("Not enough scrap, friend.")
         return
     end
     player.gold = player.gold - ware.price
     if i == 3 and shopOffer.life then
         player.extraLife = true
         shopOffer.lifeSold = true
-        Shop.flash("Don't waste it. I only had the one.")
+        sim.flash("Don't waste it. I only had the one.")
         Sfx.play("level")
     elseif i <= 3 then
         local item = shopOffer.relics[i]
         Relics.grant(player, { rarity = item.rarity, relic = item.relic })
         item.sold = true
-        Shop.flash("The " .. item.relic.name .. " is yours. Pleasure!")
+        sim.flash("The " .. item.relic.name .. " is yours. Pleasure!")
         Sfx.play("level")
     elseif i == 4 then
         shopOffer.boonSold = true
@@ -1999,10 +2031,10 @@ local function buyWare(i)
     elseif i == 7 then
         player.hp = math.min(player.maxHp, player.hp + player.maxHp * C.SHOP_HEAL_PCT)
         shopOffer.healSold = true
-        Shop.flash("Patched you right up.")
+        sim.flash("Patched you right up.")
         Sfx.play("level")
     end
-    Shop.refresh(shopWares())
+    sim.refresh()
 end
 
 local function shopAction(action)
@@ -2034,6 +2066,10 @@ local function finishRound()
         table.insert(pendingRewards, "mastery")
     end
     damageNumbers = {}
+    if sim.coop then
+        sim.coopRewards()
+        return
+    end
     sim.partnerRewards(pendingRewards)
     nextReward()
 end
@@ -2108,7 +2144,11 @@ end
  
 -- What each pause screen button does
 local function runPauseAction(action)
-    if action == "resume" then
+    if sim.coop then            -- online there is no restart: leave, or play on
+        if action == "resume" then sim.coopResume()
+        elseif action == "mainmenu" then Online.leave()
+        end
+    elseif action == "resume" then
         love.update = love.gameplay
         Controls.press("resume")
     elseif action == "restart" then
@@ -2175,8 +2215,7 @@ end
 -- Replay: a moment on each screen so it can be followed, then the recorded choice
 function sim.paced(dt)
     sim.wait = sim.wait + dt
-    -- watching live there is no need to dawdle: the choice only arrives once made
-    if sim.wait < (Replay.live and 0.1 or 0.4) then return false end
+    if sim.wait < 0.4 then return false end
     sim.wait = 0
     return true
 end
@@ -2210,12 +2249,16 @@ function love.keypressed(key)
     if Music.keypressed(key) then return end
     if Replay.playing and not sim.driving then
         if key == "escape" then
-            if Replay.live then Online.leave() else love.event.quit() end
+            love.event.quit()
         end
         return
     end
     if love.update == love.online then
         Online.keypressed(key)
+        return
+    end
+    if sim.coop and love.update ~= love.menu then
+        sim.asLocal(sim.coopKey, key)
         return
     end
 
@@ -2376,6 +2419,10 @@ function love.mousepressed(x, y, button)
         Online.mousepressed(x, y, button)
         return
     end
+    if sim.coop and love.update ~= love.menu then
+        sim.asLocal(sim.coopClick, x, y, button)
+        return
+    end
     if love.update == love.shop then
         shopAction(Shop.mousepressed(x, y, button))
     elseif love.update == love.transition then
@@ -2414,7 +2461,7 @@ end
 -- Setup ----------------------------------------------------------------------
 --
  
--- Sets up the run that a recording, or a partner online, is about to feed in
+-- Sets up the run a recording is about to feed in
 function sim.startRun(seed, classId, skins, partner)
     resetGame()
     Classes.apply(player, classId)
@@ -2438,6 +2485,342 @@ function sim.startReplay()
     end
     Records.disabled = true
     sim.startRun(seed, classId, skins, partner)
+end
+
+--
+-- Online co-op. Both computers run this the same way, step by step (lockstep.lua), with
+-- each hero's controls. Between rounds each hero has their own menus, picked at the same
+-- time: a pick is just one more thing pressed, so both computers apply it alike.
+--
+
+-- Runs `fn` with this computer's hero as the player, as drawing and input need
+function sim.asLocal(fn, ...)
+    local was = Heroes.current()
+    Heroes.use(sim.coop.localIndex)
+    fn(...)
+    Heroes.use(was)
+end
+
+function sim.startCoop(seed, class1, skins1, class2, skins2, localIndex)
+    resetGame()
+    Classes.apply(player, class1)
+    playerSprites = Skins.sprites(skins1)
+    math.randomseed(seed)
+    Controls.clear()
+    runPaused, pickingClass, ignoreDash = false, false, true
+    sim.addHero(class2, skins2)
+    Portal.together = true
+    sim.coop = { localIndex = localIndex, phase = "menus", after = "round", paused = false, pending = {} }
+    Heroes.each(function()
+        pendingRewards, sim.heroMenu = { "start_skill" }, nil
+        shopOffer, shopReturn, reallocRemoved = nil, false, nil
+        nextReward()
+    end)
+    sim.coopSync()
+end
+
+-- The round is cleared: each hero's rewards, rolled in turn
+function sim.coopRewards()
+    for n = 1, Heroes.count() do
+        Heroes.use(n)
+        sim.heroMenu = nil
+        if not player.gone then
+            pendingRewards = { "minor" }
+            if math.random() < Relics.CHANCE then table.insert(pendingRewards, "relic") end
+            if round % C.MASTERY_EVERY_ROUNDS == 0 and round <= C.MASTERY_EVERY_ROUNDS * C.MASTERY_MAX then
+                table.insert(pendingRewards, "mastery")
+            end
+            nextReward()
+        end
+    end
+    Heroes.use(1)
+    sim.coop.phase, sim.coop.after = "menus", "ways"
+end
+
+-- Both have chosen: on to whatever comes next
+local function afterMenus()
+    local coop = sim.coop
+    coop.phase = "fight"
+    if coop.after == "round" then
+        startRound()
+    elseif coop.after == "ways" then
+        local afterBoss = round > 0 and Boss.isBossRound(round)
+        if Portal.leadsToNewMap(round) or afterBoss then
+            Heroes.each(function() player.status = Levels.newStatus() end)
+            Portal.open(player)
+            if afterBoss then
+                Heroes.each(function() shopOffer = nil end)
+                Portal.openShop(player)
+            end
+        else
+            startRound()
+        end
+    end                 -- "shop": back beside the portals
+end
+
+-- Portals need every standing hero
+function sim.coopPortals()
+    local function everyone(inside)
+        local all, any = true, false
+        Heroes.standing(function()
+            if inside(player) then any = true else all = false end
+        end)
+        return all and any
+    end
+    if everyone(Portal.enteredShop) then
+        Heroes.each(function()
+            sim.heroMenu = nil
+            if not player.gone then
+                if not shopOffer then shopOffer = makeShopOffer() end
+                reopenShop()
+            end
+        end)
+        Music.chime()
+        sim.coop.phase, sim.coop.after = "menus", "shop"
+    elseif everyone(Portal.entered) then
+        Portal.travel(round + 1)
+        sim.coop.phase, sim.coop.travelled = "travel", 0
+    end
+end
+
+-- A pick or purchase by the hero whose turn it is
+local function menuEvent(name, number)
+    local menu = sim.heroMenu
+    if not menu then return end
+    if name == "pick" and menu.kind == "reward" and menu.choices[number] then
+        sim.heroMenu, ignoreDash = nil, true
+        menu.choices[number].apply()
+        sim.slotCode()              -- a new skill gets its button now, on both computers
+        nextReward()
+    elseif name == "shop" and menu.kind == "shop" then
+        if number == 0 then
+            sim.heroMenu = nil
+            player.x, player.y = Portal.shopExit()
+            player.dashing, ignoreDash = false, true
+        else
+            buyWare(number)
+        end
+    else
+        return
+    end
+    if Heroes.current() == sim.coop.localIndex then sim.coop.sent = false end
+end
+
+-- One step, with each hero's controls
+function sim.coopStep(frames)
+    local coop = sim.coop
+    local pause = false
+    for _, frame in ipairs(frames) do
+        for _, event in ipairs(frame.events) do
+            if event[1] == "pause" then pause = true end
+        end
+    end
+
+    if coop.phase == "fight" then
+        sim.stepGame(C.SIM_STEP, frames)
+    elseif coop.phase == "menus" then
+        local waiting = false
+        for n = 1, Heroes.count() do
+            Heroes.use(n)
+            if not player.gone then
+                for _, event in ipairs(frames[n].events) do menuEvent(event[1], event[2]) end
+                waiting = waiting or sim.heroMenu ~= nil
+            end
+        end
+        Heroes.use(1)
+        if not waiting then afterMenus() end
+    elseif coop.phase == "travel" then
+        coop.travelled = coop.travelled + C.SIM_STEP
+        if coop.travelled >= C.COOP_TRAVEL_TIME then Portal.skip() end
+        if Portal.update(C.SIM_STEP) then
+            Heroes.each(function() ignoreDash = true end)
+            startRound()
+            coop.phase = "fight"
+        end
+    end
+    Heroes.use(1)
+
+    -- pausing happens at the same step for both, so what is changed while paused is too
+    if pause and coop.phase == "fight" then
+        coop.paused, coop.pausedAt = true, Lockstep.step()
+        pauseTab, pauseSelected = "stats", 1
+        Loadout.reset()
+        for _, message in ipairs(coop.pending) do sim.coopMessage(message) end
+        coop.pending = {}
+        if coop.resumed == coop.pausedAt then coop.paused = false end
+    end
+end
+
+-- The partner's messages other than controls
+function sim.coopMessage(text)
+    local coop = sim.coop
+    if not coop then return end
+    local at = tonumber(text:match("^resume (%d+)$"))
+    if at then
+        coop.resumed = at
+        if coop.paused and coop.pausedAt == at then coop.paused = false end
+        return
+    end
+    local hero, code = text:match("^slots (%d) (%d+)$")
+    if hero then
+        if coop.paused then
+            local was = Heroes.current()
+            Heroes.use(tonumber(hero))
+            sim.setSlots(tonumber(code))
+            Heroes.use(was)
+        else
+            table.insert(coop.pending, text)    -- we haven't reached their pause yet
+        end
+    end
+end
+
+function sim.coopResume()
+    local coop = sim.coop
+    coop.paused = false
+    Online.send("resume " .. (coop.pausedAt or 0))
+end
+
+-- Moving a skill to another button, while paused
+local function coopSlots(change)
+    local before = sim.slotCode()
+    change()
+    local after = sim.slotCode()
+    if after ~= before then Online.send("slots " .. sim.coop.localIndex .. " " .. after) end
+end
+
+-- Whoever is left carries on alone
+function sim.partnerLeft()
+    local coop = sim.coop
+    if not coop then return end
+    Heroes.use(3 - coop.localIndex)
+    player.gone, player.down, player.hp = true, true, 0
+    Portal.together = nil
+    sim.heroMenu = nil
+    -- no one is left to win the round for a hero who was down, so they get up
+    Heroes.use(coop.localIndex)
+    if player.down and coop.phase ~= "over" then player.down, player.hp = false, player.maxHp * C.COOP_REVIVE_PCT end
+    Heroes.use(1)
+    coop.paused = false
+end
+
+-- Puts up the screen that goes with where the run has got to
+function sim.coopSync()
+    local coop = sim.coop
+    if coop.phase == "over" then
+        love.update = love.gameover
+    elseif coop.paused then
+        love.update = love.paused
+    elseif coop.phase == "travel" then
+        love.update = love.transition
+    elseif coop.phase == "menus" then
+        local was = Heroes.current()
+        Heroes.use(coop.localIndex)
+        local menu = sim.heroMenu
+        if menu ~= coop.shown then          -- a new menu of our own to show
+            coop.shown, coop.sent = menu, false
+            if menu and menu.kind == "reward" then
+                pickingReward, rewardPicker = true, menu.picker
+                if menu.picker == MasteryTree then MasteryTree.prepare(player.class, hasSkill) end
+                rewardPicker.open(menu.cards, menu.intro)
+                Music.chime()
+            elseif menu then
+                Shop.open(shopWares())
+            end
+        end
+        love.update = menu and menu.kind == "shop" and love.shop or love.upgrade
+        Heroes.use(was)
+    else
+        love.update, coop.shown = love.gameplay, nil
+    end
+end
+
+function sim.coopUpdate(dt)
+    Lockstep.update(dt, sim.coopStep, function()
+        local frame
+        sim.asLocal(function() frame = Controls.sample(sim.slotHeld) end)
+        return frame
+    end, sim.checksum, function() return sim.coop.paused or sim.coop.phase == "over" end)
+    sim.coopSync()
+end
+
+-- Choosing tiles, or waiting while the partner does
+function sim.drawChoosing()
+    local coop = sim.coop
+    if coop.shown and coop.shown.kind == "reward" and not coop.sent then
+        rewardPicker.draw()
+        return
+    end
+    love.graphics.setColor(0, 0, 0, 0.65)
+    love.graphics.rectangle("fill", 220, 270, 360, 60, 8, 8)
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.setFont(defaultFont)
+    love.graphics.printf(coop.sent and "..." or "Waiting for your partner to choose", 220, 292, 360, "center")
+end
+
+local function choose(index)
+    if index then
+        Controls.press("pick", index)
+        sim.coop.sent = true
+    end
+end
+
+local function buy(action)
+    if action then
+        Controls.press("shop", action == "leave" and 0 or action)
+        sim.coop.sent = true
+    end
+end
+
+function sim.coopKey(key)
+    local coop = sim.coop
+    if love.update == love.gameover then
+        if key == "return" or key == "kpenter" then
+            Online.send("lobby")
+            Online.lobby()
+        elseif key == "escape" then
+            Online.leave()
+        end
+    elseif love.update == love.paused then
+        local castKeys = leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS
+        if key == "escape" or key == "e" then sim.coopResume()
+        elseif key == "tab" or key == "right" or key == "d" then switchPauseTab(1)
+        elseif key == "left" or key == "a" then switchPauseTab(-1)
+        elseif pauseTab == "controls" and castKeys[key] then
+            coopSlots(function() Loadout.key(activeSkills(), castKeys[key]) end)
+        else runPauseAction(pauseButtonKey(key))
+        end
+    elseif love.update == love.upgrade then
+        if coop.shown and not coop.sent then choose(rewardPicker.keypressed(key)) end
+    elseif love.update == love.shop then
+        if not coop.sent then buy(Shop.keypressed(key)) end
+    elseif love.update == love.gameplay then
+        if BossEntrance.active() then
+            if key == "space" or key == "return" or key == "kpenter" then Controls.press("skip") end
+        elseif key == "escape" or key == "e" then
+            Controls.press("pause")
+        else
+            local castKeys = leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS
+            if castKeys[key] then Controls.press("cast", castKeys[key]) end
+            if key == "lshift" or key == "rshift" then Controls.press("shift") end
+        end
+    end
+end
+
+function sim.coopClick(x, y, button)
+    local coop = sim.coop
+    if love.update == love.upgrade then
+        if coop.shown and not coop.sent then choose(rewardPicker.mousepressed(x, y, button)) end
+    elseif love.update == love.shop then
+        if not coop.sent then buy(Shop.mousepressed(x, y, button)) end
+    elseif love.update == love.paused then
+        if button == 1 then
+            clickPauseTab(x, y)
+            if pauseTab == "controls" then coopSlots(function() Loadout.click(activeSkills(), x, y) end) end
+            runPauseAction(pauseButtonAt(x, y))
+        end
+    elseif love.update == love.gameplay then
+        Controls.press("click", button)
+    end
 end
 
 function love.load(args)
@@ -2527,8 +2910,18 @@ function love.load(args)
     openMenu()
 
     Online.setup({
-        startRun = sim.startRun, startGame = startGame, openMenu = openMenu,
-        show = function() love.update = love.online end,
+        startCoop = sim.startCoop,
+        coop = function() return sim.coop end,
+        message = sim.coopMessage,
+        partnerLeft = sim.partnerLeft,
+        openMenu = function()
+            if sim.coop then resetGame() end
+            openMenu()
+        end,
+        show = function()
+            sim.coop = nil
+            love.update = love.online
+        end,
     })
 
     -- --partner [class]: a computer-played second hero joins every run, to try out co-op
@@ -2554,6 +2947,13 @@ Heroes.register({
     fresh = function() return { {}, 0, false, {}, playerSprites } end,
 })
 Heroes.register(Controls)
+Heroes.register({
+    export = function() return { pendingRewards, shopOffer, shopReturn, reallocRemoved, sim.heroMenu } end,
+    import = function(s)
+        pendingRewards, shopOffer, shopReturn, reallocRemoved, sim.heroMenu = s[1], s[2], s[3], s[4], s[5]
+    end,
+    fresh = function() return { {}, nil, false, nil, nil } end,
+})
 
 -- A second hero, of this class
 function sim.addHero(classId, skins)
@@ -2685,6 +3085,7 @@ function sim.newPlayer()
 end
 
 function resetGame()
+    sim.coop, sim.heroMenu, Portal.together = nil, nil, nil
     Replay.finish()
     Controls.clear()
     sim.accumulator = 0
@@ -2792,6 +3193,7 @@ function love.gameover(dt)
 end
  
 function love.paused(dt)
+    if sim.coop then sim.coopUpdate(dt) end
     -- Paused input is handled in love.keypressed
 end
  
@@ -2818,6 +3220,7 @@ end
  
 -- The screen between rounds
 function love.transition(dt)
+    if sim.coop then return sim.coopUpdate(dt) end
     if Replay.playing then Portal.skip() end     -- the key press that did isn't recorded
     if Portal.update(dt) then
         ignoreDash = true       -- the Space that skipped it shouldn't also dash
@@ -2828,10 +3231,12 @@ end
 
 -- The shop: input is handled in love.keypressed and love.mousepressed
 function love.shop(dt)
+    if sim.coop then return sim.coopUpdate(dt) end
     if Replay.playing then sim.playShop(dt) end
 end
 
 function love.upgrade(dt)
+    if sim.coop then return sim.coopUpdate(dt) end
     -- Input is handled in love.keypressed
     narrator:update(dt)
     if Replay.playing then sim.playChoice(dt) end
@@ -3175,6 +3580,7 @@ function sim.stepGame(dt, frames)
         if by then Records.monster(by.kind, by.level, "deaths") end
         Records.save()
         Replay.save()
+        if sim.coop then sim.coop.phase = "over" end
         love.update = love.gameover
         return
     end
@@ -3471,8 +3877,10 @@ function sim.stepGame(dt, frames)
             enemyShots = {}
             boulders = {}
             cleanse()
+            if sim.coop then
+                sim.coopPortals()
             -- the shop is for the hero at this computer; either can lead the way onward
-            if Portal.enteredShop(player) and not player.down then
+            elseif Portal.enteredShop(player) and not player.down then
                 openShop()
             else
                 Heroes.standing(function() travel = travel or Portal.entered(player) end)
@@ -3497,9 +3905,9 @@ end
 
 -- The fight: whole steps of the same length, whatever the frame rate
 function love.gameplay(dt)
+    if sim.coop then return sim.coopUpdate(dt) end
     if math.abs(dt - C.SIM_STEP) < 0.002 then dt = C.SIM_STEP end     -- smooth out jitter at 60 Hz
     sim.accumulator = math.min(sim.accumulator + dt, C.SIM_STEP * C.SIM_MAX_STEPS)
-    sim.hurried = false
     while sim.accumulator >= C.SIM_STEP - 1e-9 do
         sim.accumulator = sim.accumulator - C.SIM_STEP
         local frame
@@ -3509,10 +3917,6 @@ function love.gameplay(dt)
                 if not Replay.waiting() then Replay.mismatch("the recording is not in a fight here") end
                 sim.accumulator = 0
                 return
-            end
-            -- a watcher who has fallen behind catches up at double speed
-            if Replay.live and Replay.backlog() > 10 and not sim.hurried then
-                sim.accumulator, sim.hurried = sim.accumulator + C.SIM_STEP, true
             end
         else
             frame = { Controls.sample(sim.slotHeld) }
@@ -3628,9 +4032,14 @@ function clickPauseTab(x, y)
     end
 end
  
+-- Online there is no restarting a run on your own
+function sim.pauseHidden(i)
+    return sim.coop ~= nil and C.PAUSE_BUTTONS[i].id == "restart"
+end
+
 local function pauseButtonIndex(x, y)
     for i, b in ipairs(C.PAUSE_BUTTONS) do
-        if x >= b.x and x <= b.x + b.w and y >= C.PAUSE_TAB_Y and y <= C.PAUSE_TAB_Y + C.PAUSE_TAB_H then
+        if not sim.pauseHidden(i) and x >= b.x and x <= b.x + b.w and y >= C.PAUSE_TAB_Y and y <= C.PAUSE_TAB_Y + C.PAUSE_TAB_H then
             return i
         end
     end
@@ -3647,10 +4056,10 @@ end
  
 -- W / S move the highlight; returns the button's id when it is confirmed
 function pauseButtonKey(key)
-    if key == "w" then
-        pauseSelected = (pauseSelected - 2) % #C.PAUSE_BUTTONS + 1
-    elseif key == "s" then
-        pauseSelected = pauseSelected % #C.PAUSE_BUTTONS + 1
+    if key == "w" or key == "s" then
+        repeat
+            pauseSelected = (pauseSelected - 1 + (key == "w" and -1 or 1)) % #C.PAUSE_BUTTONS + 1
+        until not sim.pauseHidden(pauseSelected)
     elseif key == "return" or key == "kpenter" or key == "space" then
         return C.PAUSE_BUTTONS[pauseSelected].id
     end
@@ -3658,6 +4067,7 @@ end
  
 local function drawPauseButtons()
     for i, b in ipairs(C.PAUSE_BUTTONS) do
+      if not sim.pauseHidden(i) then
         local chosen = i == pauseSelected
         love.graphics.setColor(0.32, 0.25, 0.08, chosen and 1 or 0)
         love.graphics.rectangle("fill", b.x, C.PAUSE_TAB_Y, b.w, C.PAUSE_TAB_H, 5, 5)
@@ -3669,6 +4079,7 @@ local function drawPauseButtons()
         love.graphics.rectangle("line", b.x, C.PAUSE_TAB_Y, b.w, C.PAUSE_TAB_H, 5, 5)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.printf(b.name, b.x, C.PAUSE_TAB_Y + 5, b.w, "center")
+      end
     end
 end
  
@@ -4067,13 +4478,14 @@ function sim.drawUnderHero()
 end
 
 function sim.drawNameTag()
-    if Heroes.count() > 1 then      -- who is who
-        local name = player.down and "DOWN" or Heroes.current() == 1 and "You" or "Partner"
+    local me = sim.coop and sim.coop.localIndex or 1
+    if Heroes.count() > 1 and not player.gone then      -- who is who
+        local name = player.down and "DOWN" or Heroes.current() == me and "You" or "Partner"
         love.graphics.setFont(defaultFont)
         love.graphics.setColor(0, 0, 0, 0.8)
         love.graphics.printf(name, player.x - 39, player.y - 41, 80, "center")
         if player.down then love.graphics.setColor(1, 0.45, 0.4, 1)
-        elseif Heroes.current() == 1 then love.graphics.setColor(1, 0.9, 0.5, 1)
+        elseif Heroes.current() == me then love.graphics.setColor(1, 0.9, 0.5, 1)
         else love.graphics.setColor(0.6, 0.85, 1, 1) end
         love.graphics.printf(name, player.x - 40, player.y - 42, 80, "center")
         love.graphics.setColor(1, 1, 1, 1)
@@ -4082,6 +4494,7 @@ end
 
 -- The hero whose turn it is, with their golems, weapon and effects
 function sim.drawHero()
+    if player.gone then return end
     Golems.draw()
     Warrior.drawAura()      -- Rage, under the sprite
     Priest.drawAuras()      -- the Priest's auras and Holy Blessing, under the sprite too
@@ -4155,7 +4568,8 @@ function sim.drawStrikes()
 end
 
 function sim.drawPartnerBar()
-    local partner = Heroes.get(2)
+    local partner = Heroes.get(sim.coop and 3 - sim.coop.localIndex or 2)
+    if partner.gone then return end
     local x, y, w = 12, screenHeight - 150, 175
     love.graphics.setFont(defaultFont)
     love.graphics.setColor(0, 0, 0, 0.65)
@@ -4181,7 +4595,8 @@ local function drawScreen()
         love.graphics.printf("GAME OVER", 0, screenHeight / 2 - 30, screenWidth, "center")
         love.graphics.setColor(1, 1, 1)
         love.graphics.printf("Reached round " .. round .. "  -  Kills: " .. score, 0, screenHeight / 2, screenWidth, "center")
-        love.graphics.printf("Press Enter for a new run, or Escape for the main menu", 0, screenHeight / 2 + 30, screenWidth, "center")
+        love.graphics.printf(sim.coop and "Press Enter for the lobby, or Escape to leave"
+            or "Press Enter for a new run, or Escape for the main menu", 0, screenHeight / 2 + 30, screenWidth, "center")
         return
     end
     if love.update == love.online then
@@ -4558,7 +4973,9 @@ local function drawScreen()
 
     -- Dialogue UI is drawn last so it sits on top of everything
     love.graphics.setColor(1, 1, 1, 1)
-    if love.update == love.upgrade and pickingReward then
+    if sim.coop then
+        if love.update == love.upgrade then sim.drawChoosing() end
+    elseif love.update == love.upgrade and pickingReward then
         rewardPicker.draw()
     else
         narrator:draw()
@@ -4584,11 +5001,15 @@ function love.draw()
         Music.set("hold")     -- pause and upgrade screens: silent, keeping the position
     end
  
-    drawScreen()
+    if sim.coop then
+        sim.asLocal(drawScreen)
+    else
+        drawScreen()
+    end
     love.graphics.setFont(defaultFont)
     Music.drawNotice()
     local line, wrong
-    if Replay.playing and not Replay.live then
+    if Replay.playing then
         line, wrong = Replay.status()
     elseif love.update ~= love.online then
         line, wrong = Online.status()
