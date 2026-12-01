@@ -34,7 +34,7 @@ Classes.byId = {
         usesMana = true,            -- the only class whose skills cost mana
         skillGroups = { "Wizard" },
         fillSkillChoices = true,    -- offer 2 skills from the one group
-        stats = { maxMana = 100, manaRegen = 5 },
+        stats = { maxMana = 100, manaRegen = 5, defense = 25 },     -- ranged classes start with 25 armor
         masteries = { "mana_siphon", "archmage", "soul_siphon", "blood_magic", "tranquility",
                       "mana_barrier", "backlash", "meteor", "cluster_bomb",
                       "tranquil_draw", "unstable_rift" },
@@ -57,6 +57,7 @@ Classes.byId = {
         sprite = "Cybernetic",
         skillGroups = { "Cybernetic" },
         fillSkillChoices = true,    -- offer 2 skills from the one group
+        stats = { defense = 25 },
         masteries = { "ricochet", "marksman", "smoke_bomb",
                       "gunsmith", "machine_gun", "siege_launcher", "turret_upgrade", "grenade_turret" },
         masteryParents = { machine_gun = "gunsmith", siege_launcher = "gunsmith",
@@ -94,7 +95,7 @@ Classes.byId = {
         masteries = { "multi_shot", "precision", "chain_arrow", "lucky_volley" },
         -- a list means any one of them opens the node; the first is the branch it is drawn on
         masteryParents = { lucky_volley = { "precision", "multi_shot", "chain_arrow" } },
-        stats = { speed = 215, critChance = 0.05 },
+        stats = { speed = 215, critChance = 0.05, defense = 25 },
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
         upgradeText = {
             fire_rate = { name = "Quick Draw", text = "Your bowstring sings." },
@@ -108,6 +109,7 @@ Classes.byId = {
         sprite = "Golemancer",
         skillGroups = { "Golemancer" },
         fillSkillChoices = true,
+        stats = { defense = 25 },
         -- each mastery also offers another golem (see skillEffects in main.lua)
         masteries = { "elementalist", "rock_solid", "volatile_golems", "empowered_cores" },
     },
@@ -136,7 +138,7 @@ Classes.byId = {
         sprite = "Priest",
         skillGroups = { "Priest" },
         fillSkillChoices = true,
-        stats = { maxHp = 160, regen = 2 },
+        stats = { maxHp = 160, regen = 2, defense = 25 },
         -- the three auras open the tree; the last two need any one of them
         masteries = { "divinity", "transcendence", "sanctity", "repentance", "pious" },
         masteryParents = { repentance = { "divinity", "transcendence", "sanctity" },

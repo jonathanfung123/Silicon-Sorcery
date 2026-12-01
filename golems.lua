@@ -179,7 +179,7 @@ function Golems.hurt(g, amount)
         return done()
     end
     if g.invuln > 0 or g.hp <= 0 then return done() end
-    local armor = (g.type.melee and C.MELEE_GOLEM_ARMOR or 0) + Golems.armorBonus()
+    local armor = (g.type.melee and C.MELEE_GOLEM_ARMOR or C.RANGED_GOLEM_ARMOR) + Golems.armorBonus()
     local reduced = Skills.find(player, "rock_solid") and C.ROCK_SOLID_REDUCTION or 0     -- reduced damage taken
     local divinity = math.min(0.95, Golems.aura.reduction(g))                            -- a Priest's aura
     g.hp = g.hp - amount * C.ARMOR_SCALE / (C.ARMOR_SCALE + armor) * (1 - divinity) * Stats.incMult(-reduced)
