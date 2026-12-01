@@ -218,129 +218,201 @@ def cable(c, pts, live=True):
 
 # ------------------------------------------------------------------ the Warden
 
-W, H = 240, 240
-CX, EYE_Y, GROUND = 120, 122, 214
+W, H = 300, 240
+CX, EYE_Y, GROUND = 150, 136, 214
+SLIME = ramp("2e4a3a", "4a6e54", "6e9474", "9cc09a", "c8e2bc", "f0fff0")
+
+def ell(cx, cy, rx, ry, a, k=1.0):
+    return (cx + math.cos(a)*rx*k, cy + math.sin(a)*ry*k)
 
 def warden(pose="idle"):
-    """One picture of the Warden. Poses: asleep (a thicket, the eye shut), idle, flare
-    (Spore Burst: the eye blazing), lash (the sweep: its great vine whipped across),
-    volley (Thorn Volley: vines drawn back to fling thorns), plunge (Root Eruption: the
-    arm vines driven into the ground)."""
+    """One picture of the Warden: a slug-like mound of tangled thorn vines with the machine
+    eye in the middle of it. Poses: asleep (sunk low, the eye shut), idle, flare (Spore
+    Burst), volley (Thorn Volley), lash (Vine Lash), plunge (Root Eruption)."""
     c = Canvas(W, H)
     asleep = pose == "asleep"
     w = lambda off, amp=1.0: wave(off, amp)
-    drop = 30 if asleep else 0                           # asleep, it sinks into a low thicket
-    ey = EYE_Y + drop
+    sink = 22 if asleep else 0
+    # the body: a long low mound, the head end to the right and taller, the tail tapering left
+    bx, by = CX - 4, GROUND - 74 + sink
+    rx, ry = 94, 54 - sink*0.5
+    heave = lambda a: w(a/(2*math.pi) + 0.1, 3)          # a slow swell rolling along it, like a slug's
+    rng = random.Random(1)
 
-    # vines behind: the crown of tendrils rising over it, in shade
-    crown = ((-40, -8, -78, -40, -70, -86, -260), (-30, -10, -20, -84, -46, -112, 300), (-12, -12, -40, -104, -6, -132, -280),
-             (6, -12, 34, -96, 10, -138, 290), (22, -10, 10, -88, 40, -118, -300), (36, -8, 74, -50, 64, -96, 270),
-             (-48, -2, -96, -10, -108, -44, 240), (48, -2, 94, -16, 104, -50, -250))
-    spread = {"flare": 1.3, "volley": 0.75, "plunge": 1.08}.get(pose, 1.0)
-    for k, (bx, by, mx, my, tx, ty, curl) in enumerate(crown):
-        if asleep and k in (1, 3, 4): continue
-        sway = w(0.17*k + 0.1, 4)
-        lift = 0.45 if asleep else 1.0
-        back = -18 if pose == "volley" else 0             # flicked back over itself, to fling
-        vine(c, ((CX + bx*0.6, ey + by), (CX + bx*0.9 + sway*0.3, ey + my*0.5*lift),
-                 (CX + mx*spread + sway, ey + my*lift + back), (CX + tx*spread + sway*1.4, ey + ty*lift + back*1.4 + w(0.17*k + 0.35, 2))),
-             5.5, 1.2, VINED, thorns=0.8, seed=10 + k, curl=curl*(1.3 if asleep else 1))
+    # the slime trail behind it and the wet foot it glides on
+    d = ImageDraw.Draw(c.im)
+    d.ellipse((CX - 150, GROUND - 4, CX + 20, GROUND + 9), fill=SLIME[3][:3] + (110,))
+    d.ellipse((CX - 140, GROUND - 1, CX - 30, GROUND + 5), fill=SLIME[5][:3] + (90,))
+    c.blob([(CX - 132, GROUND + 2), (CX - 70, GROUND - 14), (CX, GROUND - 20), (CX + 80, GROUND - 16),
+            (CX + 108, GROUND - 4), (CX + 70, GROUND + 6), (CX - 40, GROUND + 7)], SLIME, lit=2, dark=3)
 
-    # the arms: two great vines, ending in heads of hooked thorns
+    # roots: many, rising out of the ground into the underside
+    for k in range(15):
+        gx = CX - 128 + k*18 + rng.randint(-5, 5)
+        top = (bx + (gx - bx)*0.6 + rng.randint(-8, 8), by + ry*0.5)
+        vine(c, ((gx + (gx - bx)*0.15, GROUND + 5), (gx + rng.randint(-6, 6), GROUND - 10),
+                 (top[0] + rng.randint(-8, 8), top[1] + 22), top), 4 + rng.random()*3, 3,
+             BARK if k % 3 == 0 else VINED, thorns=0.4, seed=100 + k)
+
+    # the tail: a few thick vines drawn out low behind, tapering to the ground
+    for k in range(4):
+        vine(c, ((bx - 40, by + 8 - k*8), (bx - 80, by + 10 - k*6 + w(0.1*k, 2)), (bx - 110, by + 30 - k*4),
+                 (CX - 140 + k*6, GROUND - 6 - k*3)), 9 - k, 2, VINED, thorns=0.6, seed=110 + k)
+
+    # behind: a dark tangle backing the whole mound, so no gaps show through
+    m = c.mask(lambda dd: dd.ellipse((bx - rx, by - ry, bx + rx, by + ry), fill=255))
+    c.shade(m, VINED, lit=2, dark=6)
+    def tangle(count, seed, skin, depth, width):
+        r = random.Random(seed)
+        for k in range(count):
+            a = r.uniform(0, 2*math.pi)
+            span = r.uniform(1.6, 2.8)
+            p0, p3 = ell(bx, by, rx, ry, a, r.uniform(0.75, 1.02)), ell(bx, by, rx, ry, a + span, r.uniform(0.75, 1.02))
+            # pulled toward the rim by `depth`, so they wrap round the mound like string round a ball
+            p1 = ell(bx, by, rx, ry, a + span/3, depth + r.uniform(-0.1, 0.1))
+            p2 = ell(bx, by, rx, ry, a + 2*span/3, depth + r.uniform(-0.1, 0.1))
+            p1 = (p1[0], p1[1] + heave(a + span/3)); p2 = (p2[0], p2[1] + heave(a + 2*span/3))
+            vine(c, (p0, p1, p2, p3), width + r.random()*2, width*0.6, skin, thorns=0.7, seed=seed*100 + k)
+    tangle(26, 2, VINED, 0.95, 5)
+    tangle(20, 3, VINE, 0.75, 5.5)
+
+    # loose ends sticking out here and there, uneven, curling; and loops of vine that
+    # leave the mound and wind back into it
+    ends = random.Random(7)
+    for k in range(11):
+        a = ends.uniform(math.pi*1.0, math.pi*2.05)
+        base = ell(bx, by, rx, ry, a, 0.85)
+        out = ends.choice((12, 18, 26, 36, 46))
+        sway = w(0.13*k, 4)
+        tip = ell(bx, by, rx + out, ry + out*1.1, a + ends.uniform(-0.25, 0.25), 1.0)
+        vine(c, (base, ell(bx, by, rx + out*0.4, ry + out*0.5, a + ends.uniform(-0.3, 0.3), 1.0),
+                 (tip[0] + sway, tip[1] - 4 + w(0.13*k + 0.3, 2)), (tip[0] + sway*1.4, tip[1] - out*0.3*(0.4 if asleep else 1))),
+             ends.uniform(3, 5.5), 1.2, VINE if k % 2 else VINED, thorns=0.8, seed=200 + k,
+             curl=ends.choice((-300, -200, 200, 300)))
+    for k in range(7):
+        a = ends.uniform(math.pi*0.9, math.pi*2.1)
+        span = ends.uniform(0.25, 0.55)
+        out = ends.uniform(14, 30)
+        p0, p3 = ell(bx, by, rx, ry, a, 0.9), ell(bx, by, rx, ry, a + span, 0.9)
+        p1 = ell(bx, by, rx + out*1.6, ry + out*1.6, a - 0.1, 1.0)
+        p2 = ell(bx, by, rx + out*1.6, ry + out*1.6, a + span + 0.1, 1.0)
+        p1, p2 = (p1[0], p1[1] + w(0.2*k, 2)), (p2[0], p2[1] + w(0.2*k + 0.2, 2))
+        vine(c, (p0, p1, p2, p3), ends.uniform(3.5, 5), 3, VINE if k % 2 else VINED, thorns=0.8, seed=250 + k)
+
+    # the arms: two long whips, from the sides
     arms = {
-        "idle":   ((-70, -10, -96, 30, -84, 62), (70, -10, 96, 30, 84, 62)),
-        "asleep": ((-60, 14, -86, 40, -96, 60), (60, 14, 86, 40, 96, 60)),
-        "flare":  ((-80, -30, -112, -20, -118, 14), (80, -30, 112, -20, 118, 14)),
-        "lash":   ((-70, -10, -96, 30, -84, 62), (40, -46, -40, -40, -104, -6)),
-        "volley": ((-66, -40, -96, -84, -62, -104), (66, -40, 96, -84, 62, -104)),
-        "plunge": ((-70, 10, -88, 70, -76, 92), (70, 10, 88, 70, 76, 92)),
+        "idle":   ((-60, 40, -110, 20, -128, 56), (70, 30, 120, 10, 136, 50)),
+        "asleep": ((-60, 50, -100, 56, -120, 66), (60, 50, 100, 56, 124, 66)),
+        "flare":  ((-80, -10, -126, -20, -138, 10), (80, -10, 126, -20, 140, 8)),
+        "volley": ((-50, -40, -80, -84, -54, -100), (60, -40, 92, -84, 66, -100)),
+        "lash":   ((-60, 40, -110, 20, -128, 56), (40, -60, -40, -70, -120, -20)),
+        "plunge": ((-70, 20, -100, 60, -96, 76), (76, 20, 106, 60, 104, 76)),
     }[pose]
-    heads = []
+    tips = []
     for s, (a1x, a1y, a2x, a2y, tx, ty) in zip((-1, 1), arms):
         sway = w(0.3 + 0.21*s, 3)
-        pts = ((CX + s*20, ey + 4), (CX + a1x, ey + a1y + sway*0.5), (CX + a2x + sway, ey + a2y),
-               (CX + tx + sway*1.3, ey + ty + w(0.45 + 0.2*s, 2)))
-        vine(c, pts, 11, 2, VINE, thorns=1.0, seed=20 + s, curl=(0 if pose in ("lash", "plunge") and (s == 1 or pose == "plunge") else -s*220))
-        heads.append(pts)
-    if pose == "lash":                                    # the whip's trail: where its tip swept from the right
+        pts = ((bx + s*50, by), (bx + a1x, by + a1y*0.5 + sway*0.5), (bx + a2x + sway, by + a2y*0.6),
+               (bx + tx + sway*1.3, by + ty*0.6 + w(0.45 + 0.2*s, 2)))
+        vine(c, pts, 10, 2, VINE, thorns=1.0, seed=20 + s,
+             curl=0 if pose in ("plunge",) or (pose == "lash" and s == 1) else -s*220)
+        tips.append(pts)
+    if pose == "lash":                                    # where the whip's tip swept from
         trail = Image.new("RGBA", c.im.size)
-        d = ImageDraw.Draw(trail)
-        tip = heads[1][3]
-        start = (CX + 110, ey + 40)
-        mid1, mid2 = (CX + 130, ey - 50), (CX + 20, ey - 90)
-        path = [bez(start, mid1, mid2, tip, i/30) for i in range(31)]
+        dd = ImageDraw.Draw(trail)
+        path = [bez((bx + 150, by + 30), (bx + 160, by - 70), (bx + 20, by - 110), tips[1][3], i/30) for i in range(31)]
         for i in range(1, 31):
             t = i/30
-            for off, col, wd in ((0, LEAF[4], 5), (0, LEAF[5], 2)):
-                d.line([path[i-1], path[i]], fill=col[:3] + (int(220*t),), width=max(1, int(wd*t)))
+            dd.line([path[i-1], path[i]], fill=LEAF[4][:3] + (int(230*t),), width=max(1, int(6*t)))
+            dd.line([path[i-1], path[i]], fill=LEAF[5][:3] + (int(230*t),), width=max(1, int(2*t)))
         c.im.alpha_composite(trail)
 
-    # the roots it stands on, spreading into the floor
-    for k, (dx, far) in enumerate(((-1, 70), (-1, 44), (1, 46), (1, 72), (-1, 22), (1, 20))):
-        vine(c, ((CX + dx*10, ey + 30), (CX + dx*far*0.4, GROUND - 6 + drop*0.2), (CX + dx*far*0.8, GROUND - 2),
-                 (CX + dx*far, GROUND + 2 + k % 2*2)), 8, 2, VINED if k % 2 else BARK, thorns=0.4, seed=30 + k)
+    # the head's two feelers, a slug's, each tipped with a red sensor
+    for s, (dx, lean) in ((0, (40, 10)), (1, (60, 22))):
+        base = (bx + dx, by - ry*0.75)
+        sway = w(0.2 + 0.3*s, 4)
+        up = 20 if asleep else 58
+        tip = (base[0] + lean + sway, base[1] - up + w(0.4 + 0.3*s, 2))
+        vine(c, (base, (base[0] + 4, base[1] - up*0.5), (tip[0] - 6, tip[1] + 12), tip), 6, 3.5, VINE, thorns=0.3, seed=300 + s)
+        if not asleep:                                    # a knob at the tip, with its red light
+            c.oval(tip[0], tip[1] - 2, 5, 5, VINE, lit=2, dark=2)
+            bud(c, tip[0], tip[1] - 3, 1.0)
 
-    # the body: thick vines wound up round the eye from below, meeting over it
-    body = ((-1, 0), (1, 0), (-1, 1), (1, 1), (-1, 2), (1, 2))
-    for k, (s, ring) in enumerate(body):
-        r = 30 + ring*7
-        breathe = w(0.12*k, 1.2)
-        start = (CX + s*(10 + ring*4), ey + 36)
-        vine(c, (start, (CX + s*(r + 14), ey + 18 + breathe), (CX + s*(r + 8), ey - r + 4 + breathe),
-                 (CX - s*(6 + ring*6), ey - r - 4 - ring*3)),
-             10 - ring*1.5, 4, VINE if ring < 2 else VINED, thorns=0.7, seed=40 + k)
-    # a mound of tangle under the eye
-    c.blob([(CX - 40, ey + 34), (CX - 20, ey + 20), (CX, ey + 22), (CX + 22, ey + 19), (CX + 42, ey + 33),
-            (CX + 30, ey + 48), (CX, ey + 50), (CX - 30, ey + 48)], VINE, lit=3, dark=5)
-
-    # the machine: cables run out of the eye into the vines
-    cable(c, ((CX - 14, ey + 18), (CX - 44, ey + 24), (CX - 40, ey + 52), (CX - 58, ey + 66)), live=not asleep)
-    cable(c, ((CX + 16, ey + 16), (CX + 48, ey + 20), (CX + 44, ey + 50), (CX + 62, ey + 64)), live=not asleep)
-
+    # the eye in the middle, wreathed in vines from every side
+    ey = by - 8
+    ex = bx + 6
     opened = {"asleep": 0.0, "flare": 1.0, "volley": 0.75, "plunge": 0.55}.get(pose, 0.82)
-    if pose in ("idle", "lash") and PHASE is not None:   # it narrows, now and then
+    if pose in ("idle", "lash") and PHASE is not None:
         opened = 0.82 + 0.12*math.sin(2*math.pi*PHASE*2)
     look = (wave(0.0, 1.0), wave(0.3, 0.5)) if pose == "idle" else {"lash": (0.7, 0.2), "volley": (0, -0.4),
                                                                      "plunge": (0, 0.6)}.get(pose, (0, 0))
-    flare = 1.0 if pose == "flare" else 0.15 + 0.1*wave(0, 1)
-    eye(c, CX, ey, 26, opened, look, flare)
+    c.oval(ex, ey + 2, 40, 36, VINED, lit=2, dark=4)       # the socket in the tangle
+    eye(c, ex, ey, 27, opened, look, 1.0 if pose == "flare" else 0.15 + 0.1*wave(0, 1))
+    wr = random.Random(9)
+    for k in range(12):                                   # the wreath: vines curled round the housing on all sides
+        a = k*2*math.pi/12 + wr.uniform(-0.2, 0.2)
+        span = wr.uniform(0.9, 1.5)
+        r0, r1 = wr.uniform(33, 38), wr.uniform(33, 38)
+        mid = 39 + wr.uniform(0, 8)
+        p0 = (ex + math.cos(a)*r0, ey + math.sin(a)*r0*0.95)
+        p3 = (ex + math.cos(a + span)*r1, ey + math.sin(a + span)*r1*0.95)
+        p1 = (ex + math.cos(a + span*0.33)*mid, ey + math.sin(a + span*0.33)*mid*0.95)
+        p2 = (ex + math.cos(a + span*0.66)*mid, ey + math.sin(a + span*0.66)*mid*0.95)
+        vine(c, (p0, p1, p2, p3), 5.5, 3.5, VINE, thorns=0.6, seed=400 + k)
+    for k, (a0, a1) in enumerate(((2.6, 0.5), (4.0, 5.4)) if asleep else ()):
+        # asleep, a couple have grown right across the shut eye; awake, the glass is clear
+        p0, p3 = (ex + math.cos(a0)*38, ey + math.sin(a0)*34), (ex + math.cos(a1)*38, ey + math.sin(a1)*34)
+        mid = ((p0[0] + p3[0])/2, (p0[1] + p3[1])/2)
+        pull = 0.35
+        p1 = (mid[0]*(1 - pull) + p0[0]*pull, mid[1]*(1 - pull) + p0[1]*pull + 4)
+        p2 = (mid[0]*(1 - pull) + p3[0]*pull, mid[1]*(1 - pull) + p3[1]*pull + 4)
+        vine(c, (p0, p1, p2, p3), 5, 3.5, VINE, thorns=0.6, seed=450 + k)
+    cable(c, ((ex - 20, ey + 18), (ex - 46, ey + 36), (ex - 64, ey + 30), (ex - 84, ey + 44)), live=not asleep)
+    cable(c, ((ex + 22, ey + 16), (ex + 48, ey + 34), (ex + 70, ey + 26), (ex + 86, ey + 40)), live=not asleep)
 
-    # vines in front, half over the housing, holding it in
-    vine(c, ((CX - 36, ey + 30), (CX - 30, ey + 8), (CX - 22, ey + 22), (CX - 10, ey + 36)), 6, 3, VINE, thorns=0.8, seed=50)
-    vine(c, ((CX + 38, ey - 4), (CX + 34, ey + 18), (CX + 18, ey + 20), (CX + 6, ey + 38)), 6, 3, VINE, thorns=0.8, seed=51)
-    vine(c, ((CX - 30, ey - 28), (CX - 10, ey - 40), (CX + 12, ey - 36), (CX + 30, ey - 24)), 5, 3, VINE, thorns=0.7, seed=52)
-    if asleep:                                            # grown over while it slept
-        vine(c, ((CX - 34, ey - 6), (CX - 12, ey + 10), (CX + 10, ey - 12), (CX + 34, ey + 4)), 5, 3, VINE, thorns=0.7, seed=53)
+    # the vines are wet: glints all over, and drips off the underside
+    gl = random.Random(5)
+    for k in range(40):
+        a, r = gl.uniform(0, 2*math.pi), gl.uniform(0.2, 1.0)
+        x, y = ell(bx, by, rx, ry, a, r)
+        if math.hypot(x - ex, y - ey) > 42 and (k + int((PHASE or 0)*FRAMES)) % 3:
+            c.dot(int(x), int(y), SLIME[5], 1 + (k % 5 == 0))
+    for k in range(5):
+        x = bx - 60 + k*30 + gl.randint(-6, 6)
+        y = by + ry*0.8 + (int((PHASE or 0)*12 + k*5) % 12 if PHASE is not None else 4)
+        c.oval(x, y, 1.5, 2.5, SLIME, lit=1, dark=1)
 
-    if pose == "volley":                                  # thorns flung out over the top, toward the foe
-        rng = random.Random(61)
-        for k in range(11):
-            x, y = CX + rng.uniform(-90, 90), ey - 60 - rng.uniform(0, 60)
-            a = math.atan2(ey - y, CX - x) + math.pi + rng.uniform(-0.3, 0.3)
-            dx, dy = math.cos(a), math.sin(a)
-            c.line([(x - dx*10, y - dy*10), (x, y)], LEAF[4] + (0,) if False else LEAF[5])
-            c.poly([(x - dy*2, y + dx*2), (x + dx*7, y + dy*7), (x + dy*2, y - dx*2)], THORN, lit=1, dark=1)
-
-    # a few leaves still on it, and red sensor buds where the machine has grown in
-    for k, (x, y, a) in enumerate(((-56, -26, 200), (60, -18, -20), (-30, 40, 160), (44, 36, 20), (-8, -62, 250))):
-        if not (asleep and y < -30): leaf(c, CX + x, ey + y + w(0.2*k, 1), a + w(0.13*k, 8))
+    # leaves still on it, and red sensor buds where the machine has grown in
+    for k in range(9):
+        a = gl.uniform(math.pi, 2*math.pi)
+        x, y = ell(bx, by, rx, ry, a, gl.uniform(0.6, 0.95))
+        if not asleep or k % 2: leaf(c, x, y + w(0.2*k, 1), math.degrees(a) + w(0.13*k, 8))
     if not asleep:
-        for k, (x, y) in enumerate(((-48, -40), (50, -46), (-62, 12), (66, 6), (-18, -70), (28, -60))):
-            bud(c, CX + x, ey + y, 0.6 + 0.4*(0.5 + 0.5*wave(0.37*k, 1)))
+        for k in range(8):
+            a = gl.uniform(0, 2*math.pi)
+            x, y = ell(bx, by, rx, ry, a, gl.uniform(0.55, 0.9))
+            if math.hypot(x - ex, y - ey) > 40: bud(c, x, y, 0.6 + 0.4*(0.5 + 0.5*wave(0.37*k, 1)))
+
     if pose == "flare":                                   # the burst: rusty spores thrown out
-        rng = random.Random(70)
-        for k in range(26):
-            a = k*2*math.pi/26 + rng.uniform(-0.1, 0.1)
-            r = rng.uniform(40, 86)
-            x, y = CX + math.cos(a)*r, ey + math.sin(a)*r*0.85
-            c.oval(x, y, 2, 2, RUST, lit=1, dark=1)
-    if pose == "plunge":                                  # the ground cracking where they went in
-        d = ImageDraw.Draw(c.im)
-        for s, pts in zip((-1, 1), heads):
+        r = random.Random(70)
+        for k in range(30):
+            a = k*2*math.pi/30 + r.uniform(-0.1, 0.1)
+            dist = r.uniform(46, 110)
+            c.oval(ex + math.cos(a)*dist, ey + math.sin(a)*dist*0.8, 2, 2, RUST, lit=1, dark=1)
+    if pose == "volley":                                  # thorns flung out over the top
+        r = random.Random(61)
+        for k in range(12):
+            x, y = bx + r.uniform(-110, 110), by - 70 - r.uniform(0, 50)
+            a = math.atan2(y - by, x - bx) + r.uniform(-0.3, 0.3)
+            dx, dy = math.cos(a), math.sin(a)
+            c.line([(x - dx*10, y - dy*10), (x, y)], LEAF[5])
+            c.poly([(x - dy*2, y + dx*2), (x + dx*7, y + dy*7), (x + dy*2, y - dx*2)], THORN, lit=1, dark=1)
+    if pose == "plunge":                                  # the ground cracking where the whips went in
+        dd = ImageDraw.Draw(c.im)
+        for pts in tips:
             x, y = pts[3]
             for k in range(5):
                 a = math.pi + k*math.pi/4
-                d.line([(x, y + 4), (x + math.cos(a)*18, y + 4 + math.sin(a)*-5)], fill=C("4a3a26"), width=2)
+                dd.line([(x, y + 4), (x + math.cos(a)*18, y + 4 - math.sin(a)*5)], fill=C("4a3a26"), width=2)
     return c.im
 
 # ------------------------------------------------------------------ sheet and loop

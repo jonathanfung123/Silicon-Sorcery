@@ -85,9 +85,11 @@ three bolts it reloads for 1.5 s, every time. A copy never changes its count.
 
 **The Warden's look:** the canopy bearer (see STORY.md).
 
-**A redesign in progress** (art only; the game still draws the tree): a knot of thorn
-vines with a great red machine eye in the middle of it, the eye's iris of steel blades
-shut while it sleeps as one more thicket. See `design/act1/warden_vines.png` and the idle
+**A redesign in progress** (art only; the game still draws the tree): a low, slug-like
+mound of tangled thorn vines, wound every which way, standing on a skirt of roots and
+gliding on a wet foot that leaves a slime trail, with two feelers tipped with red sensors
+and a great red machine eye in the middle, wreathed in vines; its iris of steel blades
+shuts while it sleeps as one more thicket. See `design/act1/warden_vines.png` and the idle
 loop `anim_warden_vines.gif`, drawn by `design/act1/warden_vines.py` (Python with Pillow).
 
 ## The Heartwood Grove (round 6)
