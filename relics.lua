@@ -4,7 +4,10 @@
 -- When nothing is left, Ancient Scrap is given, which does nothing and can be had again.
 --
 -- A relic with a `tag` only drops for a character that uses that tag right now: their basic
--- attack or a skill they have learned (and can use with their weapon). Mana relics only drop
+-- attack or a skill they have learned (and can use with their weapon). A power relic
+-- (`power`) also needs something they use to scale with that power: the Golemancer's
+-- golems deal physical damage but scale with her magic power, so she finds no physical
+-- power relics (though physical damage relics still help her golems). Mana relics only drop
 -- for a class that uses mana, and cooldown relics never do. Relics without one,
 -- like max HP, move speed, armor, regen, attack speed, crit chance and damage reduction, can drop for anyone,
 -- except that attack speed relics never drop for a class with a fixed attack speed (the Dwarf).
@@ -89,8 +92,8 @@ Relics.pool = {
         { id = "mana_pearl", name = "Mana Pearl",     effect = "+15 max mana",          mana = true, apply = maxMana(15) },
         { id = "dripping_rune", name = "Dripping Rune",  effect = "+1 mana regen per second", mana = true, apply = manaRegen(1) },
         { id = "lucky_coin", name = "Lucky Coin",     effect = "+5% critical strike chance", apply = crit(0.05) },
-        { id = "iron_filings", name = "Iron Filings",  effect = "+5 physical power",     tag = "physical", apply = power("attack", 5) },
-        { id = "glowing_pebble", name = "Glowing Pebble", effect = "+5 magic power",    tag = "magic", apply = power("magic", 5) },
+        { id = "iron_filings", name = "Iron Filings",  effect = "+4 physical power",     tag = "physical", power = "physical", apply = power("attack", 4) },
+        { id = "glowing_pebble", name = "Glowing Pebble", effect = "+4 magic power",    tag = "magic", power = "magic", apply = power("magic", 4) },
     },
     rare = {
         { id = "runed_crystal", name = "Runed Crystal",  effect = "+10% increased magic damage",      tag = "magic", apply = damage("magic", 0.10) },
@@ -108,8 +111,8 @@ Relics.pool = {
         { id = "azure_chalice", name = "Azure Chalice",  effect = "+30 max mana",          mana = true, apply = maxMana(30) },
         { id = "wellspring_stone", name = "Wellspring Stone", effect = "+2 mana regen per second", mana = true, apply = manaRegen(2) },
         { id = "weighted_dice", name = "Weighted Dice",  effect = "+10% critical strike chance", apply = crit(0.10) },
-        { id = "forged_ingot", name = "Forged Ingot",  effect = "+10 physical power",    tag = "physical", apply = power("attack", 10) },
-        { id = "spellbound_tome", name = "Spellbound Tome", effect = "+10 magic power",  tag = "magic", apply = power("magic", 10) },
+        { id = "forged_ingot", name = "Forged Ingot",  effect = "+7 physical power",     tag = "physical", power = "physical", apply = power("attack", 7) },
+        { id = "spellbound_tome", name = "Spellbound Tome", effect = "+7 magic power",   tag = "magic", power = "magic", apply = power("magic", 7) },
     },
     epic = {
         { id = "sorcerous_reactor", name = "Sorcerous Reactor", effect = "+15% increased magic damage", tag = "magic", apply = damage("magic", 0.15) },
@@ -127,8 +130,8 @@ Relics.pool = {
         { id = "astral_reservoir", name = "Astral Reservoir", effect = "+45 max mana",      mana = true, apply = maxMana(45) },
         { id = "eternal_spring", name = "Eternal Spring", effect = "+3 mana regen per second", mana = true, apply = manaRegen(3) },
         { id = "fate_needle", name = "Fate Needle",    effect = "+15% critical strike chance", apply = crit(0.15) },
-        { id = "titan_sinew", name = "Titan Sinew",    effect = "+15 physical power",    tag = "physical", apply = power("attack", 15) },
-        { id = "archon_prism", name = "Archon Prism",  effect = "+15 magic power",       tag = "magic", apply = power("magic", 15) },
+        { id = "titan_sinew", name = "Titan Sinew",    effect = "+10 physical power",    tag = "physical", power = "physical", apply = power("attack", 10) },
+        { id = "archon_prism", name = "Archon Prism",  effect = "+10 magic power",       tag = "magic", power = "magic", apply = power("magic", 10) },
     },
     legendary = {
         { id = "splitter_prism", name = "Splitter Prism", effect = "+1 projectile to all projectile skills", tag = "projectile",
@@ -174,6 +177,24 @@ function Relics.usedTags(player)
     return used
 end
 
+-- What each attack's damage is looked up under in C.DAMAGE, where it isn't its own id
+local DAMAGE_KEY = { hammer = "hammer_sweep", stone_golem = "golem_melee", fire_golem = "golem_melee",
+                     gold_golem = "golem_melee", water_golem = "golem_ranged", wind_golem = "golem_ranged" }
+
+-- Whether the basic attack or a skill the player can use scales with this power
+-- ("physical" or "magic")
+function Relics.usesPower(player, stat)
+    local function scales(key)
+        local spec = C.DAMAGE[DAMAGE_KEY[key] or key]
+        return spec ~= nil and (spec[stat] or 0) > 0
+    end
+    if scales(player.weapon) then return true end
+    for _, s in ipairs(player.skills) do
+        if Skills.weaponOk(player, s.id) and scales(s.id) then return true end
+    end
+    return false
+end
+
 local function availableRelics(player, rarityId)
     local available = {}
     local used = Relics.usedTags(player)
@@ -184,6 +205,7 @@ local function availableRelics(player, rarityId)
             and (not relic.mana or (Skills.usesMana(player) and not Skills.bloodMagic(player)))
             and not (relic.tag == "cooldown" and Skills.usesMana(player))
             and not (relic.attackSpeed and player.class.fixedAttackSpeed)
+            and (not relic.power or Relics.usesPower(player, relic.power))
         if not player.ownedRelics[relic.id] and fits then
             table.insert(available, relic)
         end

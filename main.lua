@@ -1230,15 +1230,15 @@ local upgradePool = {
       label = function(v) return "Warding - +" .. fmt(v) .. " armor" end,
       text = "A faint barrier shimmers around you.",
       apply = function(v) player.defense = roundTo(player.defense + v, 1) end },
-    { id = "attack_power", roll = { 7, 10 }, decimals = 0, needs = { "physical" },
+    { id = "attack_power", roll = { 4, 6 }, decimals = 0, needs = { "physical" },
       label = function(v) return "Hardened Rounds - +" .. fmt(v) .. " physical power" end,
       text = "Your ammunition hits like a hammer.",
       apply = function(v) addPower("attack", v) end },    
-    { id = "magic_power", roll = { 7, 10 }, decimals = 0, needs = { "magic" },
+    { id = "magic_power", roll = { 4, 6 }, decimals = 0, needs = { "magic" },
       label = function(v) return "Arcane Might - +" .. fmt(v) .. " magic power" end,
       text = "Raw magic surges through you.",
       apply = function(v) addPower("magic", v) end },    
-    { id = "all_power", roll = { 5, 8 }, decimals = 0, needs = { "physical", "magic" },
+    { id = "all_power", roll = { 3, 5 }, decimals = 0, needs = { "physical", "magic" },
       label = function(v) return "Balanced Might - +" .. fmt(v) .. " physical and magic power" end,
       text = "Steel and sorcery rise together.",
       apply = function(v)
@@ -1558,7 +1558,7 @@ local function pickTreeMasteries()
     return choices
 end
 
--- Up to `n` active skills the player hasn't learned, offered when the mastery tree is passed over
+-- Up to `n` active skills the player hasn't learned, for the shop's skill ware
 -- Whether there is still an active skill to learn
 function sim.activeLeft()
     for _, def in ipairs(unlearnedSkills()) do
@@ -1933,15 +1933,14 @@ local function nextReward()
         local reward = table.remove(pendingRewards, 1)
  
         if reward == "realloc" then
-            -- shop: first the mastery to give up...
+            -- shop: first the mastery to give up, picked on the tree: any taken one that no
+            -- other taken mastery hangs from...
             local choices = {}
             for _, id in ipairs(removableMasteries()) do
                 local def = Skills.byId[id]
-                local card = RewardPick.skill(def)
-                card.tag = "Give up"
                 table.insert(choices, {
                     id = "drop_" .. id, label = "Give up " .. def.name .. ": " .. def.desc,
-                    text = "You let " .. def.name .. " go.", card = card,
+                    text = "You let " .. def.name .. " go.", card = { giveUp = id },
                     apply = function()
                         unlearnMastery(id)
                         reallocRemoved = id
@@ -1955,14 +1954,15 @@ local function nextReward()
                 table.insert(choices, {
                     id = "cancel_realloc", label = "Cancel: keep your masteries",
                     text = "You keep your masteries as they are.",
-                    card = { title = "Cancel", detail = "Keep your masteries and get your scrap back.",
-                             icon = "shield", tag = "Refund" },
+                    card = { alternative = "Keep my masteries",
+                             text = "Keep your masteries as they are and get your scrap back." },
                     apply = function()
                         player.gold = player.gold + C.SHOP_REALLOCATE_PRICE
                         shopOffer.reallocSold = false
                     end,
                 })
-                startUpgrade(choices, "Choose a mastery to give up.")
+                if not sim.coop then MasteryTree.prepare(player.class, hasSkill) end
+                startUpgrade(choices, "Choose a mastery to give up.", MasteryTree)
                 return
             end
         elseif reward == "realloc_pick" then
@@ -1985,26 +1985,11 @@ local function nextReward()
                 return
             end
         elseif reward == "mastery" then
-            -- the mastery tree, with a way out to a new active skill instead
+            -- the mastery tree: a mastery must be taken
             local choices = pickTreeMasteries()
-            local canLearnActive = #pickBossActives(1) > 0
             if #choices > 0 then
-                if canLearnActive then
-                    table.insert(choices, {
-                        id = "boss_active", label = "Learn an active skill instead",
-                        text = "You set your training aside for now.",
-                        card = { alternative = "Learn an active skill instead" },
-                        apply = function()
-                            quietNextMenu = true    -- second step of the same reward
-                            table.insert(pendingRewards, 1, "boss_active")
-                        end,
-                    })
-                end
                 if not sim.coop then MasteryTree.prepare(player.class, hasSkill) end
                 startUpgrade(choices, "Your training bears fruit. Choose a mastery.", MasteryTree)
-                return
-            elseif canLearnActive then
-                startUpgrade(pickBossActives(C.BOSS_ACTIVE_CHOICES), "Choose a new active skill.")
                 return
             end
         elseif reward == "boss_active" then

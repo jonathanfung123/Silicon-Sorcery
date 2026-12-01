@@ -4,8 +4,9 @@
 -- (classes.lua lists each class's masteries and their parents).
 --
 -- Like RewardPick it only says which choice was picked; what the choice does stays with
--- the menu script in main.lua. A choice's card is { mastery = id } for a node, or
--- { alternative = label } for the button that passes over the tree.
+-- the menu script in main.lua. A choice's card is { mastery = id } for a node to take,
+-- { giveUp = id } for a taken node that can be given up (the shop's Reallocate), or
+-- { alternative = label, text = description } for the button beside the tree.
 
 local Skills = require 'skills'
 local RewardPick = require 'rewardpick'
@@ -43,7 +44,7 @@ local selectable = {}           -- open nodes, then the button: what A / D cycle
 local crowded                   -- a tree with many branches (see placeAll)
 local selected = 1
 local hover                     -- the node under the mouse, open or not
-local altChoice, altLabel       -- the "learn an active skill instead" button, if offered
+local altChoice, altLabel, altText    -- the button beside the tree, if offered
 local openedAt = 0
 local headingFont, titleFont, textFont, smallFont, tinyFont
 
@@ -205,19 +206,21 @@ end
 function MasteryTree.open(cards, title)
     fonts()
     choices, heading = cards, title
-    altChoice, altLabel = nil, nil
-    for _, n in ipairs(nodes) do n.choice = nil end
+    altChoice, altLabel, altText = nil, nil, nil
+    for _, n in ipairs(nodes) do n.choice, n.giveUp = nil, nil end
     for i, card in ipairs(cards) do
         if card.mastery and byId[card.mastery] then
             byId[card.mastery].choice = i
+        elseif card.giveUp and byId[card.giveUp] then
+            byId[card.giveUp].giveUp = i
         elseif card.alternative then
-            altChoice, altLabel = i, card.alternative
+            altChoice, altLabel, altText = i, card.alternative, card.text
         end
     end
 
     selectable = {}
     for _, n in ipairs(nodes) do
-        if n.choice then table.insert(selectable, n) end
+        if n.choice or n.giveUp then table.insert(selectable, n) end
     end
     if altChoice then table.insert(selectable, "button") end
     selected = 1
@@ -226,6 +229,7 @@ function MasteryTree.open(cards, title)
 end
 
 local function state(n)
+    if n.giveUp then return "drop" end         -- taken, and can be given up right now
     if n.taken then return "taken" end
     return n.choice and "open" or "locked"
 end
@@ -237,7 +241,7 @@ end
 -- The choice number of a selectable entry
 local function choiceOf(entry)
     if entry == "button" then return altChoice end
-    return entry and entry.choice
+    return entry and (entry.choice or entry.giveUp)
 end
 
 local function nodeAt(x, y)
@@ -282,9 +286,9 @@ end
 function MasteryTree.mousepressed(x, y, button)
     if button ~= 1 or not ready() then return end
     local n = nodeAt(x, y)
-    if n and n.choice then
+    if n and (n.choice or n.giveUp) then
         selected = indexOf(n)
-        return n.choice
+        return n.choice or n.giveUp
     end
     if onButton(x, y) then return altChoice end
 end
@@ -342,6 +346,7 @@ local function drawEdge(n, from, time)
     local x1, y1 = nodePosition(from)
     local x2, y2 = nodePosition(n)
     local s = state(n)
+    if s == "drop" then s = "taken" end
     if from ~= root and not from.taken then s = "locked" end
 
     love.graphics.setColor(0, 0, 0, 0.6)                -- a groove under every path
@@ -457,11 +462,11 @@ local function drawNode(n, time)
     local x, y = nodePosition(n)
     local s = state(n)
     local focused = n == hover or (hover == nil and selectable[selected] == n)
-    local ring = s == "taken" and GOLD or s == "open" and OPEN or DIM
+    local ring = s == "drop" and RIVAL or s == "taken" and GOLD or s == "open" and OPEN or DIM
     local size = nodeSize()
     local r = NODE_RADIUS * size + (focused and s == "open" and 2 or 0)
 
-    if s ~= "locked" then                               -- glow: steady when taken, pulsing when open
+    if s ~= "locked" then                               -- glow: steady when taken, pulsing when it can be picked
         local strength = s == "taken" and 0.16 or (0.1 + 0.12 * (0.5 + 0.5 * math.sin(time * 4)))
         for k = 1, 3 do
             setColor(ring, strength / k)
@@ -471,7 +476,7 @@ local function drawNode(n, time)
 
     love.graphics.setColor(0.08, 0.08, 0.12, 1)
     love.graphics.circle("fill", x, y, r)
-    if s == "taken" then
+    if s == "taken" or s == "drop" then
         love.graphics.setColor(0.25, 0.2, 0.07, 1)
         love.graphics.circle("fill", x, y, r - 4 * size)
     end
@@ -503,7 +508,7 @@ local function drawNode(n, time)
     end
 
     love.graphics.setFont(labelFont())
-    setColor(s == "locked" and DIM or (s == "taken" and GOLD or WHITE), s == "locked" and 0.9 or 1)
+    setColor(s == "locked" and DIM or (s == "drop" and RIVAL or s == "taken" and GOLD or WHITE), s == "locked" and 0.9 or 1)
     local width = view and 150 or 130
     labelBacking(n.def.name, x, y + r + 9 * size)
     love.graphics.printf(n.def.name, x - width / 2, y + r + 9 * size, width, "center")
@@ -535,14 +540,15 @@ local function drawPanel()
 
     if entry == "button" then
         text(titleFont, OPEN, altLabel)
-        text(textFont, WHITE, "Leave the tree for now and choose one of " .. C.BOSS_ACTIVE_CHOICES .. " new active skills instead. Your masteries will still be here after the next boss.")
+        if altText then text(textFont, WHITE, altText) end
         return
     end
     if not entry then return end
 
     local def, s = entry.def, state(entry)
     text(titleFont, s == "taken" and GOLD or s == "open" and OPEN or WHITE, def.name)
-    local status = entry.anchor and "Your active skill" or s == "taken" and "Mastery - taken" or s == "open" and "Mastery - available" or "Mastery - locked"
+    local status = entry.anchor and "Your active skill" or s == "drop" and "Mastery - taken: click to give it up"
+        or s == "taken" and "Mastery - taken" or s == "open" and "Mastery - available" or "Mastery - locked"
     text(smallFont, s == "locked" and LOCKED_TEXT or WHITE, status, 0.85)
     if entry.closedBy then
         text(smallFont, LOCKED_TEXT, "Closed: you took " .. entry.closedBy .. ".")
@@ -609,6 +615,7 @@ function MasteryTree.drawMini(isOpen, cx, cy, width, height, mouseX, mouseY)
     selectable, hover = {}, nil
     for _, n in ipairs(nodes) do
         n.choice = (not n.taken and isOpen(n.id)) and 0 or nil
+        n.giveUp = nil
         local x, y = nodePosition(n)
         if (mouseX - x) ^ 2 + (mouseY - y) ^ 2 <= (NODE_RADIUS * view.size + 6) ^ 2 then hover = n end
     end
