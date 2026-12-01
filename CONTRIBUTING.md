@@ -62,7 +62,8 @@ variables", move code into its own function or module, or onto the `sim` table.
 
 ## Character sprites
 
-A skin can be drawn from a sheet instead of its one 32x32 picture: eight directions,
+A skin can be drawn from a sheet instead of its one 32x32 picture: eight directions (the
+Ranger's has sixteen),
 standing, walking and the class's own attack frames, with what it holds in the art. If
 `sprites/<picture>_sheet.png` and `_sheet.lua` are there, `charsheet.lua` draws it;
 otherwise the skin is drawn as before.
@@ -73,6 +74,7 @@ by hand:
 ```sh
 python3 tools/warrior_sheet.py                  # every Warrior skin
 python3 tools/brawler_sheet.py                  # every Brawler skin
+python3 tools/ranger_sheet.py                   # the Ranger
 python3 tools/warrior_sheet.py --preview /tmp   # and enlarged copies to look at
 python3 tools/sheet_gif.py gifs                 # animated GIFs of every sheet
 python3 tools/sheet_gif.py --hits gifs          # with where each attack really hits

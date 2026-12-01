@@ -3577,7 +3577,7 @@ function sim.heroAttacks(dt)
     local isHammer = player.weapon == "hammer"
     local interval = isHammer and Dwarf.attackInterval()                        -- never faster
         or C.BASE_SHOOT_RATE / (player.attackSpeed + Golems.attackSpeedBonus())   -- Wind Golem
-    Bow.update(dt, looseArrows)            -- the bow does its own shooting
+    Bow.update(dt, looseArrows)            -- the bow looses its own arrows, on clicks
     Gun.update(dt, mouseX, mouseY)         -- ...and so do the Gunslinger's weapons
     if Warrior.equipped()                  -- ...and the sword swings on left click
         and Warrior.attack(Controls.down("fire"), math.atan2(mouseY - player.y, mouseX - player.x), Sorcery.rooted()) then
@@ -4036,7 +4036,7 @@ local function drawTutorial()
  
     heading("CONTROLS")
     entry("Move", "WASD.")
-    entry("Aim and attack", "Aim with the mouse. You attack toward your cursor automatically. Ranger: hold left click to charge a shot. Brawler and Warrior: click for one blow, hold for a combo. Gunslinger: click or hold to fire, Shift or scroll swaps weapons, grenades detonate bullet marks. Skills for all of these: right click, Q, R, F.")
+    entry("Aim and attack", "Aim with the mouse. Most attack toward it automatically. Ranger: click to shoot, hold to charge a shot. Brawler and Warrior: click for one blow, hold for a combo. Gunslinger: click or hold to fire, Shift or scroll swaps weapons, grenades detonate bullet marks. Skills for all of these: right click, Q, R, F.")
     entry("Dash", "Space dashes to your cursor. Brawler: hold Shift for Final Smash. Warrior: Shift for Rage.")
     entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana, no cooldowns.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
@@ -4583,7 +4583,8 @@ function sim.drawHero()
     love.graphics.setColor(1, 1, 1, 1)
     Warrior.drawEyes()                  -- red while raging
     drawSmoke()
-    if not player.down then
+    -- a Ranger drawn from a sheet has the bow in the art
+    if not player.down and not (Bow.equipped() and CharSheet.drewHero()) then
         Anim.drawWeapon(Bow.equipped() and Bow.pull() or 0, Gun.equipped() and { Gun.muzzle() } or nil)
     end
     Bow.draw()
