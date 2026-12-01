@@ -39,6 +39,9 @@ function Bot.frame(n)
     if goX > 20 then frame.right = true elseif goX < -20 then frame.left = true end
     if goY > 20 then frame.down = true elseif goY < -20 then frame.up = true end
 
+    -- a fallen partner comes first: go and stand by them
+    if partner.down then goX, goY = partner.x - me.x, partner.y - me.y end
+
     frame.aimX = math.floor(target and target.x or screenWidth / 2)
     frame.aimY = math.floor(target and target.y or screenHeight / 2)
     -- bows and guns shoot with the left button: hold it, letting go now and then

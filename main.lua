@@ -1700,7 +1700,9 @@ local function startRound()
     -- the fallen get back up, and more monsters come when there are two to fight them
     for n = 1, Heroes.count() do
         local hero = Heroes.get(n)
-        if hero.down and not hero.gone then hero.down, hero.hp = false, hero.maxHp * C.COOP_REVIVE_PCT end
+        if hero.down and not hero.gone then
+            hero.down, hero.revive, hero.hp = false, nil, hero.maxHp * C.COOP_REVIVE_PCT
+        end
     end
     local crowd = Heroes.partnered() and C.COOP_WAVE or 1
     waveSize = math.floor((C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)) * C.WAVE_SCALE * crowd + 0.5)
@@ -3595,6 +3597,33 @@ function sim.heroAttacks(dt)
     end
 end
 
+-- A fallen hero gets up once their partner has stood by them long enough. Stepping
+-- away drains what was built up.
+function sim.updateRevives(dt)
+    for n = 1, Heroes.count() do
+        local fallen = Heroes.get(n)
+        if fallen.down and not fallen.gone then
+            local helped = false
+            for m = 1, Heroes.count() do
+                local helper = Heroes.get(m)
+                if not helper.down and getDistance(helper.x, helper.y, fallen.x, fallen.y) <= C.COOP_REVIVE_RADIUS then
+                    helped = true
+                end
+            end
+            local change = (helped and dt or -dt) / C.COOP_REVIVE_TIME
+            fallen.revive = math.max(0, math.min(1, (fallen.revive or 0) + change))
+            if fallen.revive >= 1 - 1e-9 then
+                fallen.down, fallen.revive = false, nil
+                fallen.hp = fallen.maxHp * C.COOP_REVIVE_PCT
+                fallen.invulnTimer = C.COOP_REVIVE_INVULN
+                table.insert(blasts, { x = fallen.x, y = fallen.y, radius = C.COOP_REVIVE_RADIUS,
+                                       timer = C.PORTAL_BLAST_TIME, color = { 0.5, 1, 0.6 } })
+                Sfx.play("level")
+            end
+        end
+    end
+end
+
 -- One step of a fight
 function sim.stepGame(dt, frames)
     for n = 1, Heroes.count() do        -- each hero's controls, and what they pressed
@@ -3613,6 +3642,7 @@ function sim.stepGame(dt, frames)
             if player.extraLife then useExtraLife()
             elseif Heroes.count() > 1 then
                 player.down, player.hp, player.dashing = true, 0, false
+                player.revive, player.knock = 0, nil
                 player.status = Levels.newStatus()
             end
         end
@@ -3653,6 +3683,7 @@ function sim.stepGame(dt, frames)
     Effects.update(dt)
     updateDamageNumbers(dt)
     Heroes.standing(function() sim.heroMove(dt) end)
+    if Heroes.count() > 1 then sim.updateRevives(dt) end
 
     Pickups.update(dt)
  
@@ -4524,17 +4555,37 @@ function sim.drawUnderHero()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
+-- Where to stand to get a fallen hero up, and how far along it is
+function sim.drawRevive()
+    local r = C.COOP_REVIVE_RADIUS
+    love.graphics.setColor(0.5, 1, 0.6, 0.12)
+    love.graphics.circle("fill", player.x, player.y, r)
+    love.graphics.setColor(0.5, 1, 0.6, 0.45)
+    love.graphics.setLineWidth(2)
+    love.graphics.circle("line", player.x, player.y, r)
+    if (player.revive or 0) > 0 then
+        love.graphics.setColor(0.65, 1, 0.7, 1)
+        love.graphics.setLineWidth(5)
+        love.graphics.arc("line", "open", player.x, player.y, r,
+            -math.pi / 2, -math.pi / 2 + 2 * math.pi * player.revive, 48)
+    end
+    love.graphics.setLineWidth(1)
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
 function sim.drawNameTag()
     local me = sim.coop and sim.coop.localIndex or 1
     if Heroes.count() > 1 and not player.gone then      -- who is who
-        local name = player.down and "DOWN" or Heroes.current() == me and "You" or "Partner"
+        local name = player.down and (Heroes.current() == me and "DOWN" or "DOWN - stand here")
+            or Heroes.current() == me and "You" or "Partner"
+        if player.down then sim.drawRevive() end
         love.graphics.setFont(defaultFont)
         love.graphics.setColor(0, 0, 0, 0.8)
-        love.graphics.printf(name, player.x - 39, player.y - 41, 80, "center")
+        love.graphics.printf(name, player.x - 79, player.y - 41, 160, "center")
         if player.down then love.graphics.setColor(1, 0.45, 0.4, 1)
         elseif Heroes.current() == me then love.graphics.setColor(1, 0.9, 0.5, 1)
         else love.graphics.setColor(0.6, 0.85, 1, 1) end
-        love.graphics.printf(name, player.x - 40, player.y - 42, 80, "center")
+        love.graphics.printf(name, player.x - 80, player.y - 42, 160, "center")
         love.graphics.setColor(1, 1, 1, 1)
     end
 end

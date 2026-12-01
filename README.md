@@ -60,7 +60,7 @@ While playing:
 
 - Each of you picks your own skills, boons and relics, at the same time. The next round starts once you've both chosen.
 - Scrap is given to both. Potions go to whoever picks them up.
-- A fallen hero comes back at the next round, with less health. The run ends if you're both down.
+- If one of you falls, the other can stand next to them for 3 seconds to get them back up. Otherwise they return at the next round. Either way they come back with less health. The run ends if you're both down.
 - Portals open the way only when you're both standing in them.
 - Either of you can pause, and either can resume.
 - If one of you leaves, the other carries on alone.

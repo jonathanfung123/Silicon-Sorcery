@@ -460,7 +460,10 @@ C.ICE_PATCH_SLOW_MULT = 0.7        -- 30% slower while on it
 -- Online with two heroes
 C.COOP_WAVE = 1.5                  -- times as many monsters
 C.COOP_BOSS_HP = 1.6               -- times the boss's health
-C.COOP_REVIVE_PCT = 0.4            -- health a fallen hero returns with next round
+C.COOP_REVIVE_PCT = 0.4            -- health a fallen hero returns with
+C.COOP_REVIVE_TIME = 3             -- seconds of standing by a fallen partner to get them up
+C.COOP_REVIVE_RADIUS = 50          -- how close that is, in pixels
+C.COOP_REVIVE_INVULN = 1.5         -- seconds nothing can hurt them once they're up
 C.COOP_TRAVEL_TIME = 2.5           -- seconds the screen between maps shows, online
 
 -- A fight advances in steps of this length, whatever the frame rate, so that the same
