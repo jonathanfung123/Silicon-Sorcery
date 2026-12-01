@@ -74,7 +74,7 @@ Skills.list = {
     { id = "immolate", priest = true, name = "Immolate", short = "Immolate", pool = "Wizard", type = "active",
       cooldown = 0.5, fixedCooldown = true, mana = 0, icon = "burst", tags = { "magic", "area" },
       text = "Your blood runs hot, and the air around you ignites.",
-      desc = "Gain 25 max health. Cast to set yourself alight, and again to put it out (0.5 seconds between). While alight you burn nearby enemies every second, but lose 5% of your max health a second. Damage and size increase with max health. Costs no mana." },
+      desc = "Gain 25 max health. Cast to set yourself alight, and again to put it out (0.5 seconds between). While alight you burn nearby enemies every second, but lose 2.5% of your max health a second. Damage and size increase with max health. Costs no mana." },
     { id = "tranquility", name = "Tranquility", pool = "Wizard", type = "passive", icon = "aegis",
       tags = {},
       text = "Your calm becomes a shield.",

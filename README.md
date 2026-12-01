@@ -173,7 +173,7 @@ Tanks and bosses are never knocked back.
 | Serenity Siphon | Active | 0.5, 5+ mana a second | Held: tethers the enemy at the cursor and up to 2 beside it, deals 4 + 0.4x M to each every 0.5 s, heals you for the damage dealt and gives them 50% less attack speed (bats, worms and mummies excepted). Drains 5 mana a second at first, growing by 2.5 for each second it is held (10 after 2 s, 15 after 4 s), with 75% less mana regeneration while held |
 | Stillwater Counter | Active | 2.5, 10% of max mana a second | Held: no moving, dashing, attacking or other casts (but Mana Detonation), 50% less damage taken (hits and damage over time), and 10% of max mana drained every second, with 75% less mana regeneration. Letting go, a freeze, or running out of mana releases a wave (radius 160) of 10 + 1.5x M, plus 0.5 for each point of mana spent while holding |
 | Arcane Orbit | Passive | - | 3 orbs circle you (radius 120), 20 + 2x M on touch, at most every 0.5 s per enemy. Spin speed follows cast speed |
-| Immolate | Active | 0.5 (fixed), no mana | +25 max HP. A toggle: cast to light it, cast again to put it out, at least 0.5 s apart for every class. While lit it burns nearby enemies every second for 5 + 0.5x M plus 10% of your max HP, and you lose 5% of max HP a second (it never takes you below 1). Radius grows with max HP, from 80 up to 260 |
+| Immolate | Active | 0.5 (fixed), no mana | +25 max HP. A toggle: cast to light it, cast again to put it out, at least 0.5 s apart for every class. While lit it burns nearby enemies every second for 5 + 0.5x M plus 10% of your max HP, and you lose 2.5% of max HP a second (it never takes you below 1). Radius grows with max HP, from 80 up to 260 |
 | Celestial Cloak | Active | 10 (Wizard too), 40 mana | 50% damage reduction and 15 + 1.5x M per second within 90, until it fades 1 s after you are hit. It does not come back by itself: cast it again (casting while it is up refreshes it) |
 | Portal Jump | Active | 4, 15 mana | Teleports up to 150 toward the cursor and blasts radius 100 for 25 + 2.5x M, then gives 20% damage reduction for 1 s. The dash is unchanged |
 | Unstable Rift | Mastery | - | Needs Portal Jump. Portal Jump costs 10 mana and recharges twice as fast. Each cast adds a stack for 5 s, and each new stack refreshes them all. Each stack doubles the mana cost (10, 20, 40, 80...) and gives Portal Jump 50% more damage, added together (3 stacks: 150% more). The cost and damage use the stacks you have when you cast |
@@ -279,7 +279,7 @@ Focus only. Her skills each summon a golem. Only one of each kind can be out at 
 **Golems.** Each fights the enemies within 300 of it. Ranged golems back away from enemies that come within 120, edging toward her and still shooting. A golem that gets more than 380 from her walks back until it is close again (and one left far behind simply appears beside her). They attack as often as she does (her attack speed, plus the Wind Golem's bonus) and use her crit chance (plus the Gold Golem's bonus).
 
 - **Melee golems** (Stone, Fire, Gold) slam everything within 45 of their target for 10 + 1x of their power; area of effect bonuses widen the slam. They ignore projectile bonuses and have 50 armor of their own.
-- **Ranged golems** (Water, Wind) fire a bolt for 8 + 0.8x of their power (range 280), as many in a fan as her basic attack has projectiles. They have no armor of their own.
+- **Ranged golems** (Water, Wind) fire a bolt for 8 + 0.8x of their power (range 280), as many in a fan as her basic attack has projectiles. They have 25 armor of their own.
 - **Power and health.** Their power, for physical and magic alike, is her magic power, which starts at 0 like hers. Their hits are scaled by relics matching the skill's tags. Max HP is 180 plus 6 per point of her magic power.
 - Each has a health bar under it, and a copy on the left of the screen under the status bar. Monsters punch golems they reach when she is not in reach, and shots and boulders hit them too. At the start of each round living golems come along, healed.
 
@@ -387,7 +387,7 @@ Lifesteal works like leech. Every hit you deal starts its own leech worth that h
 
 **Armor**
 
-Armor scales every hit down: a hit deals 100 / (100 + armor) of its damage, so 50 armor takes a third off and 100 armor halves it. Each point is worth a little less than the one before, so armor never makes you immune. Percent damage reduction (Celestial Cloak, Aegis, Titanium Bioskeleton and so on) applies on top. The Brawler starts with 40 armor and the Warrior with 50; the Wizard and Gunslinger start with none. The Warding boon gives about 12 armor.
+Armor scales every hit down: a hit deals 100 / (100 + armor) of its damage, so 50 armor takes a third off and 100 armor halves it. Each point is worth a little less than the one before, so armor never makes you immune. Percent damage reduction (Celestial Cloak, Aegis, Titanium Bioskeleton and so on) applies on top. The Brawler starts with 40 armor, the Warrior with 50 and the Dwarf with 30; the ranged classes (Wizard, Gunslinger, Ranger, Golemancer and Priest) start with 25. The Warding boon gives about 12 armor.
 
 **Enemies**
 

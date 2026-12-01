@@ -287,7 +287,7 @@ Buffs.add(function(p)
     end
     if p.immolateOn and Skills.on(p, "immolate") then
         table.insert(list, { name = "Immolate", icon = "burst", color = C.IMMOLATE_COLOR,
-            text = "Burning nearby enemies every second, and losing " .. math.floor(C.IMMOLATE_SELF_PCT * 100 + 0.5)
+            text = "Burning nearby enemies every second, and losing " .. string.format("%g", C.IMMOLATE_SELF_PCT * 100)
                 .. "% of your max health a second (never below 1). Cast it again to put it out." })
     end
     if p.smokeTimer > 0 then
@@ -4656,69 +4656,89 @@ function drawPauseMenu()
     -- "+15%" for an increase, "-10%" for a reduction
     local function signedPct(x) return (x >= 0 and "+" or "") .. pct(x) end
  
-    local stats = {
+    -- Three bands across the page: the character's stats in four columns, then increased
+    -- damage and the buffs that are up, then the relics with what is left of the room
+    local usesMana = Skills.usesMana(player) and not Skills.bloodMagic(player)
+    local health = {
         "Health: " .. math.floor(math.max(0, player.hp)) .. " / " .. fmt(player.maxHp),
-        string.format("Health regen: %.1f HP/s", player.regen),
-        "Mana: " .. math.floor(player.mana) .. " / " .. fmt(player.maxMana),
-        string.format("Mana regen: %.1f per second", player.manaRegen),
+        string.format("Regen: %.1f HP/s", player.regen),
+        usesMana and ("Mana: " .. math.floor(player.mana) .. " / " .. fmt(player.maxMana)) or nil,
+        usesMana and string.format("Mana regen: %.1f/s", player.manaRegen) or nil,
         "Speed: " .. pct(Stats.moveSpeed(player) / C.BASE_SPEED),
-        "",
-        "Defense",
-        "    Armor: " .. fmt(player.defense + Golems.armorBonus()) .. " (hits deal " .. pct(armorMult()) .. ")",
-        "    Damage reduction: " .. pct(getDamageReduction()),
-        "    Lifesteal: " .. pct(player.lifesteal),
-        "    Rage: " .. math.floor(player.rageCharge) .. " / " .. Warrior.RAGE_MAX,
-        "",
-        "Damage",
-        "    Physical power: " .. fmt(basePhysicalPower()),
-        "    Magic power: " .. fmt(getPower("magic")),
-        player.class.fixedAttackSpeed and "    Attack speed: never changes"
-            or "    Attack speed: " .. pct(Stats.attackSpeed(player)),
-        "    Crit chance: " .. pct(math.min(1, player.critChance + Golems.critBonus()))
-            .. " (+" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " damage)",
-        "    Cast speed: " .. pct(player.castSpeed),
-        "",
-        "Increased damage",
-        "    All: " .. signedPct(Skills.increasedDamage(player, nil)),
-        "    Magic: " .. signedPct(player.increasedDamage.magic),
-        "    Physical: " .. signedPct(player.increasedDamage.physical),
-        "    Projectile: " .. signedPct(player.increasedDamage.projectile),
-        "    Melee: " .. signedPct(player.increasedDamage.melee),
-        "    Ranged: " .. signedPct(player.increasedDamage.ranged),
-        "",
-        "Kills: " .. score,
-        "Scrap: " .. player.gold,
     }
-    -- golem buffs and the Priest's auras that are up, at the end
-    local function addSection(title, lines)
-        if #lines == 0 then return end
-        table.insert(stats, "")
-        table.insert(stats, title)
-        for _, line in ipairs(lines) do table.insert(stats, "    " .. line) end
-    end
-    addSection("Golem buffs", Golems.describeBuffs())
-    addSection("Aura buffs", Priest.describeAuras())
-    if not Skills.usesMana(player) or Skills.bloodMagic(player) then
-        for i = #stats, 1, -1 do
-            if stats[i]:find("^Mana") then table.remove(stats, i) end
+    local defense = {
+        "Armor: " .. fmt(player.defense + Golems.armorBonus()) .. " (hits deal " .. pct(armorMult()) .. ")",
+        "Damage reduction: " .. pct(getDamageReduction()),
+        "Lifesteal: " .. pct(player.lifesteal),
+        player.class.id == "warrior" and ("Rage: " .. math.floor(player.rageCharge) .. " / " .. Warrior.RAGE_MAX) or nil,
+    }
+    local damage = {
+        "Physical power: " .. fmt(basePhysicalPower()),
+        "Magic power: " .. fmt(getPower("magic")),
+        player.class.fixedAttackSpeed and "Attack speed: never changes"
+            or "Attack speed: " .. pct(Stats.attackSpeed(player)),
+        "Cast speed: " .. pct(player.castSpeed),
+        "Crit chance: " .. pct(math.min(1, player.critChance + Golems.critBonus())),
+        "Crit damage: +" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " more",
+    }
+    local run = { "Kills: " .. score, "Scrap: " .. player.gold, "Round: " .. round }
+
+    local lineH = 16
+    local left, right = boxX + 24, boxX + boxW - 24
+    local HEADING = { 0.6, 0.85, 1 }
+    -- a titled column of lines from (x, y); nil lines are skipped. Returns the bottom.
+    local function column(title, lines, x, y, w)
+        love.graphics.setColor(HEADING[1], HEADING[2], HEADING[3], 1)
+        love.graphics.print(title, x, y)
+        y = y + lineH + 2
+        love.graphics.setColor(1, 1, 1, 1)
+        for i = 1, 8 do
+            if lines[i] then
+                love.graphics.printf(lines[i], x, y, w, "left")
+                local _, wrapped = love.graphics.getFont():getWrap(lines[i], w)
+                y = y + lineH * math.max(1, #wrapped)
+            end
         end
+        return y
     end
-    if player.class.id ~= "warrior" then
-        for i = #stats, 1, -1 do
-            if stats[i]:find("^    Rage") then table.remove(stats, i) end
-        end
+    local function divider(y)
+        love.graphics.setColor(1, 1, 1, 0.18)
+        love.graphics.line(left, y, right, y)
+        love.graphics.setColor(1, 1, 1, 1)
     end
-    local spacing = math.min(18, (boxH - 55 - 24) / #stats)     -- clear of the footer however long
-    for i, line in ipairs(stats) do
-        love.graphics.print(line, boxX + 24, boxY + 55 + (i - 1) * spacing)
+
+    -- the stats, four columns
+    local top = boxY + 58
+    local widths = { 150, 200, 200, 110 }
+    local gap = ((right - left) - (widths[1] + widths[2] + widths[3] + widths[4])) / 3
+    local x, bottom = left, top
+    for i, col in ipairs({ { "Health", health }, { "Defense", defense }, { "Damage", damage }, { "Run", run } }) do
+        bottom = math.max(bottom, column(col[1], col[2], x, top, widths[i]))
+        x = x + widths[i] + gap
     end
- 
-    -- the relics you hold, in the right-hand column
-    local x, y = boxX + 270, boxY + 45
-    local width = boxW - 270 - 16
+    divider(bottom + 6)
+
+    -- increased damage, two short columns, and the buffs that are up beside them
+    top = bottom + 14
+    local inc = player.increasedDamage
+    local first = { "All: " .. signedPct(Skills.increasedDamage(player, nil)),
+                    "Magic: " .. signedPct(inc.magic), "Physical: " .. signedPct(inc.physical) }
+    local second = { "Projectile: " .. signedPct(inc.projectile),
+                     "Melee: " .. signedPct(inc.melee), "Ranged: " .. signedPct(inc.ranged) }
+    bottom = column("Increased damage", first, left, top, 130)
+    bottom = math.max(bottom, column("", second, left + 140, top, 130))
+    local buffs = {}
+    for _, line in ipairs(Golems.describeBuffs()) do table.insert(buffs, "Golem: " .. line) end
+    for _, line in ipairs(Priest.describeAuras()) do table.insert(buffs, line) end
+    if #buffs == 0 then buffs[1] = "(none right now)" end
+    bottom = math.max(bottom, column("Buffs", buffs, left + 300, top, right - left - 300))
+    divider(bottom + 6)
+
+    -- the relics you hold, across the bottom
     local footerY = boxY + boxH - 22
+    local relicY = bottom + 14
     local mx, my = love.mouse.getPosition()
-    local drawRelicTip = RelicPanel.draw(player.relics, x, y, width, footerY - y - 4, mx, my)
+    local drawRelicTip = RelicPanel.draw(player.relics, left, relicY, right - left, footerY - relicY - 4, mx, my)
     love.graphics.setColor(1, 1, 1, 1)
  
     love.graphics.printf(footer, boxX, footerY, boxW, "center")
