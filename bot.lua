@@ -30,7 +30,7 @@ function Bot.frame(n)
 
     local goX, goY = partner.x - me.x, partner.y - me.y     -- stay with the partner
     if math.sqrt(goX * goX + goY * goY) < 130 then goX, goY = screenWidth / 2 - me.x, screenHeight / 2 - me.y end
-    local melee = me.weapon == "sword" or me.weapon == "fists"
+    local melee = me.weapon == "sword" or me.weapon == "fists" or me.weapon == "hammer"
     if target then
         local keep = melee and 40 or 190
         if distance < keep then goX, goY = me.x - target.x, me.y - target.y

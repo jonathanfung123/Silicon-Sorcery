@@ -13,7 +13,7 @@ local ADDRESS_FILE = "last_host"
 local WAIT_NOTICE = 0.7         -- seconds stalled before saying we're waiting
 local PING_EVERY = 0.4          -- seconds between timing the connection
 local PING_KEPT = 9             -- how many timings the ping is the middle of
-local CLASS_IDS = { "wizard", "cyber", "brawler", "warrior", "ranger", "golemancer", "priest" }
+local CLASS_IDS = { "wizard", "cyber", "brawler", "warrior", "ranger", "golemancer", "priest", "dwarf" }
 
 local deps                      -- from main.lua: startCoop, coop, openMenu, show and so on
 local screen = "choose"         -- "choose", "host", "join" or "lobby"
