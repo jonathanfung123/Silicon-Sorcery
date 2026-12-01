@@ -1,5 +1,5 @@
 -- What an enemy looks like when it is hit, the sparks knocked out of it, the shaking of
--- the screen, and the burst it leaves when it dies. Looks only.
+-- the screen, the burst it leaves when it dies, and the whoosh of a hero's dash. Looks only.
 
 local C = require 'constants'
 
@@ -22,10 +22,22 @@ local SPARK_TIME = 0.4
 local SPARK_GAP = 0.08          -- the least time between two bursts from one monster
 local SPARK_CONE = math.rad(35) -- either side of the way the blow was going
 local SHAKE_FADE = 40           -- pixels of shake lost a second
+-- A dash's whoosh: tapered streaks of air from where it set off to the hero, which then
+-- chase after them and are gone. Wisps of air peel off both sides along the way.
+local dashes = setmetatable({}, { __mode = "k" })   -- hero -> the whoosh of its last dash
+local WHOOSH_TIME = 0.16        -- seconds it takes to catch up and fade once the dash ends
+local WHOOSH_SEGMENTS = 12
+local WISP_SIDE = 10            -- pixels from the hero's middle that wisps peel off
+local WISP_EVERY = 3            -- a pair of wisps every this many steps of a dash
+local WISP_ALPHA = 0.34         -- how solid they are at most
+-- Each streak: how far to the side, half its width at the front, how far back it starts
+-- (a share of the way) and how solid it is
+local STREAKS = { { 0, 11, 0, 0.85 }, { -15, 4, 0.2, 0.7 }, { 14, 4, 0.35, 0.7 } }
 
 function Effects.reset()
     bursts, sparks, shake = {}, {}, 0
     smoke, corpses = {}, {}
+    dashes = setmetatable({}, { __mode = "k" })
 end
 
 local function between(a, b) return a + (b - a) * random:random() end
@@ -88,6 +100,34 @@ end
 function Effects.offset()
     if shake <= 0 then return 0, 0 end
     return math.sin(clock * 97) * shake, math.cos(clock * 131) * shake
+end
+
+-- `hero` is setting off the way (dx, dy), a unit vector
+function Effects.dashStart(hero, dx, dy)
+    local wisps = dashes[hero] and dashes[hero].wisps or {}   -- the last one's may still be going
+    dashes[hero] = { x = hero.x, y = hero.y, toX = hero.x, toY = hero.y, dx = dx, dy = dy, age = 0,
+                     wisps = wisps }
+end
+
+-- Call after each step of a dash
+function Effects.dashTrail(hero)
+    local dash = dashes[hero]
+    if not dash then return end
+    dash.toX, dash.toY, dash.age = hero.x, hero.y, 0
+    dash.steps = (dash.steps or 0) + 1
+    if dash.steps % WISP_EVERY ~= 2 then return end
+    local sx, sy = -dash.dy, dash.dx
+    for side = -1, 1, 2 do          -- one off each side, thrown out and a little back
+        local along = between(0, 20)
+        local out, back = between(90, 230), between(40, 120)
+        table.insert(dash.wisps, {
+            x = hero.x - dash.dx * along + sx * side * WISP_SIDE,
+            y = hero.y - dash.dy * along + sy * side * WISP_SIDE,
+            vx = sx * side * out - dash.dx * back, vy = sy * side * out - dash.dy * back,
+            dx = dash.dx, dy = dash.dy,
+            length = between(14, 24), size = between(2, 3.5), age = 0, life = between(0.18, 0.32),
+        })
+    end
 end
 
 -- Whether a death is still playing out
@@ -159,6 +199,17 @@ end
 function Effects.update(dt)
     clock = clock + dt
     shake = math.max(0, shake - SHAKE_FADE * dt)
+    for hero, dash in pairs(dashes) do      -- looks only, so the order doesn't matter
+        dash.age = dash.age + dt
+        for i = #dash.wisps, 1, -1 do
+            local w = dash.wisps[i]
+            w.age = w.age + dt
+            w.x, w.y = w.x + w.vx * dt, w.y + w.vy * dt
+            w.vx, w.vy = w.vx * math.max(0, 1 - 7 * dt), w.vy * math.max(0, 1 - 7 * dt)
+            if w.age >= w.life then table.remove(dash.wisps, i) end
+        end
+        if dash.age >= WHOOSH_TIME and #dash.wisps == 0 then dashes[hero] = nil end
+    end
     for i = #smoke, 1, -1 do
         local p = smoke[i]
         p.age = p.age + dt
@@ -231,6 +282,74 @@ local function cloud(x, y, r)
             love.graphics.rectangle("fill", left, row, math.floor((x + half + 2) / 4) * 4 - left, 4)
         end
     end
+end
+
+-- One streak from (x1, y1) to (x2, y2): a point at the back, swelling to `half` wide
+-- near the front, and clear at the back
+local function streak(x1, y1, x2, y2, half, r, g, b, alpha)
+    local length = math.sqrt((x2 - x1)^2 + (y2 - y1)^2)
+    if length < 2 then return end
+    local sx, sy = -(y2 - y1) / length, (x2 - x1) / length       -- across it
+    local points = {}
+    for i = 0, WHOOSH_SEGMENTS do
+        local t = i / WHOOSH_SEGMENTS
+        local w = half * math.sin(t * math.pi * 0.62) ^ 1.3      -- widest toward the front
+        local x, y = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+        points[#points + 1] = { x + sx * w, y + sy * w, 0, 0, r, g, b, alpha * t }
+        points[#points + 1] = { x - sx * w, y - sy * w, 0, 0, r, g, b, alpha * t }
+    end
+    local mesh = love.graphics.newMesh(points, "strip", "stream")
+    love.graphics.draw(mesh)
+    mesh:release()
+end
+
+-- A soft curl of air: clear and thin where it came from, sweeping out the way it drifts
+local function drawWisp(w, alpha)
+    local speed = math.max(0.001, math.sqrt(w.vx^2 + w.vy^2))
+    local x1, y1 = w.x - w.vx / speed * w.length, w.y - w.vy / speed * w.length
+    -- the middle bows toward the way of the dash, so the end trails back
+    local cx = (x1 + w.x) / 2 + w.dx * w.length * 0.4
+    local cy = (y1 + w.y) / 2 + w.dy * w.length * 0.4
+    local fade = (1 - w.age / w.life) * alpha
+    local points = {}
+    for i = 0, 8 do
+        local t = i / 8
+        local a, b, c = (1 - t)^2, 2 * t * (1 - t), t^2
+        local x, y = a * x1 + b * cx + c * w.x, a * y1 + b * cy + c * w.y
+        local tx = (1 - t) * (cx - x1) + t * (w.x - cx)
+        local ty = (1 - t) * (cy - y1) + t * (w.y - cy)
+        local length = math.max(0.001, math.sqrt(tx^2 + ty^2))
+        local half = w.size * math.sin(math.pi * (0.1 + 0.85 * t))
+        local nx, ny = -ty / length * half, tx / length * half
+        local solid = WISP_ALPHA * fade * math.sin(math.pi * (0.1 + 0.75 * t))
+        points[#points + 1] = { x + nx, y + ny, 0, 0, 0.86, 0.93, 1, solid }
+        points[#points + 1] = { x - nx, y - ny, 0, 0, 1, 1, 1, solid }
+    end
+    local mesh = love.graphics.newMesh(points, "strip", "stream")
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.draw(mesh)
+    mesh:release()
+end
+
+-- Under `hero`: the whoosh and wisps of its dash. `alpha` fades them for a hidden hero.
+function Effects.drawDash(hero, alpha)
+    local dash = dashes[hero]
+    if not dash then return end
+    local caught = math.min(1, dash.age / WHOOSH_TIME)
+    local fade = (1 - caught) * (alpha or 1)
+    -- the back end chases the front once the dash is over
+    local x, y = dash.x + (dash.toX - dash.x) * caught, dash.y + (dash.toY - dash.y) * caught
+    local sx, sy = -dash.dy, dash.dx
+    love.graphics.setColor(1, 1, 1, 1)
+    for _, s in ipairs(STREAKS) do
+        local side, half, back, solid = s[1], s[2], s[3], s[4]
+        local x1, y1 = x + (dash.toX - x) * back + sx * side, y + (dash.toY - y) * back + sy * side
+        local x2, y2 = dash.toX + sx * side, dash.toY + sy * side
+        streak(x1, y1, x2, y2, half + 2.5, 0.35, 0.55, 0.75, solid * 0.6 * fade)  -- an edge, to show on pale ground
+        streak(x1, y1, x2, y2, half, 1, 1, 1, solid * fade)
+    end
+    for _, w in ipairs(dash.wisps) do drawWisp(w, alpha or 1) end
+    love.graphics.setColor(1, 1, 1, 1)
 end
 
 function Effects.draw()
