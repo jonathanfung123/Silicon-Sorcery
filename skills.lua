@@ -265,6 +265,16 @@ Skills.list = {
       tags = { "projectile", "physical", "area", "cooldown", "ranged" },
       text = "You dip the arrowhead in pitch and light it.",
       desc = "Shoot a burning arrow toward the cursor that hits the first enemy hard, damages everything around it and leaves a ring of fire for 6 seconds that sets enemies alight." },
+    { id = "snare_trap", weapon = "bow", name = "Snare Trap", short = "Trap",
+      pool = "Ranger", type = "active", cooldown = 3, speedStat = "attackSpeed",
+      tags = { "projectile", "physical", "area", "cooldown", "ranged" },
+      text = "You learned a thing or two from the Stalker.",
+      desc = "Throw 3 snares at the cursor. Enemies that step in one can't move and take 100% increased damage for 1.5 seconds. Extra projectiles throw extra snares. Up to 5 traps can be out at once: another replaces the oldest." },
+    { id = "powder_trap", weapon = "bow", name = "Powder Trap", short = "Powder",
+      pool = "Ranger", type = "active", cooldown = 3, speedStat = "attackSpeed",
+      tags = { "projectile", "physical", "area", "cooldown", "ranged" },
+      text = "You pack a keg with black powder and light the fuse.",
+      desc = "Throw 3 powder kegs at the cursor. Each explodes when an enemy steps on it, damaging enemies around it, and also when a new trap replaces it. Extra projectiles throw extra kegs. Up to 5 traps can be out at once: another replaces the oldest." },
 
     -- Golemancer (focus only): each summons its golem (see golems.lua). At most 4 golems
     -- are out at once; summoning a fifth kind replaces the oldest.
@@ -328,6 +338,14 @@ Skills.list = {
       tags = {},
       text = "You stop aiming at enemies and start aiming at their weak points.",
       desc = "+50% critical strike chance, and your critical strikes deal 75% more damage instead of 50%." },
+    { id = "steel_tipped_arrows", name = "Steel-tipped Arrows", pool = "Ranger", type = "passive", icon = "arrows",
+      tags = {},
+      text = "Iron bends. Steel bites.",
+      desc = "Each hit of your projectiles takes 2 armor off the enemy, for good." },
+    { id = "master_trapper", name = "Master Trapper", pool = "Ranger", type = "passive", icon = "hourglass",
+      tags = {},
+      text = "You could set a snare in your sleep.",
+      desc = "Your Snare and Powder Traps recharge twice as fast, and up to 10 traps can be out at once." },
 
     -- Priest (scepter only). The Priest also learns Immolate.
     { id = "smite", weapon = "scepter", name = "Smite", short = "Smite", pool = "Priest", type = "active", icon = "burst",

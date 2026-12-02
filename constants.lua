@@ -480,6 +480,7 @@ C.DAMAGE = {
     fire_arrow_burst = { base = 15, physical = 1.5 },
     fire_arrow_burn = { base = 6, physical = 0.6 },     -- each second of burning
     rain_of_arrows = { base = 8, physical = 0.8 },      -- per hit
+    trap_blast = { base = 20, physical = 2.0 },         -- a Powder Trap going off
 
     -- Golemancer: her golems scale with her magic power, whichever damage type they deal
     golem_melee = { base = 10, magic = 1.0 },           -- a Stone, Fire or Gold Golem's slam
@@ -589,6 +590,17 @@ C.BOW_SLOW_AFTER = 0.2             -- ...after this long, so a quick click isn't
 C.BOW_CAST_KEYS = { ["1"] = 1, ["2"] = 2, q = 2, ["3"] = 3, r = 3, ["4"] = 4, f = 4, ["5"] = 5 }
 C.BOW_CAST_LABELS = { "RMB / 1", "Q / 2", "R / 3", "F / 4", "5" }
 C.EXPLOSIVE_ARROW_RADIUS = 70      -- the explosion around the enemy hit
+C.TRAP_COUNT = 3                   -- Snare and Powder Traps: thrown with each cast
+C.TRAP_MAX = 5                     -- ...out at once, of both kinds; another replaces the oldest
+C.TRAP_MAX_MASTERY = 10            -- ...with Master Trapper
+C.TRAP_TIME = 1.5                  -- seconds an enemy caught in one can't move
+C.TRAP_TAKEN = 1.0                 -- ...and takes this much increased damage
+C.TRAP_RADIUS = 16                 -- the snare's size on the ground
+C.TRAP_FLIGHT = 0.35               -- seconds in the air before it lands and can catch
+C.TRAP_SPREAD = 48                 -- the gap between traps in a cast's row, across the aim
+C.TRAP_ARC = 10                    -- how far back toward the Ranger the row's ends curve, per gap from the middle
+C.TRAP_BLAST_RADIUS = 70           -- Powder Trap: the explosion
+C.STEEL_TIP_SHRED = 2              -- Steel-tipped Arrows: armor each projectile hit takes off
 C.RAIN_RADIUS = 90                 -- Rain of Arrows: the area around the cursor
 C.RAIN_DELAY = 0.5                 -- seconds for the arrows to go up and start landing
 C.RAIN_TICK = 0.5                  -- seconds between hits

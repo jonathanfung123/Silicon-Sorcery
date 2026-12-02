@@ -63,15 +63,33 @@ local function countLeaves(n)
     return n.leaves
 end
 
+-- A class's own layout (masteryLayout in classes.lua): each node, and the start, where
+-- the class puts it, `scale` pixels to each unit, the whole turned `rotate` degrees
+-- counterclockwise on screen
+local function placeFixed(layout)
+    crowded = false
+    local s = layout.scale or RING_STEP
+    local a = math.rad(layout.rotate or 0)
+    local cos, sin = math.cos(a), math.sin(a)
+    local function at(p)                -- screen y runs down, so counterclockwise is this way
+        local x, y = p[1] * s, p[2] * s
+        return x * cos + y * sin, -x * sin + y * cos
+    end
+    for _, n in ipairs(nodes) do n.ox, n.oy = at(layout[n.id] or { 0, 0 }) end
+    return at(layout.start or { 0, 0 })
+end
+
 -- Branches fan out from the start node; each node sits RING_STEP further out than its parent
 local function placeAll(rootChildren, converging)
+    local rootX, rootY = 0, 0
+    if class.masteryLayout then rootX, rootY = placeFixed(class.masteryLayout) end
     local total = 0
     for _, n in ipairs(rootChildren) do total = total + countLeaves(n) end
     -- two branches make a V, three or more go all the way round. When branches meet again
     -- at a shared node they stay in a narrower fan, so the joining edges don't cross the board.
     local span = math.min(2 * math.pi, total * (converging and math.pi / 3 or 2 * math.pi / 3))
 
-    crowded = total >= CROWDED_LEAVES
+    crowded = total >= CROWDED_LEAVES and not class.masteryLayout
 
     local function place(n, depth, first)
         local angle = -math.pi / 2 + span * (first + n.leaves / 2 - total / 2) / total
@@ -84,21 +102,23 @@ local function placeAll(rootChildren, converging)
             at = at + c.leaves
         end
     end
-    local at = 0
-    for _, n in ipairs(rootChildren) do
-        place(n, 1, at)
-        at = at + n.leaves
+    if not class.masteryLayout then
+        local at = 0
+        for _, n in ipairs(rootChildren) do
+            place(n, 1, at)
+            at = at + n.leaves
+        end
     end
 
     -- center the whole shape, start node included, on the board
-    local minX, maxX, minY, maxY = 0, 0, 0, 0
+    local minX, maxX, minY, maxY = rootX, rootX, rootY, rootY
     for _, n in ipairs(nodes) do
         minX, maxX = math.min(minX, n.ox), math.max(maxX, n.ox)
         minY, maxY = math.min(minY, n.oy), math.max(maxY, n.oy)
     end
     local dx, dy = -(minX + maxX) / 2, -(minY + maxY) / 2
     for _, n in ipairs(nodes) do n.ox, n.oy = n.ox + dx, n.oy + dy end
-    root.ox, root.oy = dx, dy
+    root.ox, root.oy = rootX + dx, rootY + dy
 end
 
 -- Builds the tree for a class. `isTaken(id)` says whether the player has a mastery already.
@@ -601,6 +621,8 @@ local function miniView(cx, cy, width, height)
     local node = 2 * NODE_RADIUS * MINI_NODE
     local spreadY = math.min(MINI_SPREAD, (height - node - 44) / math.max(1, maxY - minY))
     local spreadX = math.min(MINI_SPREAD, spreadY * 1.35, (width - MINI_LABEL) / math.max(1, maxX - minX))
+    -- a class's own shape keeps its proportions: stretched wider, a turned one goes lopsided
+    if class.masteryLayout then spreadX = math.min(spreadX, spreadY); spreadY = spreadX end
     -- a little above the middle, leaving room for the names under the lowest nodes
     return { cx = cx, cy = cy - 8, midX = (minX + maxX) / 2, midY = (minY + maxY) / 2,
              spreadX = spreadX, spreadY = spreadY, size = MINI_NODE }

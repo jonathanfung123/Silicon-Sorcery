@@ -92,9 +92,17 @@ Classes.byId = {
         -- "Shared" is the skills from other pools that don't shoot (see skills.lua)
         skillGroups = { "Ranger", "Shared" },
         fillSkillChoices = true,
-        masteries = { "multi_shot", "precision", "chain_arrow", "lucky_volley" },
+        masteries = { "multi_shot", "precision", "chain_arrow", "lucky_volley", "steel_tipped_arrows", "master_trapper" },
         -- a list means any one of them opens the node; the first is the branch it is drawn on
         masteryParents = { lucky_volley = { "precision", "multi_shot", "chain_arrow" } },
+        -- an arrow, drawn pointing up and turned to point up and to the left: Lucky Volley
+        -- at the tip, the three that open it across the head, the start on the shaft, and
+        -- Steel-tipped Arrows and Master Trapper as the fletching (see masterytree.lua)
+        masteryLayout = { scale = 120, rotate = 45,
+                          lucky_volley = { 0, -1.45 },
+                          multi_shot = { -0.9, -0.5 }, precision = { 0, -0.5 }, chain_arrow = { 0.9, -0.5 },
+                          start = { 0, 0.35 },
+                          steel_tipped_arrows = { -0.55, 1.0 }, master_trapper = { 0.55, 1.0 } },
         stats = { speed = 215, critChance = 0.05, defense = 25 },
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
         upgradeText = {
@@ -143,6 +151,13 @@ Classes.byId = {
         masteries = { "divinity", "transcendence", "sanctity", "repentance", "pious" },
         masteryParents = { repentance = { "divinity", "transcendence", "sanctity" },
                            pious = { "divinity", "transcendence", "sanctity" } },
+        -- an upside-down regular pentagon: the start at the bottom point, Divinity and
+        -- Transcendence on the side points with Sanctity between them, Pious and Repentance
+        -- on the top two (see masterytree.lua)
+        masteryLayout = { scale = 150,
+                          start = { 0, 1 },
+                          divinity = { -0.951, 0.309 }, sanctity = { 0, 0.309 }, transcendence = { 0.951, 0.309 },
+                          pious = { -0.588, -0.809 }, repentance = { 0.588, -0.809 } },
         upgradeText = {
             fire_rate = { name = "Swift Prayer", text = "Your scepter's light pulses faster." },
         },

@@ -35,6 +35,7 @@ local CharSheet = require 'charsheet'
 local Monsters = require 'monsters'
 local Screen = require 'screen'
 local Bow = require 'bow'
+local Traps = require 'traps'
 local Gun = require 'gun'
 local Controls = require 'controls'
 local Replay = require 'replay'
@@ -174,7 +175,8 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
     if not raw then
         amount = amount * Stats.more("damage", player)          -- Rage, Last Stand, burning, shocked...
         amount = amount * Warrior.moreAgainst(e)                -- Executioner
-        amount = amount * Stats.incMult(Priest.increasedDamageTaken(e))    -- Repentance
+        local trapped = (e.trapTimer or 0) > 0 and C.TRAP_TAKEN or 0          -- caught in a Snare Trap
+        amount = amount * Stats.incMult(Priest.increasedDamageTaken(e) + trapped)    -- Repentance
         amount = amount * Foes.damageTakenMult(e)               -- a Mecha Mage's plating (less)
         amount = amount * sim.warden.damageTakenMult(e)         -- the Warden: asleep, or exposed
         amount = amount * sim.stalker.damageTakenMult(e)        -- the Stalker: during its scene
@@ -464,6 +466,11 @@ end
  
 local function hasSkill(id)
     return Skills.find(player, id) ~= nil
+end
+
+-- Steel-tipped Arrows: each of the hero's projectiles that hits takes armor off the enemy
+local function steelTip(e)
+    if hasSkill("steel_tipped_arrows") then e.armor = math.max(0, (e.armor or 0) - C.STEEL_TIP_SHRED) end
 end
  
 -- Angles for `count` shots fanned around a center, `step` apart
@@ -1031,6 +1038,8 @@ local function cooldownTime(id)
     if def.fixedCooldown then return def.cooldown end      -- Immolate's toggle
     -- Unstable Rift: Portal Jump recharges twice as fast
     if id == "portal_jump" and Skills.find(player, "unstable_rift") then activeMult = activeMult / 2 end
+    -- Master Trapper: the traps recharge twice as fast
+    if (id == "snare_trap" or id == "powder_trap") and Skills.find(player, "master_trapper") then activeMult = activeMult / 2 end
     if Skills.paysMana(player, id) and not def.ownCooldown then return C.WIZARD_SPELL_COOLDOWN * activeMult / player.castSpeed end
     local speed = def.speedStat == "attackSpeed" and Stats.attackSpeed(player) or player.castSpeed
     return def.cooldown * Skills.mods(player, id).cooldown * Skills.classCooldownMult(player) * activeMult / speed
@@ -1079,6 +1088,8 @@ local casts = {
     explosive_arrow = castExplosiveArrow,
     ice_arrow = castIceArrow,
     rain_of_arrows = Bow.castRain,
+    snare_trap = Traps.castSnare,
+    powder_trap = Traps.castPowder,
     fire_arrow = castFireArrow,
     stone_golem = function() return Golems.summon("stone_golem") end,
     fire_golem = function() return Golems.summon("fire_golem") end,
@@ -1870,6 +1881,7 @@ local function startRound()
         Dwarf.reset()
         Brawler.reset()
         Bow.reset()
+        Traps.reset()
         Staff.reset()
         Gun.reset()
         Sorcery.reset()
@@ -3036,6 +3048,7 @@ function love.load(args)
     Dwarf.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
     Brawler.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
     Bow.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
+    Traps.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
     Staff.setup({ damageEnemy = damageEnemy, getDamage = getDamage,
                   reloadTime = function() return C.BASE_SHOOT_RATE / Stats.attackSpeed(player) end })
     Cyber.setup({ damageEnemy = damageEnemy, getDamage = getDamage, mark = Gun.mark, lob = Gun.lobTurret })
@@ -3116,7 +3129,7 @@ end
  
 --Resets everything that changes during a run
 -- The parts that keep something about each hero (see heroes.lua)
-for _, part in ipairs({ Warrior, Brawler, Bow, Staff, Gun, Cyber, Golems, Sorcery, Priest, Dwarf, Arenas, Foes }) do
+for _, part in ipairs({ Warrior, Brawler, Bow, Traps, Staff, Gun, Cyber, Golems, Sorcery, Priest, Dwarf, Arenas, Foes }) do
     Heroes.register(part)
 end
 Heroes.register({
@@ -3627,6 +3640,7 @@ function sim.updateSkillEffects(dt)
     Sorcery.update(dt)
     updateArrowPatches(dt)
     Bow.updateRain(dt)
+    Traps.update(dt)
     Staff.updateSlam(dt)
     updateLeech(dt)
     Warrior.update(dt)
@@ -3975,12 +3989,18 @@ function sim.stepGame(dt, frames)
         if e.lure then e.asleep = false end
         local knocked = sim.knock.slide(e, dt)
         local stunned = (e.stunTimer or 0) > 0
+        local trapped = (e.trapTimer or 0) > 0     -- in a Snare Trap: can't move, but can still fight
+        if trapped then e.trapTimer = e.trapTimer - dt end
         if sim.horde.fly(e, dt) then
             -- in the air over some thorns (see horde.lua)
         elseif stunned then
             e.stunTimer = e.stunTimer - dt      -- EMP Blast: neither moves nor attacks
         elseif knocked then
             -- sliding back from a blow
+        elseif trapped then
+            if e.kind == "shooter" or e.kind == "vampire" or e.kind == "darkmage" or e.kind == "mechamage" then
+                Enemies.updateShooter(e, dt, 0)     -- it still shoots, from where it is
+            end
         elseif (e.plunge or 0) > 0 or e.hop then
             -- falling into the water, or jumping out of it
         elseif e.asleep then
@@ -4076,6 +4096,7 @@ function sim.stepGame(dt, frames)
                     and getDistance(b.x, b.y, e.x, e.y) < b.radius + e.radius then
                     b.hitEnemies[e] = true
                     damageEnemy(e_idx, getProjectileDamage(b), b.stat, false, e.x - (b.dx or 0), e.y - (b.dy or 0))
+                    steelTip(e)
                 end
             end
  
@@ -4102,6 +4123,7 @@ function sim.stepGame(dt, frames)
                     and getDistance(b.x, b.y, e.x, e.y) < b.radius + e.radius then
                     b.hitEnemies[e] = true
                     damageEnemy(e_idx, getProjectileDamage(b), b.stat, false, e.x - (b.dx or 0), e.y - (b.dy or 0))
+                    steelTip(e)
                 end
             end
  
@@ -4143,6 +4165,7 @@ function sim.stepGame(dt, frames)
                         end
  
                         damageEnemy(e_idx, getProjectileDamage(b), b.stat, false, e.x - (b.dx or 0), e.y - (b.dy or 0))
+                        steelTip(e)
                         hit = true
 
                         -- a charged arrow carries on until its last monster
@@ -4915,6 +4938,7 @@ function sim.drawHero()
     end
 
     drawArrowPatches()       -- on the ground, under the enemies
+    Traps.draw()
 end
 
 -- One monster's picture, wading if it stands in water (bats fly over it)
@@ -5063,6 +5087,7 @@ function sim.drawBody(e, flash)
     if e.slowTimer > 0 then r, g, b = 0.35, 0.6, 1 end                    -- slowed: blue
     if e.burnTime then r, g, b = 1, 0.55, 0.25 end                        -- on fire: orange
     if (e.stunTimer or 0) > 0 then r, g, b = 0.45, 0.9, 1 end             -- stunned: electric blue
+    if (e.trapTimer or 0) > 0 then r, g, b = 0.7, 0.85, 0.45 end          -- in a Snare Trap: green
     if e.warden then
         love.graphics.setColor(r, g, b, 1)
         sim.warden.draw(e)
