@@ -11,7 +11,7 @@ local Records = {}
 
 local FILE = "records"
 -- The characters, in the order their cards are shown
-local CLASS_IDS = { "wizard", "cyber", "brawler", "warrior", "ranger", "golemancer", "priest", "dwarf" }
+local CLASS_IDS = { "wizard", "cyber", "brawler", "warrior", "ranger", "golemancer", "priest", "dwarf", "guardian" }
 
 -- Overall values are saved as "totalKills", a class's as "wizard.totalKills"
 local KEYS = { "totalKills", "bestKills", "totalRounds", "bestRounds" }
@@ -148,9 +148,10 @@ local LOOKS = {
     golemancer = { skin = "Golemancer", color = { 0.75, 0.55, 1 } },
     priest = { skin = "Priest", color = { 1, 0.85, 0.45 } },
     dwarf = { skin = "Dwarf", color = { 0.85, 0.5, 0.3 } },
+    guardian = { skin = "Guardian", color = { 0.6, 0.72, 0.95 } },
 }
 
-local CARD_W, CARD_GAP, CARD_TOP, CARD_H = 92, 4, 228, 298
+local CARD_W, CARD_GAP, CARD_TOP, CARD_H = 82, 4, 228, 298     -- nine across an 800 wide screen
 
 local fonts, firstFrame
 

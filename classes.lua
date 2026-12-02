@@ -22,6 +22,7 @@ Classes.weapons = {
     focus = { projectile = "orb",      damageType = "magic" },
     scepter = { damageType = "magic" },     -- a beam, not a projectile (see priest.lua)
     hammer = { damageType = "physical" },   -- sweeps and a leaping smash (see dwarf.lua)
+    shield = { damageType = "physical" },   -- bashes, and blocks while held up (see guardian.lua)
 }
  
 Classes.byId = {
@@ -175,6 +176,21 @@ Classes.byId = {
         masteries = { "big_heart", "aftershock" },
         upgradeText = {
             attack_power = { name = "Heavier Head", text = "Your hammer lands like a rockfall." },
+        },
+    },
+    guardian = {
+        id = "guardian",
+        name = "Guardian",
+        weapon = "shield",
+        sprite = "Guardian",
+        -- "Shared" is the skills from other pools that don't shoot (see skills.lua)
+        skillGroups = { "Guardian", "Shared" },
+        fillSkillChoices = true,
+        stats = { maxHp = 200, defense = 50, speed = 195 },
+        pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
+        masteries = { "unbreakable", "stalwart" },
+        upgradeText = {
+            attack_power = { name = "Reinforced Rim", text = "Your shield hits like a door slammed shut." },
         },
     },
 }

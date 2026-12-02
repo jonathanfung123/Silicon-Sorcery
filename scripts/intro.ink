@@ -51,3 +51,8 @@ All in a moment, it returns, but not like it once was. You find that the world t
     ~ origin = "dwarf"
     The hammer is taller than you are, and twice as stubborn. You heave it onto your shoulder. Whatever the machines are made of, it will crack.
     -> END
+
+* [Stand between them and the dark - Take up the shield]
+    ~ origin = "guardian"
+    Someone has to hold the line. You lift a battered shield onto your arm and set your feet. Let the machines break themselves against it.
+    -> END

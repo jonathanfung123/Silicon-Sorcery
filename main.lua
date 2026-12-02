@@ -35,7 +35,6 @@ local CharSheet = require 'charsheet'
 local Monsters = require 'monsters'
 local Screen = require 'screen'
 local Bow = require 'bow'
-local Traps = require 'traps'
 local Gun = require 'gun'
 local Controls = require 'controls'
 local Replay = require 'replay'
@@ -48,6 +47,8 @@ local Sorcery = require 'sorcery'
 local Golems = require 'golems'
 local Priest = require 'priest'
 local Dwarf = require 'dwarf'
+sim.traps = require 'traps'          -- on sim: main.lua's top level is at Lua's 200-local limit
+sim.guardian = require 'guardian'    -- on sim: main.lua's top level is at Lua's 200-local limit
 local Gold = require 'gold'
 local Shop = require 'shop'
 local Melee = require 'melee'
@@ -314,6 +315,7 @@ end
 -- The share of a hit's damage that gets through armor: 100 armor halves it, 300 quarters it
 local function armorMult()
     local armor = player.defense + Golems.armorBonus()      -- Stone Golem
+        + sim.guardian.armorBonus()                             -- Stalwart
     return C.ARMOR_SCALE / (C.ARMOR_SCALE + math.max(0, armor))
 end
 
@@ -431,6 +433,7 @@ local function hurtPlayer(amount, level, attacker, source)
     -- Repentance: the monster behind the hit, if known, deals reduced damage
     local from = attacker or (source and (source.from or (source.enemy_hp and source)))
     amount = amount * Stats.incMult(Priest.increasedEnemyDamage(from))
+    amount = amount * sim.guardian.blockMult(attacker or source)       -- a raised shield, facing it
     -- armor and damage reduction scale the hit down, then increased damage taken (poisoned
     -- or burning) and less damage taken (War Cry, Last Stand). At least 1.
     local damage = math.max(1, amount * armorMult() * (1 - getDamageReduction())
@@ -1002,7 +1005,7 @@ end
 -- skills start on the right
 local function leftShoots()
     return Bow.equipped() or Gun.equipped() or Warrior.equipped() or Brawler.equipped() or Staff.equipped()
-        or Dwarf.equipped()
+        or Dwarf.equipped() or sim.guardian.equipped()
 end
 
 local function castLabels()
@@ -1088,8 +1091,8 @@ local casts = {
     explosive_arrow = castExplosiveArrow,
     ice_arrow = castIceArrow,
     rain_of_arrows = Bow.castRain,
-    snare_trap = Traps.castSnare,
-    powder_trap = Traps.castPowder,
+    snare_trap = sim.traps.castSnare,
+    powder_trap = sim.traps.castPowder,
     fire_arrow = castFireArrow,
     stone_golem = function() return Golems.summon("stone_golem") end,
     fire_golem = function() return Golems.summon("fire_golem") end,
@@ -1102,6 +1105,8 @@ local casts = {
     holy_blessing = Priest.castBlessing,
     fissure = Dwarf.castFissure,
     earthquake = Dwarf.castEarthquake,
+    shield_slam = sim.guardian.castSlam,
+    bulwark = sim.guardian.castBulwark,
 }
  
 -- Whether a key or mouse button that casts this slot is down right now. Only for
@@ -1879,9 +1884,10 @@ local function startRound()
         shootTimer = 0
         Warrior.reset()
         Dwarf.reset()
+        sim.guardian.reset()
         Brawler.reset()
         Bow.reset()
-        Traps.reset()
+        sim.traps.reset()
         Staff.reset()
         Gun.reset()
         Sorcery.reset()
@@ -2335,7 +2341,7 @@ local function finishIntro()
     sim.accumulator = 0
     local partner = sim.partnerClass
     if partner == "any" then
-        local classes = { "wizard", "cyber", "brawler", "warrior", "ranger", "golemancer", "priest", "dwarf" }
+        local classes = { "wizard", "cyber", "brawler", "warrior", "ranger", "golemancer", "priest", "dwarf", "guardian" }
         partner = classes[love.math.random(#classes)]
     end
     Replay.begin(seed, player.class.id, Skins.choices(), partner)
@@ -3046,9 +3052,10 @@ function love.load(args)
     sim.knock = require 'knock'
     Warrior.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
     Dwarf.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
+    sim.guardian.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
     Brawler.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
     Bow.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
-    Traps.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
+    sim.traps.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
     Staff.setup({ damageEnemy = damageEnemy, getDamage = getDamage,
                   reloadTime = function() return C.BASE_SHOOT_RATE / Stats.attackSpeed(player) end })
     Cyber.setup({ damageEnemy = damageEnemy, getDamage = getDamage, mark = Gun.mark, lob = Gun.lobTurret })
@@ -3129,7 +3136,7 @@ end
  
 --Resets everything that changes during a run
 -- The parts that keep something about each hero (see heroes.lua)
-for _, part in ipairs({ Warrior, Brawler, Bow, Traps, Staff, Gun, Cyber, Golems, Sorcery, Priest, Dwarf, Arenas, Foes }) do
+for _, part in ipairs({ Warrior, Brawler, Bow, sim.traps, Staff, Gun, Cyber, Golems, Sorcery, Priest, Dwarf, sim.guardian, Arenas, Foes }) do
     Heroes.register(part)
 end
 Heroes.register({
@@ -3566,7 +3573,7 @@ function sim.applyEvent(name, number)
         if leftShoots() then            -- left shoots, right casts the first skill
             if number == 1 then
                 if Bow.equipped() then Bow.press() elseif Gun.equipped() then Gun.press()
-                else Warrior.press() Brawler.queue() Staff.press() Dwarf.press() end    -- each takes its own
+                else Warrior.press() Brawler.queue() Staff.press() Dwarf.press() sim.guardian.press() end    -- each takes its own
             elseif number == 2 then
                 castSlot(1)
             end
@@ -3640,11 +3647,12 @@ function sim.updateSkillEffects(dt)
     Sorcery.update(dt)
     updateArrowPatches(dt)
     Bow.updateRain(dt)
-    Traps.update(dt)
+    sim.traps.update(dt)
     Staff.updateSlam(dt)
     updateLeech(dt)
     Warrior.update(dt)
     Dwarf.update(dt)
+    sim.guardian.update(dt)
     Brawler.update(dt)
     Cyber.update(dt)
 end
@@ -3814,6 +3822,10 @@ function sim.heroAttacks(dt)
     if Dwarf.equipped()                    -- ...and the hammer
         and Dwarf.attack(Controls.down("fire"), math.atan2(mouseY - player.y, mouseX - player.x),
             math.sqrt((mouseX - player.x)^2 + (mouseY - player.y)^2), Sorcery.rooted()) then
+        Anim.attack(player)
+    end
+    if sim.guardian.equipped()                 -- ...and the shield bashes, or is held up
+        and sim.guardian.attack(Controls.down("fire"), math.atan2(mouseY - player.y, mouseX - player.x), Sorcery.rooted()) then
         Anim.attack(player)
     end
     if not leftShoots() and shootTimer >= interval and not Levels.frozen(player.status)
@@ -4359,7 +4371,7 @@ local function drawTutorial()
  
     heading("CONTROLS")
     entry("Move", "WASD.")
-    entry("Aim and attack", "Aim with the mouse. Most attack toward your cursor automatically. Wizard: click to throw an orb, hold to raise the staff and let go to slam. Ranger: click to shoot, hold to charge a shot. Brawler, Warrior and Dwarf: click for one blow, hold for a combo. Gunslinger: click or hold to fire, Shift or scroll swaps weapons, grenades detonate bullet marks. Skills for all of these: right click, Q, R, F.")
+    entry("Aim and attack", "Aim with the mouse. Most attack toward your cursor automatically. Wizard: click to throw an orb, hold to raise the staff and let go to slam. Ranger: click to shoot, hold to charge a shot. Brawler, Warrior and Dwarf: click for one blow, hold for a combo. Guardian: click to bash, hold to raise the shield. Gunslinger: click or hold to fire, Shift or scroll swaps weapons, grenades detonate bullet marks. Skills for all of these: right click, Q, R, F.")
     entry("Dash", "Space dashes to your cursor. Brawler: hold Shift for Final Smash. Warrior: Shift for Rage.")
     entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana, no cooldowns.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
@@ -4922,6 +4934,7 @@ function sim.drawHero()
     Staff.draw()
     Warrior.draw()
     Dwarf.draw()            -- the hammer and what it struck
+    sim.guardian.draw()         -- the shield
     Brawler.draw()
     Cyber.draw()
     Gun.draw()
@@ -4938,7 +4951,7 @@ function sim.drawHero()
     end
 
     drawArrowPatches()       -- on the ground, under the enemies
-    Traps.draw()
+    sim.traps.draw()
 end
 
 -- One monster's picture, wading if it stands in water (bats fly over it)

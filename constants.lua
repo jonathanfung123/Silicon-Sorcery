@@ -436,6 +436,8 @@ C.DAMAGE = {
     scepter = { base = 5, magic = 0.5 },        -- each beam tick, twice a second
     sword   = { base = 15, physical = 1.0 },
     fists   = { base = 15, physical = 0.9 },    -- each punch; the combo's finishing hook deals 2.5x
+    shield_bash = { base = 10, physical = 1.0 },       -- the Guardian's basic attack
+    shield_slam = { base = 30, physical = 2.5 },       -- Shield Slam
     hammer_sweep = { base = 12.5, physical = 1.0 },    -- the Dwarf's sweeps, two to a combo...
     hammer_smash = { base = 25, physical = 2.0 },      -- ...then the leaping smash
     brawler_dash = { base = 20, physical = 2.0 },
@@ -651,6 +653,20 @@ C.PIOUS_RADIUS = 0.25               -- ...and this much wider
 
 -- Dwarf (see dwarf.lua). Attack speed never changes. Holding left click: two sweeps, then
 -- a leaping smash.
+-- Guardian (see guardian.lua). Click bashes; holding raises the shield.
+C.BASH_REACH = 60                   -- from the Guardian to an enemy's edge
+C.BASH_ARC = math.rad(100)
+C.BASH_KNOCKBACK = 110              -- pixels; tanks and bosses don't budge
+C.SHIELD_RAISE_AFTER = 0.2          -- seconds held before the shield goes up
+C.SHIELD_ARC = math.rad(120)        -- hits from within this of the way it faces are blocked
+C.SHIELD_BLOCK = 0.6                -- ...this share of their damage
+C.SHIELD_MOVE_MULT = 0.6            -- move speed while it is up
+C.SLAM_REACH = 90                   -- Shield Slam
+C.SLAM_ARC = math.rad(140)
+C.SLAM_STUN = 1.5
+C.BULWARK_TIME = 4                  -- Bulwark
+C.BULWARK_REDUCTION = 0.4           -- less damage taken
+C.STALWART_ARMOR = 50               -- Stalwart: while the shield is up
 C.SWEEP_REACH = 65                  -- from the Dwarf to an enemy's edge
 C.SWEEP_ARC = math.rad(150)
 C.SMASH_RADIUS = 45                 -- round where the hammer lands

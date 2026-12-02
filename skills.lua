@@ -397,6 +397,26 @@ Skills.list = {
       text = "The mountain remembers your name.",
       desc = "Slam the ground, damaging enemies in a small circle around you. The quake repeats 2 times, each bigger and stronger than the last." },
 
+    -- Guardian (shield only; no "projectile" tags: it never shoots)
+    { id = "shield_slam", weapon = "shield", name = "Shield Slam", short = "Slam", pool = "Guardian", type = "active",
+      cooldown = 8, icon = "burst", tags = { "physical", "area", "cooldown", "melee" },
+      text = "You put your whole weight behind the shield.",
+      desc = "Slam your shield toward the cursor, damaging enemies in a wide cone and stunning them for 1.5 seconds." },
+    { id = "bulwark", weapon = "shield", name = "Bulwark", short = "Bulwark", pool = "Guardian", type = "active",
+      cooldown = 12, icon = "aegis", tags = { "cooldown" },
+      text = "You set your feet and become a wall.",
+      desc = "For 4 seconds, take 40% less damage." },
+
+    -- Guardian masteries (listed in classes.lua)
+    { id = "unbreakable", name = "Unbreakable", pool = "Guardian", type = "passive", icon = "shield",
+      tags = {},
+      text = "Nothing gets past the shield.",
+      desc = "Your raised shield stops hits from in front entirely, instead of 60% of their damage." },
+    { id = "stalwart", name = "Stalwart", pool = "Guardian", type = "passive", icon = "aegis",
+      tags = {},
+      text = "Behind the shield, you don't give an inch.",
+      desc = "+50 armor while your shield is raised." },
+
     -- Dwarf masteries (listed in classes.lua)
     { id = "big_heart", name = "Small Body, Big Heart", pool = "Dwarf", type = "passive", icon = "heart",
       tags = {},
@@ -470,6 +490,7 @@ Skills.basic = {
     -- extra projectiles are extra beams, each to the next closest enemy
     scepter = { tags = { "projectile", "magic", "ranged" } },
     hammer = { tags = { "physical", "area", "melee" } },
+    shield = { tags = { "physical", "area", "melee" } },
 }
 
 local function tagSet(tags)

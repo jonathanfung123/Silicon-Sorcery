@@ -74,11 +74,18 @@ local CHARACTERS = {
         weaponText = "Click to sweep; hold for two sweeps and a leaping smash. Physical.",
         classText = "Slow and sturdy, and its hammer hits hardest of all. Cracks the ground and shakes it in growing quakes.",
     },
+    {
+        id = "guardian", name = "Guardian", skin = "Guardian", color = { 0.6, 0.72, 0.95 },
+        weapon = "Shield",
+        weaponText = "Click to bash; hold to raise the shield and block hits from in front. Physical.",
+        classText = "A wall on legs. Slams enemies senseless and shrugs off what gets through.",
+    },
 }
 
 -- Where each stands: four along the back, four in front (leaving the middle clear)
 local SPOTS = { { 125, 230 }, { 300, 230 }, { 500, 230 }, { 675, 230 },
-                { 140, 410 }, { 310, 410 }, { 490, 410 }, { 660, 410 } }
+                { 140, 410 }, { 310, 410 }, { 490, 410 }, { 660, 410 },
+                { 400, 230 } }                  -- the Guardian, in the middle of the back row
 local BACK_ROW = 4                      -- the first this many SPOTS are the back row
 local START_X, START_Y = 400, 535       -- just inside the entrance
 local WALL = 150                        -- the back wall ends here
