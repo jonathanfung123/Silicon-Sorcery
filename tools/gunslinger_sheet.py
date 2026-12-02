@@ -36,7 +36,7 @@ from ranger_sheet import grid, turn  # noqa: E402
 
 SHOULDER_HEIGHT = 15
 SHOULDER_OUT = 6
-UPPER_ARM = FOREARM = 6.5
+UPPER_ARM = FOREARM = 2.5      # short: a hanging arm ends at the belt
 
 # The Enforcer's colors, as sprites/cyber_enforcer.png has them
 COLORS = dict(A="1e1a28", B="6f96c8", C="c4dcff", D="40598a", E="e4f0ff", F="14121c", G="ff3b30",
@@ -97,7 +97,7 @@ WEAPONS = {
 # Poses by weapon kind: (gun hand, off hand, elevation of the barrel in degrees, flash)
 # with hands as (out to the right, forward, height)
 LIGHT = {
-    "rest": ((7, 1, 6), (-7, 0, 6), -78, False),       # arms hanging, the gun low at the side
+    "rest": ((6.5, 0.5, 10.5), (-6.5, 0, 10.5), -78, False),       # arms hanging, the gun low at the side
     "aim":  ((2, 12, 15), (0, 9, 14), 0, False),
     "fire": ((2, 10, 15), (0, 8, 14), 6, True),
     "kick": ((2, 9, 17), (0, 8, 15), 24, False),
