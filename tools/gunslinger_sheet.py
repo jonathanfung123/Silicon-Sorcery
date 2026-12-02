@@ -86,26 +86,26 @@ SIDE_ROWS = grid(HEAD_SIDE, BODY_SIDE, LEGS_SIDE)
 # Each weapon: how long ahead of the hand and behind it, how thick, its colors (light,
 # mid, dark, trim), and whether it rides the shoulder
 WEAPONS = {
-    "gun":      dict(ahead=6, behind=2, thick=3, colors=("b9c0cc", "6d7586", "3c4252", "ff3b30"), heavy=False),
-    "machine":  dict(ahead=11, behind=3, thick=3, colors=("b9c0cc", "6d7586", "3c4252", "f2bc3c"), heavy=False,
+    "gun":      dict(ahead=5, behind=1, thick=3, colors=("b9c0cc", "6d7586", "3c4252", "ff3b30"), heavy=False),
+    "machine":  dict(ahead=9, behind=2, thick=3, colors=("b9c0cc", "6d7586", "3c4252", "f2bc3c"), heavy=False,
                      drum=("f2bc3c", "a66a18")),
-    "launcher": dict(ahead=12, behind=7, thick=4, colors=("9ac24e", "587a30", "3c4252", "f2bc3c"), heavy=True),
-    "siege":    dict(ahead=15, behind=9, thick=5, colors=("9ac24e", "587a30", "2b3040", "f2bc3c"), heavy=True),
+    "launcher": dict(ahead=8, behind=4, thick=4, colors=("9ac24e", "587a30", "3c4252", "f2bc3c"), heavy=True),
+    "siege":    dict(ahead=10, behind=5, thick=5, colors=("9ac24e", "587a30", "2b3040", "f2bc3c"), heavy=True),
 }
 
 # Poses by weapon kind: (gun hand, off hand, elevation of the barrel in degrees, flash)
 # with hands as (out to the right, forward, height)
 LIGHT = {
-    "rest": ((7, 2, 10), (-7, 1, 9), -65, False),
+    "rest": ((6, 3, 10), (-6, 1, 10), -35, False),     # held low at the side
     "aim":  ((2, 12, 15), (0, 9, 14), 0, False),
     "fire": ((2, 10, 15), (0, 8, 14), 6, True),
     "kick": ((2, 9, 17), (0, 8, 15), 24, False),
 }
-HEAVY = {       # the gun hand at the grip near the shoulder, the off hand out along the tube
-    "rest": ((5, 2, 13), (-1, 7, 11), -18, False),
-    "aim":  ((4, 3, 16), (1, 10, 15), 0, False),
-    "fire": ((4, 1, 16), (1, 8, 15), 5, True),
-    "kick": ((4, 1, 18), (1, 8, 17), 18, False),
+HEAVY = {       # the gun hand at the grip, the off hand out along the tube
+    "rest": ((5, 1, 11), (-4, 5, 13), 12, False),      # carried across the body
+    "aim":  ((6, 2, 17), (3, 7, 16), 0, False),        # up on the shoulder, beside the head
+    "fire": ((6, 0, 17), (3, 5, 16), 4, True),
+    "kick": ((6, 0, 18), (3, 5, 18), 14, False),
 }
 
 AIMED = dict()
@@ -149,10 +149,13 @@ class Gunslinger(Character):
     def held(self, facing, pose, skin):
         weapon = WEAPONS[skin["weapon"]]
         gun_hand, off_hand, elevation, flash = (HEAVY if weapon["heavy"] else LIGHT)[pose[1]]
+        # at rest a heavy weapon points across the body, toward the off hand
+        yaw = math.radians(-35 if weapon["heavy"] and pose[1] == "rest" else 0)
         light, mid, dark, trim = (opaque(c) for c in weapon["colors"])
 
         def at(across, forward, z):
-            return project(*body_point(facing, across, forward, z), FLAT)
+            # foreshortened like the body, so a gun pointed at the viewer stays short
+            return project(*body_point(facing, across, forward, z), DEPTH)
 
         def depth(across, forward):
             return body_point(facing, across, forward, 0)[1]
@@ -167,7 +170,8 @@ class Gunslinger(Character):
         ax, af, az = gun_hand
 
         def along(d, up=0):         # `d` along the barrel from the hand, `up` square to it
-            return (ax, af + d * math.cos(e) - up * math.sin(e), az + d * math.sin(e) + up * math.cos(e))
+            level = d * math.cos(e) - up * math.sin(e)
+            return (ax + level * math.sin(yaw), af + level * math.cos(yaw), az + d * math.sin(e) + up * math.cos(e))
 
         tail, tip = along(-weapon["behind"]), along(weapon["ahead"])
 
@@ -175,7 +179,9 @@ class Gunslinger(Character):
         for side, hand in ((1, gun_hand), (-1, off_hand)):
             s = project(*body_point(facing, side * SHOULDER_OUT, 0, SHOULDER_HEIGHT), DEPTH)
             f = at(*hand)
-            el = ((s[0] + f[0]) / 2 + side * 0.5, (s[1] + f[1]) / 2 + 1.5)
+            # the elbow: halfway, pushed out from the body and down
+            el = project(*body_point(facing, side * (SHOULDER_OUT + abs(hand[0])) / 2 + side * 2,
+                                     hand[1] / 2, (SHOULDER_HEIGHT + hand[2]) / 2 - 2.5), DEPTH)
             arm = blank()
             for a, b, (hi, lo) in ((s, el, ARM[0]), (el, f, ARM[1])):
                 line(arm, (a[0] - 1, a[1]), (b[0] - 1, b[1]), opaque(lo), 3)
@@ -209,7 +215,7 @@ class Gunslinger(Character):
         else:                           # a red light on the slide
             s0 = at(*along(0.5, 1))
             stamp(gun, s0[0] - 0.5, s0[1] - 0.5, trim, 1)
-        part(outline(gun), depth(ax, (tail[1] + tip[1]) / 2) + 0.5)
+        part(outline(gun), depth((tail[0] + tip[0]) / 2, (tail[1] + tip[1]) / 2) + 0.5)
 
         if flash:                       # the shot: a star of fire at the muzzle
             fl = blank()
