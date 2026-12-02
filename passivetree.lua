@@ -1,7 +1,8 @@
 -- The passive tree: one big shared web of small nodes, notables and keystones that
--- replaces the old "choose 1 of 3 boons" reward. Each cleared round gives one point
--- (the mini boss 2, a boss 3; see sim.passivePoints in main.lua), spent on any node
--- joined to one already allocated (the start counts as allocated).
+-- replaced the "choose 1 of 3 boons" round reward. Each cleared round gives one point
+-- (a boss 2; see sim.passivePoints in main.lua), spent on a node
+-- joined to one already allocated (the start counts as allocated). Each point offers
+-- only a few of those, at random (C.PASSIVE_CHOICES); the rest show as reachable.
 --
 -- Every node but the keystones has its effect in EFFECTS; keystones are placeholders for now.
 --
@@ -36,6 +37,7 @@ local PANEL_W = 270
 local GOLD = { 1, 0.82, 0.25 }
 local OPEN = { 0.5, 0.85, 1 }
 local DIM = { 0.38, 0.38, 0.46 }
+local REACH = { 0.33, 0.5, 0.62 }      -- reachable, but not one of this point's offers
 local WHITE = { 0.92, 0.92, 0.95 }
 
 --
@@ -76,6 +78,8 @@ local GAIN = {
     moveSpeed = function(p, v) p.increasedMoveSpeed = roundTo(p.increasedMoveSpeed + v / 100, 3) end,       -- percent
     -- percent, into the same reduced-cooldowns total the relics add to
     cooldown = function(p, v) p.relicBonus.cooldown = roundTo(p.relicBonus.cooldown + v / 100, 3) end,
+    -- percent, into the same increased area of effect total the relics add to
+    area = function(p, v) p.relicBonus.area = roundTo(p.relicBonus.area + v / 100, 3) end,
 }
 
 -- How each stat reads, and what a small node is called after its first stat
@@ -89,7 +93,7 @@ local LABEL = {
     meleeDamage = "%s%% increased melee damage", rangedDamage = "%s%% increased ranged damage",
     moveSpeed = "%s%% increased move speed", cooldown = "%s%% reduced cooldowns",
     critChance = "%s%% critical strike chance", critDamage = "%s%% critical strike damage",
-    lifesteal = "%s%% lifesteal",
+    lifesteal = "%s%% lifesteal",           area = "%s%% increased area of effect",
 }
 local SMALL_NAME = {
     hp = "Vitality", regen = "Recovery", armor = "Warding", damageReduction = "Aegis",
@@ -97,7 +101,7 @@ local SMALL_NAME = {
     physicalDamage = "Brutality", magicDamage = "Sorcery",
     damage = "Might", projectileDamage = "Marksmanship", meleeDamage = "Close Quarters",
     rangedDamage = "Sharpshooting", moveSpeed = "Fleetness", cooldown = "Clockwork",
-    critChance = "Keen Eye", critDamage = "Cruelty", lifesteal = "Leech",
+    critChance = "Keen Eye", critDamage = "Cruelty", lifesteal = "Leech", area = "Reach",
 }
 
 local function describe(gains)
@@ -124,178 +128,177 @@ end
 -- aren't filled in yet. Spokes and gaps run clockwise from the top; in a wheel, 1 is the
 -- entry, 4 the notable on the far side, 2 and 3 one side and 5 and 6 the other. A gap's
 -- bridge and outer nodes count from the spoke before it.
+--
+-- Small nodes grow stronger with distance from the start. A node beyond the inner ring
+-- gets a full inner ring node's worth of its stat (half of each for two stats), times
+-- 1 at the inner ring rising evenly to 1.5 at the outer ring.
 local EFFECTS = {
-    inner1 = { "Vitality", "+20 max HP", { { "hp", 20 } } },
-    inner2 = { "Fortitude", "+10 max HP, +5 armor", { { "hp", 10 }, { "armor", 5 } } },
-    inner3 = { "Warding", "+10 armor", { { "armor", 10 } } },
-    inner4 = { "Bulwark", "+5 armor, 2% increased physical damage", { { "armor", 5 }, { "physicalDamage", 2 } } },
-    inner5 = { "Strength", "+2 physical power", { { "physicalPower", 2 } } },
-    inner6 = { "Ferocity", "3% increased attack speed, 2% increased physical damage",
-               { { "attackSpeed", 3 }, { "physicalDamage", 2 } } },
-    inner7 = { "Swiftness", "6% increased attack speed", { { "attackSpeed", 6 } } },
-    inner8 = { "Spellblade", "3% increased attack speed, 2% increased magic damage",
-               { { "attackSpeed", 3 }, { "magicDamage", 2 } } },
-    inner9 = { "Arcane Might", "+2 magic power", { { "magicPower", 2 } } },
-    inner10 = { "Arcane Stride", "2% increased move speed, 2% increased magic damage",
-                { { "moveSpeed", 2 }, { "magicDamage", 2 } } },
-    inner11 = { "Fleetness", "5% increased move speed", { { "moveSpeed", 5 } } },
-    inner12 = { "Endurance", "2% increased move speed, +10 max HP", { { "moveSpeed", 2 }, { "hp", 10 } } },
+    inner1 = named("Vitality", { "hp", 20 }),
+    inner2 = named("Fortitude", { "hp", 10 }, { "armor", 5 }),
+    inner3 = named("Warding", { "armor", 10 }),
+    inner4 = named("Bulwark", { "armor", 5 }, { "physicalDamage", 2 }),
+    inner5 = named("Strength", { "physicalPower", 2 }),
+    inner6 = named("Ferocity", { "attackSpeed", 3 }, { "physicalDamage", 2 }),
+    inner7 = named("Swiftness", { "attackSpeed", 6 }),
+    inner8 = named("Spellblade", { "attackSpeed", 3 }, { "magicDamage", 2 }),
+    inner9 = named("Arcane Might", { "magicPower", 2 }),
+    inner10 = named("Arcane Stride", { "moveSpeed", 2 }, { "magicDamage", 2 }),
+    inner11 = named("Fleetness", { "moveSpeed", 5 }),
+    inner12 = named("Endurance", { "moveSpeed", 2 }, { "hp", 10 }),
 
     -- the first node out along each spoke, clockwise from the top
-    s1_path1 = { "Greater Vitality", "+30 max HP", { { "hp", 30 } } },
-    s2_path1 = { "Greater Warding", "+15 armor", { { "armor", 15 } } },
-    s3_path1 = { "Greater Strength", "+5 physical power", { { "physicalPower", 5 } } },
-    s4_path1 = { "Greater Swiftness", "10% increased attack speed", { { "attackSpeed", 10 } } },
-    s5_path1 = { "Greater Arcane Might", "+5 magic power", { { "magicPower", 5 } } },
-    s6_path1 = { "Quickening", "5% increased move speed, 2% reduced cooldowns",
-                 { { "moveSpeed", 5 }, { "cooldown", 2 } } },
+    s1_path1 = small({ "hp", 20 }),
+    s2_path1 = small({ "armor", 11 }),
+    s3_path1 = small({ "physicalPower", 2 }),
+    s4_path1 = small({ "attackSpeed", 6 }),
+    s5_path1 = small({ "magicPower", 2 }),
+    s6_path1 = named("Quickening", { "moveSpeed", 3 }, { "cooldown", 2 }),
 
     -- Notable 9: the side path between the lower right and bottom spokes, and the nodes either side
-    g3_side1 = { "Keen Eye", "5% critical strike chance", { { "critChance", 5 } } },
-    g3_side2 = { "Lethality", "10% critical strike chance, 5% critical strike damage",
-                 { { "critChance", 10 }, { "critDamage", 5 } } },
-    g3_side3 = { "Keen Eye", "5% critical strike chance", { { "critChance", 5 } } },
+    g3_side1 = named("Keen Eye", { "critChance", 6 }),
+    g3_side2 = named("Lethality", { "critChance", 10 }, { "critDamage", 5 }),
+    g3_side3 = named("Keen Eye", { "critChance", 7 }),
 
     -- Spoke 1 (top): life
-    s1_path2 = small({ "hp", 20 }),
-    s1_wheel1 = small({ "hp", 15 }, { "regen", 0.5 }),
-    s1_wheel2 = small({ "hp", 20 }),
-    s1_wheel3 = small({ "regen", 1 }),
+    s1_path2 = small({ "hp", 25 }),
+    s1_wheel1 = small({ "hp", 10 }, { "regen", 0.5 }),
+    s1_wheel2 = small({ "hp", 25 }),
+    s1_wheel3 = small({ "regen", 1.5 }),
     s1_wheel4 = named("Heart of the Wastes", { "hp", 50 }, { "regen", 2 }),
-    s1_wheel5 = small({ "regen", 1 }),
-    s1_wheel6 = small({ "hp", 20 }),
-    s1_outerpath = small({ "hp", 25 }),
+    s1_wheel5 = small({ "regen", 1.5 }),
+    s1_wheel6 = small({ "hp", 25 }),
+    s1_outerpath = small({ "hp", 30 }),
     s1_outer = small({ "hp", 30 }),
 
     -- Spoke 2 (upper right): armor
-    s2_path2 = small({ "armor", 10 }),
-    s2_wheel1 = small({ "armor", 10 }),
-    s2_wheel2 = small({ "armor", 8 }, { "hp", 10 }),
-    s2_wheel3 = small({ "damageReduction", 2 }),
+    s2_path2 = small({ "armor", 11 }),
+    s2_wheel1 = small({ "armor", 12 }),
+    s2_wheel2 = small({ "armor", 6 }, { "hp", 15 }),
+    s2_wheel3 = small({ "damageReduction", 3 }),
     s2_wheel4 = named("Ironclad", { "armor", 30 }, { "damageReduction", 4 }),
-    s2_wheel5 = small({ "damageReduction", 2 }),
-    s2_wheel6 = small({ "armor", 8 }, { "hp", 10 }),
-    s2_outerpath = small({ "armor", 15 }),
+    s2_wheel5 = small({ "damageReduction", 3 }),
+    s2_wheel6 = small({ "armor", 6 }, { "hp", 15 }),
+    s2_outerpath = small({ "armor", 14 }),
     s2_outer = small({ "armor", 15 }),
 
     -- Spoke 3 (lower right): physical
-    s3_path2 = small({ "physicalPower", 3 }),
-    s3_wheel1 = small({ "physicalDamage", 4 }),
+    s3_path2 = small({ "physicalPower", 2 }),
+    s3_wheel1 = small({ "physicalDamage", 5 }),
     s3_wheel2 = small({ "physicalPower", 3 }),
-    s3_wheel3 = small({ "physicalDamage", 6 }),
+    s3_wheel3 = small({ "physicalDamage", 5 }),
     s3_wheel4 = named("Brute Force", { "physicalPower", 8 }, { "physicalDamage", 10 }),
-    s3_wheel5 = small({ "physicalDamage", 6 }),
+    s3_wheel5 = small({ "physicalDamage", 5 }),
     s3_wheel6 = small({ "physicalPower", 3 }),
-    s3_outerpath = small({ "physicalPower", 4 }),
-    s3_outer = small({ "physicalDamage", 8 }),
+    s3_outerpath = small({ "physicalPower", 3 }),
+    s3_outer = small({ "physicalDamage", 6 }),
 
     -- Spoke 4 (bottom): attack speed
-    s4_path2 = small({ "attackSpeed", 5 }),
-    s4_wheel1 = small({ "attackSpeed", 4 }),
-    s4_wheel2 = small({ "attackSpeed", 5 }),
-    s4_wheel3 = small({ "attackSpeed", 3 }, { "projectileDamage", 3 }),
+    s4_path2 = small({ "attackSpeed", 7 }),
+    s4_wheel1 = small({ "attackSpeed", 7 }),
+    s4_wheel2 = small({ "attackSpeed", 8 }),
+    s4_wheel3 = small({ "attackSpeed", 4 }, { "projectileDamage", 3 }),
     s4_wheel4 = named("Relentless", { "attackSpeed", 12 }, { "damage", 5 }),
-    s4_wheel5 = small({ "attackSpeed", 3 }, { "meleeDamage", 3 }),
-    s4_wheel6 = small({ "attackSpeed", 5 }),
-    s4_outerpath = small({ "attackSpeed", 6 }),
-    s4_outer = small({ "attackSpeed", 6 }),
+    s4_wheel5 = small({ "attackSpeed", 4 }, { "meleeDamage", 3 }),
+    s4_wheel6 = small({ "attackSpeed", 8 }),
+    s4_outerpath = small({ "attackSpeed", 9 }),
+    s4_outer = small({ "attackSpeed", 9 }),
 
     -- Spoke 5 (lower left): magic
-    s5_path2 = small({ "magicPower", 3 }),
-    s5_wheel1 = small({ "magicDamage", 4 }),
+    s5_path2 = small({ "magicPower", 2 }),
+    s5_wheel1 = small({ "magicDamage", 5 }),
     s5_wheel2 = small({ "magicPower", 3 }),
     s5_wheel3 = small({ "magicDamage", 5 }),
     s5_wheel4 = named("Arcane Mastery", { "magicPower", 8 }, { "magicDamage", 10 }),
     s5_wheel5 = small({ "magicDamage", 5 }),
     s5_wheel6 = small({ "magicPower", 3 }),
-    s5_outerpath = small({ "magicPower", 4 }),
-    s5_outer = small({ "magicDamage", 8 }),
+    s5_outerpath = small({ "magicPower", 3 }),
+    s5_outer = small({ "magicDamage", 6 }),
 
     -- Spoke 6 (upper left): speed and cooldowns
-    s6_path2 = small({ "moveSpeed", 4 }),
-    s6_wheel1 = small({ "moveSpeed", 3 }, { "cooldown", 1 }),
-    s6_wheel2 = small({ "moveSpeed", 5 }),
-    s6_wheel3 = small({ "cooldown", 3 }),
+    s6_path2 = small({ "moveSpeed", 6 }),
+    s6_wheel1 = small({ "moveSpeed", 3 }, { "cooldown", 2 }),
+    s6_wheel2 = small({ "moveSpeed", 6 }),
+    s6_wheel3 = small({ "cooldown", 4 }),
     s6_wheel4 = named("Windrunner", { "moveSpeed", 10 }, { "cooldown", 5 }),
-    s6_wheel5 = small({ "cooldown", 3 }),
-    s6_wheel6 = small({ "moveSpeed", 5 }),
-    s6_outerpath = small({ "moveSpeed", 6 }),
-    s6_outer = small({ "cooldown", 3 }),
+    s6_wheel5 = small({ "cooldown", 4 }),
+    s6_wheel6 = small({ "moveSpeed", 6 }),
+    s6_outerpath = small({ "moveSpeed", 7 }),
+    s6_outer = small({ "cooldown", 5 }),
 
-    -- Gap 1 (life and armor): recovery
-    g1_bridge1 = small({ "hp", 15 }),
-    g1_bridge2 = small({ "hp", 10 }, { "armor", 5 }),
-    g1_bridge3 = small({ "armor", 8 }),
-    g1_side1 = small({ "regen", 1 }),
-    g1_side2 = named("Second Wind", { "regen", 3 }, { "hp", 30 }),
-    g1_side3 = small({ "regen", 1 }),
-    g1_outer1 = small({ "hp", 20 }),
-    g1_outer2 = small({ "hp", 15 }, { "armor", 5 }),
+    -- Gap 1 (life and armor): recovery, with area of effect down its side path
+    g1_bridge1 = small({ "hp", 25 }),
+    g1_bridge2 = small({ "hp", 10 }, { "armor", 6 }),
+    g1_bridge3 = small({ "armor", 11 }),
+    g1_side1 = small({ "area", 6 }),
+    g1_side2 = named("Shockwave", { "area", 15 }),
+    g1_side3 = small({ "area", 7 }),
+    g1_outer1 = small({ "hp", 30 }),
+    g1_outer2 = small({ "hp", 15 }, { "armor", 8 }),
     g1_outer3 = small({ "regen", 1.5 }),
-    g1_outer4 = small({ "armor", 10 }, { "hp", 10 }),
-    g1_outer5 = small({ "armor", 12 }),
+    g1_outer4 = small({ "armor", 8 }, { "hp", 15 }),
+    g1_outer5 = small({ "armor", 15 }),
 
     -- Gap 2 (armor and physical): melee
-    g2_bridge1 = small({ "armor", 8 }),
-    g2_bridge2 = small({ "armor", 5 }, { "physicalDamage", 2 }),
+    g2_bridge1 = small({ "armor", 11 }),
+    g2_bridge2 = small({ "armor", 6 }, { "physicalDamage", 2 }),
     g2_bridge3 = small({ "physicalPower", 2 }),
-    g2_side1 = small({ "armor", 10 }, { "meleeDamage", 3 }),
+    g2_side1 = small({ "armor", 6 }, { "meleeDamage", 3 }),
     g2_side2 = named("Iron Fist", { "armor", 25 }, { "meleeDamage", 10 }),
-    g2_side3 = small({ "meleeDamage", 5 }),
-    g2_outer1 = small({ "armor", 12 }),
-    g2_outer2 = small({ "damageReduction", 2 }),
-    g2_outer3 = small({ "meleeDamage", 6 }),
+    g2_side3 = small({ "meleeDamage", 7 }),
+    g2_outer1 = small({ "armor", 15 }),
+    g2_outer2 = small({ "damageReduction", 3 }),
+    g2_outer3 = small({ "meleeDamage", 8 }),
     g2_outer4 = small({ "physicalPower", 3 }),
     g2_outer5 = small({ "physicalDamage", 6 }),
 
     -- Gap 3 (physical and attack speed): critical strikes
     g3_bridge1 = small({ "physicalPower", 2 }),
-    g3_bridge2 = small({ "critChance", 2 }),
-    g3_bridge3 = small({ "attackSpeed", 4 }),
-    g3_outer1 = small({ "physicalDamage", 5 }),
-    g3_outer2 = small({ "critChance", 3 }),
-    g3_outer3 = small({ "critDamage", 5 }),
-    g3_outer4 = small({ "critChance", 3 }),
-    g3_outer5 = small({ "attackSpeed", 5 }),
+    g3_bridge2 = small({ "critChance", 6 }),
+    g3_bridge3 = small({ "attackSpeed", 7 }),
+    g3_outer1 = small({ "physicalDamage", 6 }),
+    g3_outer2 = small({ "critChance", 8 }),
+    g3_outer3 = small({ "critDamage", 8 }),
+    g3_outer4 = small({ "critChance", 8 }),
+    g3_outer5 = small({ "attackSpeed", 9 }),
 
     -- Gap 4 (attack speed and magic): projectiles
-    g4_bridge1 = small({ "attackSpeed", 4 }),
-    g4_bridge2 = small({ "attackSpeed", 3 }, { "magicDamage", 3 }),
+    g4_bridge1 = small({ "attackSpeed", 7 }),
+    g4_bridge2 = small({ "attackSpeed", 3 }, { "magicDamage", 2 }),
     g4_bridge3 = small({ "magicPower", 2 }),
-    g4_side1 = small({ "projectileDamage", 5 }),
+    g4_side1 = small({ "projectileDamage", 6 }),
     g4_side2 = named("Volley", { "projectileDamage", 12 }, { "attackSpeed", 6 }),
-    g4_side3 = small({ "projectileDamage", 5 }),
-    g4_outer1 = small({ "attackSpeed", 5 }),
-    g4_outer2 = small({ "rangedDamage", 6 }),
-    g4_outer3 = small({ "projectileDamage", 6 }),
+    g4_side3 = small({ "projectileDamage", 7 }),
+    g4_outer1 = small({ "attackSpeed", 9 }),
+    g4_outer2 = small({ "rangedDamage", 8 }),
+    g4_outer3 = small({ "projectileDamage", 8 }),
     g4_outer4 = small({ "magicPower", 3 }),
     g4_outer5 = small({ "magicDamage", 6 }),
 
     -- Gap 5 (magic and speed): spellcasting
     g5_bridge1 = small({ "magicPower", 2 }),
     g5_bridge2 = small({ "cooldown", 2 }, { "magicDamage", 2 }),
-    g5_bridge3 = small({ "moveSpeed", 3 }),
-    g5_side1 = small({ "magicDamage", 4 }),
+    g5_bridge3 = small({ "moveSpeed", 6 }),
+    g5_side1 = small({ "magicDamage", 5 }),
     g5_side2 = named("Flow State", { "cooldown", 6 }, { "magicDamage", 8 }),
-    g5_side3 = small({ "magicDamage", 4 }),
+    g5_side3 = small({ "magicDamage", 6 }),
     g5_outer1 = small({ "magicDamage", 6 }),
-    g5_outer2 = small({ "cooldown", 3 }),
+    g5_outer2 = small({ "cooldown", 5 }),
     g5_outer3 = small({ "magicPower", 3 }),
-    g5_outer4 = small({ "cooldown", 3 }),
-    g5_outer5 = small({ "moveSpeed", 5 }),
+    g5_outer4 = small({ "cooldown", 5 }),
+    g5_outer5 = small({ "moveSpeed", 8 }),
 
     -- Gap 6 (speed and life): lifesteal
-    g6_bridge1 = small({ "moveSpeed", 3 }),
+    g6_bridge1 = small({ "moveSpeed", 6 }),
     g6_bridge2 = small({ "moveSpeed", 3 }, { "hp", 10 }),
-    g6_bridge3 = small({ "hp", 15 }),
-    g6_side1 = small({ "lifesteal", 0.5 }),
+    g6_bridge3 = small({ "hp", 25 }),
+    g6_side1 = small({ "lifesteal", 0.6 }),
     g6_side2 = named("Bloodthirst", { "lifesteal", 2 }, { "damage", 5 }),
-    g6_side3 = small({ "lifesteal", 0.5 }),
-    g6_outer1 = small({ "moveSpeed", 5 }),
-    g6_outer2 = small({ "hp", 20 }),
-    g6_outer3 = small({ "lifesteal", 1 }),
-    g6_outer4 = small({ "regen", 1 }),
-    g6_outer5 = small({ "hp", 20 }),
+    g6_side3 = small({ "lifesteal", 0.7 }),
+    g6_outer1 = small({ "moveSpeed", 8 }),
+    g6_outer2 = small({ "hp", 30 }),
+    g6_outer3 = small({ "lifesteal", 0.8 }),
+    g6_outer4 = small({ "regen", 1.5 }),
+    g6_outer5 = small({ "hp", 30 }),
 }
 
 -- Gives a node its effect, if it has one yet
@@ -535,7 +538,8 @@ end
 
 local function state(n)
     if isAllocated(taken, n.id) then return "taken" end
-    return (n.choice or (browsing and n.reachable)) and "open" or "locked"
+    if n.choice or (browsing and n.reachable) then return "open" end
+    return n.reachable and "reach" or "locked"
 end
 
 local function ready()
@@ -596,6 +600,8 @@ function PassiveTree.open(cards, title)
     choices, heading = cards, title
     browsing, view = false, nil
     for _, n in ipairs(nodes) do n.choice, n.reachable = nil, nil end
+    -- only a few open nodes are offered; the rest show as reachable but can't be picked
+    for _, id in ipairs(PassiveTree.openNodes(taken)) do byId[id].reachable = true end
     selectable = {}
     for i, card in ipairs(cards) do
         local n = card.passive and byId[card.passive]
@@ -734,10 +740,10 @@ local function drawNode(n, time)
     local x, y = toScreen(n.x, n.y)
     local s = state(n)
     local focused = n == hover or (hover == nil and selectable[selected] == n)
-    local ring = s == "taken" and GOLD or s == "open" and OPEN or DIM
+    local ring = s == "taken" and GOLD or s == "open" and OPEN or s == "reach" and REACH or DIM
     local r = RADIUS[n.kind] * cam.zoom
 
-    if s ~= "locked" then
+    if s == "taken" or s == "open" then
         local strength = s == "taken" and 0.14 or (0.08 + 0.1 * (0.5 + 0.5 * math.sin(time * 4)))
         for k = 1, 3 do
             setColor(ring, strength / k)
@@ -787,7 +793,7 @@ local function drawNode(n, time)
     -- names on the bigger nodes, once close enough to read
     if n.kind ~= "small" and cam.zoom >= 0.55 then
         love.graphics.setFont(smallFont)
-        setColor(s == "locked" and DIM or s == "taken" and GOLD or WHITE)
+        setColor(s == "locked" and DIM or s == "reach" and REACH or s == "taken" and GOLD or WHITE)
         love.graphics.printf(n.name, x - 70, y + r + 6 * cam.zoom, 140, "center")
     end
 end
@@ -803,7 +809,8 @@ local function drawPanel(allocated)
         local kind = entry.kind:sub(1, 1):upper() .. entry.kind:sub(2)
         table.insert(lines, { titleFont, s == "taken" and GOLD or s == "open" and OPEN or WHITE, entry.name })
         table.insert(lines, { smallFont, WHITE, kind .. " - " .. (s == "taken" and "allocated"
-            or s == "open" and "can be allocated" or "not yet reachable"), 0.8 })
+            or s == "open" and "can be allocated" or s == "reach" and "reachable, but not offered this time"
+            or "not yet reachable"), 0.8 })
         table.insert(lines, { textFont, WHITE, entry.desc })
     end
     table.insert(lines, { smallFont, WHITE, "Allocated: " .. allocated .. " / " .. (#nodes - 1), 0.6 })
@@ -847,7 +854,7 @@ function PassiveTree.draw()
 
     love.graphics.setFont(textFont)
     setColor(WHITE, 0.65)
-    love.graphics.printf("Click a glowing node, or A / D then Enter.  Drag to pan, scroll to zoom.",
+    love.graphics.printf("Click a glowing node, or A / D then Enter: " .. #selectable .. " offered this time.  Drag to pan, scroll to zoom.",
         0, h - 30, w, "center")
     love.graphics.setColor(1, 1, 1, 1)
 end

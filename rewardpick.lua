@@ -45,7 +45,7 @@ local ICON_COLOR = {
 local BOON_ICONS = {
     max_hp = "heart", regen = "regen", fire_rate = "chevrons", defense = "shield",
     attack_power = "sword", magic_power = "orb", all_power = "both", speed = "boot",
-    damage_mult = "burst", damage_reduction = "aegis",
+    damage_mult = "burst", damage_reduction = "aegis", cooldown_reduction = "hourglass",
     crit_chance = "crosshair", max_mana = "mana", mana_regen = "manaregen",
 }
 

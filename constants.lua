@@ -79,7 +79,8 @@ C.HEALTH_GLOBE_BOTTOM = 54        -- its centre, up from the bottom of the scree
 C.HEALTH_GLOBE_RADIUS = 42
 C.ACTIVE_COOLDOWN_MULT = 2      -- every active skill's cooldown, now that a run gathers several
 C.NON_WIZARD_COOLDOWN_MULT = 0.5  -- every class but the Wizard recharges in this share of the time
-C.DOUBLE_UPGRADE_CHANCE = 0.05   -- chance per offered minor upgrade to be doubled
+C.DOUBLE_UPGRADE_CHANCE = 0.05   -- chance per offered minor upgrade (the shop's boon) to be doubled
+C.PASSIVE_CHOICES = 3           -- open passive tree nodes offered, at random, for each point
  
 -- Scrap, "gold" in the code (see gold.lua), and the shop after each boss round (see shop.lua)
 C.GOLD_PER_ROUND = 36              -- a round's regular monsters are worth about this much scrap together
