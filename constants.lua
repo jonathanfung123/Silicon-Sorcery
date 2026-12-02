@@ -130,7 +130,7 @@ C.STILLWATER_LESS_TAKEN = 0.5       -- less damage taken while held
 C.HOLD_LESS_MANA_REGEN = 0.75       -- less mana regeneration while holding Stillwater Counter or Serenity Siphon
 C.STILLWATER_PER_MANA = 0.5         -- added to the release's base damage for each point of mana spent
 
-C.WIZARD_SPELL_COOLDOWN = 0.5     -- the Wizard's short cooldown on each active, divided by cast speed
+C.WIZARD_SPELL_COOLDOWN = 0.5     -- the Wizard's short cooldown on each active
 C.PORTAL_RANGE = 150              -- Portal Jump: how far it teleports at most
 -- Unstable Rift (Portal Jump's mastery)
 C.RIFT_MANA = 10                  -- mana cost with no stacks; each stack doubles it
@@ -692,10 +692,11 @@ C.INTRO_SEEN_FILE = "intro_seen"
  
 -- The pause screens and where their tab buttons sit
 C.PAUSE_TABS = {
-    { id = "stats", name = "Stats", x = 36, w = 80 },
-    { id = "tree", name = "Skill tree", x = 122, w = 100 },
-    { id = "controls", name = "Controls", x = 228, w = 90 },
-    { id = "options", name = "Options", x = 324, w = 84 },
+    { id = "stats", name = "Stats", x = 36, w = 66 },
+    { id = "tree", name = "Skill tree", x = 106, w = 90 },
+    { id = "passives", name = "Passives", x = 200, w = 84 },      -- P opens this one straight from play
+    { id = "controls", name = "Controls", x = 288, w = 100 },
+    { id = "options", name = "Options", x = 392, w = 90 },
 }
 C.PAUSE_TAB_Y, C.PAUSE_TAB_H = 20, 24
  

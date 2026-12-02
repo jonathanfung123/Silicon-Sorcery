@@ -108,7 +108,7 @@ end
 local function giveUpgrades(target)
     applyRandom(deps.pickStartingSkills())
     for cleared = 1, target - 1 do
-        applyRandom(deps.pickUpgrades(3))
+        for _ = 1, deps.passivePoints(cleared) do applyRandom(deps.pickPassives()) end
         if math.random() < Relics.CHANCE then
             Relics.grant(player, Relics.rollRandom(player))
         end
@@ -210,7 +210,7 @@ local HOTKEYS = {
     end,
     g = function() Dev.god = not Dev.god end,
     u = function()
-        applyRandom(deps.pickUpgrades(3))
+        applyRandom(deps.pickPassives())
         randomSkillOrAugment()
     end,
 }

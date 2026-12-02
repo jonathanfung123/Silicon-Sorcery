@@ -59,6 +59,7 @@ local Dev = require 'devtools'
 local RelicPanel = require 'relicpanel'
 local RewardPick = require 'rewardpick'
 local MasteryTree = require 'masterytree'
+local PassiveTree = require 'passivetree'
 local Loadout = require 'loadout'
  
 local function loadSheet(path, frameTime)
@@ -186,7 +187,8 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
     -- critical strike: a chance for more damage (chance past 100% does nothing)
     local crit = not raw and math.random() < player.critChance + Golems.critBonus()   -- Gold Golem
     if crit then
-        amount = amount * (1 + (Skills.find(player, "precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS))
+        amount = amount * (1 + (Skills.find(player, "precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS)
+            + player.critDamage)
     end
     local removed = math.min(amount, math.max(0, e.enemy_hp))
     startLeech(removed)
@@ -613,7 +615,7 @@ local function updateOrbit(dt)
     if not Skills.on(player, "arcane_orbit") then return end
     local mods = Skills.mods(player, "arcane_orbit")
  
-    player.orbitAngle = player.orbitAngle + C.ORBIT_SPEED * player.castSpeed * dt
+    player.orbitAngle = player.orbitAngle + C.ORBIT_SPEED * dt
  
     local damage = getDamage(C.DAMAGE.arcane_orbit) * mods.damage
     for i, orb in ipairs(getOrbPositions()) do
@@ -1043,8 +1045,8 @@ local function cooldownTime(id)
     if id == "portal_jump" and Skills.find(player, "unstable_rift") then activeMult = activeMult / 2 end
     -- Master Trapper: the traps recharge twice as fast
     if (id == "snare_trap" or id == "powder_trap") and Skills.find(player, "master_trapper") then activeMult = activeMult / 2 end
-    if Skills.paysMana(player, id) and not def.ownCooldown then return C.WIZARD_SPELL_COOLDOWN * activeMult / player.castSpeed end
-    local speed = def.speedStat == "attackSpeed" and Stats.attackSpeed(player) or player.castSpeed
+    if Skills.paysMana(player, id) and not def.ownCooldown then return C.WIZARD_SPELL_COOLDOWN * activeMult end
+    local speed = def.speedStat == "attackSpeed" and Stats.attackSpeed(player) or 1    -- attack speed skills only
     return def.cooldown * Skills.mods(player, id).cooldown * Skills.classCooldownMult(player) * activeMult / speed
 end
  
@@ -1198,11 +1200,6 @@ end
 --
 -- Upgrades -------------------------------------------------------------------
 --
--- Random multiplier between 0.8 and 1.2 to add some variety to the upgrades
-local function rollMultiplier()
-    return 0.8 + math.random() * 0.4
-end
- 
 local function roundTo(x, decimals)
     local m = 10 ^ decimals
     return math.floor(x * m + 0.5) / m
@@ -1223,89 +1220,6 @@ local function fmt(n)
     local s = string.format("%.1f", n)
     return (s:gsub("%.0$", ""))  -- remove trailing .0
 end
- 
--- Add a new entry here and it automatically joins the random pool.
--- Avoid [ ] { } | characters in label/text, since they become ink source.
-local upgradePool = {
-    { id = "max_hp", base = 30, decimals = 0,
-      label = function(v) return "Vitality - +" .. fmt(v) .. " max HP" end,
-      text = "Your body hardens against the wastes.",
-      apply = function(v)
-          Stats.addMaxHp(player, v)
-      end },
-    { id = "regen", base = 1.5,
-      label = function(v) return "Regeneration - +" .. fmt(v) .. " HP per second" end,
-      text = "Your wounds begin to close on their own.",
-      apply = function(v) player.regen = roundTo(player.regen + v, 1) end },
-    { id = "fire_rate", base = 15, decimals = 0,   -- percent
-      label = function(v) return "Firing rate - +" .. fmt(v) .. "% increased attack speed" end,
-      text = "Your staff hums with eager energy.",
-      when = function() return not player.class.fixedAttackSpeed end,     -- not the Dwarf
-      apply = function(v) player.attackSpeed = roundTo(player.attackSpeed + v / 100, 2) end },
-    { id = "defense", base = 12, decimals = 0,
-      label = function(v) return "Warding - +" .. fmt(v) .. " armor" end,
-      text = "A faint barrier shimmers around you.",
-      apply = function(v) player.defense = roundTo(player.defense + v, 1) end },
-    { id = "attack_power", roll = { 4, 6 }, decimals = 0, needs = { "physical" },
-      label = function(v) return "Hardened Rounds - +" .. fmt(v) .. " physical power" end,
-      text = "Your ammunition hits like a hammer.",
-      apply = function(v) addPower("attack", v) end },    
-    { id = "magic_power", roll = { 4, 6 }, decimals = 0, needs = { "magic" },
-      label = function(v) return "Arcane Might - +" .. fmt(v) .. " magic power" end,
-      text = "Raw magic surges through you.",
-      apply = function(v) addPower("magic", v) end },    
-    { id = "all_power", roll = { 3, 5 }, decimals = 0, needs = { "physical", "magic" },
-      label = function(v) return "Balanced Might - +" .. fmt(v) .. " physical and magic power" end,
-      text = "Steel and sorcery rise together.",
-      apply = function(v)
-        addPower("attack", v)
-        addPower("magic", v)
-    end },
-    { id = "speed", base = 15, decimals = 0,       -- percent
-      label = function(v) return "Fleet of Foot - +" .. fmt(v) .. "% increased move speed" end,
-      text = "The ground slips away beneath your boots.",
-      apply = function(v) player.increasedMoveSpeed = roundTo(player.increasedMoveSpeed + v / 100, 2) end },
-    { id = "max_mana", base = 20, decimals = 0,
-      when = function() return Skills.usesMana(player) and not Skills.bloodMagic(player) end,
-      label = function(v) return "Deep Reserves - +" .. fmt(v) .. " max mana" end,
-      text = "Your well of power runs deeper.",
-      apply = function(v)
-          player.maxMana = player.maxMana + v
-          player.mana = math.min(player.maxMana, player.mana + v)
-      end },
-    { id = "mana_regen", base = 1.5,
-      when = function() return Skills.usesMana(player) and not Skills.bloodMagic(player) end,
-      label = function(v) return "Flowing Thoughts - +" .. fmt(v) .. " mana per second" end,
-      text = "Magic seeps back into you faster.",
-      apply = function(v) player.manaRegen = roundTo(player.manaRegen + v, 1) end },
-    { id = "crit_chance", base = 5, decimals = 0,  -- percent
-      when = function() return player.critChance < 1 end,
-      label = function(v) return "Keen Eye - +" .. fmt(v) .. "% critical strike chance" end,
-      text = "You start to see the gaps in their armor.",
-      apply = function(v) player.critChance = roundTo(player.critChance + v / 100, 2) end },
-    --rare 3% chance upgrades
-      { id = "damage_mult", base = 7, rare = 0.03,
-      label = function(v) return "Overwhelming Force - +" .. fmt(v) .. "% increased damage" end,
-      text = "Every strike lands harder than it should.",
-      apply = function(v) player.increasedDamage.all = roundTo(player.increasedDamage.all + v / 100, 3) end },
-    { id = "damage_reduction", base = 7, rare = 0.03,
-      label = function(v) return "Aegis - +" .. fmt(v) .. "% damage reduction" end,
-      text = "Blows seem to glance off you.",
-      apply = function(v) player.damageReduction = math.min(0.95, roundTo(player.damageReduction + v / 100, 3)) end },
-    { id = "cast_speed", base = 15, decimals = 0, rare = 0.03,   -- percent
-      when = function()
-          -- never for the Wizard (mana upgrades instead), and only with something it speeds up
-          if Skills.usesMana(player) then return false end
-          for _, id in ipairs({ "celestial_cloak", "arcane_orbit", "portal_jump",
-                                "stone_golem", "fire_golem", "water_golem", "wind_golem", "gold_golem" }) do
-              if Skills.find(player, id) then return true end
-          end
-          return false
-      end,
-      label = function(v) return "Arcane Tempo - +" .. fmt(v) .. "% increased cast speed" end,
-      text = "Your spells come faster than thought.",
-      apply = function(v) player.castSpeed = roundTo(player.castSpeed + v / 100, 2) end },
-}
  
 -- Effects that run once, when a skill is learned. `order` is how many skills the player now has.
 local skillEffects = {
@@ -1627,91 +1541,25 @@ local function pickAugments(n)
     return choices
 end
  
--- The damage types the player uses: the starting set's, plus the current weapon's
--- (Pulse Cannon gives a wizard bullets). Buffs for other types aren't offered.
--- "projectile" is included for weapons that shoot.
-local function damageTypes()
-    local types = {
-        [Classes.weapons[player.startWeapon].damageType] = true,
-        [Classes.weapons[player.weapon].damageType] = true,
-    }
-    types.projectile = Classes.weapons[player.weapon].projectile ~= nil
-        or player.weapon == "scepter"       -- extra projectiles are extra beams
-    return types
-end
- 
 local pendingUpgrade = nil  -- set by the ink observer, applied when the dialogue closes
 local ignoreDash = false    -- stops a held space (used to close the dialogue) from dashing
  
-local function pickUpgrades(n)
-    local common, chosen = {}, {}
- 
-    -- Roll each rare upgrade separately; everything else goes in the normal pool
-    local types = damageTypes()
-    for _, u in ipairs(upgradePool) do
-        local useful = not u.when or u.when()
-        for _, needed in ipairs(u.needs or {}) do
-            if not types[needed] then useful = false end
-        end
- 
-        if not useful then   -- skip
-        elseif u.rare then
-            if #chosen < n and math.random() < u.rare then
-                table.insert(chosen, u)
-            end
-        else
-            table.insert(common, u)
-        end
-    end
- 
-    -- Fill the remaining slots from the normal pool
-    while #chosen < n and #common > 0 do
-        table.insert(chosen, table.remove(common, math.random(#common)))
-    end
- 
-    -- Shuffle so a rare upgrade isn't always the first option
-    for i = #chosen, 2, -1 do
-        local j = math.random(i)
-        chosen[i], chosen[j] = chosen[j], chosen[i]
-    end
- 
+-- The passive tree's open nodes as choices: any node joined to one already allocated
+local function pickPassives()
     local picked = {}
-    for _, u in ipairs(chosen) do
-        -- most boons vary 20% either side of their base; a few roll whole numbers in a range
-        local value = u.roll and math.random(u.roll[1], u.roll[2])
-            or roundTo(u.base * rollMultiplier(), u.decimals or 1)
- 
-        -- 1% chance to double the upgrade
-        local doubled = math.random() < C.DOUBLE_UPGRADE_CHANCE
-        if doubled then value = roundTo(value * 2, u.decimals or 1) end
- 
-        -- golden wins over light blue, even for a rare upgrade
-        local color = nil
-        if doubled then
-            color = { 1, 0.82, 0.2 }
-        elseif u.rare then
-            color = { 0.55, 0.8, 1 }
-        end
- 
-        local label, text = u.label(value), u.text
-        local reword = (player.class.upgradeText or {})[u.id]
-        if reword then
-            label = label:gsub("^.- %- ", reword.name .. " - ")
-            text = reword.text
-        end
- 
+    for _, id in ipairs(PassiveTree.openNodes(player.passives)) do
+        local n = PassiveTree.byId[id]
         table.insert(picked, {
-            id = u.id,
-            label = label,
-            text = text,
-            color = color,
-            card = RewardPick.boon(u.id, label, u.rare, doubled),
-            apply = function() u.apply(value) end,
+            id = "passive_" .. id,
+            label = n.name .. " - " .. n.desc,
+            text = "You feel a little stronger.",
+            card = { passive = id },
+            apply = function() PassiveTree.allocate(player, id) end,
         })
     end
     return picked
 end
- 
+
 -- Builds ink source containing only the chosen upgrades
 local function buildUpgradeScript(choices, intro)
     local lines = {
@@ -1736,6 +1584,8 @@ end
 local quietNextMenu = false   -- set when the next menu isn't a new reward, so it shouldn't chime
  
 local rewardPicker = RewardPick  -- the screen the current choices are shown on
+local passivesBrowsing = false   -- the pause screen's passive tree tab has been set up to show
+local pauseOnPassives = false    -- online: P was pressed, so the coming pause opens on that tab
 
 -- `picker` is the screen that shows the choices: RewardPick's tiles unless given
 -- (MasteryTree for the mastery tree). Either one says which choice was picked.
@@ -2025,8 +1875,18 @@ local function nextReward()
             startUpgrade(pickAugments(3), "Choose an augment.")
             return
         elseif reward == "minor" then
-            startUpgrade(pickUpgrades(3), "Power surges through you. Choose your boon.")
-            return
+            -- one passive point, spent on the tree
+            local choices = pickPassives()
+            if #choices > 0 then
+                local points = 1                    -- this one and any still queued
+                for _, r in ipairs(pendingRewards) do
+                    if r == "minor" then points = points + 1 end
+                end
+                if not sim.coop then PassiveTree.prepare(player.passives) end
+                startUpgrade(choices, points > 1 and ("Power surges through you. " .. points .. " passive points to spend.")
+                    or "Power surges through you. Allocate a passive point.", PassiveTree)
+                return
+            end
         elseif reward == "relic" then
             -- a random relic, not a choice: it is simply handed over
             local found = Relics.rollRandom(player)
@@ -2103,8 +1963,8 @@ local function shopWares()
                      tag = "Rare find", icon = "heart", art = "extra_life", border = { 1, 0.45, 0.55 },
                      price = C.SHOP_LIFE_PRICE, sold = shopOffer.lifeSold }
     end
-    wares[4] = { title = "Boon", detail = "Choose one of three boons, like the one after each round.",
-                 tag = "Minor upgrade", icon = "up", iconColor = { 0.55, 0.9, 0.55 }, price = C.SHOP_BOON_PRICE,
+    wares[4] = { title = "Passive point", detail = "Allocate one more node on your passive tree.",
+                 tag = "Passive skill", icon = "up", iconColor = { 0.55, 0.9, 0.55 }, price = C.SHOP_BOON_PRICE,
                  sold = shopOffer.boonSold }
     -- no random rolls here: online only the buyer's computer draws up the shelves
     local canLearn = sim.activeLeft()
@@ -2220,12 +2080,19 @@ function sim.playShop(dt)
     end
 end
 
+-- Passive points for clearing `round`: 3 for a boss, 2 for the mini boss, else 1
+function sim.passivePoints(round)
+    if Boss.isBossRound(round) then return 3 end
+    if round == sim.stalker.ROUND then return 2 end
+    return 1
+end
+
 -- Queues the rewards for the wave that was just cleared
 local function finishRound()
     if Dev.interceptClear() then return end
     Records.addRound(player.class.id)
     sim.coopCount("coopRound")
-    table.insert(pendingRewards, "minor")
+    for _ = 1, sim.passivePoints(round) do table.insert(pendingRewards, "minor") end
     if math.random() < Relics.CHANCE then
         table.insert(pendingRewards, "relic")                         -- sometimes a random relic
     end
@@ -2498,6 +2365,20 @@ function love.keypressed(key)
         end
         return
     end
+    -- P: the passive tree, on its pause screen tab
+    if key == "p" and (love.update == love.gameplay or love.update == love.paused) then
+        if love.update == love.gameplay then
+            Controls.press("cancel")
+            love.update = love.paused
+            pauseSelected = 1
+            Loadout.reset()
+        elseif pauseTab == "passives" then
+            love.update = love.gameplay
+            return
+        end
+        pauseTab, passivesBrowsing = "passives", false
+        return
+    end
     if love.update == love.paused then
         local castKeys = leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS
         if pauseTab == "options" and key ~= "tab" then
@@ -2567,6 +2448,14 @@ end
  
 -- Scrolling swaps the Gunslinger's weapon, like Shift
 function love.wheelmoved(x, y)
+    if love.update == love.upgrade and pickingReward and rewardPicker.wheelmoved then
+        rewardPicker.wheelmoved(x, y)
+        return
+    end
+    if love.update == love.paused and pauseTab == "passives" then
+        PassiveTree.wheelmoved(x, y)
+        return
+    end
     if love.update == love.gameplay and (x ~= 0 or y ~= 0) and Gun.scrolled() then Controls.press("swap") end
 end
  
@@ -2578,6 +2467,7 @@ function love.mousemoved(x, y)
     if love.update == love.paused then
         pauseButtonHover(x, y)
         if pauseTab == "options" then Menu.options.mousemoved(x, y) end
+        if pauseTab == "passives" then PassiveTree.mousemoved(x, y) end
     end
     if love.update == love.introDialogue and pickingClass then Castle.mousemoved(x, y) end
     if love.update == love.online then Online.mousemoved(x, y) end
@@ -2614,6 +2504,7 @@ function love.mousepressed(x, y, button)
     elseif storyAwaitsClass() then
         if button == 1 then openClassTiles() end
     elseif love.update == love.paused then
+        if pauseTab == "passives" then PassiveTree.mousepressed(x, y, button) end
         if button == 1 then
             local wasOptions = pauseTab == "options"
             clickPauseTab(x, y)
@@ -2701,7 +2592,8 @@ function sim.coopRewards()
         Heroes.use(n)
         sim.heroMenu = nil
         if not player.gone then
-            pendingRewards = { "minor" }
+            pendingRewards = {}
+            for _ = 1, sim.passivePoints(round) do table.insert(pendingRewards, "minor") end
             if math.random() < Relics.CHANCE then table.insert(pendingRewards, "relic") end
             if Boss.isBossRound(round) and Levels.act(round) <= C.MASTERY_MAX then
                 table.insert(pendingRewards, "mastery")
@@ -2821,7 +2713,8 @@ function sim.coopStep(frames)
     -- pausing happens at the same step for both, so what is changed while paused is too
     if pause and coop.phase == "fight" then
         coop.paused, coop.pausedAt = true, Lockstep.step()
-        pauseTab, pauseSelected = "stats", 1
+        pauseTab, pauseSelected = pauseOnPassives and "passives" or "stats", 1
+        pauseOnPassives, passivesBrowsing = false, false
         Loadout.reset()
         for _, message in ipairs(coop.pending) do sim.coopMessage(message) end
         coop.pending = {}
@@ -2899,6 +2792,7 @@ function sim.coopSync()
             if menu and menu.kind == "reward" then
                 pickingReward, rewardPicker = true, menu.picker
                 if menu.picker == MasteryTree then MasteryTree.prepare(player.class, hasSkill) end
+                if menu.picker == PassiveTree then PassiveTree.prepare(player.passives) end
                 rewardPicker.open(menu.cards, menu.intro)
                 Music.chime()
             elseif menu then
@@ -2961,6 +2855,9 @@ function sim.coopKey(key)
     elseif love.update == love.paused then
         local castKeys = leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS
         if key == "escape" or key == "e" then sim.coopResume()
+        elseif key == "p" then
+            if pauseTab == "passives" then sim.coopResume()
+            else pauseTab, passivesBrowsing = "passives", false end
         elseif pauseTab == "options" and key ~= "tab" then Menu.options.keypressed(key)
         elseif key == "tab" or key == "right" or key == "d" then switchPauseTab(1)
         elseif key == "left" or key == "a" then switchPauseTab(-1)
@@ -2977,6 +2874,9 @@ function sim.coopKey(key)
             if key == "space" or key == "return" or key == "kpenter" then Controls.press("skip") end
         elseif key == "escape" or key == "e" then
             Controls.press("pause")
+        elseif key == "p" then
+            pauseOnPassives = true
+            Controls.press("pause")
         else
             local castKeys = leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS
             if castKeys[key] then Controls.press("cast", castKeys[key]) end
@@ -2992,6 +2892,7 @@ function sim.coopClick(x, y, button)
     elseif love.update == love.shop then
         if not coop.sent then buy(Shop.mousepressed(x, y, button)) end
     elseif love.update == love.paused then
+        if pauseTab == "passives" then PassiveTree.mousepressed(x, y, button) end
         if button == 1 then
             local wasOptions = pauseTab == "options"
             clickPauseTab(x, y)
@@ -3091,7 +2992,7 @@ function love.load(args)
     resetGame()
  
     -- started with --dev: play-testing tools, and nothing is recorded
-    if Dev.setup(args, { resetGame = resetGame, startRound = startRound, pickUpgrades = pickUpgrades,
+    if Dev.setup(args, { resetGame = resetGame, startRound = startRound, pickPassives = pickPassives, passivePoints = sim.passivePoints,
                          pickNewSkills = pickNewSkills, pickAugments = pickAugments,
                          pickStartingSkills = pickStartingSkills, pickMasteries = pickMasteries }) then
         Menu.setDev(true)
@@ -3202,7 +3103,7 @@ function sim.partnerRewards(rewards)
         Heroes.use(n)
         for _, reward in ipairs(rewards) do
             if reward == "start_skill" then any(pickStartingSkills())
-            elseif reward == "minor" then any(pickUpgrades(3))
+            elseif reward == "minor" then any(pickPassives())
             elseif reward == "relic" then Relics.grant(player, Relics.rollRandom(player))
             elseif reward == "mastery" then any(pickMasteries())
             end
@@ -3233,7 +3134,6 @@ function sim.newPlayer()
         increasedMoveSpeed = 0,     -- from boons, relics and Overclocked Servos (see Stats.moveSpeed)
         damageReduction = 0,        -- 0 = 0% damage reduction
         attackSpeed = 1.0,          -- 1 plus increased attack speed from boons and relics (see Stats.attackSpeed)
-        castSpeed = 1.0,             -- 1.0 = 100% cast speed; 2.0 casts spells twice as often
  
         hitFlashTimer = 0,          -- Time left for hit flash effect
         invulnTimer = 0,            -- Time left before player can be hit again (after taking damage)
@@ -3241,6 +3141,7 @@ function sim.newPlayer()
         screenFlashStrength = 1,    -- stronger at critical health
         --Upgrade variables
         skills = {},                -- learned skills, in order (see skills.lua)
+        passives = {},              -- passive tree nodes allocated, as a set of ids (see passivetree.lua)
         relics = {},                -- names of relics taken
         ownedRelics = {},           -- relic ids already taken, so none is given twice
         scrapCount = 0,             -- Ancient Scrap, the relic that does nothing
@@ -3289,6 +3190,7 @@ function sim.newPlayer()
         killHeal = 0,           -- Bloodthirst
         lifesteal = 0,          -- share of damage dealt leeched back as health
         critChance = 0,         -- chance a hit is a critical strike; past 1 does nothing
+        critDamage = 0,         -- added to the crit bonus (passive tree); 0.05 makes +50% into +55%
         gold = 0,               -- scrap from slain monsters, spent in the shop
         leech = {},             -- health each running leech still has to give back
         rageCharge = 0,         -- Warrior's Rage (see warrior.lua)
@@ -4374,13 +4276,13 @@ local function drawTutorial()
     entry("Aim and attack", "Aim with the mouse. Most attack toward your cursor automatically. Wizard: click to throw an orb, hold to raise the staff and let go to slam. Ranger: click to shoot, hold to charge a shot. Brawler, Warrior and Dwarf: click for one blow, hold for a combo. Guardian: click to bash, hold to raise the shield. Gunslinger: click or hold to fire, Shift or scroll swaps weapons, grenades detonate bullet marks. Skills for all of these: right click, Q, R, F.")
     entry("Dash", "Space dashes to your cursor. Brawler: hold Shift for Final Smash. Warrior: Shift for Rage.")
     entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana, no cooldowns.")
-    entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
+    entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them. P opens your passive tree.")
     entry("Choices", "Walk up to a character to pick it. Click a reward tile, or use A and D then Enter.")
     entry("Music", "M mutes. The - and = keys change the volume.")
  
     y = y + 8
     heading("UPGRADES")
-    entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Potions sometimes drop and soon vanish. Each map ends in a boss: kill it to win, then choose a mastery.")
+    entry("Rounds", "Defeat every enemy to clear the round and allocate a point on your passive tree. Potions sometimes drop and soon vanish. Each map ends in a boss: kill it to win, then choose a mastery.")
     entry("Skills", "Choose a first skill as you start. Bosses reward a mastery or an active. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
     entry("Monster levels", "Each new map is tougher: yellow (shock), green (poison), red (burn) and ice (freeze). Vampires leech: damage heals them. Mages heal or buff; Sludges spill pools.")
@@ -4392,7 +4294,7 @@ local function drawTutorial()
     entry("Armor", "Flat damage removed from every hit, after damage reduction. Hits always deal at least 1.")
     entry("Damage reduction", "Percent of incoming damage ignored, up to 95%.")
     entry("Physical and magic power", "Every attack has its own base damage, plus a share of physical or magic power. You start with none.")
-    entry("Attack and cast speed", "How often you shoot or swing, and how fast your spells recharge.")
+    entry("Attack speed", "How often you shoot or swing, and how fast physical skills recharge.")
  
     love.graphics.setColor(1, 1, 1, 0.8)
     love.graphics.printf("Press Escape to return", 0, screenHeight - 40, screenWidth, "center")
@@ -4700,6 +4602,17 @@ function drawPauseMenu()
     drawPauseButtons()
  
     local footer = "Tab or A / D switches screens  -  W / S and Enter for buttons  -  Escape or E resumes"
+    if pauseTab == "passives" then
+        if not passivesBrowsing then        -- just opened: show the tree as it is now
+            PassiveTree.browse(player.passives)
+            passivesBrowsing = true
+        end
+        PassiveTree.drawIn(boxX + 10, boxY + 52, boxW - 20, boxH - 52 - 30)
+        love.graphics.setFont(defaultFont)
+        love.graphics.printf("Tab or A / D switches screens  -  P, Escape or E resumes", boxX, boxY + boxH - 22, boxW, "center")
+        return
+    end
+    passivesBrowsing = false
     if pauseTab == "tree" then
         Progression.draw(player, boxX, boxY + 52, boxW, boxH - 52 - 30)
         love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
@@ -4747,9 +4660,8 @@ function drawPauseMenu()
         "Magic power: " .. fmt(getPower("magic")),
         player.class.fixedAttackSpeed and "Attack speed: never changes"
             or "Attack speed: " .. pct(Stats.attackSpeed(player)),
-        "Cast speed: " .. pct(player.castSpeed),
         "Crit chance: " .. pct(math.min(1, player.critChance + Golems.critBonus())),
-        "Crit damage: +" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " more",
+        "Crit damage: +" .. pct((hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) + player.critDamage) .. " more",
     }
     local run = { "Kills: " .. score, "Scrap: " .. player.gold, "Round: " .. round }
 
