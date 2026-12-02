@@ -36,6 +36,7 @@ from ranger_sheet import grid, turn  # noqa: E402
 
 SHOULDER_HEIGHT = 15
 SHOULDER_OUT = 6
+UPPER_ARM = FOREARM = 6.5
 
 # The Enforcer's colors, as sprites/cyber_enforcer.png has them
 COLORS = dict(A="1e1a28", B="6f96c8", C="c4dcff", D="40598a", E="e4f0ff", F="14121c", G="ff3b30",
@@ -96,7 +97,7 @@ WEAPONS = {
 # Poses by weapon kind: (gun hand, off hand, elevation of the barrel in degrees, flash)
 # with hands as (out to the right, forward, height)
 LIGHT = {
-    "rest": ((6, 3, 10), (-6, 1, 10), -35, False),     # held low at the side
+    "rest": ((7, 1, 6), (-7, 0, 6), -78, False),       # arms hanging, the gun low at the side
     "aim":  ((2, 12, 15), (0, 9, 14), 0, False),
     "fire": ((2, 10, 15), (0, 8, 14), 6, True),
     "kick": ((2, 9, 17), (0, 8, 15), 24, False),
@@ -118,15 +119,45 @@ FLASH = ("fffbe0", "ffe066", "ff9a2e")
 BRASS = "f2bc3c"
 
 
+def elbow(shoulder, hand, side):
+    """Where the elbow goes for a hand at `hand`, with the upper arm and forearm their
+    true lengths: bent downward and a little out from the body and back, never sideways
+    into a hook. Points are (out to the right, forward, height)."""
+    d = [h - s for s, h in zip(shoulder, hand)]
+    length = math.sqrt(sum(c * c for c in d)) or 1
+    mid = [s + c / 2 for s, c in zip(shoulder, d)]
+    if length >= UPPER_ARM + FOREARM:
+        return tuple(mid)
+    rise = math.sqrt(UPPER_ARM ** 2 - (length / 2) ** 2)
+    # the way the elbow points: down, slightly out and back, square to the arm's line
+    want = [side * 0.35, -0.3, -1.0]
+    unit = [c / length for c in d]
+    dot = sum(a * b for a, b in zip(want, unit))
+    bend = [w - dot * u for w, u in zip(want, unit)]
+    size = math.sqrt(sum(c * c for c in bend)) or 1
+    return tuple(m + rise * b / size for m, b in zip(mid, bend))
+
+
 def skin_for(weapon):
     return dict(weapon=weapon)
+
+
+def mirror(rows):
+    return [row[::-1] for row in rows]
+
+
+# The sixteen ways, all drawn: the west side is NOT left to the game to mirror, since a
+# mirror would put the gun in the left hand. Facing west the right hand is on the far
+# side, so the gun is behind the body and the left arm steadies it from in front.
+ALL_WAYS = SIXTEEN + [("SSW", 112.5), ("SW", 135), ("WSW", 157.5), ("W", 180), ("WNW", 202.5),
+                      ("NW", 225), ("NNW", 247.5)]
 
 
 class Gunslinger(Character):
     skins = {"cyber_enforcer": skin_for("gun"), "cyber_enforcer_machine": skin_for("machine"),
              "cyber_enforcer_launcher": skin_for("launcher"), "cyber_enforcer_siege": skin_for("siege")}
     colors = COLORS
-    directions = SIXTEEN
+    directions = ALL_WAYS
     bodies = {
         "S": dict(hip=25, split=16, rows=FRONT_ROWS),
         "SE": dict(hip=25, split=16, rows=turn(FRONT_ROWS)),
@@ -139,6 +170,11 @@ class Gunslinger(Character):
         "ENE": dict(hip=25, split=16, rows=turn(BACK_ROWS)),
         "NNE": dict(hip=25, split=16, rows=BACK_ROWS),
     }
+    # the west side: the east side's body art mirrored (arms and gun are drawn true)
+    for west, east in (("SSW", "SSE"), ("SW", "SE"), ("WSW", "ESE"), ("W", "E"),
+                       ("WNW", "ENE"), ("NW", "NE"), ("NNW", "NNE")):
+        bodies[west] = dict(hip=25, split=16, rows=mirror(bodies[east]["rows"]))
+    del west, east
     rest = (0, "rest")
     attacks = [
         ("aim", (0, "aim"), False, AIMED),
@@ -177,11 +213,9 @@ class Gunslinger(Character):
 
         # the arms: from the shoulder, bending at the elbow, to the hand
         for side, hand in ((1, gun_hand), (-1, off_hand)):
-            s = project(*body_point(facing, side * SHOULDER_OUT, 0, SHOULDER_HEIGHT), DEPTH)
-            f = at(*hand)
-            # the elbow: halfway, pushed out from the body and down
-            el = project(*body_point(facing, side * (SHOULDER_OUT + abs(hand[0])) / 2 + side * 2,
-                                     hand[1] / 2, (SHOULDER_HEIGHT + hand[2]) / 2 - 2.5), DEPTH)
+            shoulder = (side * SHOULDER_OUT, 0, SHOULDER_HEIGHT)
+            s, f = at(*shoulder), at(*hand)
+            el = at(*elbow(shoulder, hand, side))
             arm = blank()
             for a, b, (hi, lo) in ((s, el, ARM[0]), (el, f, ARM[1])):
                 line(arm, (a[0] - 1, a[1]), (b[0] - 1, b[1]), opaque(lo), 3)

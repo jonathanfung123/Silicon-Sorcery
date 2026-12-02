@@ -25,7 +25,8 @@ import png  # noqa: E402
 SCALE = 2
 GAME_SCALE = 1.5            # how large the game draws a sheet (charsheet.lua's SCALE)
 HIT_COLOR = (255, 70, 70)
-ANGLES = {"N": -90, "NE": -45, "E": 0, "SE": 45, "S": 90}
+ANGLES = {"N": -90, "NE": -45, "E": 0, "SE": 45, "S": 90, "SW": 135, "W": 180, "NW": -135}
+WEST = {"SE": "SW", "E": "W", "NE": "NW"}    # a sheet with its own west rows isn't mirrored
 BACKGROUND = (70, 90, 70)
 ALPHA_STEPS = 8             # see-through pixels (swing streaks) are blended in this many steps
 # Compass layout: (column, row) -> (sheet row, mirrored)
@@ -130,6 +131,8 @@ def picture(pixels, sheet, name, show_hits):
     size = room * SCALE
     out = [[BACKGROUND] * (size * 3) for _ in range(size * 3)]
     for (cx, cy), (row, mirrored) in COMPASS.items():
+        if mirrored and WEST.get(row) in sheet["rows"]:
+            row, mirrored = WEST[row], False
         r = sheet["rows"].index(row)
         facing = math.radians(ANGLES[row] if not mirrored else 180 - ANGLES[row])
         canvas = [[BACKGROUND] * room for _ in range(room)]
