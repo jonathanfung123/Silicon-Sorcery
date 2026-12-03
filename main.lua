@@ -961,7 +961,7 @@ local function fireVolley(aimAngle, power, fromX, fromY)   -- from the player, u
     -- Extra Arms: more shots out to either side, 30 degrees and then wider
     local arms = Skills.find(player, "extra_arms")
     if arms then
-        for i = 1, 2 + arms.augments.projectile do
+        for i = 1, 2 do
             local side = (i % 2 == 1) and -1 or 1
             table.insert(angles, aimAngle + side * math.rad(30 + 15 * math.floor((i - 1) / 2)))
         end
@@ -1318,8 +1318,8 @@ local skillEffects = {
         addPower("attack", C.TITANIUM_POWER)
     end,
     overclocked_servos = function()
-        player.attackSpeed = player.attackSpeed + 1.0                    -- 100% increased attack speed
-        player.increasedMoveSpeed = player.increasedMoveSpeed + 1.0      -- and move speed
+        player.attackSpeed = roundTo(player.attackSpeed + 0.6, 2)                   -- 60% increased attack speed
+        player.increasedMoveSpeed = roundTo(player.increasedMoveSpeed + 0.6, 2)     -- and move speed
     end,
     mana_siphon = function()
         if Skills.bloodMagic(player) then return end        -- no mana to grow
@@ -1364,23 +1364,6 @@ local skillEffects = {
         player.armorPowerPct = math.max(player.armorPowerPct, C.JUGGERNAUT_ARMOR_POWER_PCT)
         player.defense = player.defense + 40
     end,
-}
- 
--- What each repeatable augment of a "stat" skill adds
-local statAugments = {
-    mana_siphon = function() if not Skills.bloodMagic(player) then player.maxMana = player.maxMana + 10 end end,
-    titanium_bio = function()
-        player.damageReduction = math.min(0.95, roundTo(player.damageReduction + C.TITANIUM_AUGMENT_REDUCTION, 3))
-        Stats.addMaxHp(player, C.TITANIUM_AUGMENT_HP)
-    end,
-    overclocked_servos = function()
-        player.attackSpeed = roundTo(player.attackSpeed + 0.20, 2)
-        player.increasedMoveSpeed = roundTo(player.increasedMoveSpeed + 0.20, 2)
-    end,
-    reinforced_bullets = function() player.defense = player.defense + 30 end,
-    bloodthirst = function() player.killHeal = player.killHeal + 1 end,
-    juggernaut = function() player.defense = player.defense + 25 end,
-    vampirism = function() player.lifesteal = roundTo(player.lifesteal + C.VAMPIRISM_AUGMENT, 3) end,
 }
  
 -- `starting` is the skill picked at the very start of the run. It isn't counted in `order`,
@@ -1464,13 +1447,8 @@ local function removableMasteries()
     return list
 end
  
-local function augmentSkill(skill, kind)
-    skill.augments[kind] = skill.augments[kind] + 1
-    if kind == "stat" then statAugments[skill.id]() end
-end
- 
 -- Skills the player's class can still learn, from one group or all of its groups.
--- Masteries are left out (they come at their own rounds, except in the Warrior's shared group),
+-- Masteries are left out (they come at their own rounds),
 -- and so are skills the equipped weapon can't use.
 local function unlearnedSkills(group)
     local groups = group and { group } or player.class.skillGroups
@@ -1478,7 +1456,7 @@ local function unlearnedSkills(group)
     for _, def in ipairs(Skills.list) do
         for _, g in ipairs(groups) do
             if Skills.inGroup(def, g) and not hasSkill(def.id)
-                and (g == "Shared" or not def.mastery) and Skills.weaponOk(player, def.id)
+                and not def.mastery and Skills.weaponOk(player, def.id)
                 and (def.type ~= "active" or #activeSkills() < #C.CAST_LABELS) then
                 table.insert(list, def)
                 break
@@ -1608,22 +1586,6 @@ end
 local function pickMasteries()
     local choices = pickTreeMasteries()
     for _, c in ipairs(pickBossActives(2)) do table.insert(choices, c) end
-    return choices
-end
- 
-local function pickAugments(n)
-    local options = Skills.augmentOptions(player)
-    local choices = {}
-    while #choices < n and #options > 0 do
-        local o = table.remove(options, math.random(#options))
-        table.insert(choices, {
-            id = o.skill.id .. ":" .. o.kind,
-            label = o.label,
-            text = "Your power sharpens.",
-            card = RewardPick.augment(o.kind, o.label),
-            apply = function() augmentSkill(o.skill, o.kind) end,
-        })
-    end
     return choices
 end
  
@@ -1915,31 +1877,6 @@ local function startRound()
     Dev.afterStartRound()
 end
  
--- Offers a new skill or an augment, asking which first when both are possible
-local function startSkillReward()
-    local canLearn = #unlearnedSkills() > 0
-    local canAugment = #Skills.augmentOptions(player) > 0
- 
-    if canLearn and canAugment then
-        local function route(id, label, text)
-            return { id = id, label = label, text = text, card = RewardPick.route(id, label),
-                     apply = function()
-                         quietNextMenu = true      -- second step of the same reward
-                         table.insert(pendingRewards, 1, id)
-                     end }
-        end
-        startUpgrade({
-            route("learn", "Learn a new skill", "You reach for something new."),
-            route("augment", "Augment a skill you have", "You turn your focus inward."),
-        }, "A greater power calls to you. Choose your path.")
-        return true
-    end
- 
-    if canLearn then table.insert(pendingRewards, 1, "learn")
-    elseif canAugment then table.insert(pendingRewards, 1, "augment") end
-    return false
-end
- 
 -- Opens the next reward earned this round, or starts the next round when none are left
 local shopOffer                 -- this shop visit's wares (see makeShopOffer), kept while its portal is open
 local shopReturn = false        -- the rewards being chosen were bought in the shop: go back to it
@@ -2016,13 +1953,8 @@ local function nextReward()
                 startUpgrade(choices, "Choose a new active skill.")
                 return
             end
-        elseif reward == "skill" then
-            if startSkillReward() then return end
         elseif reward == "learn" then
             startUpgrade(pickNewSkills(), "Choose a new skill.")
-            return
-        elseif reward == "augment" then
-            startUpgrade(pickAugments(3), "Choose an augment.")
             return
         elseif reward == "minor" then
             startUpgrade(pickUpgrades(3), "Power surges through you. Choose your boon.")
@@ -3092,7 +3024,7 @@ function love.load(args)
  
     -- started with --dev: play-testing tools, and nothing is recorded
     if Dev.setup(args, { resetGame = resetGame, startRound = startRound, pickUpgrades = pickUpgrades,
-                         pickNewSkills = pickNewSkills, pickAugments = pickAugments,
+                         pickNewSkills = pickNewSkills,
                          pickStartingSkills = pickStartingSkills, pickMasteries = pickMasteries }) then
         Menu.setDev(true)
         Records.disabled = true
@@ -3221,7 +3153,7 @@ function sim.newPlayer()
         radius = 16,
         hp = 150,                   -- current HP
         maxHp = 150,
-        regen = 1,                  -- HP per second (the Priest starts with 2)
+        regen = 0,                  -- HP per second
         mana = 100,                 -- current mana
         maxMana = 100,              -- set by the class
         manaRegen = 5,              -- mana per second; set by the class

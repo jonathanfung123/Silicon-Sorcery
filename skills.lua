@@ -1,17 +1,11 @@
--- Skill definitions, tags, augments, and the one place that works out what
--- augments and relics do to a skill. The effects themselves live in main.lua.
+-- Skill definitions, tags, and the one place that works out what
+-- relics and boons do to a skill. The effects themselves live in main.lua.
 --
 -- Avoid [ ] { } | characters in names and descriptions, since they become ink source.
 
 local Skills = {}
 
--- Augments, like relics and boons, are increases and reductions: they add up with every
--- other one to the same stat (see stats.lua)
-local AUGMENT_DAMAGE = 0.30         -- increased damage per augment
-local AUGMENT_AREA = 0.25           -- increased area of effect (radius, reach or width) per augment
-local AUGMENT_COOLDOWN = 0.15       -- reduced cooldown per augment
 local MIN_COOLDOWN_MULT = 0.40      -- cooldowns never drop below this share of the original
-Skills.AUGMENT_AREA = AUGMENT_AREA
 local MULTI_SHOT_PROJECTILES = 2    -- Multi-shot: added to every projectile skill and the basic attack
 
 -- Fields that only some skills have:
@@ -26,9 +20,9 @@ local MULTI_SHOT_PROJECTILES = 2    -- Multi-shot: added to every projectile ski
 --   whileFrozen: can be cast while frozen
 --   icon:     the icon on its tile and mastery node, if not the one its tags suggest
 -- Tags "melee" (strikes up close) and "ranged" (hits from afar) only decide which relics boost a
--- skill; they add no augments.
+-- skill.
 -- Masteries aren't marked here. Each class lists its own in classes.lua, and they are
--- never offered as ordinary skills (except in the Warrior's "Shared" group).
+-- never offered as ordinary skills.
 local MANA_PER_COOLDOWN = 4         -- the Wizard's mana cost per second of an active's cooldown
 
 local Classes = require 'classes'
@@ -68,7 +62,7 @@ Skills.list = {
       text = "Space folds open wherever you point.",
       desc = "Teleport toward the cursor and blast enemies where you land, then take reduced damage for a moment." },
     { id = "mana_siphon", name = "Mana Siphon", pool = "Wizard", type = "passive",
-      tags = { "stat" }, statAugment = "+10 max mana",
+      tags = { "stat" },
       text = "The magic around you begins to flow into you.",
       desc = "+50 max mana and +5 mana regen." },
     { id = "immolate", priest = true, name = "Immolate", short = "Immolate", pool = "Wizard", type = "active",
@@ -125,14 +119,14 @@ Skills.list = {
       tags = { "projectile", "magic", "ranged" },
       text = "Your arm whirs and splits into a cannon.",
       desc = "25% less damage. You fire bullets that split into fireballs on hit." },
-    { id = "titanium_bio", shared = true, brawler = true, name = "Titanium Bioskeleton", pool = "Cybernetic", type = "passive",
-      tags = { "stat" }, statAugment = "+5% damage reduction and +20 max HP",
+    { id = "titanium_bio", name = "Titanium Bioskeleton", pool = "Cybernetic", type = "passive",
+      tags = { "stat" },
       text = "Metal laces through your bones.",
       desc = "Gain 30% damage reduction, 50 max HP and 25 physical power." },
-    { id = "overclocked_servos", shared = true, brawler = true, name = "Overclocked Servos", pool = "Cybernetic", type = "passive",
-      tags = { "stat" }, statAugment = "+20% increased attack and move speed",
+    { id = "overclocked_servos", name = "Overclocked Servos", pool = "Cybernetic", type = "passive",
+      tags = { "stat" },
       text = "Your joints whine as the limiters come off.",
-      desc = "100% increased attack speed and movement speed." },
+      desc = "60% increased attack speed and movement speed." },
     { id = "rocket_barrage", weapon = "gun", name = "Rocket Barrage", short = "Rockets", pool = "Cybernetic", type = "active",
       cooldown = 4.5, speedStat = "attackSpeed", tags = { "projectile", "physical", "area", "cooldown", "ranged" },
       text = "Hatches open along your arm.",
@@ -210,11 +204,11 @@ Skills.list = {
       text = "One swing flows into the next.",
       desc = "The last swing of a held combo strikes in a full circle." },
     { id = "bloodthirst", weapon = "sword", name = "Bloodthirst", pool = "Warrior", type = "passive",
-      tags = { "stat" }, statAugment = "+1 HP per kill",
+      tags = { "stat" },
       text = "Victory tastes sweet.",
       desc = "Heal 2 HP for every enemy you defeat." },
     { id = "juggernaut", weapon = "sword", name = "Juggernaut", pool = "Warrior", type = "passive",
-      tags = { "stat" }, statAugment = "+25 armor",
+      tags = { "stat" },
       text = "Your armor becomes a weapon.",
       desc = "Gain physical power equal to 10% of your armor. Gain 40 armor." },
 
@@ -243,6 +237,10 @@ Skills.list = {
       tags = { "physical", "area", "melee" },
       text = "Your plating learns to hit back.",
       desc = "When you are hit, burst and damage nearby enemies." },
+    { id = "haymaker", weapon = "fists", name = "Haymaker", pool = "Brawler", type = "passive", icon = "burst",
+      tags = { "physical", "melee" },
+      text = "You put your whole body into the last blow.",
+      desc = "The hook that ends your combo deals 50 + 3x physical power." },
 
     -- Ranger (bow only)
     { id = "explosive_arrow", weapon = "bow", name = "Explosive Arrow", short = "Explode",
@@ -457,7 +455,7 @@ Skills.list = {
       text = "Your fury no longer knows where to stop.",
       desc = "Rage lasts 15 seconds instead of 7." },
     { id = "vampirism", name = "Vampirism", pool = "Warrior", type = "passive", icon = "heart",
-      tags = { "stat" }, statAugment = "+1% lifesteal",
+      tags = { "stat" },
       text = "Every wound you open closes one of your own.",
       desc = "+3% lifesteal." },
 }
@@ -470,7 +468,7 @@ Skills.shelved = {
       text = "Your boots hum with restless energy.",
       desc = "Your dash cooldown is reduced by your attack speed, and you fire 2 bullets at the closest enemy when you dash." },
     { id = "reinforced_bullets", name = "Reinforced Bullets", pool = "Cybernetic", type = "passive",
-      tags = { "stat" }, statAugment = "+30 armor",
+      tags = { "stat" },
       text = "You load in your new ammunition.",
       desc = "Gain physical power equal to a quarter of your armor. Gain 60 armor." },
     { id = "extra_arms", name = "Extra Arms", pool = "Cybernetic", type = "passive",
@@ -517,9 +515,8 @@ for _, class in pairs(Classes.byId) do
     end
 end
 
--- Whether a skill is offered under this group: its pool, or "Shared" for the Warrior
+-- Whether a skill is offered under this group: its pool, or a skill lent to it from another
 function Skills.inGroup(def, group)
-    if group == "Shared" then return def.shared == true end
     if group == "Brawler" then return def.pool == "Brawler" or def.brawler == true end
     if group == "Priest" then return def.pool == "Priest" or def.priest == true end
     return def.pool == group
@@ -646,16 +643,14 @@ function Skills.newEntry(id)
     return {
         id = id,
         charge = 1,     -- actives: 1 means ready to cast
-        augments = { damage = 0, area = 0, cooldown = 0, projectile = 0, stat = 0 },
     }
 end
 
-local NO_AUGMENTS = Skills.newEntry("none").augments
 local NO_EXTRA = {}
 
 -- Reduced cooldown adds up, and never takes a cooldown below MIN_COOLDOWN_MULT
-local function cooldownMult(augmentCount, relicReduced)
-    return math.max(MIN_COOLDOWN_MULT, 1 - AUGMENT_COOLDOWN * augmentCount - relicReduced)
+local function cooldownMult(relicReduced)
+    return math.max(MIN_COOLDOWN_MULT, 1 - relicReduced)
 end
 
 local function defFor(player, id)
@@ -664,13 +659,11 @@ end
 
 -- Every increase and reduction to a skill's damage, added together: increased damage to all
 -- (boons, and whatever stats.lua has registered, like the Fire Golem), increased damage of
--- each tag the skill has (relics), its damage augments, and `extra` (a bonus only this hit
+-- each tag the skill has (relics), and `extra` (a bonus only this hit
 -- gets, like Empowered Cores on a golem). With `id` nil, only the increases to all damage.
 function Skills.increasedDamage(player, id, extra)
     local inc = player.increasedDamage.all + Stats.increased("damage", player) + (extra or 0)
     if id then
-        local owned = Skills.find(player, id)
-        inc = inc + AUGMENT_DAMAGE * (owned and owned.augments or NO_AUGMENTS).damage
         for _, tag in ipairs(defFor(player, id).tags) do
             inc = inc + (player.increasedDamage[tag] or 0)
         end
@@ -684,31 +677,29 @@ function Skills.damageMult(player, id, extra)
     return Stats.incMult(Skills.increasedDamage(player, id, extra))
 end
 
--- What augments, relics and boons currently do to a skill ("basic" for the basic attack):
+-- What relics and boons currently do to a skill ("basic" for the basic attack):
 -- damage and area are multipliers (1 plus their increases), projectiles is a count to add,
 -- cooldown multiplies the time. `extra` holds increases only this use gets: { damage, area }.
 function Skills.mods(player, id, extra)
     extra = extra or NO_EXTRA
     local def = defFor(player, id)
-    local owned = Skills.find(player, id)
-    local augments = owned and owned.augments or NO_AUGMENTS
     local bonus = player.relicBonus
     local has = def.has
 
     return {
         damage = Skills.damageMult(player, id, extra.damage),
-        area = has.area and Stats.incMult(AUGMENT_AREA * augments.area + bonus.area
+        area = has.area and Stats.incMult(bonus.area
             + (player.golemArea or 0) + (extra.area or 0)) or 1,
-        projectiles = has.projectile and augments.projectile + bonus.projectiles
+        projectiles = has.projectile and bonus.projectiles
             + (Skills.find(player, "multi_shot") and MULTI_SHOT_PROJECTILES or 0) or 0,
-        cooldown = has.cooldown and cooldownMult(augments.cooldown, bonus.cooldown) or 1,
+        cooldown = has.cooldown and cooldownMult(bonus.cooldown) or 1,
     }
 end
 
--- Rapid-fire Boots shortens the dash, with its augments and cooldown relics
+-- Rapid-fire Boots shortens the dash, with cooldown relics
 function Skills.dashCooldownMult(player)
     local s = Skills.find(player, "rapid_boots")
-    return s and cooldownMult(s.augments.cooldown, player.relicBonus.cooldown) or 1
+    return s and cooldownMult(player.relicBonus.cooldown) or 1
 end
 
 -- Unstable Rift: Portal Jump's stacks right now
@@ -726,26 +717,6 @@ function Skills.dashCooldown(player)
     local cooldown = player.dashDelay * Skills.dashCooldownMult(player)
     if Skills.find(player, "rapid_boots") then cooldown = cooldown / Stats.attackSpeed(player) end
     return cooldown * Skills.classCooldownMult(player)
-end
-
--- Every augment that would currently do something, as { skill, kind, label }
-function Skills.augmentOptions(player)
-    local options = {}
-    for _, s in ipairs(player.skills) do
-        local def = Skills.byId[s.id]
-        local function add(kind, text)
-            table.insert(options, { skill = s, kind = kind, label = def.name .. " - " .. text })
-        end
-
-        if def.has.projectile then add("projectile", "+1 projectile") end
-        if def.has.area then add("area", "+" .. AUGMENT_AREA * 100 .. "% increased area of effect") end
-        if def.has.cooldown and Skills.mods(player, s.id).cooldown > MIN_COOLDOWN_MULT then
-            add("cooldown", math.floor(AUGMENT_COOLDOWN * 100 + 0.5) .. "% reduced cooldown")
-        end
-        if def.has.magic or def.has.physical then add("damage", "+" .. AUGMENT_DAMAGE * 100 .. "% increased damage") end
-        if def.has.stat then add("stat", def.statAugment) end
-    end
-    return options
 end
 
 return Skills

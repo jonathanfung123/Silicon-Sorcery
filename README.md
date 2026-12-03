@@ -136,11 +136,11 @@ Click a tab and a skin, or use **W** / **S** to change class and **A** / **D** t
 
 A boss round (6, 11, 16 and every 5th after) has a boss that drops from the sky and is introduced by name. The fight waits while it arrives: you can walk, and **Space**, **Enter** or a click skips it.
 
-The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds, even after a boss (the shop sells healing). Every character regenerates 1 health a second (the Priest 2), but health regen stops while a portal is waiting for you: defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. The board holds at most 20 monsters (tanks and vampires count as 3, Dark Mages, Mecha Mages and Sludges as 2, bats don't count). When it is full, the rest of the wave waits until there is room for 5, then rushes in together; grunts summoned by tanks and bosses follow the same limit. In the forest, monsters don't come in from the sides: waves of up to that limit are summoned out of the ground, the first anywhere over the area for you to search out and later ones close by, mostly ahead of you, where it strolls about until it is on a hero's screen with a clear view between them, is hurt, or has gone unnoticed too long (45 seconds for the first wave, 12 for later ones), and the next wave rises once the board is clear. Thorns there hurt you and knock you back if you touch them, and now and then they grow right across the way, to be cut through. A piece takes 2 blows, or 1 as your damage grows; heavy and charged attacks shatter them at once, as does anything once the round is won. Monsters just leap them. Water lies below the ground: step over the bank and you fall in, and can swim under the bridges. The forest's waves are half as big again. Round 6, and every 5th round after it, is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. Killing the boss ends the round, even with other enemies still standing, and after the first four boss rounds you also take a node on your class's mastery tree. Your health is the glass globe in the bottom left corner, filled to the share you have left (it pulses when health is critical). The filling is red, or shows what a monster has done to you: green and bubbling when poisoned, yellow and crackling when shocked, orange and burning when on fire, and icy blue when frozen. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
+The game is played in rounds. Defeat every enemy in a wave to clear it, choose an upgrade, and the next round starts right away. There is no automatic healing between rounds, even after a boss (the shop sells healing). Characters don't regenerate health on their own (only boons, relics and some skills give regen), and any regen stops while a portal is waiting for you. Defeated enemies sometimes drop potions that restore 25% of your max health, with rarer blue-glow ones restoring 50% and gold ones 100%. Walk over a potion to drink it before it disappears: it lasts 15 seconds and blinks when nearly gone. Rounds are endless and get harder. The board holds at most 20 monsters (tanks and vampires count as 3, Dark Mages, Mecha Mages and Sludges as 2, bats don't count). When it is full, the rest of the wave waits until there is room for 5, then rushes in together; grunts summoned by tanks and bosses follow the same limit. In the forest, monsters don't come in from the sides: waves of up to that limit are summoned out of the ground, the first anywhere over the area for you to search out and later ones close by, mostly ahead of you, where it strolls about until it is on a hero's screen with a clear view between them, is hurt, or has gone unnoticed too long (45 seconds for the first wave, 12 for later ones), and the next wave rises once the board is clear. Thorns there hurt you and knock you back if you touch them, and now and then they grow right across the way, to be cut through. A piece takes 2 blows, or 1 as your damage grows; heavy and charged attacks shatter them at once, as does anything once the round is won. Monsters just leap them. Water lies below the ground: step over the bank and you fall in, and can swim under the bridges. The forest's waves are half as big again. Round 6, and every 5th round after it, is a **boss round**: a giant cyborg with a health bar enters with a smaller wave, fires rings and fans of shots, throws three boulders at once and calls in grunts. Killing the boss ends the round, even with other enemies still standing, and after the first four boss rounds you also take a node on your class's mastery tree. Your health is the glass globe in the bottom left corner, filled to the share you have left (it pulses when health is critical). The filling is red, or shows what a monster has done to you: green and bubbling when poisoned, yellow and crackling when shocked, orange and burning when on fire, and icy blue when frozen. The game ends when your health reaches 0; press **Enter** to start a new run or **Escape** to go to the main menu.
 
 Every monster has a thin red bar above it showing the health it has left (a vampire's is wider, and the boss has a second, large one at the top of the screen).
 
-Boons, relics, skills and augments are offered as tiles. A light blue shimmer marks a rare boon or rare relic, purple an epic relic, and a gold one with sparkles a doubled boon or legendary relic.
+Boons, relics and skills are offered as tiles. A light blue shimmer marks a rare boon or rare relic, purple an epic relic, and a gold one with sparkles a doubled boon or legendary relic.
 
 **Skills**
 
@@ -152,7 +152,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mos
 
 - **P** and **M** are your physical and magic power. Every class starts with 0 of both. Each attack and skill has its own **base damage**, and "20 + 2x M" means 20 plus twice your magic power. That total is then raised by modifiers (see **Increased and more** below). Every number is in `C.DAMAGE` in `constants.lua`.
 - **Increased and more.** Every stat works the same way. All the increases and reductions to it are added together first: 25% increased physical damage and 10% reduced melee damage give a melee physical hit 15% increased damage. Each "more" or "less" is a separate multiplier, multiplied by the others: total = base x (1 + sum of increases) x (1 + more) x (1 + more)... A critical strike is a "more" (50% more damage, or 75% with Precision). Damage reduction is its own stat: its sources add up to at most 95%, and it applies after armor. The pause screen lists your increased damage of each type. The rules are in `stats.lua`.
-- **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by reduced cooldown (relics and augments, which add up, never below 40% of the cooldown). **Every class except the Wizard recharges in half the time shown**, including the dash, Iron Skin and Reactive Plating. **Active skills then take 1.5 times as long** (so a non-Wizard's active recharges in 0.75 of the time shown). The Wizard pays mana for actives instead (see above, which names the exceptions); their short spell cooldown is 0.75 s.
+- **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by reduced cooldown (relics and boons, which add up, never below 40% of the cooldown). **Every class except the Wizard recharges in half the time shown**, including the dash, Iron Skin and Reactive Plating. **Active skills then take 1.5 times as long** (so a non-Wizard's active recharges in 0.75 of the time shown). The Wizard pays mana for actives instead (see above, which names the exceptions); their short spell cooldown is 0.75 s.
 - **Type:** *Active* is cast by the player, *Passive* is always on. A **mastery** is only offered after boss rounds.
 - Distances are in pixels.
 - **Where the code is:** names, tags and cooldowns are in `skills.lua` (the source of truth if this page falls behind), class lists and starting stats in `classes.lua`. Effects are in `main.lua` (Wizard, Ranger and most Gunslinger skills), `cyber.lua`, `warrior.lua`, `brawler.lua`, `golems.lua` (the Golemancer's golems), `priest.lua` and `dwarf.lua`.
@@ -239,8 +239,9 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 | Shockwave Combo | Passive | - | The hook ending the combo also hits radius 80 for 15 + 1.5x P |
 | Hydraulic Arms | Mastery | - | Punches have 35% increased area of effect (reach), added to your other area increases, and knock back twice as far |
 | Reactive Plating | Mastery | - | When hit, bursts radius 90 for 20 + 2x P, at most once a second |
-| Titanium Bioskeleton | Mastery | - | 30% damage reduction, +50 max HP and +25 physical power. Each augment adds 5% damage reduction and 20 max HP |
-| Overclocked Servos | Mastery | - | 100% increased attack speed and move speed |
+| Titanium Bioskeleton | Mastery | - | 30% damage reduction, +50 max HP and +25 physical power |
+| Overclocked Servos | Mastery | - | 60% increased attack speed and move speed |
+| Haymaker | Mastery | - | The combo's finishing hook deals 50 + 3x P instead of 2.5x a punch (37.5 + 2.25x P) |
 
 ### Warrior (220 HP, 50 armor)
 
@@ -253,7 +254,6 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 | Whirling Backswing | Passive | - | The third swing of the combo is a full circle instead of the heavy slash |
 | Bloodthirst | Passive | - | Heal 2 per kill |
 | Juggernaut | Passive | - | +40 armor, and 10% of your armor counts as physical power |
-| Titanium Bioskeleton, Overclocked Servos | Passive | - | As for the Brawler (offered as ordinary skills) |
 | Executioner | Mastery | - | 100% more damage to enemies below 30% health |
 | Iron Skin | Mastery | 8 (fixed) | Blocks one hit completely, including its monster effect. Not sped up by attack or cast speed; ready at each new round |
 | Last Stand | Mastery | - | After Carnage. Below 35% health: 20% more damage and 20% less damage taken |
@@ -267,7 +267,7 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 
 The bow doesn't shoot by itself: click to loose an arrow, with a range of 400, at most one every 0.5 s (AS). Hold the left button to charge instead: letting go after 0.5 s fires an arrow with 1.5x damage, speed and range, or after 1 s with 2x of each. A medium arrow pierces, hitting up to 3 monsters; a full one pierces any number. With Chain Arrow, a medium arrow bounces after its third; a full one never does. Let go sooner and nothing extra is fired. You have 30% less move speed while holding, a charged shot still waits for your reload, and a freeze or pause drops the charge. A soft glow gathers on the arrow's point as each threshold is reached: yellow at half a second, a little bigger and orange at a full second. The Ranger is drawn from a sheet (tools/ranger_sheet.py) that shows the string drawn back and the release, and a charged shot goes with a puff of air.
 
-Bow only. Also learns the shared skills (Titanium Bioskeleton, Overclocked Servos), like the Warrior.
+Bow only.
 
 | Skill | Type | Cooldown | What it does |
 | --- | --- | --- | --- |
@@ -335,9 +335,9 @@ Hammer only. The Dwarf hits hardest of all (its leaping smash has a base damage 
 | Small Body, Big Heart | Mastery | - | +50 max HP. 10% of your max HP is added to your physical power |
 | Aftershock | Mastery | - | Skills go off again 0.5 s later. The second Fissure starts where the first did and aims at the closest enemy within 300 (1.5 reaches) outside the first cone, else the closest enemy, else the same way. Earthquake gets a third repeat (135 to 190 for 100 + 5x P) instead |
 
-### Tags and augments
+### Tags
 
-Each skill has tags (projectile, magic, physical, area, cooldown, stat, melee, ranged). Relics boost every skill with a matching tag, including the basic attack. **Melee** marks strikes up close (sword and fist attacks, EMP Blast); **ranged** marks skills that hit from afar (the wand and gun, and their shots, beams and strikes). Melee and ranged only decide which relics apply. The code for augmenting a skill (+1 projectile, area of effect, cooldown, damage or a stronger stat bonus) still exists, but no reward currently offers augments.
+Each skill has tags (projectile, magic, physical, area, cooldown, stat, melee, ranged). Relics boost every skill with a matching tag, including the basic attack. **Melee** marks strikes up close (sword and fist attacks, EMP Blast); **ranged** marks skills that hit from afar (the wand and gun, and their shots, beams and strikes). Melee and ranged only decide which relics apply.
 
 Extra Arms is shelved: it is defined in `skills.lua` but not offered.
 
@@ -506,7 +506,7 @@ The main menu then has a **Dev tools** button: choose a class, round, what to sp
 | V | spawn one of that monster |
 | X | clear all enemies and shots (the round waits until you spawn again or change round) |
 | G | god mode |
-| U | one random upgrade and skill or augment |
+| U | one random upgrade and skill |
 | B | fill the Final Smash meter (Brawler) |
 
 While running with `--dev`, nothing counts toward Accomplishments and the story is not marked as seen.

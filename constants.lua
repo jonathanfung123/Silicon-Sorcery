@@ -201,8 +201,6 @@ C.PULSE_CANNON_LESS = 0.25         -- Pulse Cannon (and the shelved Extra Arms):
 C.TITANIUM_REDUCTION = 0.30        -- damage reduction
 C.TITANIUM_HP = 50
 C.TITANIUM_POWER = 25              -- physical power
-C.TITANIUM_AUGMENT_REDUCTION = 0.05 -- each augment
-C.TITANIUM_AUGMENT_HP = 20
 C.SOUL_SIPHON_HEAL = 3             -- HP restored per kill
 C.LEECH_INSTANCE_MAX_PCT = 0.10    -- one hit's leech can restore at most 10% of max HP
 C.LEECH_RATE_PCT = 0.02            -- each leech restores 2% of max HP a second
@@ -211,7 +209,6 @@ C.CRIT_BONUS = 0.5                 -- more damage on a critical strike
 C.PRECISION_CRIT_CHANCE = 0.5      -- Precision (Ranger mastery)
 C.PRECISION_CRIT_BONUS = 0.75      -- ...with Precision instead
 C.VAMPIRISM_LIFESTEAL = 0.03       -- share of damage dealt leeched as health
-C.VAMPIRISM_AUGMENT = 0.01         -- more from each Vampirism augment
 C.SOUL_SIPHON_POWER = 1.5          -- magic power per kill
 C.SOUL_SIPHON_DURATION = 10        -- seconds each bonus lasts
 C.PIERCING_COUNT = 3               -- rounds per shot
@@ -425,7 +422,7 @@ C.PHYSICAL_NUMBER_COLOR = { 1, 0.3, 0.3 }
 -- How hard every attack and skill hits: a flat base damage, plus a share of physical power
 -- and/or magic power. Players start with 0 of both, so early on the base is all there is.
 -- That total is then scaled by the damage multiplier of its type and by every damage
--- modifier (augments, relics, crits and the like). See getDamage in main.lua.
+-- modifier (relics, boons, crits and the like). See getDamage in main.lua.
 -- "per hit" and "per tick" entries are dealt again and again.
 C.DAMAGE = {
     -- Basic attacks
@@ -436,6 +433,7 @@ C.DAMAGE = {
     scepter = { base = 5, magic = 0.5 },        -- each beam tick, twice a second
     sword   = { base = 15, physical = 1.0 },
     fists   = { base = 15, physical = 0.9 },    -- each punch; the combo's finishing hook deals 2.5x
+    haymaker = { base = 50, physical = 3.0 },   -- the finishing hook, with Haymaker (instead of 2.5x a punch)
     shield_bash = { base = 10, physical = 1.0 },       -- the Guardian's basic attack
     shield_slam = { base = 30, physical = 2.5 },       -- Shield Slam
     hammer_sweep = { base = 12.5, physical = 1.0 },    -- the Dwarf's sweeps, two to a combo...

@@ -236,10 +236,10 @@ function Brawler.punch(angle, step)
     player.punchIdle = 0
     local hook = step == COMBO
 
-    -- Hydraulic Arms: increased area for punches, added to every other increase, plus its own augments
+    -- Hydraulic Arms: increased area for punches, added to every other increase
     local hydraulic = Skills.on(player, "hydraulic_arms") and Skills.find(player, "hydraulic_arms")
     local mods = Skills.mods(player, "basic", hydraulic
-        and { area = HYDRAULIC_AREA + Skills.AUGMENT_AREA * hydraulic.augments.area } or nil)
+        and { area = HYDRAULIC_AREA } or nil)
     local area = mods.area
     local push = hook and HOOK_KNOCKBACK or KNOCKBACK
     if hydraulic then push = push * HYDRAULIC_KNOCKBACK end
@@ -247,7 +247,8 @@ function Brawler.punch(angle, step)
     local p = {
         angle = angle, step = step, hook = hook, age = 0, struck = {}, bursts = 0, push = push,
         side = sideOf(step, angle),
-        damage = getDamage(C.DAMAGE.fists) * (hook and HOOK_DAMAGE_MULT or 1) * mods.damage,
+        damage = (hook and Skills.on(player, "haymaker") and getDamage(C.DAMAGE.haymaker)
+                  or getDamage(C.DAMAGE.fists) * (hook and HOOK_DAMAGE_MULT or 1)) * mods.damage,
         reach = (hook and HOOK_REACH or PUNCH_REACH) * area,
         fist = FIST_REACH,      -- the arm is only so long; area stretches the wave
         wide = math.max(1, mods.area),

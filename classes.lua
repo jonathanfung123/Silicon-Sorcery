@@ -74,7 +74,7 @@ Classes.byId = {
         weapon = "fists",
         sprite = "Brawler",
         skillGroups = { "Brawler" },
-        masteries = { "hydraulic_arms", "overclocked_servos", "reactive_plating", "titanium_bio" },
+        masteries = { "hydraulic_arms", "overclocked_servos", "reactive_plating", "titanium_bio", "haymaker" },
         masteryParents = { overclocked_servos = "hydraulic_arms", titanium_bio = "reactive_plating" },
         -- armor: hits deal 100 / (100 + armor) of their damage, so 40 armor takes about 71%
         stats = { maxHp = 190, defense = 40, speed = 215 },
@@ -90,8 +90,7 @@ Classes.byId = {
         name = "Ranger",
         weapon = "bow",
         sprite = "Ranger",
-        -- "Shared" is the skills from other pools that don't shoot (see skills.lua)
-        skillGroups = { "Ranger", "Shared" },
+        skillGroups = { "Ranger" },
         fillSkillChoices = true,
         masteries = { "multi_shot", "precision", "chain_arrow", "lucky_volley", "steel_tipped_arrows", "master_trapper" },
         -- a list means any one of them opens the node; the first is the branch it is drawn on
@@ -129,8 +128,7 @@ Classes.byId = {
         masteries = { "cleaving_wave", "executioner", "iron_skin", "last_stand", "berserk", "undying_rage", "vampirism", "carnage" },
         masteryParents = { executioner = "cleaving_wave", last_stand = "carnage", undying_rage = "berserk" },
         sprite = "Warrior",
-        -- "Shared" is the skills from other pools that don't shoot (see skills.lua)
-        skillGroups = { "Warrior", "Shared" },
+        skillGroups = { "Warrior" },
         stats = { maxHp = 220, defense = 50, speed = 210 },     -- 50 armor: hits deal 67%
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
         fillSkillChoices = true,    -- offer 2 skills even once one group is used up
@@ -147,7 +145,7 @@ Classes.byId = {
         sprite = "Priest",
         skillGroups = { "Priest" },
         fillSkillChoices = true,
-        stats = { maxHp = 160, regen = 2, defense = 25 },
+        stats = { maxHp = 160, defense = 25 },
         -- the three auras open the tree; the last two need any one of them
         masteries = { "divinity", "transcendence", "sanctity", "repentance", "pious" },
         masteryParents = { repentance = { "divinity", "transcendence", "sanctity" },
@@ -183,8 +181,7 @@ Classes.byId = {
         name = "Guardian",
         weapon = "shield",
         sprite = "Guardian",
-        -- "Shared" is the skills from other pools that don't shoot (see skills.lua)
-        skillGroups = { "Guardian", "Shared" },
+        skillGroups = { "Guardian" },
         fillSkillChoices = true,
         stats = { maxHp = 200, defense = 50, speed = 195 },
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)

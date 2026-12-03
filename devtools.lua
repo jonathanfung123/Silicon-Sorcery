@@ -97,10 +97,8 @@ local function applyRandom(choices)
     if #choices > 0 then choices[math.random(#choices)].apply() end
 end
 
-local function randomSkillOrAugment()
-    local augments = deps.pickAugments(3)
-    local skills = deps.pickNewSkills()
-    if #skills == 0 or (#augments > 0 and math.random() < 0.4) then applyRandom(augments) else applyRandom(skills) end
+local function randomSkill()
+    applyRandom(deps.pickNewSkills())
 end
 
 -- Roughly what a player would have picked up on the way to `target`,
@@ -211,7 +209,7 @@ local HOTKEYS = {
     g = function() Dev.god = not Dev.god end,
     u = function()
         applyRandom(deps.pickUpgrades(3))
-        randomSkillOrAugment()
+        randomSkill()
     end,
 }
 

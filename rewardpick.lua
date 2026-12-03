@@ -1,4 +1,4 @@
--- The reward tiles: boons, relics, skills and augments. It only says which tile
+-- The reward tiles: boons, relics and skills. It only says which tile
 -- was picked; what the choice does stays with the menu script in main.lua.
 --
 -- A choice is { title, detail, tag, art, icon, iconColor, rarity }, where
@@ -85,23 +85,6 @@ function RewardPick.skill(def)
             or has.magic and ICON_COLOR.orb or has.physical and ICON_COLOR.sword or WHITE,
         tag = (def.mastery and "Mastery, " .. def.type or def.type == "active" and "Active skill" or "Passive skill")
             .. "\n" .. table.concat(def.tags, ", "),
-    }
-end
-
-local AUGMENT_ICONS = { projectile = "arrows", damage = "burst", area = "rings", cooldown = "hourglass", stat = "up" }
-
-function RewardPick.augment(kind, label)
-    local title, detail = split(label)
-    return { title = title, detail = detail, icon = AUGMENT_ICONS[kind], tag = "Augment" }
-end
-
--- The first step of a skill reward: "learn" or "augment"
-function RewardPick.route(id, label)
-    return {
-        title = label,
-        detail = id == "learn" and "Add a new skill to your build." or "Make one of your skills stronger.",
-        icon = id == "learn" and "book" or "up",
-        tag = "",
     }
 end
 
