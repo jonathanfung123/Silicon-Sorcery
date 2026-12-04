@@ -35,7 +35,7 @@ local CHARACTERS = {
     {
         id = "cyber", name = "Gunslinger", skin = "Cybernetic", color = { 1, 0.45, 0.35 },
         shot = "bullet", weapon = "Gun and Launcher",
-        weaponText = "Click or hold to fire; bullets mark monsters. Shift to grenades, which detonate the marks.",
+        weaponText = "Left click or hold fires the gun; bullets mark monsters. Right click or hold lobs grenades, which detonate the marks.",
         classText = "You embrace the machines. Upgrades boost physical, not magic.",
     },
     {

@@ -31,7 +31,7 @@ local SHOULDER_SIDE = 5             -- how far to the punching side the arm's li
 local COMBO = 5                     -- punches in a held combo: right, left, right, left, hook
 -- each blow of the combo, in order: four punches, then the hook
 local COMBO_DAMAGE = { C.DAMAGE.fists, C.DAMAGE.fists_2, C.DAMAGE.fists_3, C.DAMAGE.fists_4, C.DAMAGE.fists_hook }
-local HAYMAKER_HEAL = 0.20          -- Haymaker: share of the hook's damage healed
+local HAYMAKER_HEAL = 0.05          -- Haymaker: share of the hook's damage healed
 local BREAKER_SHRED = 1             -- Armor Breaker: armor each punch before the hook takes off an enemy, for good
 local BREAKER_ARMOR = 1             -- ...and gives you, as a stack of its own
 local BREAKER_TIME = 5              -- seconds each stack lasts

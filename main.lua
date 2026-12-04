@@ -1050,7 +1050,14 @@ local function leftShoots()
         or Dwarf.equipped() or sim.guardian.equipped()
 end
 
+-- Which keys cast which slot: the Gunslinger fires with both buttons, so has the keys only
+function sim.castKeys()
+    if Gun.equipped() then return C.GUN_CAST_KEYS end
+    return leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS
+end
+
 local function castLabels()
+    if Gun.equipped() then return C.GUN_CAST_LABELS end
     return leftShoots() and C.BOW_CAST_LABELS or C.CAST_LABELS
 end
 
@@ -1154,9 +1161,10 @@ local casts = {
 -- Whether a key or mouse button that casts this slot is down right now. Only for
 -- sampling the controls: the fight reads Controls.down("slot1") and so on.
 function sim.slotHeld(slot)
-    for key, n in pairs(leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS) do
+    for key, n in pairs(sim.castKeys()) do
         if n == slot and love.keyboard.isDown(key) then return true end
     end
+    if Gun.equipped() then return false end         -- both buttons fire
     if leftShoots() then return slot == 1 and love.mouse.isDown(2) end
     return slot <= 2 and love.mouse.isDown(slot)
 end
@@ -2473,7 +2481,7 @@ function love.keypressed(key)
         return
     end
     if love.update == love.paused then
-        local castKeys = leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS
+        local castKeys = sim.castKeys()
         if pauseTab == "options" and key ~= "tab" then
             Menu.options.keypressed(key)        -- A / D change a setting here; Tab moves on
         elseif key == "tab" or key == "right" or key == "d" then
@@ -2494,7 +2502,7 @@ function love.keypressed(key)
             return
         end
         if Dev.hotkey(key) then return end
-        local castKeys = leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS
+        local castKeys = sim.castKeys()
         if castKeys[key] then Controls.press("cast", castKeys[key]) end
         if key == "lshift" or key == "rshift" then Controls.press("shift") end
         return
@@ -2539,10 +2547,6 @@ function love.keypressed(key)
     end
 end
  
--- Scrolling swaps the Gunslinger's weapon, like Shift
-function love.wheelmoved(x, y)
-    if love.update == love.gameplay and (x ~= 0 or y ~= 0) and Gun.scrolled() then Controls.press("swap") end
-end
  
 function love.mousemoved(x, y)
     if Replay.playing then return end
@@ -2933,7 +2937,7 @@ function sim.coopKey(key)
             Online.leave()
         end
     elseif love.update == love.paused then
-        local castKeys = leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS
+        local castKeys = sim.castKeys()
         if key == "escape" or key == "e" then sim.coopResume()
         elseif pauseTab == "options" and key ~= "tab" then Menu.options.keypressed(key)
         elseif key == "tab" or key == "right" or key == "d" then switchPauseTab(1)
@@ -2952,7 +2956,7 @@ function sim.coopKey(key)
         elseif key == "escape" or key == "e" then
             Controls.press("pause")
         else
-            local castKeys = leftShoots() and C.BOW_CAST_KEYS or C.CAST_KEYS
+            local castKeys = sim.castKeys()
             if castKeys[key] then Controls.press("cast", castKeys[key]) end
             if key == "lshift" or key == "rshift" then Controls.press("shift") end
         end
@@ -3544,16 +3548,13 @@ function sim.applyEvent(name, number)
     elseif name == "shift" then         -- each does nothing for other classes
         Warrior.activateRage()
         Brawler.press()
-        Gun.swap()
-    elseif name == "swap" then
-        Gun.swap()
     elseif name == "click" then
         if leftShoots() then            -- left shoots, right casts the first skill
             if number == 1 then
-                if Bow.equipped() then Bow.press() elseif Gun.equipped() then Gun.press()
+                if Bow.equipped() then Bow.press() elseif Gun.equipped() then Gun.press("gun")
                 else Warrior.press() Brawler.queue() Staff.press() Dwarf.press() sim.guardian.press() end    -- each takes its own
             elseif number == 2 then
-                castSlot(1)
+                if Gun.equipped() then Gun.press("launcher") else castSlot(1) end   -- the Gunslinger's launcher
             end
         elseif number == 1 or number == 2 then
             castSlot(number)
@@ -3781,7 +3782,7 @@ end
 function sim.heroAttacks(dt)
     local mouseX, mouseY = Controls.aim()
     Golems.update(dt, mouseX, mouseY)      -- the Golemancer's small golems are her attack
-    Priest.update(dt)                      -- the scepter does its own attacking
+    Priest.update(dt, mouseX, mouseY)      -- the scepter does its own attacking, on what the cursor is on
  
     -- Automatic shots toward the mouse
     shootTimer = shootTimer + dt
@@ -4349,7 +4350,7 @@ local function drawTutorial()
  
     heading("CONTROLS")
     entry("Move", "WASD.")
-    entry("Aim and attack", "Aim with the mouse. Most attack toward your cursor automatically. Wizard: click to throw an orb, hold to raise the staff and let go to slam. Ranger: click to shoot, hold to charge a shot. Brawler, Warrior and Dwarf: click for one blow, hold for a combo. Guardian: click or hold to bash. Gunslinger: click or hold to fire, Shift or scroll swaps weapons, grenades detonate bullet marks. Skills for all of these: right click, Q, R, F.")
+    entry("Aim and attack", "Aim with the mouse. Most attack toward your cursor automatically. Wizard: click to throw an orb, hold to raise the staff and let go to slam. Ranger: click to shoot, hold to charge a shot. Brawler, Warrior and Dwarf: click for one blow, hold for a combo. Guardian: click or hold to bash. Gunslinger: left click or hold fires the gun, right click or hold the grenade launcher, and grenades detonate bullet marks; skills are on Q, R, F. Skills for the others: right click, Q, R, F.")
     entry("Dash", "Space dashes to your cursor. Brawler: hold Shift for Final Smash. Warrior: Shift for Rage.")
     entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana, no cooldowns.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")

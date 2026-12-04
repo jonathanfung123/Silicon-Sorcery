@@ -43,7 +43,7 @@ Skills.list = {
     { id = "serenity_siphon", weapon = "wand", name = "Serenity Siphon", short = "Siphon", pool = "Wizard", type = "active",
       cooldown = 0.5, mana = 1, icon = "regen", tags = { "magic", "area", "ranged" },
       text = "Their frenzy drains into your calm.",
-      desc = "Hold the button to tether the enemy at the cursor and up to 2 beside it. They take damage and have 50% less attack speed, and you heal for the damage dealt. Drains 5 mana a second at first, more the longer you hold it, and you have 75% less mana regeneration while you hold it." },
+      desc = "Hold the button to tether the enemy at the cursor and up to 2 beside it. They take damage and have 50% less attack speed, and you heal for 25% of the damage dealt. Drains 5 mana a second at first, more the longer you hold it, and you have 75% less mana regeneration while you hold it." },
     { id = "celestial_cloak", ownCooldown = true, icon = "aegis",
       name = "Celestial Cloak", short = "Cloak", pool = "Wizard", type = "active",
       cooldown = 10, tags = { "magic", "area", "cooldown" },
@@ -104,7 +104,7 @@ Skills.list = {
     { id = "blood_magic", name = "Blood Magic", pool = "Wizard", type = "passive", icon = "heart",
       tags = {},
       text = "Why spend calm, when you could spend yourself?",
-      desc = "You have no mana. Instant spells now cost 5% current health, and held spells now drain health. +50% more max health and +3% lifesteal." },
+      desc = "You have no mana. Instant spells now cost 5% current health, and held spells now drain health. +50% more max health and +1% lifesteal." },
     { id = "archmage", name = "Archmage", pool = "Wizard", type = "passive", icon = "orb",
       tags = {},
       text = "The deeper the well, the stronger the spell.",
@@ -244,7 +244,7 @@ Skills.list = {
     { id = "haymaker", weapon = "fists", name = "Haymaker", pool = "Brawler", type = "passive", icon = "burst",
       tags = { "physical", "melee" },
       text = "You put your whole body into the last blow.",
-      desc = "The hook that ends your combo deals 50 + 3x physical power and heals you for 20% of the damage it deals." },
+      desc = "The hook that ends your combo deals 200 + 3x physical power and heals you for 5% of the damage it deals." },
 
     -- Ranger (bow only)
     { id = "explosive_arrow", weapon = "bow", name = "Explosive Arrow", short = "Explode",
@@ -383,7 +383,7 @@ Skills.list = {
     { id = "repentance", name = "Repentance", pool = "Priest", type = "passive", icon = "burst",
       tags = {},
       text = "Your light judges those who stand in it.",
-      desc = "Your auras turn on enemies too. Enemies in Divinity take 20% increased damage, enemies in Transcendence deal 20% reduced damage, and enemies in Sanctity burn for 5 plus 0.5x magic power a second and have 20% reduced movement speed." },
+      desc = "Your auras turn on enemies too. Enemies in Divinity take 20% increased damage, enemies in Transcendence deal 20% reduced damage, and enemies in Sanctity burn for 20 plus 0.5x magic power a second and have 20% reduced movement speed." },
     { id = "pious", name = "Pious", pool = "Priest", type = "passive", icon = "up",
       tags = {},
       text = "Your faith makes every blessing stronger.",
@@ -445,7 +445,7 @@ Skills.list = {
     { id = "retribution", name = "Retribution", pool = "Guardian", type = "passive", icon = "burst",
       tags = { "physical", "area" },
       text = "Every blow against you echoes back.",
-      desc = "When an enemy hits you, release a blast that deals 25 + 20% of your armor as physical damage to nearby enemies." },
+      desc = "When an enemy hits you, release a blast that deals 100 + 80% of your armor as physical damage to nearby enemies." },
 
     -- Dwarf masteries (listed in classes.lua)
     { id = "big_heart", name = "Small Body, Big Heart", pool = "Dwarf", type = "passive", icon = "heart",
@@ -489,7 +489,7 @@ Skills.list = {
     { id = "vampirism", name = "Vampirism", pool = "Warrior", type = "passive", icon = "heart",
       tags = { "stat" },
       text = "Every wound you open closes one of your own.",
-      desc = "+3% lifesteal." },
+      desc = "+1% lifesteal." },
     { id = "bloodgorged", name = "Bloodgorged", pool = "Warrior", type = "passive", icon = "heart",
       tags = {},
       text = "You drink deeper than your body can hold.",

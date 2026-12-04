@@ -1,11 +1,10 @@
--- The Gunslinger's two weapons: a gun and a grenade launcher, swapped with Shift
--- or the scroll wheel.
--- A click fires one shot and holding the left button keeps firing. Each weapon has
+-- The Gunslinger's two weapons: a gun on the left mouse button and a grenade launcher on
+-- the right. A click fires one shot and holding the button keeps firing. Each weapon has
 -- its own magazine: it reloads when empty, and refills after a short rest.
 -- The two work together: bullets mark monsters (e.marks, e.markTime) and a grenade
 -- detonates the marks for extra damage.
 -- Uses the globals `player`, `enemies` and `blasts` from main.lua. On the player:
--- gunSlot is the weapon in hand, gunAmmo, gunReload and gunRest are kept per slot,
+-- gunSlot is the weapon last fired (in hand), gunAmmo, gunReload and gunRest are kept per slot,
 -- gunHold is the seconds the button has been held (nil when it isn't), gunQueued a
 -- click still waiting to fire and gunWait the seconds until the next shot can.
 -- player.weapon stays "gun" whichever is in hand, so gun skills work with both.
@@ -27,8 +26,6 @@ local damageEnemy, getDamage, shoot     -- from main.lua
 local grenades = {}                     -- lobbed and not yet landed
 local pops = {}                         -- marks being detonated, for the look
 local POP_TIME = 0.45
-local SCROLL_QUIET = 0.2                -- one swipe sends many scroll events
-local lastScroll = -1
 
 local OTHER = { gun = "launcher", launcher = "gun" }
 
@@ -104,27 +101,15 @@ function Gun.reset()
     grenades, pops = {}, {}
 end
 
--- The left button went down during a fight
-function Gun.press()
+-- The mouse button each weapon is on, as the controls name it
+local BUTTON = { gun = "fire", launcher = "fire2" }
+
+-- A mouse button went down during a fight: the left fires the gun, the right the launcher.
+-- That weapon comes to hand; both share the wait between shots.
+function Gun.press(slot)
     if Levels.frozen(player.status) then return end
+    player.gunSlot = slot
     player.gunHold, player.gunQueued = 0, true
-end
-
-function Gun.swap()
-    if not Gun.equipped() or Levels.frozen(player.status) then return end
-    player.gunSlot = OTHER[Gun.slot()]
-    player.gunQueued = nil
-    player.gunWait = C.GUN_SWAP_TIME
-    Sfx.play("hit", 2.4)
-end
-
--- The scroll wheel moved, either way: true if that should swap. A swipe on a trackpad
--- swaps only once: another needs a short pause first.
-function Gun.scrolled()
-    local now = love.timer.getTime()
-    local quiet = now - lastScroll >= SCROLL_QUIET
-    lastScroll = now
-    return quiet
 end
 
 --
@@ -290,7 +275,7 @@ function Gun.update(dt, aimX, aimY)
         return
     end
     if player.gunHold then
-        if Controls.down("fire") then player.gunHold = player.gunHold + dt
+        if Controls.down(BUTTON[Gun.slot()]) then player.gunHold = player.gunHold + dt
         else player.gunHold = nil end
     end
 
@@ -441,7 +426,7 @@ function Gun.drawHud(y, screenWidth)
     end
     shadowed(text, x, w, "center")
     local waiting = player.gunReload and player.gunReload[other] and "reloading" or Gun.ammo(other)
-    shadowed("Shift: " .. name(other) .. " (" .. waiting .. ")", x + w + 8, 200, "left")
+    shadowed((other == "launcher" and "RMB: " or "LMB: ") .. name(other) .. " (" .. waiting .. ")", x + w + 8, 200, "left")
 end
 
 -- What is in flight for one hero (see heroes.lua)

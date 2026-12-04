@@ -219,7 +219,7 @@ function Levels.resist(p)
     return Skills.find(p, "iron_will") and 1 - C.IRON_WILL or 1
 end
 
--- Retribution: an enemy's hit sends a blast out from the Guardian, 25 + 20% of armor to
+-- Retribution: an enemy's hit sends a blast out from the Guardian, 100 + 80% of armor to
 -- every enemy near (called from hurtPlayer in main.lua)
 function Guardian.onHurt()
     if player.down or not Skills.find(player, "retribution") or not armorOf then return end

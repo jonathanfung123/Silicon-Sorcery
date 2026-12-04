@@ -12,7 +12,7 @@ local World = require 'world'
 local Controls = {}
 
 -- new names go at the end, so older recordings still read
-local HELD = { "up", "down", "left", "right", "dash", "fire", "slot1", "slot2", "slot3", "slot4", "slot5", "shift" }
+local HELD = { "up", "down", "left", "right", "dash", "fire", "slot1", "slot2", "slot3", "slot4", "slot5", "shift", "fire2" }
 
 local function idle()
     return { aimX = 400, aimY = 300, events = {} }
@@ -36,7 +36,7 @@ function Controls.sample(slotHeld)
     local sampled = {
         up = down("w", "up"), down = down("s", "down"),
         left = down("a", "left"), right = down("d", "right"),
-        dash = down("space"), fire = love.mouse.isDown(1),
+        dash = down("space"), fire = love.mouse.isDown(1), fire2 = love.mouse.isDown(2),
         shift = down("lshift", "rshift"),
         aimX = math.floor(x + 0.5), aimY = math.floor(y + 0.5),
         events = queue,

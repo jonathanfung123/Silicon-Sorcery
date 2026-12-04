@@ -83,6 +83,24 @@ local function closest(x, y, range, count)
     return list
 end
 
+-- What the cursor at (mx, my) is on, if the scepter can reach it: the enemy under it (the
+-- one nearest the cursor), or else true for a thorn thicket
+local CURSOR_SLACK = 6              -- pixels round an enemy that still count as on it
+local function underCursor(mx, my)
+    if not mx then return nil, false end
+    local best, bestD = nil, math.huge
+    for _, e in ipairs(enemies) do
+        local d = distance(mx, my, e.x, e.y)
+        if d <= e.radius + CURSOR_SLACK and d < bestD
+            and distance(player.x, player.y, e.x, e.y) - e.radius <= C.SCEPTER_RANGE
+            and World.sight(player.x, player.y, e.x, e.y) then
+            best, bestD = e, d
+        end
+    end
+    if best then return best, false end
+    return nil, World.thornAt(mx, my) and distance(player.x, player.y, mx, my) <= C.SCEPTER_RANGE
+end
+
 -- damageEnemy wants an index, which a kill elsewhere in the list can shift
 local function hit(e, amount, fromX, fromY)
     for i, current in ipairs(enemies) do
@@ -383,8 +401,8 @@ local function updateSmites(dt)
     end
 end
 
--- Called every frame of a fight
-function Priest.update(dt)
+-- Called every frame of a fight, with where the cursor is
+function Priest.update(dt, mouseX, mouseY)
     flight = flight + dt
     -- Sanctity's healing follows this Priest's magic power: noted here for everyone in it
     player.sanctityRegen = has("sanctity") and getDamage(C.DAMAGE.sanctity) * strength() or 0
@@ -393,19 +411,32 @@ function Priest.update(dt)
     updateAngels(dt)
     updateRepentance(dt)
 
-    -- the scepter: a beam to the closest enemy, and one more for each extra projectile
+    -- the scepter: a beam to the enemy or thorn thicket under the cursor, else the closest
+    -- enemy, and one more to the closest others for each extra projectile
     beamFlash = math.max(0, beamFlash - dt)
     if player.weapon ~= "scepter" or Levels.frozen(player.status) or player.hp <= 0 then
         targets = {}
         return
     end
     local mods = Skills.mods(player, "basic")
-    targets = closest(player.x, player.y, C.SCEPTER_RANGE, 1 + mods.projectiles)
+    local count = 1 + mods.projectiles
+    local aimed, thorn = underCursor(mouseX, mouseY)
+    if aimed then
+        targets = { aimed }
+        for _, e in ipairs(closest(player.x, player.y, C.SCEPTER_RANGE, count)) do
+            if e ~= aimed and #targets < count then table.insert(targets, e) end
+        end
+    else
+        -- a thorn thicket under the cursor takes the first beam
+        targets = closest(player.x, player.y, C.SCEPTER_RANGE, thorn and count - 1 or count)
+    end
     local interval = beamInterval()
     beamTimer = math.min(interval, beamTimer + dt)
+    local ready = beamTimer >= interval
     if beamFlash <= 0 then player.scorch = nil end
-    if #targets == 0 and beamTimer >= interval then
-        local x, y = World.burn(player.x, player.y, player.rotation, C.SCEPTER_RANGE)
+    if ready and (thorn or #targets == 0) then
+        local angle = thorn and math.atan2(mouseY - player.y, mouseX - player.x) or player.rotation
+        local x, y = World.burn(player.x, player.y, angle, C.SCEPTER_RANGE)
         if x then
             beamTimer, beamFlash = 0, BEAM_FLASH_TIME
             player.scorch = { x = x, y = y }
@@ -413,7 +444,7 @@ function Priest.update(dt)
             Sfx.play("laser", 2.2)
         end
     end
-    if #targets > 0 and beamTimer >= interval then
+    if #targets > 0 and ready then
         beamTimer = 0
         beamFlash = BEAM_FLASH_TIME
         local damage = getDamage(C.DAMAGE.scepter) * mods.damage

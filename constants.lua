@@ -44,7 +44,6 @@ C.GUNS = {
 }
 C.GUN_REPEAT_AFTER = 0.2        -- holding this long starts firing again and again
 C.GUN_REST_REFILL = 1.2         -- a magazine refills after this long unused
-C.GUN_SWAP_TIME = 0.25
 C.GUN_CLOSE_AIM = 40            -- with the cursor this near, shots aim from the body
 C.GUNSMITH_RELOAD = 0.75        -- reload time with Gunsmith (25% reduced)
 -- Bullets mark what they hit, and a grenade detonates the marks, adding the
@@ -117,7 +116,7 @@ C.SIPHON_CLUSTER_RADIUS = 100
 C.SIPHON_TARGETS = 3
 C.SIPHON_DRAIN_START = 5            -- mana a second drained when first held...
 C.SIPHON_DRAIN_GROWTH = 2.5         -- ...growing by this much for each second it is held
-C.SIPHON_HEAL_PCT = 1.0             -- share of the damage dealt that heals you
+C.SIPHON_HEAL_PCT = 0.25            -- share of the damage dealt that heals you
 C.SIPHON_TICK = 0.5                 -- seconds between damage ticks
 C.TRANQUIL_DRAW_DAMAGE = 0.5        -- Tranquil Draw: 50% less damage
 C.SIPHON_MANA = 8                   -- Tranquil Draw: mana per second from one enemy
@@ -128,7 +127,7 @@ C.STILLWATER_RADIUS = 160
 C.STILLWATER_DRAIN_PCT = 0.10       -- share of max mana drained each second while held
 C.STILLWATER_LESS_TAKEN = 0.5       -- less damage taken while held
 C.HOLD_LESS_MANA_REGEN = 0.75       -- less mana regeneration while holding Stillwater Counter or Serenity Siphon
-C.STILLWATER_PER_MANA = 0.5         -- added to the release's base damage for each point of mana spent
+C.STILLWATER_PER_MANA = 2.0         -- added to the release's base damage for each point of mana spent
 
 C.WIZARD_SPELL_COOLDOWN = 0.5     -- the Wizard's short cooldown on each active, divided by cast speed
 C.PORTAL_RANGE = 150              -- Portal Jump: how far it teleports at most
@@ -159,7 +158,7 @@ C.CLUSTER_DAMAGE = 2.0          -- x fireball, each bomb
 -- Blood Magic (after Soul Siphon) and Archmage (after Mana Siphon): take one or the other
 C.BLOOD_MAGIC_COST_PCT = 0.05     -- share of current health each spell costs
 C.BLOOD_MAGIC_MORE_HP = 0.5       -- more max HP
-C.BLOOD_MAGIC_LIFESTEAL = 0.03
+C.BLOOD_MAGIC_LIFESTEAL = 0.01
 C.ARCHMAGE_COST_PCT = 0.05        -- share of max mana a spell costs for every 10 mana it would
 C.ARCHMAGE_POWER_PCT = 0.10       -- share of max mana added to magic power
 C.MANA_SIPHON_MAX_MANA = 50        -- extra max mana from Mana Siphon
@@ -192,7 +191,7 @@ C.PORTAL_BLAST_TIME = 0.25    -- how long the blast flash stays on screen
 C.IMMOLATE_RADIUS_BASE = 80        -- pixels at 0 max HP
 C.IMMOLATE_RADIUS_PER_HP = 0.3     -- extra pixels per point of max HP
 C.IMMOLATE_RADIUS_MAX = 260        -- the radius never grows past this
-C.IMMOLATE_HP_PCT = 0.1            -- its burn also adds 10% of max HP
+C.IMMOLATE_HP_PCT = 0.4            -- its burn also adds 40% of max HP
 C.IMMOLATE_SELF_PCT = 0.025        -- share of max HP you lose a second while it is on
 C.IMMOLATE_COLOR = { 1, 0.2, 0.15 }
 C.SOUL_SIPHON_DAMAGE = 0.25        -- increased damage
@@ -208,7 +207,7 @@ C.LEECH_TOTAL_RATE_PCT = 0.20      -- all leech together: at most 20% of max HP 
 C.CRIT_BONUS = 0.5                 -- more damage on a critical strike
 C.PRECISION_CRIT_CHANCE = 0.5      -- Precision (Ranger mastery)
 C.PRECISION_CRIT_BONUS = 0.75      -- ...with Precision instead
-C.VAMPIRISM_LIFESTEAL = 0.03       -- share of damage dealt leeched as health
+C.VAMPIRISM_LIFESTEAL = 0.01       -- share of damage dealt leeched as health
 C.BLOODGORGED_OVERHEAL = 0.25      -- Bloodgorged: lifesteal can heal this share past max HP
 C.SOUL_SIPHON_POWER = 1.5          -- magic power per kill
 C.SOUL_SIPHON_DURATION = 10        -- seconds each bonus lasts
@@ -267,7 +266,8 @@ C.RISE_TIME = 1.2                    -- seconds to climb out of the ground
 C.BASE_SPAWNS_PER_SECOND = 2         -- spawn rate in round 1
 C.SPAWN_RATE_PER_ROUND = 0.08        -- extra spawns per second each round
 C.MAX_SPAWNS_PER_SECOND = 8          -- cap so it can't flood the screen
-C.ENEMY_BASE_HP = 15
+C.ENEMY_BASE_HP = 60                 -- 4x what it was, with the attacks' base damage, so early
+                                     -- power upgrades count for less; the growth per round is unchanged
 C.ENEMY_HP_PER_ROUND = 2
 C.ENEMY_BASE_DAMAGE = 10
 C.ROUNDS_PER_DAMAGE_POINT = 2        -- enemies gain 1 damage every this many rounds
@@ -427,85 +427,85 @@ C.PHYSICAL_NUMBER_COLOR = { 1, 0.3, 0.3 }
 -- "per hit" and "per tick" entries are dealt again and again.
 C.DAMAGE = {
     -- Basic attacks
-    wand    = { base = 10, magic = 1.0 },       -- the Wizard's fireball
-    gun     = { base = 10, physical = 1.0 },    -- a bullet, before the gun's own multiplier (C.GUNS)
-    bow     = { base = 10, physical = 1.0 },    -- an arrow, before its charge (C.BOW_MULT)
-    focus   = { base = 10, magic = 1.0 },       -- the Golemancer's orb
-    scepter = { base = 5, magic = 0.5 },        -- each beam tick, twice a second
-    sword   = { base = 15, physical = 1.0 },
-    fists   = { base = 10, physical = 0.8 },    -- the combo's first punch (and a tap)...
-    fists_2 = { base = 11, physical = 0.8 },
-    fists_3 = { base = 12, physical = 0.9 },
-    fists_4 = { base = 13, physical = 1.0 },
-    fists_hook = { base = 35, physical = 2.25 },  -- ...and the finishing hook
-    haymaker = { base = 50, physical = 3.0 },   -- the finishing hook, with Haymaker
-    retribution = { base = 25, armor = 0.2 },  -- Retribution's blast: from armor, not power
-    shield_bash = { base = 10, physical = 1.0 },       -- the Guardian's basic attack
-    shield_slam = { base = 30, physical = 2.5 },       -- Shield Slam
-    hammer_sweep = { base = 12.5, physical = 1.0 },    -- the Dwarf's sweeps, two to a combo...
-    hammer_smash = { base = 25, physical = 2.0 },      -- ...then the leaping smash
-    brawler_dash = { base = 20, physical = 2.0 },
+    wand    = { base = 40, magic = 1.0 },       -- the Wizard's fireball
+    gun     = { base = 40, physical = 1.0 },    -- a bullet, before the gun's own multiplier (C.GUNS)
+    bow     = { base = 40, physical = 1.0 },    -- an arrow, before its charge (C.BOW_MULT)
+    focus   = { base = 40, magic = 1.0 },       -- the Golemancer's orb
+    scepter = { base = 20, magic = 0.5 },        -- each beam tick, twice a second
+    sword   = { base = 50, physical = 1.0 },
+    fists   = { base = 40, physical = 0.8 },    -- the combo's first punch (and a tap)...
+    fists_2 = { base = 43, physical = 0.8 },
+    fists_3 = { base = 46, physical = 0.9 },
+    fists_4 = { base = 50, physical = 1.0 },
+    fists_hook = { base = 140, physical = 2.25 },  -- ...and the finishing hook
+    haymaker = { base = 200, physical = 3.0 },   -- the finishing hook, with Haymaker
+    retribution = { base = 100, armor = 0.8 },  -- Retribution's blast: from armor, not power
+    shield_bash = { base = 40, physical = 1.0 },       -- the Guardian's basic attack
+    shield_slam = { base = 120, physical = 2.5 },       -- Shield Slam
+    hammer_sweep = { base = 50, physical = 1.0 },    -- the Dwarf's sweeps, two to a combo...
+    hammer_smash = { base = 100, physical = 2.0 },      -- ...then the leaping smash
+    brawler_dash = { base = 80, physical = 2.0 },
 
     -- Wizard
-    giant_fireball = { base = 25, magic = 2.0 },        -- the ring it bursts into is basic fireballs
-    meteor_burn = { base = 6, magic = 0.6 },            -- each tick
-    mana_detonation = { base = 0, magic = 0.08 },       -- for each point of mana burned
-    serenity_siphon = { base = 4, magic = 0.4 },        -- each tick on each enemy
-    stillwater_counter = { base = 10, magic = 1.5 },    -- plus STILLWATER_PER_MANA for each point of mana spent holding it
-    celestial_cloak = { base = 15, magic = 1.5 },       -- each second
-    arcane_orbit = { base = 20, magic = 2.0 },
-    portal_jump = { base = 25, magic = 2.5 },
-    immolate = { base = 5, magic = 0.5 },               -- each second, plus IMMOLATE_HP_PCT of max HP
-    backlash = { base = 40, magic = 4.0 },
+    giant_fireball = { base = 100, magic = 2.0 },        -- the ring it bursts into is basic fireballs
+    meteor_burn = { base = 24, magic = 0.6 },            -- each tick
+    mana_detonation = { base = 4, magic = 0.08 },       -- for each point of mana burned
+    serenity_siphon = { base = 16, magic = 0.4 },        -- each tick on each enemy
+    stillwater_counter = { base = 40, magic = 1.5 },    -- plus STILLWATER_PER_MANA for each point of mana spent holding it
+    celestial_cloak = { base = 60, magic = 1.5 },       -- each second
+    arcane_orbit = { base = 80, magic = 2.0 },
+    portal_jump = { base = 100, magic = 2.5 },
+    immolate = { base = 20, magic = 0.5 },               -- each second, plus IMMOLATE_HP_PCT of max HP
+    backlash = { base = 160, magic = 4.0 },
 
     -- Gunslinger
-    orbital_strike = { base = 30, physical = 3.0 },
-    rocket_barrage = { base = 20, physical = 2.0 },     -- each rocket
-    auto_turret = { base = 8, physical = 0.8 },         -- each shot
-    emp_blast = { base = 15, physical = 1.5 },
-    rail_laser = { base = 80, physical = 8.0 },
-    piercing_round = { base = 5, physical = 0.5 },      -- each round
+    orbital_strike = { base = 120, physical = 3.0 },
+    rocket_barrage = { base = 80, physical = 2.0 },     -- each rocket
+    auto_turret = { base = 32, physical = 0.8 },         -- each shot
+    emp_blast = { base = 60, physical = 1.5 },
+    rail_laser = { base = 320, physical = 8.0 },
+    piercing_round = { base = 20, physical = 0.5 },      -- each round
 
     -- Warrior
-    whirlwind = { base = 10, physical = 1.0 },          -- per hit
-    ground_slam = { base = 40, physical = 4.0 },
-    cleaving_wave = { base = 20, physical = 2.0 },
+    whirlwind = { base = 40, physical = 1.0 },          -- per hit
+    ground_slam = { base = 160, physical = 4.0 },
+    cleaving_wave = { base = 80, physical = 2.0 },
 
     -- Brawler
-    piston_lunge = { base = 40, physical = 4.0 },
-    seismic_fist = { base = 30, physical = 3.0 },
-    shockwave_combo = { base = 15, physical = 1.5 },
-    reactive_plating = { base = 20, physical = 2.0 },
+    piston_lunge = { base = 160, physical = 4.0 },
+    seismic_fist = { base = 120, physical = 3.0 },
+    shockwave_combo = { base = 60, physical = 1.5 },
+    reactive_plating = { base = 80, physical = 2.0 },
 
     -- Ranger: an arrow skill's arrow, then what it does where it hits
-    explosive_arrow = { base = 10, physical = 1.0 },
-    explosive_arrow_burst = { base = 20, physical = 2.0 },
-    ice_arrow = { base = 25, physical = 2.5 },
-    ice_arrow_burst = { base = 15, physical = 1.5 },
-    fire_arrow = { base = 30, physical = 3.0 },
-    fire_arrow_burst = { base = 15, physical = 1.5 },
-    fire_arrow_burn = { base = 6, physical = 0.6 },     -- each second of burning
-    rain_of_arrows = { base = 8, physical = 0.8 },      -- per hit
-    trap_blast = { base = 20, physical = 2.0 },         -- a Powder Trap going off
+    explosive_arrow = { base = 40, physical = 1.0 },
+    explosive_arrow_burst = { base = 80, physical = 2.0 },
+    ice_arrow = { base = 100, physical = 2.5 },
+    ice_arrow_burst = { base = 60, physical = 1.5 },
+    fire_arrow = { base = 120, physical = 3.0 },
+    fire_arrow_burst = { base = 60, physical = 1.5 },
+    fire_arrow_burn = { base = 24, physical = 0.6 },     -- each second of burning
+    rain_of_arrows = { base = 32, physical = 0.8 },      -- per hit
+    trap_blast = { base = 80, physical = 2.0 },         -- a Powder Trap going off
 
     -- Golemancer: her golems scale with her magic power, whichever damage type they deal
-    golem_melee = { base = 10, magic = 1.0 },           -- a Stone, Fire or Gold Golem's slam
-    golem_ranged = { base = 8, magic = 0.8 },           -- each bolt of a Water or Wind Golem
-    minion = { base = 5, magic = 0.5 },                 -- each punch of one of her small golems (her basic attack)
-    volatile_golems = { base = 15, magic = 1.5 },
+    golem_melee = { base = 40, magic = 1.0 },           -- a Stone, Fire or Gold Golem's slam
+    golem_ranged = { base = 32, magic = 0.8 },           -- each bolt of a Water or Wind Golem
+    minion = { base = 20, magic = 0.5 },                 -- each punch of one of her small golems (her basic attack)
+    volatile_golems = { base = 60, magic = 1.5 },
 
     -- Priest (heals and regen work the same way)
-    smite = { base = 40, magic = 4.0 },
-    summon_angel = { base = 3, magic = 0.6 },           -- each angel's beam tick, at the scepter's pace
+    smite = { base = 160, magic = 4.0 },
+    summon_angel = { base = 12, magic = 0.6 },           -- each angel's beam tick, at the scepter's pace
     cleanse = { base = 50, magic = 1.0 },               -- health restored
     sanctity = { base = 5, magic = 0.25 },              -- health per second
-    repentance = { base = 5, magic = 0.5 },             -- damage per second in the Sanctity aura
+    repentance = { base = 20, magic = 0.5 },             -- damage per second in the Sanctity aura
 
     -- Dwarf
-    fissure = { base = 80, physical = 4.0 },            -- the cone
-    fissure_cracks = { base = 10, physical = 0.5 },     -- each tick
-    earthquake = { base = 40, physical = 2.0 },         -- the first quake...
-    earthquake_growth = { base = 20, physical = 1.0 },  -- ...and how much harder each repeat hits
+    fissure = { base = 320, physical = 4.0 },            -- the cone
+    fissure_cracks = { base = 40, physical = 0.5 },     -- each tick
+    earthquake = { base = 160, physical = 2.0 },         -- the first quake...
+    earthquake_growth = { base = 80, physical = 1.0 },  -- ...and how much harder each repeat hits
 }
 
 -- Each projectile type: which power stat it scales with (for its damage numbers), and its
@@ -595,6 +595,9 @@ C.BOW_SLOW_AFTER = 0.2             -- ...after this long, so a quick click isn't
 -- A bow takes the left button, so its skills shift along
 C.BOW_CAST_KEYS = { ["1"] = 1, ["2"] = 2, q = 2, ["3"] = 3, r = 3, ["4"] = 4, f = 4, ["5"] = 5 }
 C.BOW_CAST_LABELS = { "RMB / 1", "Q / 2", "R / 3", "F / 4", "5" }
+-- The Gunslinger: both mouse buttons fire, so the skills are on the keys
+C.GUN_CAST_KEYS = { ["1"] = 1, q = 1, ["2"] = 2, r = 2, ["3"] = 3, f = 3, ["4"] = 4, ["5"] = 5 }
+C.GUN_CAST_LABELS = { "Q / 1", "R / 2", "F / 3", "4", "5" }
 C.EXPLOSIVE_ARROW_RADIUS = 70      -- the explosion around the enemy hit
 C.TRAP_COUNT = 3                   -- Snare and Powder Traps: thrown with each cast
 C.TRAP_MAX = 5                     -- ...out at once, of both kinds; another replaces the oldest

@@ -140,6 +140,11 @@ function World.burn(x, y, angle, range)
     return x + dx * t, y + dy * t
 end
 
+-- Whether a thorn thicket is at (x, y)
+function World.thornAt(x, y)
+    return World.big and Collide.vineAt(x, y, 0) or false
+end
+
 -- A heavy or charged blow: every thorn thicket it reaches is shattered at once
 function World.crush(x, y, radius)
     if World.big then Collide.strikeArea(x, y, radius, math.huge) end
