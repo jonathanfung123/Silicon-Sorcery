@@ -116,7 +116,7 @@ end
 local function endRage()
     player.rageTime, player.rageCharge = 0, 0
     if player.hp > 0 and player.rageKills > 0 then
-        player.hp = math.min(player.maxHp, player.hp + player.maxHp * RAGE_KILL_HEAL_PCT * player.rageKills)
+        Stats.heal(player, player.maxHp * RAGE_KILL_HEAL_PCT * player.rageKills)
     end
     player.rageKills = 0
 end

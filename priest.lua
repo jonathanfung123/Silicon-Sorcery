@@ -28,6 +28,12 @@ local AURA_COLORS = {
     transcendence = { 0.8, 0.6, 1 },
     sanctity = { 0.5, 1, 0.6 },
 }
+-- ...and in Demon Form
+local DEMON_COLORS = {
+    divinity = { 0.9, 0.25, 0.15 },
+    transcendence = { 0.6, 0.1, 0.35 },
+    sanctity = { 1, 0.45, 0.1 },
+}
 local AURAS = { "divinity", "transcendence", "sanctity" }
 
 local damageEnemy, getDamage        -- from main.lua
@@ -110,9 +116,16 @@ local function has(id)
     return Skills.find(player, id) ~= nil
 end
 
--- Pious makes every aura's effect stronger, and its circle wider. `p` is a Priest hero.
+-- Demon Form: a Priest hero whose auras are stronger but bless only themselves
+function Priest.demon(p)
+    return Skills.find(p or player, "demon_form") ~= nil
+end
+
+-- Pious makes every aura's effect stronger, and its circle wider; Demon Form adds to it.
+-- `p` is a Priest hero.
 local function strengthOf(p)
-    return Skills.find(p, "pious") and 1 + C.PIOUS_STRENGTH or 1
+    return 1 + (Skills.find(p, "pious") and C.PIOUS_STRENGTH or 0)
+        + (Skills.find(p, "demon_form") and C.DEMON_FORM_STRENGTH or 0)
 end
 
 local function strength()
@@ -133,14 +146,16 @@ local function inAura(e)
     return insideOf(player, e.x, e.y, e.radius)
 end
 
--- The strongest aura `id` that reaches (x, y): its strength (0 if none), and the Priest
--- hero it comes from. Every hero's auras count, for every hero and golem inside them; two
--- of the same aura don't add up.
-function Priest.auraAt(id, x, y, r)
+-- The strongest aura `id` that reaches `at` (a hero or golem): its strength (0 if none),
+-- and the Priest hero it comes from. Every hero's auras count, for every hero and golem
+-- inside them, except that a Priest in Demon Form blesses only themselves; two of the same
+-- aura don't add up.
+function Priest.auraAt(id, at)
     local best, from = 0, nil
     for n = 1, Heroes.count() do
         local p = Heroes.get(n)
-        if p and not p.down and Skills.find(p, id) and insideOf(p, x, y, r) then
+        if p and not p.down and Skills.find(p, id) and insideOf(p, at.x, at.y, at.radius)
+            and (at == p or not Priest.demon(p)) then
             local s = strengthOf(p)
             if s > best then best, from = s, p end
         end
@@ -152,7 +167,7 @@ end
 -- with Stats at the end of this file). `at` is a golem, or the player when nil.
 function Priest.divinityReduction(at)
     at = at or player
-    return C.DIVINITY_REDUCTION * Priest.auraAt("divinity", at.x, at.y, at.radius)
+    return C.DIVINITY_REDUCTION * Priest.auraAt("divinity", at)
 end
 
 local function damageReduction()
@@ -166,47 +181,48 @@ end
 -- Transcendence: physical and magic power added to the player, or to golem `at`
 function Priest.powerBonus(at)
     at = at or player
-    return C.TRANSCENDENCE_POWER * Priest.auraAt("transcendence", at.x, at.y, at.radius)
+    return C.TRANSCENDENCE_POWER * Priest.auraAt("transcendence", at)
 end
 
 -- Sanctity: health a second, for the player or golem `at`. It follows the Priest's magic
 -- power, worked out on the Priest's own turn (see Priest.update).
 function Priest.regen(at)
     at = at or player
-    local s, from = Priest.auraAt("sanctity", at.x, at.y, at.radius)
+    local s, from = Priest.auraAt("sanctity", at)
     return s > 0 and from.sanctityRegen or 0
 end
 
 -- Sanctity: more move speed, for the player or golem `at`
 function Priest.moreMoveSpeed(at)
     at = at or player
-    return C.SANCTITY_SPEED * Priest.auraAt("sanctity", at.x, at.y, at.radius)
+    return C.SANCTITY_SPEED * Priest.auraAt("sanctity", at)
 end
 local moreMoveSpeed = Priest.moreMoveSpeed
 
--- Repentance: how strong the strongest Repentance this enemy stands in is (0 if none)
-local function repenting(e)
+-- Repentance: how strong the strongest Repentance this enemy stands in is (0 if none),
+-- counting only Priests who have aura `id`: each aura turns on enemies its own way
+local function repenting(e, id)
     if not (e and e.x) then return 0 end
     local best = 0
     for n = 1, Heroes.count() do
         local p = Heroes.get(n)
-        if p and not p.down and Skills.find(p, "repentance") and insideOf(p, e.x, e.y, e.radius)
-            and (Skills.find(p, "divinity") or Skills.find(p, "transcendence") or Skills.find(p, "sanctity")) then
+        if p and not p.down and Skills.find(p, "repentance") and Skills.find(p, id)
+            and insideOf(p, e.x, e.y, e.radius) then
             best = math.max(best, strengthOf(p))
         end
     end
     return best
 end
 
--- Repentance: the increased damage this enemy takes
+-- Repentance in Divinity: the increased damage this enemy takes
 function Priest.increasedDamageTaken(e)
-    return C.REPENTANCE_TAKEN * repenting(e)
+    return C.REPENTANCE_TAKEN * repenting(e, "divinity")
 end
 
--- Repentance: the increase to the damage this enemy deals (negative: it is reduced). `e` is
--- the monster behind a hit, or nil when none is known.
+-- Repentance in Transcendence: the increase to the damage this enemy deals (negative: it
+-- is reduced). `e` is the monster behind a hit, or nil when none is known.
 function Priest.increasedEnemyDamage(e)
-    return -C.REPENTANCE_DEALT * repenting(e)
+    return -C.REPENTANCE_DEALT * repenting(e, "transcendence")
 end
 
 -- The lines the pause screen shows for the auras (and Holy Blessing) up right now
@@ -224,9 +240,15 @@ function Priest.describeAuras()
     if moreMoveSpeed() > 0 then
         table.insert(lines, "Sanctity: +" .. num(Priest.regen()) .. " HP/s, " .. pct(moreMoveSpeed()) .. " more move speed")
     end
-    if has("repentance") and (has("divinity") or has("transcendence") or has("sanctity")) then
-        table.insert(lines, "Repentance: enemies take " .. pct(C.REPENTANCE_TAKEN * strength()) .. " increased damage")
-        table.insert(lines, "    and deal " .. pct(C.REPENTANCE_DEALT * strength()) .. " reduced damage")
+    if has("repentance") and has("divinity") then
+        table.insert(lines, "Repentance: enemies in Divinity take " .. pct(C.REPENTANCE_TAKEN * strength()) .. " increased damage")
+    end
+    if has("repentance") and has("transcendence") then
+        table.insert(lines, "Repentance: enemies in Transcendence deal " .. pct(C.REPENTANCE_DEALT * strength()) .. " reduced damage")
+    end
+    if has("repentance") and has("sanctity") then
+        table.insert(lines, "Repentance: enemies in Sanctity burn and have " .. pct(C.REPENTANCE_SLOW * strength())
+            .. " reduced move speed")
     end
     if (player.blessingTimer or 0) > 0 then
         table.insert(lines, "Holy Blessing: " .. pct(C.BLESSING_REDUCTION * player.blessingTimer / C.BLESSING_TIME)
@@ -301,7 +323,7 @@ function Priest.castCleanse()
     local heal = getDamage(C.DAMAGE.cleanse) * mods.damage
     for _, p in ipairs(heroesNear(radius)) do
         p.status = Levels.newStatus()       -- every status effect gone
-        p.hp = math.min(p.maxHp, p.hp + heal)
+        Stats.heal(p, heal)
     end
     table.insert(blasts, { x = player.x, y = player.y, radius = radius, timer = 0.35, color = { 0.7, 1, 0.75 } })
     Sfx.play("emp", 2)
@@ -411,7 +433,7 @@ function Priest.drawAuras()
     local shown = 0
     for _, id in ipairs(AURAS) do
         if isPriest() and has(id) then
-            local c = AURA_COLORS[id]
+            local c = Priest.demon() and DEMON_COLORS[id] or AURA_COLORS[id]
             local r = Priest.auraRadius() - shown * 6     -- side by side rings when there are several
             love.graphics.setColor(c[1], c[2], c[3], 0.06)
             love.graphics.circle("fill", player.x, player.y, r)

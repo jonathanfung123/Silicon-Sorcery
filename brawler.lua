@@ -29,7 +29,12 @@ local FIST_TIME = 0.05              -- the glove getting to full stretch
 local WAVE_TIME = 0.1               -- ...then the wave running on to its end
 local SHOULDER_SIDE = 5             -- how far to the punching side the arm's line runs
 local COMBO = 5                     -- punches in a held combo: right, left, right, left, hook
-local HOOK_DAMAGE_MULT = 2.5        -- the finishing hook, against a punch
+-- each blow of the combo, in order: four punches, then the hook
+local COMBO_DAMAGE = { C.DAMAGE.fists, C.DAMAGE.fists_2, C.DAMAGE.fists_3, C.DAMAGE.fists_4, C.DAMAGE.fists_hook }
+local HAYMAKER_HEAL = 0.20          -- Haymaker: share of the hook's damage healed
+local BREAKER_SHRED = 1             -- Armor Breaker: armor each punch before the hook takes off an enemy, for good
+local BREAKER_ARMOR = 1             -- ...and gives you, as a stack of its own
+local BREAKER_TIME = 5              -- seconds each stack lasts
 local HOOK_ARC = math.rad(160)
 local HOOK_REACH = 80
 local HOOK_TIME = 0.1               -- the arm swinging across the arc
@@ -91,6 +96,7 @@ function Brawler.reset()
     player.punchQueued = false
     player.platingTimer = 0
     player.platingPending = false
+    player.breakerStacks = {}
 end
 
 local function distanceTo(thing)
@@ -217,7 +223,16 @@ local function strike(p)
             if e.kind ~= "tank" and e.kind ~= "boss" and e.kind ~= "worm" then
                 Knock.shove(e, player.x, player.y, p.push)
             end
-            damageEnemy(i, p.damage, "physical")
+            -- Armor Breaker: the punches before the hook strip an enemy's armor and plate you with it
+            if p.breaker then
+                e.armor = math.max(0, (e.armor or 0) - BREAKER_SHRED)
+                table.insert(player.breakerStacks, BREAKER_TIME)
+            end
+            local dealt = damageEnemy(i, p.damage, "physical")
+            -- Haymaker: the hook heals for a share of what it took off
+            if p.haymaker and player.hp > 0 then
+                Stats.heal(player, dealt * HAYMAKER_HEAL)
+            end
         end
     end
     if landed and not p.connected then      -- once for each blow
@@ -225,7 +240,7 @@ local function strike(p)
         Effects.hitShake(p.hook and HOOK_SHAKE or PUNCH_SHAKE)
         recoil(p.angle, p.hook and HOOK_RECOIL or PUNCH_RECOIL)
         if player.overdriveTimer > 0 then
-            player.hp = math.min(player.maxHp, player.hp + OVERDRIVE_HEAL)
+            Stats.heal(player, OVERDRIVE_HEAL)
         end
     end
 end
@@ -247,8 +262,10 @@ function Brawler.punch(angle, step)
     local p = {
         angle = angle, step = step, hook = hook, age = 0, struck = {}, bursts = 0, push = push,
         side = sideOf(step, angle),
-        damage = (hook and Skills.on(player, "haymaker") and getDamage(C.DAMAGE.haymaker)
-                  or getDamage(C.DAMAGE.fists) * (hook and HOOK_DAMAGE_MULT or 1)) * mods.damage,
+        haymaker = hook and Skills.on(player, "haymaker"),
+        breaker = not hook and Skills.on(player, "armor_breaker"),
+        damage = getDamage(hook and Skills.on(player, "haymaker") and C.DAMAGE.haymaker or COMBO_DAMAGE[step])
+            * mods.damage,
         reach = (hook and HOOK_REACH or PUNCH_REACH) * area,
         fist = FIST_REACH,      -- the arm is only so long; area stretches the wave
         wide = math.max(1, mods.area),
@@ -748,6 +765,11 @@ function Brawler.update(dt)
         plateBurst()
     end
     if player.platingTimer > 0 then player.platingTimer = player.platingTimer - dt end
+    -- Armor Breaker: each stack runs out on its own
+    for i = #player.breakerStacks, 1, -1 do
+        player.breakerStacks[i] = player.breakerStacks[i] - dt
+        if player.breakerStacks[i] <= 0 then table.remove(player.breakerStacks, i) end
+    end
     -- a freeze holds Overdrive where it is
     if player.overdriveTimer > 0 and not Levels.frozen(player.status) then
         player.overdriveTimer = player.overdriveTimer - dt
@@ -965,6 +987,22 @@ end
 function Brawler.fresh()
     return { {}, nil, 0, {} }
 end
+
+-- Armor Breaker: the armor its stacks give right now
+function Brawler.armorBonus(p)
+    p = p or player
+    return #(p.breakerStacks or {}) * BREAKER_ARMOR
+end
+
+Buffs.add(function(p)
+    local stacks = p.breakerStacks or {}
+    if #stacks == 0 then return nil end
+    local longest = 0
+    for _, t in ipairs(stacks) do longest = math.max(longest, t) end
+    return { { name = "Armor Breaker", icon = "shield", color = { 0.75, 0.75, 0.8 }, time = longest,
+               text = "+" .. Brawler.armorBonus(p) .. " armor, from " .. #stacks .. " stacks that each last "
+                   .. BREAKER_TIME .. " s." } }
+end)
 
 -- Overdrive (see stats.lua)
 Stats.add("attackSpeed", "increased", function(p) return (p.overdriveTimer or 0) > 0 and OVERDRIVE_ATTACK_SPEED or 0 end)

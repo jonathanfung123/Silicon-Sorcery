@@ -163,7 +163,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mos
 | --- | --- |
 | Wizard | A click throws an orb toward the cursor (10 + 1x M), at most one every 0.5 s (AS). Holding the left button raises the staff, with 40% less move speed, and letting go slams it down in a shockwave round the Wizard: from 0.45 s a weak one (1.2x an orb's hit, radius 48, knocking back 40), at 1.2 s the full one (1.5x an orb's hit, radius 88, knocking back 130). The Wizard can't dash while the button is down. Being hit doesn't stop the charge, being frozen does. The screen shakes when an orb hits and as a slam lands |
 | Gunslinger | Not automatic: see Gunslinger weapons below |
-| Brawler | Left click punches toward the cursor: 15 + 0.9x P, the glove reaching 39 and a curved wave of fiery energy off it carrying the hit on to 105. A click is one punch, and clicks can follow each other every 0.2 s (AS). Holding the button runs a combo of five: right, left, right, left (0.24 s apart), then a swinging hook 0.29 s later for 2.5x the damage, reach 80 and a 160° arc that knocks monsters back 120. The next punch comes 0.36 s after the hook (all AS). The hit area travels with the arm and its wave. A blow that connects throws the Brawler back too (14, or 36 for the hook). The dash hits everything it passes for 20 + 2x P, and you can't be hit while charging |
+| Brawler | Left click punches toward the cursor: 10 + 0.8x P, the glove reaching 39 and a curved wave of fiery energy off it carrying the hit on to 105. A click is one punch, and clicks can follow each other every 0.2 s (AS). Holding the button runs a combo of five: right, left, right, left (0.24 s apart; 10 + 0.8x P, 11 + 0.8x P, 12 + 0.9x P and 13 + 1x P), then a swinging hook 0.29 s later for 35 + 2.25x P, reach 80 and a 160° arc that knocks monsters back 120. The next punch comes 0.36 s after the hook (all AS). The hit area travels with the arm and its wave. A blow that connects throws the Brawler back too (14, or 36 for the hook). The dash hits everything it passes for 20 + 2x P, and you can't be hit while charging |
 | Warrior | Left click swings toward the cursor: 15 + 1x P, reach 80, 120° arc, knocking monsters back 100 (and himself 24 when it connects), A click is one slice, and clicks can follow each other every 0.28 s (AS), faster than holding (a click during the wait swings as soon as it can). Holding the button runs a combo of three: a forehand, a backhand, then a heavy overhead slash for 2x the damage, reach 96 and a 70° arc that knocks them back 180 (and himself 48). The backhand comes 0.46 s after the forehand, the slash 0.53 s after that, and the next swing 0.5 s after the slash (all AS). The combo carries on round again while held and starts over when you let go |
 | Ranger | Click for an arrow, at most one every 0.5 s (AS), 10 + 1x P. Arrows fly faster than bullets. Hold to charge (see below) |
 | Golemancer | A magic orb every 0.5 s (AS), 10 + 1x M |
@@ -241,7 +241,8 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 | Reactive Plating | Mastery | - | When hit, bursts radius 90 for 20 + 2x P, at most once a second |
 | Titanium Bioskeleton | Mastery | - | 30% damage reduction, +50 max HP and +25 physical power |
 | Overclocked Servos | Mastery | - | 60% increased attack speed and move speed |
-| Haymaker | Mastery | - | The combo's finishing hook deals 50 + 3x P instead of 2.5x a punch (37.5 + 2.25x P) |
+| Armor Breaker | Mastery | - | The first 4 punches of the combo remove 1 armor from each enemy hit, for good, and give you 1 armor for 5 s per hit (each stack lasts on its own) |
+| Haymaker | Mastery | - | After Armor Breaker. The combo's finishing hook deals 50 + 3x P instead of 35 + 2.25x P, and heals 20% of the damage it deals |
 
 ### Warrior (220 HP, 50 armor)
 
@@ -261,6 +262,7 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 | Berserk | Mastery | - | While Rage builds, each point on the meter gives 1% increased damage and 0.5% damage reduction (see Rage below) |
 | Undying Rage | Mastery | - | Needs Berserk. Rage lasts 15 s instead of 7 |
 | Vampirism | Mastery | - | 3% lifesteal (see Lifesteal below) |
+| Bloodgorged | Mastery | - | After Vampirism. Lifesteal can heal past max HP, up to 25% extra. Other healing still stops at max HP but doesn't take away the extra |
 | Carnage | Mastery | - | For every 10 health you are missing: 1% increased attack speed and +1 physical power |
 
 ### Ranger (150 HP, 5% critical strike chance)
@@ -321,8 +323,9 @@ Scepter only. The scepter's beam needs no aiming (see Basic attacks). The Priest
 | Divinity | Mastery | - | An aura (radius 150 around you) gives you and allies inside 20% damage reduction |
 | Transcendence | Mastery | - | An aura gives you and allies inside +20 physical and +20 magic power |
 | Sanctity | Mastery | - | An aura gives you and allies inside health regen of 5 + 0.25x M per second and 20% more move speed |
-| Repentance | Mastery | - | After any aura. Enemies in any of your auras take 20% increased damage and deal 20% reduced damage (punches, shots and boulders). In Sanctity they also take 5 + 0.5x M per second and are 20% slower |
+| Repentance | Mastery | - | After any aura. Each aura you have turns on enemies its own way: in Divinity they take 20% increased damage, in Transcendence they deal 20% reduced damage (punches, shots and boulders), and in Sanctity they burn for 5 + 0.5x M per second and have 20% reduced move speed |
 | Pious | Mastery | - | After any aura. Aura buffs and debuffs are 25% stronger, and the auras are 25% wider (radius 187.5) |
+| Demon Form | Mastery | - | After Pious or Repentance. Aura effects are 75% stronger (added to Pious's 25%, so 100% with both), but their buffs reach only the Priest, not allies or their golems. Enemy debuffs still apply. The Priest becomes a horned, winged demon (sprites/priest_demon.png, drawn by tools/priest_demon.py) whatever the skin, and the auras turn red |
 
 ### Dwarf (200 HP, 30 armor, slow)
 

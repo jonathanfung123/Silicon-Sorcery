@@ -1,12 +1,11 @@
 -- The Guardian: a melee hero with a shield. The framework of the class: its basic attack,
--- its blocking, two active skills (Shield Slam, Bulwark) and two masteries (Unbreakable,
+-- its blocking, two active skills (Shield Slam, Bulwark) and its masteries (Unbreakable,
 -- Stalwart). Uses the globals `player`, `enemies` and `blasts` from main.lua.
 --
--- Left click bashes with the shield: a short cone in front that knocks enemies back.
--- Holding it raises the shield after a moment: hits from in front of it are cut down
--- (see Guardian.blockMult, called from hurtPlayer in main.lua) and the Guardian moves
--- slower. On the player: shieldUp while raised, shieldAngle the way it faces, shieldHold
--- the seconds left click has been held, bulwarkTimer while Bulwark lasts.
+-- Left click bashes with the shield: a short cone in front that knocks enemies back, again
+-- and again while held. The Guardian starts with 25% block chance (classes.lua; blocked hits
+-- see Guardian.blocked, called from hurtPlayer in main.lua). On the player: shieldAngle the
+-- way it faces, bulwarkTimer while Bulwark lasts.
 
 local C = require 'constants'
 local Knock = require 'knock'
@@ -16,6 +15,8 @@ local Skills = require 'skills'
 local Stats = require 'stats'
 local Levels = require 'levels'
 local Sfx = require 'sfx'
+local Heroes = require 'heroes'
+local Buffs = require 'buffs'
 local CharSheet = require 'charsheet'
 
 local Guardian = {}
@@ -27,14 +28,14 @@ local BASH_TIMES = { 0.06, 0.16, 0.28 }
 local BASH_FRAMES = { "bash_a", "bash_b", "bash_c" }
 local SHAKE = 4                 -- the screen, when a bash connects
 
-local damageEnemy, getDamage    -- from main.lua
+local damageEnemy, getDamage, armorOf    -- from main.lua
 local queued = false            -- a click still waiting to bash
 local wait = 0                  -- seconds until the next bash
 local marks = {}                -- bash cones being shown: { x, y, angle, reach, arc, timer, color }
 local bash = false              -- the bash being shown on the sheet: { t, angle }, or false
 
--- Which frame of the sheet to show, and the way to face: the bash while it plays, the
--- block while the shield is up, or nothing to stand or walk
+-- Which frame of the sheet to show, and the way to face: the bash while it plays, or
+-- nothing to stand or walk
 local function sheetPose()
     if player.hp <= 0 then return end
     if bash then
@@ -42,18 +43,18 @@ local function sheetPose()
             if bash.t < ends then return BASH_FRAMES[i], bash.angle end
         end
     end
-    if player.shieldUp then return "block", player.shieldAngle end
 end
 
 function Guardian.setup(deps)
-    damageEnemy, getDamage = deps.damageEnemy, deps.getDamage
+    damageEnemy, getDamage, armorOf = deps.damageEnemy, deps.getDamage, deps.armor
     CharSheet.pose("shield", sheetPose)
 end
 
 -- Clears anything still going when a round starts
 function Guardian.reset()
     queued, wait, marks, bash = false, 0, {}, false
-    player.shieldUp, player.shieldHold, player.bulwarkTimer = false, nil, 0
+    player.bulwarkTimer, player.recovering, player.deferred = 0, {}, {}
+    player.blockReady, player.blockSpent = false, false
 end
 
 -- Whether the hero carries the shield, which attacks with left click
@@ -119,7 +120,7 @@ local function strike(angle)
 end
 
 --
--- The basic attack and the block
+-- The basic attack and blocking
 --
 
 -- The left button went down during a fight
@@ -128,38 +129,122 @@ function Guardian.press()
 end
 
 -- Each step of the fight: `held` is whether left click is down, `angle` the aim, and
--- nothing bashes or blocks while `blocked` (rooted). Returns true when it bashes.
+-- nothing bashes while `blocked` (rooted). Returns true when it bashes.
 function Guardian.attack(held, angle, blocked)
     player.shieldAngle = angle
     local frozen = Levels.frozen(player.status)
-    player.shieldHold = held and (player.shieldHold or 0) or nil
-    player.shieldUp = held and not blocked and not frozen and player.shieldHold >= C.SHIELD_RAISE_AFTER
-    if not queued or blocked or frozen or wait > 0 or player.shieldUp then return false end
+    if not (queued or held) or blocked or frozen or wait > 0 then return false end
     queued = false
     wait = C.BASE_SHOOT_RATE / Stats.attackSpeed(player)
     strike(angle)
     return true
 end
 
--- The share of a hit that gets through, from whatever struck (a monster or a shot, with
--- an x and y, and a shot's dx and dy): less if it came from in front of a raised shield
-function Guardian.blockMult(source)
-    if not (Guardian.equipped() and player.shieldUp and source and source.x) then return 1 end
-    -- which way the threat lies: back along a shot's flight, else toward whoever struck
-    local tx, ty = source.x - player.x, source.y - player.y
-    if source.dx then tx, ty = -source.dx, -source.dy end
-    local diff = math.atan2(ty, tx) - (player.shieldAngle or 0)
-    diff = math.abs((diff + math.pi) % (2 * math.pi) - math.pi)
-    if diff > C.SHIELD_ARC / 2 then return 1 end
+-- A hit was blocked (block chance, see hurtPlayer in main.lua): the multiplier on armor
+-- it is taken with, 150%, or 200% with Bulwark of Steel
+function Guardian.blocked()
     Sfx.play("hit", 1.8)                -- a clang
-    if Skills.find(player, "unbreakable") then return 0 end
-    return 1 - C.SHIELD_BLOCK
+    player.blockReady = true            -- the next attack hits harder (see damageEnemy in main.lua)
+    return Skills.find(player, "bulwark_of_steel") and C.BULWARK_OF_STEEL_ARMOR or C.BLOCK_ARMOR
 end
 
--- Stalwart: more armor while the shield is up
-function Guardian.armorBonus()
-    if Guardian.equipped() and player.shieldUp and Skills.find(player, "stalwart") then return C.STALWART_ARMOR end
-    return 0
+-- Second Wind and Shrug It Off. `damage` is what a hit or damage over time comes to after
+-- every reduction (armor, block, damage reduction), so nothing put off here is reduced
+-- again. Second Wind heals 20% of it back over 5 seconds; Shrug It Off holds 20% of it
+-- back, to be lost over 2 seconds (see Guardian.owed). Returns what is taken now.
+function Guardian.absorb(damage)
+    player.recovering, player.deferred = player.recovering or {}, player.deferred or {}
+    if Skills.find(player, "second_wind") then
+        local back = damage * C.SECOND_WIND_SHARE
+        table.insert(player.recovering, { left = back, rate = back / C.SECOND_WIND_TIME })
+    end
+    if Skills.find(player, "shrug_it_off") then
+        local later = damage * C.SHRUG_SHARE
+        table.insert(player.deferred, { left = later, rate = later / C.SHRUG_TIME })
+        damage = damage - later
+    end
+    return damage
+end
+
+-- Runs down a list of { left, rate }, returning how much came due this step
+local function drain(list, dt)
+    local due = 0
+    for i = #list, 1, -1 do
+        local d = math.min(list[i].left, list[i].rate * dt)
+        list[i].left = list[i].left - d
+        due = due + d
+        if list[i].left <= 1e-6 then table.remove(list, i) end
+    end
+    return due
+end
+
+-- Each step of the fight: heals what Second Wind owes, and returns the damage Shrug It Off
+-- held back that comes due now, already reduced, for main.lua to take straight off
+function Guardian.owed(dt)
+    if player.down or not player.recovering then return 0 end
+    local heal = drain(player.recovering, dt)
+    if heal > 0 and player.hp > 0 then Stats.heal(player, heal) end
+    return drain(player.deferred or {}, dt)
+end
+
+-- A block readies the next attack
+Buffs.add(function(p)
+    if not p.blockReady then return nil end
+    return { { name = "Riposte", icon = "shield", color = { 1, 0.85, 0.4 },
+               text = "You blocked a hit: your next attack deals " .. C.BLOCK_EMPOWER .. "x damage." } }
+end)
+
+-- Whether hero `at` stands in any standing Guardian's Stalwart aura (their own included)
+local function inStalwart(at)
+    for n = 1, Heroes.count() do
+        local g = Heroes.get(n)
+        if g and not g.down and Skills.find(g, "stalwart")
+            and (at.x - g.x) ^ 2 + (at.y - g.y) ^ 2 < C.STALWART_RADIUS ^ 2 then return true end
+    end
+    return false
+end
+
+-- Shared Burden: the number of a standing Guardian, other than `at`, whose Stalwart aura
+-- covers hero `at` and takes part of their hits (see hurtPlayer in main.lua), or nil
+function Guardian.burdenFor(at)
+    for n = 1, Heroes.count() do
+        local g = Heroes.get(n)
+        if g and g ~= at and not g.down and Skills.find(g, "shared_burden")
+            and (at.x - g.x) ^ 2 + (at.y - g.y) ^ 2 < C.STALWART_RADIUS ^ 2 then return n end
+    end
+end
+
+-- Iron Will: 50% reduced effect of monster effects, and freezes half as long (see levels.lua)
+function Levels.resist(p)
+    return Skills.find(p, "iron_will") and 1 - C.IRON_WILL or 1
+end
+
+-- Retribution: an enemy's hit sends a blast out from the Guardian, 25 + 20% of armor to
+-- every enemy near (called from hurtPlayer in main.lua)
+function Guardian.onHurt()
+    if player.down or not Skills.find(player, "retribution") or not armorOf then return end
+    local d = C.DAMAGE.retribution
+    local amount = d.base + d.armor * armorOf()
+    local near = {}
+    for _, e in ipairs(enemies) do
+        local reach = C.RETRIBUTION_RADIUS + e.radius
+        if (e.x - player.x) ^ 2 + (e.y - player.y) ^ 2 < reach * reach and World.sameHeight(player, e) then
+            table.insert(near, e)
+        end
+    end
+    for _, e in ipairs(near) do hit(e, amount) end
+    table.insert(blasts, { x = player.x, y = player.y, radius = C.RETRIBUTION_RADIUS, timer = 0.3,
+                           color = { 1, 0.75, 0.35 } })
+end
+
+-- Stalwart: more armor in the aura
+function Guardian.armorBonus(p)
+    return inStalwart(p or player) and C.STALWART_ARMOR or 0
+end
+
+-- Unbreakable: the multiplier on armor (25% less)
+function Guardian.armorMore(p)
+    return Skills.find(p or player, "unbreakable") and C.UNBREAKABLE_ARMOR or 1
 end
 
 --
@@ -195,7 +280,6 @@ function Guardian.update(dt)
         bash.t = bash.t + dt
         if bash.t >= BASH_TIMES[#BASH_TIMES] then bash = false end
     end
-    if player.shieldHold then player.shieldHold = player.shieldHold + dt end
     if (player.bulwarkTimer or 0) > 0 then player.bulwarkTimer = math.max(0, player.bulwarkTimer - dt) end
     for i = #marks, 1, -1 do
         marks[i].timer = marks[i].timer - dt
@@ -203,9 +287,13 @@ function Guardian.update(dt)
     end
 end
 
--- Slower with the shield raised (see stats.lua)
-Stats.add("moveSpeed", "more", function(p)
-    return p.weapon == "shield" and p.shieldUp and C.SHIELD_MOVE_MULT - 1 or 0
+-- Unbreakable: block chance from armor (after its 25% less); Stalwart: more in the aura.
+-- Block chance is only asked of the player (see stats.lua).
+Stats.add("blockChance", "increased", function(p)
+    return Skills.find(p, "unbreakable") and armorOf and C.UNBREAKABLE_BLOCK * armorOf() or 0
+end)
+Stats.add("blockChance", "increased", function(p)
+    return inStalwart(p) and C.STALWART_BLOCK or 0
 end)
 
 -- Bulwark: less damage taken
@@ -217,13 +305,10 @@ end)
 -- Drawing
 --
 
--- The shield, held out in front, for a Guardian drawn without the sheet: a kite shield,
--- bigger and further out while raised
+-- The shield, held out in front, for a Guardian drawn without the sheet: a kite shield
 local function drawShield()
     local angle = player.shieldAngle or player.rotation or 0
-    local up = player.shieldUp
-    local out = up and 20 or 14
-    local s = up and 1.25 or 1
+    local out, s = 14, 1
     local x, y = player.x + math.cos(angle) * out, player.y + 4 + math.sin(angle) * out
     -- seen from above, it lies across the aim: its face turned the way the Guardian looks
     local px, py = -math.sin(angle), math.cos(angle)
@@ -243,8 +328,8 @@ local function drawShield()
         love.graphics.polygon("fill", points)
         love.graphics.setColor(0.9, 0.78, 0.35, 1)          -- a gold boss in the middle
         love.graphics.circle("fill", x + fx * h * 0.3, y + fy * h * 0.3, 2.5 * s)
-        love.graphics.setColor(up and { 0.85, 0.92, 1 } or { 0, 0, 0, 0.85 })
-        love.graphics.setLineWidth(up and 2.5 or 1.5)
+        love.graphics.setColor(0, 0, 0, 0.85)
+        love.graphics.setLineWidth(1.5)
         love.graphics.polygon("line", points)
         love.graphics.setLineWidth(1)
     end
@@ -264,7 +349,19 @@ local function drawMarks()
     end
 end
 
+-- Stalwart: a steel-blue ring round the Guardian
+local function drawStalwart()
+    if player.down or not Skills.find(player, "stalwart") then return end
+    love.graphics.setColor(0.55, 0.7, 0.95, 0.06)
+    love.graphics.circle("fill", player.x, player.y, C.STALWART_RADIUS)
+    love.graphics.setColor(0.55, 0.7, 0.95, 0.4)
+    love.graphics.setLineWidth(2)
+    love.graphics.circle("line", player.x, player.y, C.STALWART_RADIUS)
+    love.graphics.setLineWidth(1)
+end
+
 function Guardian.draw()
+    drawStalwart()
     drawMarks()
     if Guardian.equipped() and not player.down then drawShield() end
     love.graphics.setColor(1, 1, 1, 1)

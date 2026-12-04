@@ -74,8 +74,9 @@ Classes.byId = {
         weapon = "fists",
         sprite = "Brawler",
         skillGroups = { "Brawler" },
-        masteries = { "hydraulic_arms", "overclocked_servos", "reactive_plating", "titanium_bio", "haymaker" },
-        masteryParents = { overclocked_servos = "hydraulic_arms", titanium_bio = "reactive_plating" },
+        masteries = { "hydraulic_arms", "overclocked_servos", "reactive_plating", "titanium_bio", "armor_breaker", "haymaker" },
+        masteryParents = { overclocked_servos = "hydraulic_arms", titanium_bio = "reactive_plating",
+                           haymaker = "armor_breaker" },
         -- armor: hits deal 100 / (100 + armor) of their damage, so 40 armor takes about 71%
         stats = { maxHp = 190, defense = 40, speed = 215 },
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
@@ -125,8 +126,9 @@ Classes.byId = {
         id = "warrior",
         name = "Warrior",
         weapon = "sword",
-        masteries = { "cleaving_wave", "executioner", "iron_skin", "last_stand", "berserk", "undying_rage", "vampirism", "carnage" },
-        masteryParents = { executioner = "cleaving_wave", last_stand = "carnage", undying_rage = "berserk" },
+        masteries = { "cleaving_wave", "executioner", "iron_skin", "last_stand", "berserk", "undying_rage", "vampirism", "bloodgorged", "carnage" },
+        masteryParents = { executioner = "cleaving_wave", last_stand = "carnage", undying_rage = "berserk",
+                           bloodgorged = "vampirism" },
         sprite = "Warrior",
         skillGroups = { "Warrior" },
         stats = { maxHp = 220, defense = 50, speed = 210 },     -- 50 armor: hits deal 67%
@@ -147,16 +149,18 @@ Classes.byId = {
         fillSkillChoices = true,
         stats = { maxHp = 160, defense = 25 },
         -- the three auras open the tree; the last two need any one of them
-        masteries = { "divinity", "transcendence", "sanctity", "repentance", "pious" },
+        masteries = { "divinity", "transcendence", "sanctity", "repentance", "pious", "demon_form" },
         masteryParents = { repentance = { "divinity", "transcendence", "sanctity" },
-                           pious = { "divinity", "transcendence", "sanctity" } },
+                           pious = { "divinity", "transcendence", "sanctity" },
+                           demon_form = { "pious", "repentance" } },
         -- an upside-down regular pentagon: the start at the bottom point, Divinity and
         -- Transcendence on the side points with Sanctity between them, Pious and Repentance
-        -- on the top two (see masterytree.lua)
+        -- on the top two with Demon Form between them (see masterytree.lua)
         masteryLayout = { scale = 150,
                           start = { 0, 1 },
                           divinity = { -0.951, 0.309 }, sanctity = { 0, 0.309 }, transcendence = { 0.951, 0.309 },
-                          pious = { -0.588, -0.809 }, repentance = { 0.588, -0.809 } },
+                          pious = { -0.588, -0.809 }, repentance = { 0.588, -0.809 },
+                          demon_form = { 0, -0.809 } },
         upgradeText = {
             fire_rate = { name = "Swift Prayer", text = "Your scepter's light pulses faster." },
         },
@@ -183,9 +187,11 @@ Classes.byId = {
         sprite = "Guardian",
         skillGroups = { "Guardian" },
         fillSkillChoices = true,
-        stats = { maxHp = 200, defense = 50, speed = 195 },
+        stats = { maxHp = 200, defense = 50, speed = 195, blockChance = 0.25 },
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
-        masteries = { "unbreakable", "stalwart" },
+        masteries = { "unbreakable", "bulwark_of_steel", "stalwart", "shared_burden", "second_wind", "shrug_it_off", "iron_will", "retribution" },
+        masteryParents = { shrug_it_off = "second_wind", bulwark_of_steel = "unbreakable",
+                           shared_burden = "stalwart" },
         upgradeText = {
             attack_power = { name = "Reinforced Rim", text = "Your shield hits like a door slammed shut." },
         },

@@ -104,6 +104,13 @@ local function sprite(path, nearest)
     return { image = image, path = path, animation = anim8.newAnimation(grid('1-2', 1, '1-2', 2), 0.2) }
 end
 
+-- The Priest in Demon Form, whatever skin is on (drawn by tools/priest_demon.py)
+local demonPriest
+function Skins.demonPriest()
+    demonPriest = demonPriest or sprite("sprites/priest_demon.png")
+    return demonPriest
+end
+
 -- Call after the save folder has been named
 function Skins.load()
     titleFont = love.graphics.newFont(34)

@@ -35,6 +35,13 @@ Levels.SLOW_TIME = 5            -- slow that follows a freeze
 Levels.SLOW_SPEED = 5           -- move speed while slowed, whatever the player's bonuses
 Levels.FREEZE_IMMUNITY = 2      -- after the slow ends, before another freeze can happen
 
+-- How strongly the effects work on hero `p`: 1 normally, 0.5 for 50% reduced effect (and
+-- half as long a freeze). Set by guardian.lua for Iron Will. The status functions below
+-- are only ever given the current player's status, so they ask about the global `player`.
+function Levels.resist(p)
+    return 1
+end
+
 -- Which stretch of the run a round is in: 1 for the forest, then 2, 3 and so on, each
 -- ending in a boss
 function Levels.act(round)
@@ -103,9 +110,10 @@ function Levels.apply(status, level)
     elseif effect == "shock" then
         build(status, "shock", Levels.SHOCK_TIME)
     elseif effect == "freeze" and status.immune <= 0 then
-        status.freeze = Levels.FREEZE_TIME
+        local freeze = Levels.FREEZE_TIME * Levels.resist(player)     -- Iron Will: half as long
+        status.freeze = freeze
         status.slow = Levels.SLOW_TIME
-        status.immune = Levels.FREEZE_TIME + Levels.SLOW_TIME + Levels.FREEZE_IMMUNITY
+        status.immune = freeze + Levels.SLOW_TIME + Levels.FREEZE_IMMUNITY
     end
 end
 
@@ -123,7 +131,7 @@ function Levels.update(status, dt, onPlayer)
             if status[clock] >= 1 - 1e-6 then
                 status[clock] = status[clock] - 1
                 local base = name == "poison" and onPlayer and Levels.PLAYER_POISON_PCT or Levels.DOT_PCT
-                table.insert(ticks, base)
+                table.insert(ticks, base * (onPlayer and Levels.resist(player) or 1))
             end
             if status[name] <= 1e-6 then
                 status[name], status[clock] = 0, 0
@@ -149,18 +157,20 @@ function Levels.frozen(status)
     return status.freeze > 0
 end
 
--- The player's move speed after any freeze or slow
+-- The player's move speed after any freeze or slow. Reduced effect takes back that share
+-- of the speed the slow would take away.
 function Levels.moveSpeed(status, speed)
     if status.freeze > 0 then return 0 end
-    return status.slow > 0 and math.min(speed, Levels.SLOW_SPEED) or speed
+    if status.slow <= 0 then return speed end
+    return speed - (speed - math.min(speed, Levels.SLOW_SPEED)) * Levels.resist(player)
 end
 
 -- What the effects do to the player's stats (see stats.lua): burning and shocked are less
 -- damage dealt; poisoned or burning is increased damage taken from hits, the same with both
-Stats.add("damage", "more", function(p) return p.status.burn > 0 and -Levels.BURN_LESS_DAMAGE or 0 end)
-Stats.add("damage", "more", function(p) return p.status.shock > 0 and -Levels.SHOCK_LESS_DAMAGE or 0 end)
+Stats.add("damage", "more", function(p) return p.status.burn > 0 and -Levels.BURN_LESS_DAMAGE * Levels.resist(p) or 0 end)
+Stats.add("damage", "more", function(p) return p.status.shock > 0 and -Levels.SHOCK_LESS_DAMAGE * Levels.resist(p) or 0 end)
 Stats.add("damageTaken", "increased", function(p)
-    return (p.status.poison > 0 or p.status.burn > 0) and Levels.DOT_TAKEN_BONUS or 0
+    return (p.status.poison > 0 or p.status.burn > 0) and Levels.DOT_TAKEN_BONUS * Levels.resist(p) or 0
 end)
 
 -- What to show under the health bar, as { text, color } entries
@@ -196,18 +206,23 @@ Buffs.add(function(p)
                                  text = text, debuff = true })
         end
     end
-    add(s.shock, "Shocked", "chevrons", 2, "You deal 50% less damage.")
-    add(s.poison, "Poisoned", "mana", 3, "You lose 3% of max HP a second, and take 25% increased damage from hits.")
-    add(s.burn, "Burning", "burst", 4,
-        "You lose 4% of max HP a second, take 25% increased damage from hits and deal 25% less damage.")
+    local r = Levels.resist(p)          -- Iron Will
+    local function pct(x) return (math.floor(x * r * 1000 + 0.5) / 10) .. "%" end
+    add(s.shock, "Shocked", "chevrons", 2, "You deal " .. pct(Levels.SHOCK_LESS_DAMAGE) .. " less damage.")
+    add(s.poison, "Poisoned", "mana", 3, "You lose " .. pct(Levels.PLAYER_POISON_PCT) .. " of max HP a second, and take "
+        .. pct(Levels.DOT_TAKEN_BONUS) .. " increased damage from hits.")
+    add(s.burn, "Burning", "burst", 4, "You lose " .. pct(Levels.DOT_PCT) .. " of max HP a second, take "
+        .. pct(Levels.DOT_TAKEN_BONUS) .. " increased damage from hits and deal " .. pct(Levels.BURN_LESS_DAMAGE) .. " less damage.")
     if s.bloodLeech then
         table.insert(list, { name = "Leeched", icon = "heart", color = { 1, 0.3, 0.45 }, time = s.bloodLeech.time,
-                             text = "The vampire that bit you heals for all the health you lose.", debuff = true })
+                             text = r < 1 and "The vampire that bit you heals for " .. pct(1) .. " of the health you lose."
+                                 or "The vampire that bit you heals for all the health you lose.", debuff = true })
     end
     if s.freeze > 0 then
         add(s.freeze, "Frozen", "gem", 5, "You can't move, dash, attack or cast.")
     else
-        add(s.slow, "Slowed", "boot", 5, "You crawl at a move speed of " .. Levels.SLOW_SPEED .. ".")
+        add(s.slow, "Slowed", "boot", 5, r < 1 and "You lose " .. pct(1) .. " of the speed a slow to "
+            .. Levels.SLOW_SPEED .. " would take." or "You crawl at a move speed of " .. Levels.SLOW_SPEED .. ".")
     end
     return list
 end)

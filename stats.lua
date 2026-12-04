@@ -16,7 +16,8 @@
 -- -0.25 is 25% reduced (or less).
 --
 -- Stats used: "damage" (all damage you deal), "damageTaken" (hits on you),
--- "damageReduction", "attackSpeed", "moveSpeed", "manaRegen".
+-- "damageReduction", "attackSpeed", "moveSpeed", "manaRegen", and "blockChance", whose
+-- "increased" sources are flat chances added to player.blockChance (0.25 is +25%).
 
 local Stats = {}
 
@@ -62,11 +63,22 @@ function Stats.moveSpeed(player)
         * Stats.more("moveSpeed", player)
 end
 
+-- The chance a hit on you is blocked (taken with C.BLOCK_ARMOR times your armor), from 0 to the cap
+function Stats.blockChance(player)
+    local C = require 'constants'     -- here, not at the top: constants needs modules that need Stats
+    return math.max(0, math.min(C.BLOCK_CAP, (player.blockChance or 0) + Stats.increased("blockChance", player)))
+end
+
+-- Heals up to max HP, without taking away health already above it (Bloodgorged)
+function Stats.heal(p, amount)
+    if p.hp < p.maxHp then p.hp = math.min(p.maxHp, p.hp + amount) end
+end
+
 -- Adds max HP (and heals the same), raised by any more max HP (Blood Magic). Returns the gain.
 function Stats.addMaxHp(player, amount)
     local gain = amount * Stats.more("maxHp", player)
     player.maxHp = player.maxHp + gain
-    player.hp = math.min(player.maxHp, player.hp + gain)
+    Stats.heal(player, gain)
     return gain
 end
 

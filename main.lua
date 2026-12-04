@@ -146,10 +146,14 @@ end
 
 -- Each leech heals 2% of max HP a second until it has given back its amount. Together they
 -- heal at most 20% a second: they still run down at their own pace, and the rest is lost.
--- At full health every leech ends.
+-- At full health every leech ends. Bloodgorged lets it heal past max HP, up to a cap.
+local function leechCap()
+    return player.maxHp * (1 + (Skills.find(player, "bloodgorged") and C.BLOODGORGED_OVERHEAL or 0))
+end
+
 local function updateLeech(dt)
     if #player.leech == 0 then return end
-    if player.hp >= player.maxHp or player.hp <= 0 then
+    if player.hp >= leechCap() or player.hp <= 0 then
         player.leech = {}
         return
     end
@@ -163,14 +167,14 @@ local function updateLeech(dt)
         if player.leech[i] <= 0.0001 then table.remove(player.leech, i) end
     end
     total = math.min(total, player.maxHp * C.LEECH_TOTAL_RATE_PCT * dt)
-    player.hp = math.min(player.maxHp, player.hp + total)
+    player.hp = math.min(leechCap(), player.hp + total)
 end
 
 -- `amount` already has the hit's increases (Skills.mods). Here come the more and less
 -- multipliers, the enemy's own modifiers to damage taken, and crits.
 -- `raw` deals exactly `amount`: no modifiers or crits, and it charges no Final Smash
 -- (fromX, fromY) is where the blow came from, the hero if not given: the sparks fly
--- out of the far side
+-- out of the far side. Returns the health the hit took off.
 local function damageEnemy(index, amount, stat, raw, fromX, fromY)
     local e = enemies[index]
     if not raw then
@@ -182,6 +186,11 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
         amount = amount * sim.warden.damageTakenMult(e)         -- the Warden: asleep, or exposed
         amount = amount * sim.stalker.damageTakenMult(e)        -- the Stalker: during its scene
         amount = amount * C.ARMOR_SCALE / (C.ARMOR_SCALE + (e.armor or 0))     -- its armor
+        -- a block readies the next attack: every enemy it strikes this step takes more
+        if player.blockReady then
+            amount = amount * C.BLOCK_EMPOWER
+            player.blockSpent = true
+        end
     end
     -- critical strike: a chance for more damage (chance past 100% does nothing)
     local crit = not raw and math.random() < player.critChance + Golems.critBonus()   -- Gold Golem
@@ -210,7 +219,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
         if e.fixed then             -- a root tap isn't a kill
             Effects.death(e)
             Sfx.play("death", 0.75)
-            return
+            return removed
         end
         if e.warden then sim.warden.onDeath(e) end
         if e.stalker then sim.stalker.onDeath(e) end
@@ -233,11 +242,11 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
         Warrior.onKill()                -- counted while raging
         -- Bloodthirst
         if player.killHeal > 0 and player.hp > 0 then
-            player.hp = math.min(player.maxHp, player.hp + player.killHeal)
+            Stats.heal(player, player.killHeal)
         end
         -- Soul Siphon: heal, and gain magic power for a while
         if Skills.on(player, "soul_siphon") then
-            player.hp = math.min(player.maxHp, player.hp + C.SOUL_SIPHON_HEAL)
+            Stats.heal(player, C.SOUL_SIPHON_HEAL)
             table.insert(player.soulTimers, C.SOUL_SIPHON_DURATION)
         end
         -- grunts called in by tanks are extras, so they leave nothing
@@ -246,6 +255,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
     else
         Sfx.play("hit")
     end
+    return removed
 end
  
 local function updateDamageNumbers(dt)
@@ -312,11 +322,18 @@ local function getDamageReduction()
 end
 
  
--- The share of a hit's damage that gets through armor: 100 armor halves it, 300 quarters it
-local function armorMult()
+-- The player's armor right now
+function sim.armor()
     local armor = player.defense + Golems.armorBonus()      -- Stone Golem
-        + sim.guardian.armorBonus()                             -- Stalwart
-    return C.ARMOR_SCALE / (C.ARMOR_SCALE + math.max(0, armor))
+        + sim.guardian.armorBonus(player)                       -- Stalwart
+        + Brawler.armorBonus()                                  -- Armor Breaker
+    return math.max(0, armor * sim.guardian.armorMore(player))  -- Unbreakable
+end
+
+-- The share of a hit's damage that gets through armor: 100 armor halves it, 300 quarters it.
+-- `scale` multiplies the armor (a block takes the hit with 150% of it).
+local function armorMult(scale)
+    return C.ARMOR_SCALE / (C.ARMOR_SCALE + sim.armor() * (scale or 1))
 end
 
 -- Takes damage off the player, Tranquility drawing part of it from mana first.
@@ -406,10 +423,12 @@ end
 -- Poison and burn: damage over time. Armor doesn't stop it, and it isn't a "hit",
 -- so it grants no invulnerability and leaves the cloak alone.
 local function updateStatus(dt)
+    -- the attack a block readied has landed, on everything it struck since the last step
+    if player.blockSpent then player.blockReady, player.blockSpent = false, false end
     for _, share in ipairs(Levels.update(player.status, dt, true)) do
         local damage = math.max(1, player.maxHp * share * (1 - getDamageReduction()) * Stats.more("damageTaken", player))
         Brawler.chargeFromHurt(math.min(damage, player.hp))
-        damage = loseHealth(damage)
+        damage = loseHealth(sim.guardian.absorb(damage))    -- Second Wind, Shrug It Off
         showPlayerDamage(damage)
         Warrior.addRage()
         Vampire.onPlayerDamaged(damage)
@@ -417,8 +436,20 @@ local function updateStatus(dt)
         if untargetable() then break end    -- the smoke cleansed the rest
     end
     if Levels.frozen(player.status) then player.dashing = false end
+    -- Shrug It Off: damage held back from earlier, already reduced, so it goes straight on
+    local owed = sim.guardian.owed(dt)
+    if owed > 0 then loseHealth(owed) end
 end
  
+-- What a hit of `amount` on the player comes to: block chance, armor and damage reduction
+-- scale it down, then increased damage taken (poisoned or burning) and less damage taken
+-- (War Cry, Last Stand)
+function sim.mitigate(amount)
+    local blockArmor = math.random() < Stats.blockChance(player) and sim.guardian.blocked() or 1   -- block chance
+    return amount * armorMult(blockArmor) * (1 - getDamageReduction())
+        * Stats.incMult(Stats.increased("damageTaken", player)) * Stats.more("damageTaken", player)
+end
+
 -- `level` is the attacker's, which decides any effect the hit leaves behind.
 -- `attacker` is the enemy that touched the player, if one did. `source` is the kind and
 -- level of whatever sent a shot, rock or blast, for the record of what killed you.
@@ -433,13 +464,23 @@ local function hurtPlayer(amount, level, attacker, source)
     -- Repentance: the monster behind the hit, if known, deals reduced damage
     local from = attacker or (source and (source.from or (source.enemy_hp and source)))
     amount = amount * Stats.incMult(Priest.increasedEnemyDamage(from))
-    amount = amount * sim.guardian.blockMult(attacker or source)       -- a raised shield, facing it
-    -- armor and damage reduction scale the hit down, then increased damage taken (poisoned
-    -- or burning) and less damage taken (War Cry, Last Stand). At least 1.
-    local damage = math.max(1, amount * armorMult() * (1 - getDamageReduction())
-        * Stats.incMult(Stats.increased("damageTaken", player)) * Stats.more("damageTaken", player))
+    -- Shared Burden: part of the hit goes to a Guardian whose Stalwart aura covers you, and is
+    -- reduced by their defences instead of yours
+    local guardian = sim.guardian.burdenFor(player)
+    if guardian then
+        local share = amount * C.SHARED_BURDEN
+        amount = amount - share
+        local was = Heroes.current()
+        Heroes.use(guardian)
+        if not player.down then
+            local taken = loseHealth(sim.guardian.absorb(sim.mitigate(share)))
+            showPlayerDamage(taken)
+        end
+        Heroes.use(was)
+    end
+    local damage = math.max(1, sim.mitigate(amount))
     Brawler.chargeFromHurt(math.min(damage, player.hp))
-    damage = loseHealth(damage)
+    damage = loseHealth(sim.guardian.absorb(damage))        -- Second Wind, Shrug It Off
     source = attacker or source
     -- poison or burn finishing you off later is put down to this one too
     if source and source.kind then player.lastHurtBy = { kind = source.kind, level = source.level } end
@@ -458,6 +499,7 @@ local function hurtPlayer(amount, level, attacker, source)
     if attacker then Vampire.onHit(attacker) end
     Vampire.onPlayerDamaged(damage)
     if player.class.id == "brawler" then Brawler.onHurt() end
+    if source then sim.guardian.onHurt() end    -- Retribution: an enemy or its shot, not thorns
     checkSmokeBomb()
  
     -- The hit that breaks the cloak is still reduced; the cloak fades 1 second later
@@ -1344,7 +1386,7 @@ local skillEffects = {
         player.maxMana, player.mana, player.manaRegen = 0, 0, 0
         local gain = player.maxHp * C.BLOOD_MAGIC_MORE_HP       -- more max HP (later gains too, see Stats)
         player.maxHp = player.maxHp + gain
-        player.hp = math.min(player.maxHp, player.hp + gain)
+        Stats.heal(player, gain)
         player.lifesteal = roundTo(player.lifesteal + C.BLOOD_MAGIC_LIFESTEAL, 3)
     end,
     bloodthirst = function()
@@ -2128,7 +2170,7 @@ local function buyWare(i)
         nextReward()
         return
     elseif i == 7 then
-        player.hp = math.min(player.maxHp, player.hp + player.maxHp * C.SHOP_HEAL_PCT)
+        Stats.heal(player, player.maxHp * C.SHOP_HEAL_PCT)
         shopOffer.healSold = true
         sim.flash("Patched you right up.")
         Sfx.play("level")
@@ -2984,7 +3026,7 @@ function love.load(args)
     sim.knock = require 'knock'
     Warrior.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
     Dwarf.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
-    sim.guardian.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
+    sim.guardian.setup({ damageEnemy = damageEnemy, getDamage = getDamage, armor = sim.armor })
     Brawler.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
     Bow.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
     sim.traps.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
@@ -3216,11 +3258,15 @@ function sim.newPlayer()
         punchHeld = false,      -- left click held on since, carrying the combo on
         punchQueued = false,    -- clicked, waiting for the last punch to finish
         platingTimer = 0,
+        breakerStacks = {},     -- Armor Breaker: seconds left on each armor stack
         platingPending = false, -- Reactive Plating bursts on the next update
         smashCharge = 0,        -- Final Smash meter, 0 to 1
         killHeal = 0,           -- Bloodthirst
         lifesteal = 0,          -- share of damage dealt leeched back as health
         critChance = 0,         -- chance a hit is a critical strike; past 1 does nothing
+        recovering = {},        -- Second Wind: { left, rate } heals still coming (see guardian.lua)
+        deferred = {},          -- Shrug It Off: { left, rate } damage still to be taken
+        blockChance = 0,        -- chance a hit on you is blocked, taken with 150% armor (see Stats.blockChance)
         gold = 0,               -- scrap from slain monsters, spent in the shop
         leech = {},             -- health each running leech still has to give back
         rageCharge = 0,         -- Warrior's Rage (see warrior.lua)
@@ -3623,13 +3669,13 @@ function sim.heroMove(dt)
 
     -- Health regeneration, but none while a portal waits, or standing about would heal fully
     if player.regen > 0 and not Portal.isOpen() and not sim.walking then
-        player.hp = math.min(player.maxHp, player.hp + player.regen * dt)
+        Stats.heal(player, player.regen * dt)
     end
     if Golems.regenPct() > 0 and not Portal.isOpen() and not sim.walking and player.hp > 0 then     -- Water Golem
-        player.hp = math.min(player.maxHp, player.hp + player.maxHp * Golems.regenPct() * dt)
+        Stats.heal(player, player.maxHp * Golems.regenPct() * dt)
     end
     if Priest.regen() > 0 and not Portal.isOpen() and not sim.walking and player.hp > 0 then         -- Sanctity
-        player.hp = math.min(player.maxHp, player.hp + Priest.regen() * dt)
+        Stats.heal(player, Priest.regen() * dt)
     end
  
     -- Keep track of player rotation based on mouse position
@@ -3756,7 +3802,7 @@ function sim.heroAttacks(dt)
             math.sqrt((mouseX - player.x)^2 + (mouseY - player.y)^2), Sorcery.rooted()) then
         Anim.attack(player)
     end
-    if sim.guardian.equipped()                 -- ...and the shield bashes, or is held up
+    if sim.guardian.equipped()                 -- ...and the shield bashes
         and sim.guardian.attack(Controls.down("fire"), math.atan2(mouseY - player.y, mouseX - player.x), Sorcery.rooted()) then
         Anim.attack(player)
     end
@@ -4303,7 +4349,7 @@ local function drawTutorial()
  
     heading("CONTROLS")
     entry("Move", "WASD.")
-    entry("Aim and attack", "Aim with the mouse. Most attack toward your cursor automatically. Wizard: click to throw an orb, hold to raise the staff and let go to slam. Ranger: click to shoot, hold to charge a shot. Brawler, Warrior and Dwarf: click for one blow, hold for a combo. Guardian: click to bash, hold to raise the shield. Gunslinger: click or hold to fire, Shift or scroll swaps weapons, grenades detonate bullet marks. Skills for all of these: right click, Q, R, F.")
+    entry("Aim and attack", "Aim with the mouse. Most attack toward your cursor automatically. Wizard: click to throw an orb, hold to raise the staff and let go to slam. Ranger: click to shoot, hold to charge a shot. Brawler, Warrior and Dwarf: click for one blow, hold for a combo. Guardian: click or hold to bash. Gunslinger: click or hold to fire, Shift or scroll swaps weapons, grenades detonate bullet marks. Skills for all of these: right click, Q, R, F.")
     entry("Dash", "Space dashes to your cursor. Brawler: hold Shift for Final Smash. Warrior: Shift for Rage.")
     entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana, no cooldowns.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
@@ -4669,8 +4715,9 @@ function drawPauseMenu()
         "Speed: " .. pct(Stats.moveSpeed(player) / C.BASE_SPEED),
     }
     local defense = {
-        "Armor: " .. fmt(player.defense + Golems.armorBonus()) .. " (hits deal " .. pct(armorMult()) .. ")",
+        "Armor: " .. fmt(sim.armor()) .. " (hits deal " .. pct(armorMult()) .. ")",
         "Damage reduction: " .. pct(getDamageReduction()),
+        "Block chance: " .. pct(Stats.blockChance(player)),
         "Lifesteal: " .. pct(player.lifesteal),
         player.class.id == "warrior" and ("Rage: " .. math.floor(player.rageCharge) .. " / " .. Warrior.RAGE_MAX) or nil,
     }
@@ -4842,6 +4889,7 @@ function sim.drawHero()
     love.graphics.setColor(tr, tg * (1 - 0.8 * flash), tb * (1 - 0.8 * flash), untargetable() and 0.35 or 1)
     if player.down then love.graphics.setColor(0.35, 0.35, 0.4, 0.6) end     -- fallen
     local sprite = playerSprites[player.spriteKey]
+    if Priest.demon(player) then sprite = Skins.demonPriest() end     -- Demon Form, over any skin
     -- the Gunslinger's sheet shows whichever weapon is in hand
     local look = Gun.equipped() and Gun.look()
     if look then sprite = playerSprites[player.spriteKey .. "_" .. look] or sprite end

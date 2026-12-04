@@ -186,6 +186,7 @@ function Vampire.onPlayerDamaged(amount)
     local leech = player.status.bloodLeech
     if not leech or amount <= 0 or not alive(leech.vampire) then return end
     local v = leech.vampire
+    amount = amount * Levels.resist(player)     -- Iron Will
     v.enemy_hp = v.enemy_hp + amount
     showHeal(v.x, v.y - v.radius - 14, amount)
 end

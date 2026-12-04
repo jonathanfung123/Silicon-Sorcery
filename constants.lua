@@ -209,6 +209,7 @@ C.CRIT_BONUS = 0.5                 -- more damage on a critical strike
 C.PRECISION_CRIT_CHANCE = 0.5      -- Precision (Ranger mastery)
 C.PRECISION_CRIT_BONUS = 0.75      -- ...with Precision instead
 C.VAMPIRISM_LIFESTEAL = 0.03       -- share of damage dealt leeched as health
+C.BLOODGORGED_OVERHEAL = 0.25      -- Bloodgorged: lifesteal can heal this share past max HP
 C.SOUL_SIPHON_POWER = 1.5          -- magic power per kill
 C.SOUL_SIPHON_DURATION = 10        -- seconds each bonus lasts
 C.PIERCING_COUNT = 3               -- rounds per shot
@@ -432,8 +433,13 @@ C.DAMAGE = {
     focus   = { base = 10, magic = 1.0 },       -- the Golemancer's orb
     scepter = { base = 5, magic = 0.5 },        -- each beam tick, twice a second
     sword   = { base = 15, physical = 1.0 },
-    fists   = { base = 15, physical = 0.9 },    -- each punch; the combo's finishing hook deals 2.5x
-    haymaker = { base = 50, physical = 3.0 },   -- the finishing hook, with Haymaker (instead of 2.5x a punch)
+    fists   = { base = 10, physical = 0.8 },    -- the combo's first punch (and a tap)...
+    fists_2 = { base = 11, physical = 0.8 },
+    fists_3 = { base = 12, physical = 0.9 },
+    fists_4 = { base = 13, physical = 1.0 },
+    fists_hook = { base = 35, physical = 2.25 },  -- ...and the finishing hook
+    haymaker = { base = 50, physical = 3.0 },   -- the finishing hook, with Haymaker
+    retribution = { base = 25, armor = 0.2 },  -- Retribution's blast: from armor, not power
     shield_bash = { base = 10, physical = 1.0 },       -- the Guardian's basic attack
     shield_slam = { base = 30, physical = 2.5 },       -- Shield Slam
     hammer_sweep = { base = 12.5, physical = 1.0 },    -- the Dwarf's sweeps, two to a combo...
@@ -643,28 +649,42 @@ C.AURA_RADIUS = 150                 -- every aura mastery, around the Priest
 C.DIVINITY_REDUCTION = 0.20         -- Divinity: damage reduction for allies
 C.TRANSCENDENCE_POWER = 20          -- Transcendence: physical and magic power for allies
 C.SANCTITY_SPEED = 0.20             -- ...and more move speed (a "more" multiplier)
-C.REPENTANCE_TAKEN = 0.20           -- Repentance: increased damage taken by enemies in any aura
-C.REPENTANCE_DEALT = 0.20           -- ...and reduced damage they deal
-C.REPENTANCE_SLOW = 0.20            -- ...and slower there
+C.REPENTANCE_TAKEN = 0.20           -- Repentance: increased damage taken by enemies in Divinity
+C.REPENTANCE_DEALT = 0.20           -- ...reduced damage dealt by enemies in Transcendence
+C.REPENTANCE_SLOW = 0.20            -- ...and reduced move speed in Sanctity (where they burn too)
 C.PIOUS_STRENGTH = 0.25             -- Pious: auras are this much stronger, buffs and debuffs alike
 C.PIOUS_RADIUS = 0.25               -- ...and this much wider
+C.DEMON_FORM_STRENGTH = 0.75        -- Demon Form: auras this much stronger, added to Pious, but only for the Priest
 
 -- Dwarf (see dwarf.lua). Attack speed never changes. Holding left click: two sweeps, then
 -- a leaping smash.
--- Guardian (see guardian.lua). Click bashes; holding raises the shield.
+-- Block chance (player.blockChance plus any "blockChance" bonus, see stats.lua): the chance a
+-- hit is blocked, so it is taken as if you had this much of your armor
+C.BLOCK_ARMOR = 1.5
+C.BULWARK_OF_STEEL_ARMOR = 2.0      -- ...or this much, with Bulwark of Steel
+C.BLOCK_EMPOWER = 1.5               -- and your next attack after a block deals this much damage
+C.BLOCK_CAP = 0.75                  -- block chance never goes past this
+-- Guardian (see guardian.lua). Click or hold to bash; starts with 25% block chance.
 C.BASH_REACH = 60                   -- from the Guardian to an enemy's edge
 C.BASH_ARC = math.rad(100)
 C.BASH_KNOCKBACK = 110              -- pixels; tanks and bosses don't budge
-C.SHIELD_RAISE_AFTER = 0.2          -- seconds held before the shield goes up
-C.SHIELD_ARC = math.rad(120)        -- hits from within this of the way it faces are blocked
-C.SHIELD_BLOCK = 0.6                -- ...this share of their damage
-C.SHIELD_MOVE_MULT = 0.6            -- move speed while it is up
 C.SLAM_REACH = 90                   -- Shield Slam
 C.SLAM_ARC = math.rad(140)
 C.SLAM_STUN = 1.5
 C.BULWARK_TIME = 4                  -- Bulwark
 C.BULWARK_REDUCTION = 0.4           -- less damage taken
-C.STALWART_ARMOR = 50               -- Stalwart: while the shield is up
+C.UNBREAKABLE_BLOCK = 0.003         -- Unbreakable: block chance per point of armor (30% of it, in percent)...
+C.UNBREAKABLE_ARMOR = 0.75          -- ...and armor is multiplied by this (25% less)
+C.SECOND_WIND_SHARE = 0.2           -- Second Wind: this share of damage taken comes back...
+C.SECOND_WIND_TIME = 5              -- ...over this many seconds
+C.SHRUG_SHARE = 0.2                 -- Shrug It Off: this share of damage taken is put off...
+C.SHRUG_TIME = 2                    -- ...and taken over this many seconds instead
+C.RETRIBUTION_RADIUS = 100          -- Retribution: the blast when an enemy hits the Guardian
+C.IRON_WILL = 0.5                   -- Iron Will: reduced effect of burn, poison, slow, shock and leech, and shorter freezes
+C.STALWART_RADIUS = 150             -- Stalwart: an aura round the Guardian, for every hero in it
+C.STALWART_BLOCK = 0.15
+C.STALWART_ARMOR = 20
+C.SHARED_BURDEN = 0.2               -- Shared Burden: this share of an ally's hit, before any reduction, goes to the Guardian
 C.SWEEP_REACH = 65                  -- from the Dwarf to an enemy's edge
 C.SWEEP_ARC = math.rad(150)
 C.SMASH_RADIUS = 45                 -- round where the hammer lands
