@@ -56,7 +56,6 @@ local BLAST_TIME = 0.25             -- matches the blast fade in main.lua
 
 local EXECUTE_BELOW = 0.3           -- Executioner: share of an enemy's health
 local EXECUTE_MORE = 1              -- 100% more damage
-local IRON_SKIN_COOLDOWN = 8
 local LAST_STAND_BELOW = 0.35       -- share of the player's health
 local LAST_STAND_LESS_TAKEN = 0.2   -- less damage taken
 local LAST_STAND_MORE_DAMAGE = 0.2  -- more damage
@@ -126,7 +125,6 @@ function Warrior.reset()
     swing = nil
     wave = nil
     cryAge = nil
-    player.ironSkinTimer = 0        -- ready again each round
     player.swingCount = 0           -- the combo starts over
     player.swingIdle = SWING_TIME   -- ready to swing at once
     player.swingHeld = false
@@ -431,15 +429,6 @@ function Warrior.moreAgainst(e)
     return 1
 end
 
--- Iron Skin: true if this hit is blocked entirely
-function Warrior.blocks()
-    if not Skills.on(player, "iron_skin") or player.ironSkinTimer > 0 then return false end
-    player.ironSkinTimer = IRON_SKIN_COOLDOWN * Skills.mods(player, "iron_skin").cooldown
-        * Skills.classCooldownMult(player)
-    table.insert(blasts, { x = player.x, y = player.y, radius = 32,
-                           timer = BLAST_TIME, color = { 0.75, 0.8, 0.9 } })
-    return true
-end
 
 -- A shockwave in a straight line, hitting everything in it
 local function cleave(angle)
@@ -655,7 +644,6 @@ end
 function Warrior.update(dt)
     updateRage(dt)
     player.swingIdle = player.swingIdle + dt
-    if player.ironSkinTimer > 0 then player.ironSkinTimer = player.ironSkinTimer - dt end
     if wave then
         wave.timer = wave.timer - dt
         if wave.timer <= 0 then wave = nil end
@@ -788,10 +776,6 @@ function Warrior.draw()
         love.graphics.setLineWidth(8)
         love.graphics.arc("line", "open", wave.x, wave.y, d, wave.angle - half, wave.angle + half)
         love.graphics.setLineWidth(1)
-    end
-    if Skills.on(player, "iron_skin") and player.ironSkinTimer <= 0 then
-        love.graphics.setColor(0.75, 0.8, 0.9, 0.8)     -- the block is ready
-        love.graphics.circle("line", player.x, player.y, 20, 6)
     end
     if lastStanding() then
         love.graphics.setColor(1, 0.2, 0.15, 0.5 + 0.4 * math.sin(love.timer.getTime() * 8))
@@ -927,10 +911,6 @@ Buffs.add(function(p)
         table.insert(list, { name = "Carnage", icon = "chevrons", color = { 1, 0.5, 0.35 }, count = steps,
             text = "+" .. steps * C.CARNAGE_POWER .. " physical power and " .. pct(Warrior.carnageAttackSpeed())
                 .. " increased attack speed, from missing health." })
-    end
-    if Skills.on(p, "iron_skin") and (p.ironSkinTimer or 0) <= 0 then
-        table.insert(list, { name = "Iron Skin", icon = "shield", color = { 0.75, 0.8, 0.9 },
-            text = "The next hit against you is blocked completely." })
     end
     if isWarrior() and (p.rageLockout or 0) > 0 then
         table.insert(list, { name = "Exhausted", icon = "hourglass", color = { 0.8, 0.5, 0.4 }, time = p.rageLockout,

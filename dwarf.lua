@@ -16,6 +16,7 @@ local Levels = require 'levels'
 local Anim = require 'anim'
 local Sfx = require 'sfx'
 local CharSheet = require 'charsheet'
+local Barrier = require 'barrier'
 
 local Dwarf = {}
 
@@ -42,6 +43,13 @@ local CRACK_LINES = 9           -- jagged lines in one Fissure
 local DUST = { 0.85, 0.65, 0.3 }
 
 local damageEnemy, getDamage    -- from main.lua
+
+-- Stoneblood: each hit the Dwarf deals adds barrier, up to a share of max health (see
+-- damageEnemy in main.lua). It lasts until the round ends.
+function Dwarf.onDealt()
+    if not Skills.find(player, "stoneblood") then return end
+    Barrier.gain(player, "stoneblood", C.STONEBLOOD_BARRIER, player.maxHp * C.STONEBLOOD_CAP)
+end
 local hammerImage
 -- The swing under way: { step, angle, t, hit, travel, moved }; step is 1 to COMBO, or
 -- "cast" for a skill's blow

@@ -201,9 +201,6 @@ C.TITANIUM_REDUCTION = 0.30        -- damage reduction
 C.TITANIUM_HP = 50
 C.TITANIUM_POWER = 25              -- physical power
 C.SOUL_SIPHON_HEAL = 3             -- HP restored per kill
-C.LEECH_INSTANCE_MAX_PCT = 0.10    -- one hit's leech can restore at most 10% of max HP
-C.LEECH_RATE_PCT = 0.02            -- each leech restores 2% of max HP a second
-C.LEECH_TOTAL_RATE_PCT = 0.20      -- all leech together: at most 20% of max HP a second
 C.CRIT_BONUS = 0.5                 -- more damage on a critical strike
 C.PRECISION_CRIT_CHANCE = 0.5      -- Precision (Ranger mastery)
 C.PRECISION_CRIT_BONUS = 0.75      -- ...with Precision instead
@@ -498,7 +495,7 @@ C.DAMAGE = {
     smite = { base = 160, magic = 4.0 },
     summon_angel = { base = 12, magic = 0.6 },           -- each angel's beam tick, at the scepter's pace
     cleanse = { base = 50, magic = 1.0 },               -- health restored
-    sanctity = { base = 5, magic = 0.25 },              -- health per second
+    sanctity = { base = 1, magic = 0.05 },              -- health per second
     repentance = { base = 20, magic = 0.5 },             -- damage per second in the Sanctity aura
 
     -- Dwarf
@@ -687,6 +684,15 @@ C.IRON_WILL = 0.5                   -- Iron Will: reduced effect of burn, poison
 C.STALWART_RADIUS = 150             -- Stalwart: an aura round the Guardian, for every hero in it
 C.STALWART_BLOCK = 0.15
 C.STALWART_ARMOR = 20
+C.AEGIS_WARD_BARRIER = 100          -- Aegis Ward (Priest and Guardian): barrier for you and every ally near...
+C.AEGIS_WARD_TIME = 2               -- ...for this many seconds...
+C.AEGIS_WARD_RADIUS = 150           -- ...within this of the caster
+C.FORTIFY_BASE = 25                 -- Fortify (Guardian): barrier for yourself, this...
+C.FORTIFY_MAX_HP = 0.05             -- ...plus this share of max HP...
+C.FORTIFY_ARMOR = 0.1               -- ...plus this times armor...
+C.STONEBLOOD_BARRIER = 10           -- Stoneblood (Dwarf): barrier for each hit dealt...
+C.STONEBLOOD_CAP = 0.25             -- ...up to this share of max HP
+C.FORTIFY_TIME = 4                  -- ...for this many seconds
 C.SHARED_BURDEN = 0.2               -- Shared Burden: this share of an ally's hit, before any reduction, goes to the Guardian
 C.SWEEP_REACH = 65                  -- from the Dwarf to an enemy's edge
 C.SWEEP_ARC = math.rad(150)

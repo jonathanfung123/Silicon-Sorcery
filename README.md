@@ -152,7 +152,7 @@ Only the Wizard uses mana. Every active skill has a cooldown, but the Wizard mos
 
 - **P** and **M** are your physical and magic power. Every class starts with 0 of both. Each attack and skill has its own **base damage**, and "20 + 2x M" means 20 plus twice your magic power. That total is then raised by modifiers (see **Increased and more** below). Every number is in `C.DAMAGE` in `constants.lua`. Base damage is large next to power on purpose, so early power upgrades add a modest share: an ordinary monster has 60 health on round 1 (2 more each round, then times its type and level).
 - **Increased and more.** Every stat works the same way. All the increases and reductions to it are added together first: 25% increased physical damage and 10% reduced melee damage give a melee physical hit 15% increased damage. Each "more" or "less" is a separate multiplier, multiplied by the others: total = base x (1 + sum of increases) x (1 + more) x (1 + more)... A critical strike is a "more" (50% more damage, or 75% with Precision). Damage reduction is its own stat: its sources add up to at most 95%, and it applies after armor. The pause screen lists your increased damage of each type. The rules are in `stats.lua`.
-- **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by reduced cooldown (relics and boons, which add up, never below 40% of the cooldown). **Every class except the Wizard recharges in half the time shown**, including the dash, Iron Skin and Reactive Plating. **Active skills then take 1.5 times as long** (so a non-Wizard's active recharges in 0.75 of the time shown). The Wizard pays mana for actives instead (see above, which names the exceptions); their short spell cooldown is 0.75 s.
+- **Cooldown** is the base time in seconds. It is divided by cast speed, or by attack speed where marked **(AS)**, and shortened by reduced cooldown (relics and boons, which add up, never below 40% of the cooldown). **Every class except the Wizard recharges in half the time shown**, including the dash and Reactive Plating. **Active skills then take 1.5 times as long** (so a non-Wizard's active recharges in 0.75 of the time shown). The Wizard pays mana for actives instead (see above, which names the exceptions); their short spell cooldown is 0.75 s.
 - **Type:** *Active* is cast by the player, *Passive* is always on. A **mastery** is only offered after boss rounds.
 - Distances are in pixels.
 - **Where the code is:** names, tags and cooldowns are in `skills.lua` (the source of truth if this page falls behind), class lists and starting stats in `classes.lua`. Effects are in `main.lua` (Wizard, Ranger and most Gunslinger skills), `cyber.lua`, `warrior.lua`, `brawler.lua`, `golems.lua` (the Golemancer's golems), `priest.lua` and `dwarf.lua`.
@@ -256,7 +256,6 @@ Grenades arc up to 300 toward the cursor, pass over monsters and explode where t
 | Bloodthirst | Passive | - | Heal 2 per kill |
 | Juggernaut | Passive | - | +40 armor, and 10% of your armor counts as physical power |
 | Executioner | Mastery | - | 100% more damage to enemies below 30% health |
-| Iron Skin | Mastery | 8 (fixed) | Blocks one hit completely, including its monster effect. Not sped up by attack or cast speed; ready at each new round |
 | Last Stand | Mastery | - | After Carnage. Below 35% health: 20% more damage and 20% less damage taken |
 | Cleaving Wave | Mastery | - | Every fourth swing sends a wave 260 long and 70 wide for 80 + 2x P, destroying enemy shots in its path |
 | Berserk | Mastery | - | While Rage builds, each point on the meter gives 1% increased damage and 0.5% damage reduction (see Rage below) |
@@ -319,10 +318,11 @@ Scepter only. The scepter's beam needs no aiming (see Basic attacks). The Priest
 | Summon Angel | Active | 30 | 2 angels drift around you, 80 to 150 away, for the rest of the run (they carry over between rounds), each beaming the enemy closest to it (range 280) every 0.5 s (AS) for 12 + 0.6x M. Extra projectiles add angels; casting again replaces them |
 | Cleanse | Active | 16 | You and every partner within 220 lose every status effect and heal 50 + 1x M (the Priest's M; damage bonuses raise the heal) |
 | Holy Blessing | Active | 12 | You and every partner within 150 get 30% damage reduction, fading to nothing over 2 s |
+| Aegis Ward | Active | 10 | You and every partner within 150 gain 100 barrier for 2 s (see Barrier below). The Guardian can learn it too |
 | Immolate | Active | 0.5 (fixed) | As for the Wizard |
 | Divinity | Mastery | - | An aura (radius 150 around you) gives you and allies inside 20% damage reduction |
 | Transcendence | Mastery | - | An aura gives you and allies inside +20 physical and +20 magic power |
-| Sanctity | Mastery | - | An aura gives you and allies inside health regen of 5 + 0.25x M per second and 20% more move speed |
+| Sanctity | Mastery | - | An aura gives you and allies inside health regen of 1 + 0.05x M per second and 20% more move speed |
 | Repentance | Mastery | - | After any aura. Each aura you have turns on enemies its own way: in Divinity they take 20% increased damage, in Transcendence they deal 20% reduced damage (punches, shots and boulders), and in Sanctity they burn for 20 + 0.5x M per second and have 20% reduced move speed |
 | Pious | Mastery | - | After any aura. Aura buffs and debuffs are 25% stronger, and the auras are 25% wider (radius 187.5) |
 | Demon Form | Mastery | - | After Pious or Repentance. Aura effects are 75% stronger (added to Pious's 25%, so 100% with both), but their buffs reach only the Priest, not allies or their golems. Enemy debuffs still apply. The Priest becomes a horned, winged demon (sprites/priest_demon.png, drawn by tools/priest_demon.py) whatever the skin, and the auras turn red |
@@ -337,6 +337,7 @@ Hammer only. The Dwarf hits hardest of all (its leaping smash has a base damage 
 | Earthquake | Active | 10 | Slams the ground: everything within 70 of you takes 160 + 2x P. It repeats 2 more times, 0.45 s apart and centred where you cast it. Each repeat is a ring from 15 inside the last one's edge out 40 further, hitting 80 + 1x P harder: 55 to 110 for 240 + 3x P, then 95 to 150 for 320 + 4x P. An enemy touching a ring is hit |
 | Small Body, Big Heart | Mastery | - | +50 max HP. 10% of your max HP is added to your physical power |
 | Aftershock | Mastery | - | Skills go off again 0.5 s later. The second Fissure starts where the first did and aims at the closest enemy within 300 (1.5 reaches) outside the first cone, else the closest enemy, else the same way. Earthquake gets a third repeat (135 to 190 for 400 + 5x P) instead |
+| Stoneblood | Mastery | - | Each hit you deal gives 10 barrier, up to 25% of your max HP. It doesn't fade by itself, is spent after any timed barrier, and clears when the round ends |
 
 ### Tags
 
@@ -396,7 +397,9 @@ Every hit, including damage over time, has your critical strike chance to deal 5
 
 **Lifesteal**
 
-Lifesteal works like leech. Every hit you deal starts its own leech worth that hit's damage times your lifesteal, at most 10% of your max HP. Each leech heals 2% of your max HP a second until it has given back its full amount. Any number can run at once, but together they heal at most 20% of your max HP a second; healing over that is lost. All leech stops when you reach full health. Vampirism is currently the only source.
+**Barrier** takes damage before health does. Each grant is its own layer that fades when its time runs out, and damage eats the layer closest to fading first. It soaks damage after armor, block and damage reduction, so it is worth its full amount, and it takes damage over time too. For the Wizard it is spent before Tranquility draws from mana. Aegis Ward (Priest and Guardian) and Fortify (Guardian and Dwarf) grant it for a few seconds; the Dwarf's Stoneblood builds 10 with every hit, up to 25% of max HP, and keeps it until the round ends (timed barrier is spent first).
+
+Lifesteal heals you at once: each hit restores the damage it actually dealt times your lifesteal, so a 100 damage hit with 1% lifesteal heals 1. It can't heal past max HP (Bloodgorged lets it go 25% over). Vampirism and Blood Magic give it.
 
 **Armor**
 

@@ -412,6 +412,14 @@ Skills.list = {
       cooldown = 12, icon = "aegis", tags = { "cooldown" },
       text = "You set your feet and become a wall.",
       desc = "For 4 seconds, take 40% less damage." },
+    { id = "fortify", dwarf = true, name = "Fortify", short = "Fortify", pool = "Guardian", type = "active",
+      cooldown = 10, icon = "shield", tags = { "cooldown" },
+      text = "You brace yourself, and nothing gets through.",
+      desc = "Gain 25 + 5% of your max health + 10% of your armor as barrier for 4 seconds." },
+    { id = "aegis_ward", priest = true, name = "Aegis Ward", short = "Ward", pool = "Guardian", type = "active",
+      cooldown = 10, icon = "aegis", tags = { "cooldown" },
+      text = "A shell of light closes around you and your allies.",
+      desc = "You and allies near you gain 100 barrier for 2 seconds. Barrier takes damage before your health does." },
 
     -- Guardian masteries (listed in classes.lua)
     { id = "unbreakable", name = "Unbreakable", pool = "Guardian", type = "passive", icon = "shield",
@@ -456,16 +464,16 @@ Skills.list = {
       tags = {},
       text = "Every blow you strike echoes through the stone.",
       desc = "Your skills have +1 repeats." },
+    { id = "stoneblood", name = "Stoneblood", pool = "Dwarf", type = "passive", icon = "aegis",
+      tags = {},
+      text = "Every blow you land hardens you like granite.",
+      desc = "Gain 10 barrier each time you hit an enemy, up to 25% of your max health. It lasts until the round ends." },
 
     -- Warrior masteries (listed in classes.lua)
     { id = "executioner", weapon = "sword", name = "Executioner", pool = "Warrior", type = "passive",
       tags = { "melee" },
       text = "You learn where armor is thinnest.",
       desc = "Double damage to enemies below 30% health." },
-    { id = "iron_skin", weapon = "sword", name = "Iron Skin", pool = "Warrior", type = "passive",
-      cooldown = 8, tags = { "cooldown" },
-      text = "Your skin takes on the grain of steel.",
-      desc = "Block one hit completely every 8 seconds." },
     { id = "last_stand", weapon = "sword", name = "Last Stand", pool = "Warrior", type = "passive",
       tags = {},
       text = "You have no intention of falling.",
@@ -555,6 +563,7 @@ end
 function Skills.inGroup(def, group)
     if group == "Brawler" then return def.pool == "Brawler" or def.brawler == true end
     if group == "Priest" then return def.pool == "Priest" or def.priest == true end
+    if group == "Dwarf" then return def.pool == "Dwarf" or def.dwarf == true end
     return def.pool == group
 end
 

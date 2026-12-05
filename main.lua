@@ -48,6 +48,7 @@ local Golems = require 'golems'
 local Priest = require 'priest'
 local Dwarf = require 'dwarf'
 sim.traps = require 'traps'          -- on sim: main.lua's top level is at Lua's 200-local limit
+sim.barrier = require 'barrier'      -- on sim too: barrier that takes damage before health
 sim.guardian = require 'guardian'    -- on sim: main.lua's top level is at Lua's 200-local limit
 local Gold = require 'gold'
 local Shop = require 'shop'
@@ -136,38 +137,16 @@ end
  
 local arrowPatches = {}     -- ice and rings of fire left by the Ranger's arrows
 
--- Lifesteal: every hit starts its own leech, which heals over time (see updateLeech).
--- `dealt` is the damage the hit actually did.
-local function startLeech(dealt)
-    if player.lifesteal <= 0 or dealt <= 0 then return end
-    local amount = math.min(dealt * player.lifesteal, player.maxHp * C.LEECH_INSTANCE_MAX_PCT)
-    table.insert(player.leech, amount)
-end
-
--- Each leech heals 2% of max HP a second until it has given back its amount. Together they
--- heal at most 20% a second: they still run down at their own pace, and the rest is lost.
--- At full health every leech ends. Bloodgorged lets it heal past max HP, up to a cap.
+-- Lifesteal: each hit heals at once for the damage it actually did times your lifesteal.
+-- Bloodgorged lets it heal past max HP, up to a cap.
 local function leechCap()
     return player.maxHp * (1 + (Skills.find(player, "bloodgorged") and C.BLOODGORGED_OVERHEAL or 0))
 end
 
-local function updateLeech(dt)
-    if #player.leech == 0 then return end
-    if player.hp >= leechCap() or player.hp <= 0 then
-        player.leech = {}
-        return
-    end
-
-    local step = player.maxHp * C.LEECH_RATE_PCT * dt
-    local total = 0
-    for i = #player.leech, 1, -1 do
-        local heal = math.min(player.leech[i], step)
-        total = total + heal
-        player.leech[i] = player.leech[i] - heal
-        if player.leech[i] <= 0.0001 then table.remove(player.leech, i) end
-    end
-    total = math.min(total, player.maxHp * C.LEECH_TOTAL_RATE_PCT * dt)
-    player.hp = math.min(leechCap(), player.hp + total)
+local function startLeech(dealt)
+    if player.lifesteal <= 0 or dealt <= 0 or player.hp <= 0 then return end
+    local cap = leechCap()
+    if player.hp < cap then player.hp = math.min(cap, player.hp + dealt * player.lifesteal) end
 end
 
 -- `amount` already has the hit's increases (Skills.mods). Here come the more and less
@@ -201,6 +180,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
     startLeech(removed)
     if not raw then Brawler.chargeFromHit(e, removed) end
     Warrior.addRage()                                       -- Berserk
+    if amount > 0 then Dwarf.onDealt() end                  -- Stoneblood
     e.enemy_hp = e.enemy_hp - amount
     e.hitFlash = C.ENEMY_HIT_FLASH_TIME
     Effects.spray(e, fromX or player.x, fromY or player.y, crit)
@@ -336,10 +316,11 @@ local function armorMult(scale)
     return C.ARMOR_SCALE / (C.ARMOR_SCALE + sim.armor() * (scale or 1))
 end
 
--- Takes damage off the player, Tranquility drawing part of it from mana first.
+-- Takes damage off the player: barrier first, then Tranquility draws part of it from mana.
 -- Returns the health actually lost.
 local function loseHealth(damage)
     player.calm = 0                     -- Mana Barrier waits for this to grow again
+    damage = sim.barrier.absorb(player, damage)     -- barrier takes it first (already reduced)
     if Skills.find(player, "tranquility") then
         local share = Skills.find(player, "mana_barrier") and C.MANA_BARRIER_SHARE or C.TRANQUILITY_SHARE
         local fromMana = math.min(math.max(0, player.mana), damage * share)
@@ -385,6 +366,7 @@ end
 
 -- The number, red flash and grunt that go with any health lost
 local function showPlayerDamage(damage)
+    if damage < 0.5 then return end     -- all of it taken by barrier
     table.insert(damageNumbers, {
         x = player.x,
         y = player.y - 50,
@@ -423,6 +405,7 @@ end
 -- Poison and burn: damage over time. Armor doesn't stop it, and it isn't a "hit",
 -- so it grants no invulnerability and leaves the cloak alone.
 local function updateStatus(dt)
+    sim.barrier.update(dt)              -- barrier layers fade
     -- the attack a block readied has landed, on everything it struck since the last step
     if player.blockSpent then player.blockReady, player.blockSpent = false, false end
     for _, share in ipairs(Levels.update(player.status, dt, true)) do
@@ -456,10 +439,6 @@ end
 local function hurtPlayer(amount, level, attacker, source)
     if player.down then return end
     if player.invulnTimer > 0 or untargetable() then return end
-    if Warrior.blocks() then        -- Iron Skin: no damage and no monster effect
-        player.invulnTimer = C.PLAYER_INVULN_TIME
-        return
-    end
  
     -- Repentance: the monster behind the hit, if known, deals reduced damage
     local from = attacker or (source and (source.from or (source.enemy_hp and source)))
@@ -1156,6 +1135,8 @@ local casts = {
     earthquake = Dwarf.castEarthquake,
     shield_slam = sim.guardian.castSlam,
     bulwark = sim.guardian.castBulwark,
+    aegis_ward = sim.barrier.castWard,
+    fortify = function() return sim.barrier.castFortify(sim.armor()) end,
 }
  
 -- Whether a key or mouse button that casts this slot is down right now. Only for
@@ -1897,6 +1878,7 @@ local function startRound()
         Warrior.reset()
         Dwarf.reset()
         sim.guardian.reset()
+        sim.barrier.reset()
         Brawler.reset()
         Bow.reset()
         sim.traps.reset()
@@ -3253,7 +3235,6 @@ function sim.newPlayer()
         swingIdle = 0,          -- seconds since the last swing
         swingHeld = false,      -- left click held on since the last swing, carrying the combo on
         swingQueued = false,    -- clicked, to swing as soon as it can
-        ironSkinTimer = 0,      -- time until Iron Skin can block again
         cleaveCount = 0,        -- for Cleaving Wave
         -- Brawler
         overdriveTimer = 0,
@@ -3270,9 +3251,9 @@ function sim.newPlayer()
         critChance = 0,         -- chance a hit is a critical strike; past 1 does nothing
         recovering = {},        -- Second Wind: { left, rate } heals still coming (see guardian.lua)
         deferred = {},          -- Shrug It Off: { left, rate } damage still to be taken
+        barriers = {},          -- layers of barrier, which take damage before health (see barrier.lua)
         blockChance = 0,        -- chance a hit on you is blocked, taken with 150% armor (see Stats.blockChance)
         gold = 0,               -- scrap from slain monsters, spent in the shop
-        leech = {},             -- health each running leech still has to give back
         rageCharge = 0,         -- Warrior's Rage (see warrior.lua)
         rageTime = 0,
         rageDuration = 0,
@@ -3628,7 +3609,6 @@ function sim.updateSkillEffects(dt)
     Bow.updateRain(dt)
     sim.traps.update(dt)
     Staff.updateSlam(dt)
-    updateLeech(dt)
     Warrior.update(dt)
     Dwarf.update(dt)
     sim.guardian.update(dt)
@@ -4916,6 +4896,7 @@ function sim.drawHero()
     Warrior.draw()
     Dwarf.draw()            -- the hammer and what it struck
     sim.guardian.draw()         -- the shield
+    sim.barrier.draw()          -- a bubble while there is barrier
     Brawler.draw()
     Cyber.draw()
     Gun.draw()
@@ -5414,6 +5395,7 @@ local function drawScreen()
         love.graphics.printf(text, 10, y, screenWidth - 20, align)
     end
     drawHealthGlobe(C.HEALTH_GLOBE_X, screenHeight - C.HEALTH_GLOBE_BOTTOM, C.HEALTH_GLOBE_RADIUS)
+    sim.barrier.drawHud(C.HEALTH_GLOBE_X, screenHeight - C.HEALTH_GLOBE_BOTTOM, C.HEALTH_GLOBE_RADIUS)
     if player.extraLife then        -- sitting on top of the globe while you carry one
         local art = RewardPick.picture("extra_life")
         love.graphics.setColor(1, 1, 1, 1)

@@ -126,7 +126,7 @@ Classes.byId = {
         id = "warrior",
         name = "Warrior",
         weapon = "sword",
-        masteries = { "cleaving_wave", "executioner", "iron_skin", "last_stand", "berserk", "undying_rage", "vampirism", "bloodgorged", "carnage" },
+        masteries = { "cleaving_wave", "executioner", "last_stand", "berserk", "undying_rage", "vampirism", "bloodgorged", "carnage" },
         masteryParents = { executioner = "cleaving_wave", last_stand = "carnage", undying_rage = "berserk",
                            bloodgorged = "vampirism" },
         sprite = "Warrior",
@@ -175,7 +175,7 @@ Classes.byId = {
         fixedAttackSpeed = true,    -- the hammer never speeds up
         stats = { maxHp = 200, defense = 30, speed = 170 },
         pool = "Cybernetic",        -- every skill raises this pool's multiplier (physical)
-        masteries = { "big_heart", "aftershock" },
+        masteries = { "big_heart", "aftershock", "stoneblood" },
         upgradeText = {
             attack_power = { name = "Heavier Head", text = "Your hammer lands like a rockfall." },
         },
