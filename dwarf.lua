@@ -44,11 +44,11 @@ local DUST = { 0.85, 0.65, 0.3 }
 
 local damageEnemy, getDamage    -- from main.lua
 
--- Stoneblood: each hit the Dwarf deals adds barrier, up to a share of max health (see
--- damageEnemy in main.lua). It lasts until the round ends.
-function Dwarf.onDealt()
-    if not Skills.find(player, "stoneblood") then return end
-    Barrier.gain(player, "stoneblood", C.STONEBLOOD_BARRIER, player.maxHp * C.STONEBLOOD_CAP)
+-- Stoneblood: each enemy a basic attack (a sweep or the smash) strikes adds barrier, up to
+-- a share of max health. Skills give none. It lasts until the round ends.
+local function stoneblood(struck)
+    if struck == 0 or not Skills.find(player, "stoneblood") then return end
+    Barrier.gain(player, "stoneblood", C.STONEBLOOD_BARRIER * struck, player.maxHp * C.STONEBLOOD_CAP)
 end
 local hammerImage
 -- The swing under way: { step, angle, t, hit, travel, moved }; step is 1 to COMBO, or
@@ -149,6 +149,7 @@ local function sweep(angle)
         function(e)
             if shoves(e) then Knock.shove(e, x, y, SWEEP_KNOCKBACK) end
         end, reach)
+    stoneblood(#struck)
     if #struck > 0 then
         Effects.hitShake(SWEEP_SHAKE)
         Knock.shove(player, x + math.cos(angle), y + math.sin(angle), RECOIL)
@@ -197,6 +198,7 @@ local function smash(angle)
             if shoves(e) then Knock.shove(e, x, y, SMASH_KNOCKBACK) end
         end, C.SMASH_AT + radius)
     World.crush(x, y, radius + 12)      -- the leaping smash shatters thorns
+    stoneblood(#struck)
     if #struck > 0 then Effects.hitShake(SMASH_SHAKE) end
     table.insert(marks, { kind = "smash", x = x, y = y, radius = radius, cracks = shatter(radius),
                           timer = SMASH_MARK_TIME, life = SMASH_MARK_TIME })

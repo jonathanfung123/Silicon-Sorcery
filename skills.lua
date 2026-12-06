@@ -467,7 +467,7 @@ Skills.list = {
     { id = "stoneblood", name = "Stoneblood", pool = "Dwarf", type = "passive", icon = "aegis",
       tags = {},
       text = "Every blow you land hardens you like granite.",
-      desc = "Gain 10 barrier each time you hit an enemy, up to 25% of your max health. It lasts until the round ends." },
+      desc = "Gain 10 barrier for each enemy your basic attacks hit, up to 25% of your max health. It lasts until the round ends." },
 
     -- Warrior masteries (listed in classes.lua)
     { id = "executioner", weapon = "sword", name = "Executioner", pool = "Warrior", type = "passive",

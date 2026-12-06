@@ -337,7 +337,7 @@ Hammer only. The Dwarf hits hardest of all (its leaping smash has a base damage 
 | Earthquake | Active | 10 | Slams the ground: everything within 70 of you takes 160 + 2x P. It repeats 2 more times, 0.45 s apart and centred where you cast it. Each repeat is a ring from 15 inside the last one's edge out 40 further, hitting 80 + 1x P harder: 55 to 110 for 240 + 3x P, then 95 to 150 for 320 + 4x P. An enemy touching a ring is hit |
 | Small Body, Big Heart | Mastery | - | +50 max HP. 10% of your max HP is added to your physical power |
 | Aftershock | Mastery | - | Skills go off again 0.5 s later. The second Fissure starts where the first did and aims at the closest enemy within 300 (1.5 reaches) outside the first cone, else the closest enemy, else the same way. Earthquake gets a third repeat (135 to 190 for 400 + 5x P) instead |
-| Stoneblood | Mastery | - | Each hit you deal gives 10 barrier, up to 25% of your max HP. It doesn't fade by itself, is spent after any timed barrier, and clears when the round ends |
+| Stoneblood | Mastery | - | Each enemy your basic attacks hit gives 10 barrier, up to 25% of your max HP. It doesn't fade by itself, is spent after any timed barrier, and clears when the round ends |
 
 ### Tags
 
@@ -397,7 +397,7 @@ Every hit, including damage over time, has your critical strike chance to deal 5
 
 **Lifesteal**
 
-**Barrier** takes damage before health does. Each grant is its own layer that fades when its time runs out, and damage eats the layer closest to fading first. It soaks damage after armor, block and damage reduction, so it is worth its full amount, and it takes damage over time too. For the Wizard it is spent before Tranquility draws from mana. Aegis Ward (Priest and Guardian) and Fortify (Guardian and Dwarf) grant it for a few seconds; the Dwarf's Stoneblood builds 10 with every hit, up to 25% of max HP, and keeps it until the round ends (timed barrier is spent first).
+**Barrier** takes damage before health does. Each grant is its own layer that fades when its time runs out, and damage eats the layer closest to fading first. It soaks damage after armor, block and damage reduction, so it is worth its full amount, and it takes damage over time too. For the Wizard it is spent before Tranquility draws from mana. Aegis Ward (Priest and Guardian) and Fortify (Guardian and Dwarf) grant it for a few seconds; the Dwarf's Stoneblood builds 10 with every basic-attack hit, up to 25% of max HP, and keeps it until the round ends (timed barrier is spent first).
 
 Lifesteal heals you at once: each hit restores the damage it actually dealt times your lifesteal, so a 100 damage hit with 1% lifesteal heals 1. It can't heal past max HP (Bloodgorged lets it go 25% over). Vampirism and Blood Magic give it.
 

@@ -180,7 +180,6 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
     startLeech(removed)
     if not raw then Brawler.chargeFromHit(e, removed) end
     Warrior.addRage()                                       -- Berserk
-    if amount > 0 then Dwarf.onDealt() end                  -- Stoneblood
     e.enemy_hp = e.enemy_hp - amount
     e.hitFlash = C.ENEMY_HIT_FLASH_TIME
     Effects.spray(e, fromX or player.x, fromY or player.y, crit)
