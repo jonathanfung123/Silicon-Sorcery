@@ -112,8 +112,8 @@ local function leader()
 end
 
 -- Gives each monster of a wave a place of its own at random. The round's first (`search`)
--- is strewn anywhere over the area; later ones come up close to the leading hero and
--- mostly ahead, so that there is no doubling back for them.
+-- is strewn over the area from its middle to the way out; later ones come up close to the
+-- leading hero and mostly ahead. Either way there is no doubling back for them.
 local function arrange(wave, search)
     local all = places()
     local lead = leader()
@@ -126,8 +126,10 @@ local function arrange(wave, search)
     }
     local spacing = C.SPAWN_APART
     if search then
+        local middle = (World.left + World.right) / 2
         looks = {
-            { behind = math.huge, wide = math.huge, near = C.SEARCH_NEAR },
+            { behind = math.huge, wide = math.huge, near = C.SEARCH_NEAR, from = middle },
+            { behind = math.huge, wide = math.huge, near = C.SPAWN_NEAR, from = middle },
             { behind = math.huge, wide = math.huge, near = C.SPAWN_NEAR },
             { behind = math.huge, wide = math.huge, near = 0 },
         }
@@ -145,7 +147,7 @@ local function arrange(wave, search)
         for _, look in ipairs(looks) do
             local fit = {}
             for _, p in ipairs(all) do
-                if p.far >= look.near and p.x >= lead.x - look.behind
+                if p.far >= look.near and p.x >= lead.x - look.behind and p.x >= (look.from or 0)
                     and math.abs(p.x - lead.x) <= C.SPAWN_FAR_X * look.wide
                     and math.abs(p.y - lead.y) <= C.SPAWN_FAR_Y * look.wide
                     and apart(p) and Collide.free(p.x, p.y, room) then

@@ -11,7 +11,7 @@ The short version: where each act goes, why, who is saved and who is fought.
 | Act | Area | Why you go | Hero saved (mini boss) | Boss |
 | --- | --- | --- | --- | --- |
 | 1 | **The Whispering Wood** (forest) | where the breach opened | Ranger (the Stalker, her machine copy) | **The Hollow Warden**, a tree guardian with a machine heart. Its dying words point to the Oracle. |
-| 2 | **The Sunken Sands** (desert) | to hear the Oracle's prophecy | Priest (the Overlord) | **Ankhareth, the Storm Sphinx**, a lightning-wired guardian of the Oracle's temple |
+| 2 | **The Sunken Sands** (desert) | to hear the Oracle's prophecy | Priest (the Storm Twins) | **Ankhareth, the Storm Sphinx** guards the temple door; **the Storm Twins** wait at the bottom of it |
 | 3 | **Dracula's Castle** | the Oracle says the lord who cannot die knows where King Null hides its copies | Warrior / Dark Knight (the Thrall Knight) | **Count Dracula**, the one lord King Null couldn't take. He reveals the backups, but says to put out the forge first. |
 | 4 | **Emberdeep** (volcano) | to stop the forge | Dwarf, Brokka (Ironvein Mk II, her machine copy) | **Pyrrhavex, the Forge Dragon**, a fire dragon rebuilt as a mecha. Freed, she burns the factory down. |
 | 5 | **The Cold Vaults** (ice) | to destroy King Null's backups | Golemancer (the Golem Engine, a machine copy) | **Vaelith, the Frozen Lich.** You shatter the backup crystals orbiting her. |
@@ -72,7 +72,7 @@ volcano. Each of those became one of its generals.
 | Act | Rounds now | Area | Effect | Boss | Ruled by |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 1-5 | The Whispering Wood (forest) | none | **The Hollow Warden** | King Null's first conversion |
-| 2 | 6-10 | The Sunken Sands (desert) | shock | **Ankhareth, the Storm Sphinx** | the Overlord, King Null's viceroy |
+| 2 | 6-10 | The Sunken Sands (desert) | shock | **Ankhareth, the Storm Sphinx**, then **the Storm Twins** | the Overlord, King Null's viceroy |
 | 3 | 11-15 | **Dracula's Castle** | poison (blood-rot) | **Count Dracula** | nobody: a holdout |
 | 4 | 16-20 | Emberdeep, the Forgeheart (volcano) | burn | **Pyrrhavex, the Forge Dragon** | King Null's robot factory; the Dwarf is held here |
 | 5 | 21-25 | The Cold Vaults (ice) | freeze | **Vaelith, the Frozen Lich** | King Null's backups |
@@ -154,7 +154,7 @@ and sent against the player. Beating the copy breaks the scan, and the hero walk
 | --- | --- | --- | --- |
 | Start | **Wizard** or **Gunslinger** | none | the first choice: magic or machine |
 | Act 1: forest | **Ranger** | **The Stalker**, a machine copy of the Ranger | keeps its distance like the Ranger and fires bolts from a crossbow turret, with a charged shot the player must sidestep; she's held in a cage of the Warden's roots |
-| Act 2: desert | **Priest** | **The Overlord**, the dig's viceroy | holds the Oracle's acolyte to force the temple open; shocks and calls in drones (the old round 11 boss, back as a mini boss) |
+| Act 2: desert | **Priest** | **The Storm Twins**, two old desert spirits, dug up and wired, at the bottom of the temple | the act's final boss, not a mini boss; hold the Oracle's acolyte; one strikes with lightning from a cloud, the other burrows and bursts from the sand (see [ACT2.md](ACT2.md)) |
 | Act 3: Dracula's Castle | **Warrior**, as the Dark Knight | **The Thrall Knight**: the knight himself, under Dracula's spell | swings a long blade like the Warrior; beating him breaks the spell. The one rescue with no machine, as it's Dracula's house |
 | Act 4: Emberdeep | **Dwarf** | **Ironvein Mk II**, a giant machine copy of Brokka built from her own designs | slams a piston hammer like the Dwarf, with shockwaves |
 | Act 5: Cold Vaults | **Golemancer** | **The Golem Engine**, a machine copy of the Golemancer | raises four steel golems (the class's stone, flame, water and wind, in metal) and hides behind them |
@@ -327,11 +327,12 @@ doesn't ask riddles; it *calculates* them, and every answer is lightning.
    a live plate, so the arena fills up and the player has to keep moving.
 
 **When it dies:** the reactor sputters out, and for a moment the old voice comes back
-and asks its riddle one last time: *"What wears a crown but has no head?"* Then the way
-down opens, and the Oracle gives the answer: King Null. The Oracle scene plays after
-this fight, before the portal to the next act.
+and asks its riddle one last time: *"What wears a crown but has no head?"* Its
+mechanical core crumbles, its head stays as it was, and its chest opens on a stair down
+into the temple. Inside, the Oracle gives the answer: King Null.
 
-It replaces the Overlord as the round 11 boss.
+The Sphinx ends only the first half of the act. The second is the temple, with its
+traps, and the Storm Twins at the bottom of it (see [ACT2.md](ACT2.md)).
 
 ### Act 3: Dracula's Castle
 
