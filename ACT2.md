@@ -305,14 +305,11 @@ New letters: `D` the inner door, `K` the Priest's chains.
 30 x 22 cells. Two old desert spirits, dug up and wired. The names are first drafts,
 both desert winds.
 
-**The look:** spirits, not robots, with the heads of the old tomb gods. They share a
-gold circlet, collar and sash. **Sirocco** has a **falcon's head** with a fan of plumes,
-is sky blue, thins into a dark cloud at the waist and holds lightning in its bare hands.
-**Simoom** has a **jackal's head**, is made of sand, wrapped in old linen, pouring into
-the dune from the waist, with claws of glass and stone; underground, only its ears
-show. The only machine in either
-is a plug in the chest and one cable, on opposite sides: that is what is wrong with
-them.
+**The look:** spirits, not robots, with the heads of the old tomb gods, in chunky pixel
+art. **Sirocco** is a **falcon** with a white crest and a hard brow, in a slate-blue robe,
+seated on a white cloud, with a bolt spear in one hand and a knot of lightning over the
+other. **Simoom** is a **black jackal** in gold armour and a torn red cape, rising from a
+twist of sand with an ornate spear held in both hands; underground, only their ears show.
 
 **The scene** (walk in, the camera goes to the door, Sirocco comes down from above and
 Simoom rises out of the sand, name card; Space or a click skips). Draft lines:
@@ -323,54 +320,74 @@ Simoom rises out of the sand, name card; Space or a click skips). Draft lines:
 
 ### Phase one: apart
 
-Two health bars, each 18 times the round's grunt; damage 1.5, radius 30.
+**Built** (`twins.lua`, `sanctum.lua`). Until the temple rounds exist, the twins are the
+desert's last round, 11, in place of the Storm Overlord. Two health bars, each 18/60 of a
+boss's; damage a hit and a half; no escorts.
 
-**Sirocco, in the cloud.** Floats over everything. Aloft, only shots and spells reach
-it, at half damage; melee can't. Speed 90.
-
-| Move | Tell | What happens | Answer |
-| --- | --- | --- | --- |
-| Arc Bolt | a hand points at you, 0.5 s | a bolt that shocks | sidestep |
-| Downpour (every 6 s) | three rings, 0.8 s; one under you | lightning strikes all three | step out |
-| Recharge (every third move) | the cloud sags to the ground | 2.5 s grounded, full damage, anything reaches it | **the opening** |
-
-**Simoom, in the sand.** Burrows as the sand worms do; nothing can touch it below.
-Mound speed 110.
+**Sirocco, the falcon in the cloud.** Floats over everything and never sets down. Takes
+full damage.
 
 | Move | Tell | What happens | Answer |
 | --- | --- | --- | --- |
-| Burst | cracks where you stand, 0.8 s | it comes up there and stays 2.5 s, **the opening** | step off, then hit it |
-| Claw Sweep | claws drawn back, 0.5 s, only while up | a swing all round it | step back |
-| Dune Wake | the mound speeds up | a straight rush that leaves quicksand for 4 s | cross it or dash |
+| Row of three | hand raised beside their head, 0.5 s | three balls of lightning, fanned | slip between them |
+| Downpour (every 6 s) | three balls lobbed high | lightning falls where each lands, one under you | step out |
+| Ring (every 9 s) | both hands up, 0.75 s | balls all round, more below half health | find a gap |
 
-**Turning them on each other:** a Burst under the cloud knocks Sirocco out of the air,
-and a Downpour on Simoom fuses the sand round it. Either stuns for 3 s.
-
-**Fairness:** the two never start a warned attack within 0.6 s of each other.
-
-A twin brought to nothing falls and lies still. The other fights on alone, no stronger,
-until it falls too. Then the second phase begins.
-
-### Phase two: together, the Haboob
-
-Both rise, the two cables join, and they are **one being**: two heads, four arms, the
-storm above and a whirl of sand below (`twins_joined.png`). A haboob is the wall of sand
-a desert storm drives ahead of it. One health bar, 36 times the grunt; radius 56, speed
-70. The temple's traps wake: the four slabs sprout spikes on their cycle.
+**Simoom, the jackal in the sand.** Underground only their ears show, and nothing can touch
+them; they are under for a second or so and move fast. **Wherever they go, under the sand or
+walking over it, they leave quicksand.** They are seen sinking before they travel (about
+half a second, and still open to attack), and rising as they come up.
+Above ground they walk at any hero who is near, and dive again when you get far off or
+after 5 s.
 
 | Move | Tell | What happens | Answer |
 | --- | --- | --- | --- |
-| **Sand Wall** | wind and a line along one side, 1.2 s | a wall of sand sweeps the room, with one gap | find the gap, or dash through |
-| **Thunder Dive** | it pours into the floor; cracks, 0.8 s | bursts up under you, with a ring of lightning round it | move, then move out further |
-| **Four Hands** | arms spread | claws if you are near, a fan of bolts if you are far | pick your distance |
-| **Eye of the Storm** (every 20 s) | the room darkens, 1 s | it drags you inward while strikes fall everywhere but close beside it | **go to it** |
+| Burst | the mound stops under you, 0.65 s | they come up there, leaving a pool of quicksand for 6 s | step off |
+| Spear stab (near or below) | the spear raised | stabbed down into the sand | move away from the point |
+| Spear thrust (level, off to one side) | the spear drawn back | a short straight thrust | step up or down |
+| Charged lunge (every 6 s, from mid range) | the spearhead glows, 0.75 s | they shoot the way they were facing you | get out of the line |
+| Whirl (every 8 s, close in) | the spear drawn back, 0.55 s | the spear swung round for 1.35 s as they drift after you | back off, then hit them while dizzy |
 
-**The opening:** after a Sand Wall or an Eye of the Storm the two strain apart for 3 s,
-plugs sparking, and take 1.5x damage.
+Nothing is marked on the ground for Simoom: the poses are the tell.
 
-**When it falls:** the plugs burn out. For a moment they are two again and themselves,
-then they scatter into wind and sand. The chains drop, the Priest is freed, and the
-portal to act 3 opens.
+The floor is open all over: there is nowhere they can't come up.
+
+**Turning them on each other:** a Burst under the cloud stuns Sirocco where they hang,
+and a Downpour on Simoom fuses the sand round it. Either stuns for 3 s. The two never
+start a warned attack within 0.6 s of each other.
+
+### Phase two: the one left
+
+Whichever twin falls first, the other takes up its power. It stands for 2.4 s while
+lightning strikes it (nothing can hurt it then), and rises with **its health restored to
+36/60 of a boss's** and one long health bar. It keeps its own moves and gains three.
+
+**Sirocco, the black storm** (Simoom fell): the jackal's spear in hand, on a thunderhead.
+
+| Move | Tell | What happens | Answer |
+| --- | --- | --- | --- |
+| Spear call (every 7 s) | the spear raised | lightning marches out along them | step aside |
+| Spiral (every 7 s) | both hands up, 0.55 s | two arms of balls winding out for 2 s | circle with them, slip through the gaps |
+| Cross spiral (every 11 s) | as the spiral | two sets of arms winding opposite ways | find where they part |
+| Rounds (every 9 s, in place of the ring) | both hands up | three rings, each turned from the last | weave outward |
+
+Alone, they **chase you**, closing to a short distance and still drifting after you while
+they cast. The staff stays in their hand, and lightning flickers round it and the cloud. The arena has
+no traps and no standing quicksand: only what Simoom leaves, one ragged track of it.
+
+**Simoom, crowned in lightning** (Sirocco fell): the falcon's feathers and a charged spear.
+
+| Move | Tell | What happens | Answer |
+| --- | --- | --- | --- |
+| Thunder lunge | as the lunge; nothing marks the path | lightning strikes along the path a moment after | don't step back into it |
+| Storm whirl | as the whirl | lightning balls are flung off as it turns | back off further, weave |
+| Live quicksand | its pools spit sparks | standing in one shocks, besides sinking you | stay out |
+
+**When it falls:** the chains drop, the Priest speaks, and the act's boss rewards follow.
+
+The art is drawn by `tools/twins_sheet.py` from `design/act2/twins_chunky.py`,
+`twins_poses.py`, `twins_simoom.py`, `twins_strike.py`, `twins_fx.py` and
+`twins_empowered.py`. The Haboob concepts below are no longer used.
 
 ## Art
 

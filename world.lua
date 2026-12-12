@@ -287,7 +287,7 @@ function World.settle()
         for _, g in ipairs(golems()) do settle(g, g.radius * 0.7, true) end
     end)
     for _, e in ipairs(enemies) do
-        if e.kind ~= "bat" and not e.leap and not e.fixed then settle(e, World.footprint(e), true) end
+        if e.kind ~= "bat" and not e.leap and not e.fixed and not e.flies then settle(e, World.footprint(e), true) end
     end
 end
 

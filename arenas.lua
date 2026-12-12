@@ -6,11 +6,14 @@
 local Levels = require 'levels'
 local World = require 'world'
 local Forest = require 'forest'
+local Sanctum = require 'sanctum'
 local Depth = require 'depth'
 
 local Arenas = {}
 
 Arenas.FINAL_ROUND = 27             -- the steel arena from this round on
+Arenas.SANCTUM_ROUND = 11           -- the desert's last round: the Storm Twins (see twins.lua)
+local STEEL, SANCTUM = 6, 7         -- their places in the themes below
 Arenas.GRACE_TIME = 1.5             -- hazards do nothing this long into a round
 Arenas.APPLY_EVERY = 1              -- seconds between effects while standing in one
 Arenas.QUICKSAND_MULT = 0.5
@@ -52,10 +55,14 @@ Arenas.themes = {
       warning = "Don't stand on a flashing plate - it'll shock you and halve your damage.",
       hazard = "shock", dark = true,
       hazards = { plate(132, 236), plate(572, 236), plate(352, 88), plate(352, 412) } },
+    { name = "Twin Sanctum", source = Sanctum, dark = true,
+      warning = "Quicksand swallows you - don't linger in it. The sand can't come up through stone.",
+      hazard = "quicksand", hazards = Sanctum.pools },
 }
 
 function Arenas.forRound(round)
-    if round >= Arenas.FINAL_ROUND then return #Arenas.themes end
+    if round >= Arenas.FINAL_ROUND then return STEEL end
+    if round == Arenas.SANCTUM_ROUND then return SANCTUM end
     return Levels.newest(round)
 end
 
@@ -436,6 +443,7 @@ end
 function Arenas.forget()
     canvases = {}
     Forest.forget()
+    Sanctum.forget()
 end
 
 -- Draws the map for a round. In a fight (`inWorld`) it is drawn in map coordinates,

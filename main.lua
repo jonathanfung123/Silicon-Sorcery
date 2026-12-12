@@ -164,6 +164,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
         amount = amount * Foes.damageTakenMult(e)               -- a Mecha Mage's plating (less)
         amount = amount * sim.warden.damageTakenMult(e)         -- the Warden: asleep, or exposed
         amount = amount * sim.stalker.damageTakenMult(e)        -- the Stalker: during its scene
+        amount = amount * sim.twins.damageTakenMult(e)          -- the Storm Twins: aloft, or open
         amount = amount * C.ARMOR_SCALE / (C.ARMOR_SCALE + (e.armor or 0))     -- its armor
         -- a block readies the next attack: every enemy it strikes this step takes more
         if player.blockReady then
@@ -200,6 +201,8 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
             Sfx.play("death", 0.75)
             return removed
         end
+        -- the first of the Storm Twins to run out of health only falls: no kill yet
+        if e.twin and sim.twins.onFall(e) then return removed end
         if e.warden then sim.warden.onDeath(e) end
         if e.stalker then sim.stalker.onDeath(e) end
         if e.kind == "boss" then bossSlain = true end
@@ -217,7 +220,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
         score = score + 1
         Records.addKill(player.class.id)
         sim.coopCount("coopKill")
-        if not e.stalker then Records.monster(e.kind, e.level, "killed") end
+        if not (e.stalker or e.twin) then Records.monster(e.kind, e.level, "killed") end
         Warrior.onKill()                -- counted while raging
         -- Bloodthirst
         if player.killHeal > 0 and player.hp > 0 then
@@ -1827,7 +1830,10 @@ local function startRound()
     local crowd = Heroes.partnered() and C.COOP_WAVE or 1
     local roomy = Arenas.themes[Arenas.forRound(round)].source and C.BIG_MAP_WAVE or 1      -- a walled map
     waveSize = math.floor((C.WAVE_BASE_SIZE + C.WAVE_SIZE_STEP * (round - 1)) * C.WAVE_SCALE * crowd * roomy + 0.5)
-    if Boss.isBossRound(round) then
+    if round == sim.twins.ROUND then
+        -- the Storm Twins alone, with no escorts (see twins.lua)
+        spawnQueue, levelQueue, waveSize = { "boss" }, { Levels.newest(round) }, 1
+    elseif Boss.isBossRound(round) then
         local escorts = math.floor(waveSize * Boss.ESCORT_SHARE)
         spawnQueue = Enemies.buildSpawnQueue(escorts)
         table.insert(spawnQueue, "boss")    -- taken from the end, so it enters first
@@ -1853,6 +1859,7 @@ local function startRound()
     BossEntrance.reset()
     sim.warden.reset()
     sim.stalker.reset()
+    sim.twins.reset()
     local lastMap = World.map()
     Arenas.reset(round)           -- this round's map and its hazards
     local newMap = round == 1 or World.map() ~= lastMap
@@ -2478,7 +2485,7 @@ function love.keypressed(key)
     end
  
     if love.update == love.gameplay then
-        if BossEntrance.active() or sim.warden.speaking() or sim.stalker.speaking() then       -- skip it; nothing else works until the fight starts
+        if BossEntrance.active() or sim.warden.speaking() or sim.stalker.speaking() or sim.twins.speaking() then       -- skip it; nothing else works until the fight starts
             if key == "space" or key == "return" or key == "kpenter" then Controls.press("skip") end
             return
         end
@@ -2932,7 +2939,7 @@ function sim.coopKey(key)
     elseif love.update == love.shop then
         if not coop.sent then buy(Shop.keypressed(key)) end
     elseif love.update == love.gameplay then
-        if BossEntrance.active() or sim.warden.speaking() or sim.stalker.speaking() then
+        if BossEntrance.active() or sim.warden.speaking() or sim.stalker.speaking() or sim.twins.speaking() then
             if key == "space" or key == "return" or key == "kpenter" then Controls.press("skip") end
         elseif key == "escape" or key == "e" then
             Controls.press("pause")
@@ -3026,7 +3033,7 @@ function love.load(args)
     World.localHero = function() return sim.coop and sim.coop.localIndex or 1 end
     World.heroWeight = function()
         -- with the round won, thorns give way at a touch
-        if sim.walking or Portal.isOpen() or (toSpawn <= 0 and #enemies == 0 and Desert.pending() == 0) then
+        if sim.walking or Portal.isOpen() or (toSpawn <= 0 and #enemies == 0 and Desert.pending() == 0 and sim.twins.pending() == 0) then
             return C.THORN_SHATTER
         end
         return math.max(1, math.max(getPower("attack"), getPower("magic")) / C.THORN_TOUGHNESS_POWER)
@@ -3035,10 +3042,13 @@ function love.load(args)
     sim.warden = require 'warden'
     sim.warden.setup({ spawnEnemy = Enemies.spawn, room = Enemies.room, hurt = hurtPlayer,
         hush = function() Heroes.standing(function() Bow.cancel() Staff.cancel() end) end })
+    sim.twins = require 'twins'
     sim.stalker = require 'stalker'
     sim.stalker.setup({ spawnEnemy = Enemies.spawn, hurt = hurtPlayer,
         hush = function() Heroes.standing(function() Bow.cancel() Staff.cancel() end) end })
     sim.hurtPlayer = hurtPlayer
+    sim.twins.setup({ spawnEnemy = Enemies.spawn, hurt = hurtPlayer,
+        hush = function() Heroes.standing(function() Bow.cancel() Staff.cancel() end) end })
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder, room = Enemies.room })
     Desert.setup({ hurtPlayer = hurtPlayer })
     Foes.setup({ hurtPlayer = hurtPlayer })
@@ -3284,6 +3294,7 @@ end
 function resetGame()
     sim.coop, sim.heroMenu, Portal.together = nil, nil, nil
     Replay.finish()
+    narrator:close()        -- a dialog left open on the way out mustn't cover the new run
     Controls.clear()
     sim.accumulator = 0
     sim.walking = false
@@ -3516,10 +3527,12 @@ function sim.applyEvent(name, number)
         BossEntrance.skip()
         sim.warden.dismiss()
         sim.stalker.dismiss()
-    elseif sim.warden.speaking() or sim.stalker.speaking() then
+        sim.twins.dismiss()
+    elseif sim.warden.speaking() or sim.stalker.speaking() or sim.twins.speaking() then
         if name == "click" then
             sim.warden.dismiss()
             sim.stalker.dismiss()
+            sim.twins.dismiss()
         end
     elseif BossEntrance.active() then
         if name == "click" then BossEntrance.skip() end
@@ -3577,6 +3590,7 @@ local function watchEntrance(dt)
         if BossEntrance.waking() then   -- the scene is over: its minions follow
             sim.warden.arise()
             sim.stalker.arise()
+            sim.twins.arise()
             enemySpawnTimer = 0
             return
         end
@@ -3679,7 +3693,7 @@ function sim.heroMove(dt)
     -- 0 while frozen, a crawl while slowed afterwards
     -- the map can slow the walk (quicksand) or make it slide (ice)
     local moveSpeed = Levels.moveSpeed(player.status, Stats.moveSpeed(player))
-    local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed, dt)
+    local velocityX, velocityY = Arenas.velocity(player, moveX, moveY, moveSpeed * sim.twins.sinkSpeed(player), dt)
     -- rooted while Final Smash builds, or holding Stillwater Counter; the Dwarf's leap
     -- carries him itself
     local snared = (player.rootTime or 0) > 0           -- one of the Stalker's snares
@@ -3874,6 +3888,11 @@ function sim.stepGame(dt, frames)
         local x, y = sim.stalker.lair()
         Enemies.spawn("boss", x, y, table.remove(levelQueue))
     end
+    if toSpawn > 0 and spawnQueue[#spawnQueue] == "boss" and sim.twins.claims() then       -- nor the twins
+        table.remove(spawnQueue)
+        toSpawn = toSpawn - 1
+        sim.twins.arrive(table.remove(levelQueue))
+    end
     if toSpawn > 0 and spawnQueue[#spawnQueue] == "boss" and not BossEntrance.active() then
         BossEntrance.start(levelQueue[#levelQueue])
         Heroes.standing(function() Bow.cancel() Staff.cancel() end)
@@ -3906,7 +3925,7 @@ function sim.stepGame(dt, frames)
     enemySpawnTimer = enemySpawnTimer + dt
     if World.big then
         -- quiet until the scene of the Warden or the Stalker is over
-        if not (sim.warden.holding() or sim.stalker.holding()) then sim.horde.update(dt) end
+        if not (sim.warden.holding() or sim.stalker.holding() or sim.twins.holding()) then sim.horde.update(dt) end
     elseif toSpawn > 0 and Enemies.waveReady(spawnQueue[#spawnQueue] or "grunt", enemySpawnTimer) then
         enemySpawnTimer = 0
         toSpawn = toSpawn - 1
@@ -3957,6 +3976,7 @@ function sim.stepGame(dt, frames)
 
         e.lure = Cyber.lure(e)         -- the Gunslinger's turret draws monsters near it
         if e.lure then e.asleep = false end
+        if e.twin then e.knock = nil end       -- nothing shoves the Storm Twins about
         local knocked = sim.knock.slide(e, dt)
         local stunned = (e.stunTimer or 0) > 0
         local trapped = (e.trapTimer or 0) > 0     -- in a Snare Trap: can't move, but can still fight
@@ -3975,8 +3995,8 @@ function sim.stepGame(dt, frames)
             -- falling into the water, or jumping out of it
         elseif e.asleep then
             sim.horde.wander(e, dt)     -- no one in view yet (see horde.lua)
-        elseif e.kind == "worm" or e.fixed or e.stalker then
-            -- rooted where it is, or moving in its own way (stalker.lua)
+        elseif e.kind == "worm" or e.fixed or e.stalker or e.twin then
+            -- rooted where it is, or moving in its own way (stalker.lua, twins.lua)
         elseif sim.warden.planted(e) then
             -- asleep, or in the middle of an attack
         elseif Melee.holds(e) then
@@ -4019,7 +4039,7 @@ function sim.stepGame(dt, frames)
         Heroes.standing(function() Wading.step(player, World.heroRadius(player), dt, player.dashing or Dwarf.leaping()) end)
         for _, e in ipairs(enemies) do
             -- the Warden strides through the shallows, and a tap never moves
-            if e.kind ~= "bat" and not e.warden and not e.fixed then Wading.step(e, World.footprint(e), dt, e.leap ~= nil) end
+            if e.kind ~= "bat" and not e.warden and not e.fixed and not e.flies then Wading.step(e, World.footprint(e), dt, e.leap ~= nil) end
         end
     end
  
@@ -4038,6 +4058,7 @@ function sim.stepGame(dt, frames)
     Boss.update(dt)
     sim.warden.update(dt)
     sim.stalker.update(dt)
+    sim.twins.update(dt)
     Vampire.update(dt)
     Desert.update(dt)
     Foes.update(dt)
@@ -4209,7 +4230,8 @@ function sim.stepGame(dt, frames)
         if arrived then startRound() end
 
     -- Wave cleared (a player who died on this frame gets the game over screen instead)
-    elseif Heroes.anyStanding() and toSpawn == 0 and #enemies == 0 and Desert.pending() == 0 then
+    elseif Heroes.anyStanding() and toSpawn == 0 and #enemies == 0 and Desert.pending() == 0
+        and sim.twins.pending() == 0 then
         local smashing, travel = false, false
         Heroes.standing(function() smashing = smashing or Brawler.smashing() end)
         local function cleanse() Heroes.standing(function() player.status = Levels.newStatus() end) end
@@ -4235,7 +4257,7 @@ function sim.stepGame(dt, frames)
             enemyShots = {}
             boulders = {}
             cleanse()
-        elseif sim.warden.speaking() or sim.stalker.speaking() then     -- last words come before any rewards
+        elseif sim.warden.speaking() or sim.stalker.speaking() or sim.twins.speaking() then     -- last words come before any rewards
             enemyShots = {}
             boulders = {}
             cleanse()
@@ -4929,7 +4951,7 @@ function sim.drawEnemy(e)
         return
     end
     Wading.body(e, World.footprint(e), e.radius * 0.7, e.radius * 1.05, e.x * 0.05 + (e.maxHp or 0),
-        e.kind == "bat" or e.warden ~= nil or e.fixed,          -- never shown wading
+        e.kind == "bat" or e.warden ~= nil or e.fixed or e.flies,       -- never shown wading
         function() sim.drawBody(e) end)
 end
 
@@ -4952,7 +4974,7 @@ function sim.drawStanding()
     for _, e in ipairs(enemies) do
         -- one leaping is drawn over what it clears
         local under = e.wet and not e.hop and Forest.behindBridge(e.x, e.y)
-        list[#list + 1] = { y = under and -2 or e.y + e.radius + (e.leap and 150 or 0), what = e, draw = sim.drawEnemy }
+        list[#list + 1] = { y = under and -2 or e.y + (e.feet or e.radius) + (e.leap and 150 or 0), what = e, draw = sim.drawEnemy }
     end
     sim.horde.standing(list, sim.drawBody)
     Depth.draw(list)
@@ -5041,7 +5063,7 @@ end
 -- own, wider bar (see Vampire.drawOverlay).
 function sim.drawHealthBars()
     for _, e in ipairs(enemies) do
-        if e.kind ~= "vampire" and not e.warden and not e.stalker then    -- theirs is the bar at the top
+        if e.kind ~= "vampire" and not e.warden and not e.stalker and not e.twin then   -- theirs is the bar at the top
             local w, h = e.radius * 2, 3
             local x, y = e.x - w / 2, math.max(2, e.y - e.radius * 1.5 - 5)
             love.graphics.setColor(0, 0, 0, 0.65)
@@ -5066,6 +5088,10 @@ function sim.drawBody(e, flash)
         love.graphics.setColor(r, g, b, 1)
         sim.warden.draw(e)
         Effects.drawHitPulse(flash, function() sim.warden.draw(e) end)
+    elseif e.twin then
+        love.graphics.setColor(r, g, b, 1)
+        sim.twins.draw(e)
+        Effects.drawHitPulse(flash, function() sim.twins.draw(e) end)
     elseif e.stalker then
         love.graphics.setColor(r, g, b, 1)
         sim.stalker.draw(e)
@@ -5206,6 +5232,7 @@ local function drawScreen()
         sim.horde.drawGround()  -- summoning circles
         sim.warden.drawGround()
         sim.stalker.drawGround()
+        sim.twins.drawGround()
         sim.drawStanding()      -- heroes, monsters, walls and trees, farther ones first
     else
         Heroes.each(sim.drawHero)
@@ -5240,6 +5267,7 @@ local function drawScreen()
     Effects.draw()
     Gold.draw()
     sim.stalker.drawAir()
+    sim.twins.drawAir()
     Heroes.each(sim.drawNameTag)
     love.graphics.setColor(1, 1, 1, 1)
  
@@ -5425,6 +5453,7 @@ local function drawScreen()
     Boss.draw(hudFont)
     sim.warden.drawTitle()
     sim.stalker.drawTitle()
+    sim.twins.drawTitle()
     BossEntrance.drawTitle()
     if love.update == love.gameplay then Dev.drawHud(defaultFont) end
     love.graphics.setFont(defaultFont)
