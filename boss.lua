@@ -113,7 +113,7 @@ end
 function Boss.update(dt)
     local bosses = {}   -- collected first, since summoning grows `enemies`
     for _, e in ipairs(enemies) do
-        if e.kind == "boss" and not e.warden and not e.stalker then table.insert(bosses, e) end     -- see warden.lua, stalker.lua
+        if e.kind == "boss" and not e.warden and not e.stalker and not e.twin then table.insert(bosses, e) end     -- see warden.lua, stalker.lua, twins.lua
     end
 
     for _, e in ipairs(bosses) do
@@ -146,7 +146,7 @@ function Boss.draw(font)
 
     for _, e in ipairs(enemies) do
         local scripted = e.warden or e.stalker
-        if e.kind == "boss" and not (scripted and (scripted.mode == "asleep" or scripted.mode == "waking")) then
+        if e.kind == "boss" and not e.twin and not (scripted and (scripted.mode == "asleep" or scripted.mode == "waking")) then
             local w, h = 400, 16
             local x, y = (screenWidth - w) / 2, 78
             love.graphics.setColor(0, 0, 0, 0.6)

@@ -8,6 +8,7 @@ local Records = require 'records'
 local Boss = require 'boss'
 local Warden = require 'warden'
 local Stalker = require 'stalker'
+local Twins = require 'twins'
 local Levels = require 'levels'
 local Vampire = require 'vampire'
 local Desert = require 'desert'
@@ -39,7 +40,7 @@ function Enemies.separate()
     -- bats are left out: they fly through the crowd and the player
     local walkers = {}
     for _, e in ipairs(enemies) do
-        if e.kind ~= "bat" and e.kind ~= "worm" and not e.leap and not e.fixed then walkers[#walkers + 1] = e end
+        if e.kind ~= "bat" and e.kind ~= "worm" and not e.leap and not e.fixed and not e.flies then walkers[#walkers + 1] = e end
     end
 
     for _ = 1, C.SEPARATION_PASSES do
@@ -273,8 +274,10 @@ function Enemies.spawn(kind, x, y, level)
     if kind == "sludge" and level < 3 then          -- acid, fire or ice, as far as the round goes
         level = math.random(3, math.max(3, Levels.newest(round)))
     end
-    -- (the Stalker has no page in the bestiary yet)
-    if kind ~= "tap" and not (kind == "boss" and Stalker.claims()) then Records.monster(kind, level, "seen") end
+    -- (the Stalker and the Storm Twins have no pages in the bestiary yet)
+    if kind ~= "tap" and not (kind == "boss" and (Stalker.claims() or Twins.claims())) then
+        Records.monster(kind, level, "seen")
+    end
     local power = Levels.list[level]
     local newEnemy = {
         kind = kind,
@@ -309,6 +312,7 @@ function Enemies.spawn(kind, x, y, level)
     if kind == "boss" then Boss.init(newEnemy) end
     if kind == "boss" and Warden.claims() then Warden.init(newEnemy) end
     if kind == "boss" and Stalker.claims() then Stalker.init(newEnemy) end
+    if kind == "boss" and Twins.claims() then Twins.init(newEnemy) end
     newEnemy.armor = Enemies.armorFor(kind, kind == "boss" and Stalker.claims())
     newEnemy.enemy_hp = newEnemy.enemy_hp * Enemies.armorHealthMult(kind, kind == "boss" and Stalker.claims())
     if kind == "vampire" then Vampire.init(newEnemy) end

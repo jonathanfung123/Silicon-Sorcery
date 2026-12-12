@@ -277,4 +277,9 @@ function narrator:isOpen()
     return Talkies.isOpen()
 end
 
+-- Drops whatever is up or waiting, as when a new run begins
+function narrator:close()
+    Talkies.clearMessages()
+end
+
 return narrator
