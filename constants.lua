@@ -252,7 +252,7 @@ C.THORN_KNOCKBACK = 60               -- pixels a prick throws the hero back
 -- A round's first wave comes up anywhere over the area, to be searched for
 C.SEARCH_NEAR = 420                  -- none of it closer to a hero than this
 C.SEARCH_APART = 140                 -- nor this close to one another, if there is room
-C.SEARCH_HUNT_AFTER = 45             -- seconds unnoticed before one of it comes looking
+C.SEARCH_HUNT_AFTER = 15             -- seconds unnoticed before one of it comes looking
 -- Later waves come up about the hero farthest along: on screen or just out of view
 C.SPAWN_NEAR = 230                   -- none closer to a hero than this
 C.SPAWN_FAR_X, C.SPAWN_FAR_Y = 540, 420    -- none farther across, or up and down
