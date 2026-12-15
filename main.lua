@@ -51,6 +51,8 @@ sim.traps = require 'traps'          -- on sim: main.lua's top level is at Lua's
 sim.barrier = require 'barrier'      -- on sim too: barrier that takes damage before health
 sim.guardian = require 'guardian'    -- on sim: main.lua's top level is at Lua's 200-local limit
 local Gold = require 'gold'
+local Loot = require 'loot'
+local Bag = require 'bag'
 sim.slimes = require 'slimes'
 sim.spellbook = require 'spellbook'
 local Shop = require 'shop'
@@ -236,7 +238,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
         -- grunts called in by tanks are extras, so they leave nothing
         if not e.summoned then Pickups.roll(e.x, e.y) end
         Gold.drop(e.x, e.y, Gold.roll(e, waveSize))     -- summoned extras drop none
-        sim.slimes.drop(e.x, e.y, sim.slimes.roll(e))
+        Loot.drop(e.x, e.y, Loot.roll(e))               -- slime too: left on the ground to be picked up
     else
         Sfx.play("hit")
     end
@@ -1903,6 +1905,7 @@ local function startRound()
     end)
     Gold.reset()
     sim.slimes.reset()
+    Loot.sweep()                -- what was left lying is taken before the map changes
     enemyShots = {}
     boulders = {}
     Heroes.each(function()
@@ -3265,6 +3268,7 @@ function sim.newPlayer()
         barriers = {},          -- layers of barrier, which take damage before health (see barrier.lua)
         blockChance = 0,        -- chance a hit on you is blocked, taken with 150% armor (see Stats.blockChance)
         gold = 0,               -- scrap from slain monsters, spent in the shop
+        loot = {},              -- materials from slain monsters, by id (see loot.lua)
         slime = 0,              -- from the forest's slimes, spent on spells (see spellbook.lua)
         rageCharge = 0,         -- Warrior's Rage (see warrior.lua)
         rageTime = 0,
@@ -3329,6 +3333,7 @@ function resetGame()
     Priest.reset()
     Gold.reset()
     sim.slimes.reset()
+    Loot.reset()
     Cyber.reset()
     Gun.reset()
     Sorcery.reset()
@@ -3508,12 +3513,12 @@ function sim.checksum()
         end
     end
     add(player.x, player.y, player.hp, player.mana, player.gold, round, score, toSpawn,
-        #bullets, #enemyShots, #boulders, #healthDrops, shootTimer)
+        #bullets, #enemyShots, #boulders, #healthDrops, shootTimer, Loot.signature(player))
     for _, e in ipairs(enemies) do add(e.kind, e.x, e.y, e.enemy_hp) end
     for _, golem in ipairs(Golems.list()) do add(golem.x, golem.y, golem.hp) end
     for n = 2, Heroes.count() do
         local hero = Heroes.get(n)
-        add(hero.x, hero.y, hero.hp, hero.mana, hero.gold, hero.down)
+        add(hero.x, hero.y, hero.hp, hero.mana, hero.gold, hero.down, Loot.signature(hero))
     end
     return love.data.encode("string", "hex", love.data.hash("md5", table.concat(parts, " ")))
 end
@@ -4072,6 +4077,7 @@ function sim.stepGame(dt, frames)
     Enemies.updateBoulders(dt)
     Gold.update(dt)
     sim.slimes.update(dt)
+    Loot.update(dt)
     Heroes.standing(function() sim.heroAttacks(dt) end)
 
     -- Movement of bullets + enemy collision
@@ -4703,6 +4709,12 @@ function drawPauseMenu()
         return
     end
  
+    if pauseTab == "bag" then
+        Bag.draw(player, boxX, boxY + 62, boxW, boxH - 62 - 30, defaultFont)
+        love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
+        return
+    end
+
     if pauseTab == "spells" then
         sim.spellbook.draw(player, boxX, boxY + 62, boxW, defaultFont)
         love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
@@ -5292,6 +5304,7 @@ local function drawScreen()
     Effects.draw()
     Gold.draw()
     sim.slimes.drawGlobs()
+    Loot.draw(defaultFont)
     sim.stalker.drawAir()
     sim.twins.drawAir()
     Heroes.each(sim.drawNameTag)
@@ -5483,6 +5496,7 @@ local function drawScreen()
             love.graphics.print(slime, sx, 100)
             love.graphics.setColor(1, 1, 1, 1)
         end
+        Loot.drawToasts(hudFont, screenWidth - 10, 128)
     end
     Boss.draw(hudFont)
     sim.warden.drawTitle()

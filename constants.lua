@@ -725,6 +725,7 @@ C.PAUSE_TABS = {
     { id = "controls", name = "Controls", x = 228, w = 90 },
     { id = "options", name = "Options", x = 324, w = 84 },
     { id = "spells", name = "Spells", x = 414, w = 70 },     -- the Wizard's only
+    { id = "bag", name = "Bag", x = 490, w = 56 },
 }
 C.PAUSE_TAB_Y, C.PAUSE_TAB_H = 20, 24
  
