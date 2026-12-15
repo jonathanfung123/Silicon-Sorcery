@@ -30,26 +30,10 @@ Classes.byId = {
         id = "wizard",
         name = "Wizard",
         weapon = "wand",
-        sprite = "starter",
-        skilledSprite = "Wizard",   -- the look once a first skill is learned
-        usesMana = true,            -- the only class whose skills cost mana
-        skillGroups = { "Wizard" },
-        fillSkillChoices = true,    -- offer 2 skills from the one group
-        stats = { maxMana = 100, manaRegen = 5, defense = 25 },     -- ranged classes start with 25 armor
-        masteries = { "mana_siphon", "archmage", "soul_siphon", "blood_magic", "tranquility",
-                      "mana_barrier", "backlash", "meteor", "cluster_bomb",
-                      "tranquil_draw", "unstable_rift" },
-        masteryParents = { archmage = "mana_siphon", blood_magic = "soul_siphon",
-                           mana_barrier = "tranquility", backlash = "tranquility" },
-        -- each pair is a fork: taking one closes the other
-        masteryExclusive = { mana_barrier = "backlash", backlash = "mana_barrier",
-                             blood_magic = "archmage", archmage = "blood_magic",
-                             meteor = "cluster_bomb", cluster_bomb = "meteor" },
-        -- these upgrade an active skill, and only show on the tree (under that skill)
-        -- once it is learned
-        masteryRequires = { meteor = "giant_fireball", cluster_bomb = "giant_fireball",
-                            tranquil_draw = "serenity_siphon", unstable_rift = "portal_jump" },
-        skillBranches = true,
+        sprite = "Wizard",
+        skillGroups = {},           -- no skills: the Wizard learns spells to draw instead (see spells.lua)
+        stats = { defense = 25 },   -- ranged classes start with 25 armor
+        masteries = {},
     },
     cyber = {
         id = "cyber",

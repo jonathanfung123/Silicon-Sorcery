@@ -435,7 +435,8 @@ C.DAMAGE = {
     fists_3 = { base = 46, physical = 0.9 },
     fists_4 = { base = 50, physical = 1.0 },
     fists_hook = { base = 140, physical = 2.25 },  -- ...and the finishing hook
-    haymaker = { base = 200, physical = 3.0 },   -- the finishing hook, with Haymaker
+    haymaker = { base = 200, physical = 3.0 },   -- the finishing hook, with Haymaker
+
     retribution = { base = 100, armor = 0.8 },  -- Retribution's blast: from armor, not power
     shield_bash = { base = 40, physical = 1.0 },       -- the Guardian's basic attack
     shield_slam = { base = 120, physical = 2.5 },       -- Shield Slam
@@ -723,6 +724,7 @@ C.PAUSE_TABS = {
     { id = "tree", name = "Skill tree", x = 122, w = 100 },
     { id = "controls", name = "Controls", x = 228, w = 90 },
     { id = "options", name = "Options", x = 324, w = 84 },
+    { id = "spells", name = "Spells", x = 414, w = 70 },     -- the Wizard's only
 }
 C.PAUSE_TAB_Y, C.PAUSE_TAB_H = 20, 24
  

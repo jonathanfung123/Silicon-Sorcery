@@ -17,6 +17,7 @@ local World = require 'world'
 local Golems = require 'golems'
 local Cyber = require 'cyber'
 local Collide = require 'collide'
+local Slimes = require 'slimes'
 
 local Enemies = {}
 
@@ -318,6 +319,7 @@ function Enemies.spawn(kind, x, y, level)
     if kind == "vampire" then Vampire.init(newEnemy) end
     if kind == "bat" then newEnemy.wingPhase = math.random() * 2 * math.pi end
     newEnemy.maxHp = newEnemy.enemy_hp
+    Slimes.shape(newEnemy)          -- a forest slime may be smaller than its robot
     if kind == "mummy" then Desert.initMummy(newEnemy) end
     if kind == "worm" then
         Desert.addWorm(newEnemy)        -- starts underground, outside `enemies`

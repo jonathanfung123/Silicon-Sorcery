@@ -13,7 +13,7 @@ local Castle = require 'castle'
 local Classes = require 'classes'
 local Warrior = require 'warrior'
 local Brawler = require 'brawler'
-local Staff = require 'staff'
+local Spells = require 'spells'
 local Cyber = require 'cyber'
 local C = require 'constants'
 local Enemies = require 'enemies'
@@ -51,6 +51,8 @@ sim.traps = require 'traps'          -- on sim: main.lua's top level is at Lua's
 sim.barrier = require 'barrier'      -- on sim too: barrier that takes damage before health
 sim.guardian = require 'guardian'    -- on sim: main.lua's top level is at Lua's 200-local limit
 local Gold = require 'gold'
+sim.slimes = require 'slimes'
+sim.spellbook = require 'spellbook'
 local Shop = require 'shop'
 local Melee = require 'melee'
 local Sfx = require 'sfx'
@@ -234,6 +236,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
         -- grunts called in by tanks are extras, so they leave nothing
         if not e.summoned then Pickups.roll(e.x, e.y) end
         Gold.drop(e.x, e.y, Gold.roll(e, waveSize))     -- summoned extras drop none
+        sim.slimes.drop(e.x, e.y, sim.slimes.roll(e))
     else
         Sfx.play("hit")
     end
@@ -1005,13 +1008,6 @@ local function fireVolley(aimAngle, power, fromX, fromY)   -- from the player, u
     if bow then Sfx.play("swoosh", 1.8 / math.sqrt(power)) end
 end
 
--- The Wizard's orb, toward the cursor
-function sim.throwOrb()
-    local mouseX, mouseY = Controls.aim()
-    Anim.attack(player)
-    fireVolley(math.atan2(mouseY - player.y, mouseX - player.x), 1)
-end
-
 local function looseArrows(power)
     local mouseX, mouseY = Controls.aim()
     Anim.attack(player)
@@ -1027,7 +1023,7 @@ end
 -- The Wizard, Ranger, Gunslinger, Warrior and Brawler attack with the left button, so their
 -- skills start on the right
 local function leftShoots()
-    return Bow.equipped() or Gun.equipped() or Warrior.equipped() or Brawler.equipped() or Staff.equipped()
+    return Bow.equipped() or Gun.equipped() or Warrior.equipped() or Brawler.equipped() or Spells.equipped()
         or Dwarf.equipped() or sim.guardian.equipped()
 end
 
@@ -1888,7 +1884,7 @@ local function startRound()
         Brawler.reset()
         Bow.reset()
         sim.traps.reset()
-        Staff.reset()
+        Spells.reset()
         Gun.reset()
         Sorcery.reset()
         Cyber.startRound()
@@ -1906,6 +1902,7 @@ local function startRound()
         Priest.startRound()
     end)
     Gold.reset()
+    sim.slimes.reset()
     enemyShots = {}
     boulders = {}
     Heroes.each(function()
@@ -2586,6 +2583,11 @@ function love.mousepressed(x, y, button)
             if pauseTab == "controls" then
                 sim.changeSlots(function() Loadout.click(activeSkills(), x, y) end)
             end
+            if pauseTab == "spells" then
+                -- paid for now, and noted with the controls so a replay pays too
+                local code = sim.spellbook.click(player, x, y)
+                if code then Controls.press("spellbook", code) end
+            end
             if wasOptions and pauseTab == "options" then Menu.options.mousepressed(x, y) end
             runPauseAction(pauseButtonAt(x, y))
         end
@@ -2987,8 +2989,7 @@ function love.load(args)
     screenHeight = love.graphics.getHeight()
  
     -- Set custom cursor
-    local customCursor = love.mouse.newCursor("sprites/cursor.png", 16, 16)
-    love.mouse.setCursor(customCursor)
+    love.mouse.setCursor(love.mouse.getSystemCursor("hand"))     -- a pointing hand; the fingertip aims
  
     Skins.load()
 
@@ -2997,6 +2998,7 @@ function love.load(args)
 
     cyborgImage, cyborgAnimation = loadSheet("sprites/cyborg.png", 0.2)
     Monsters.load()
+    sim.slimes.load()
  
     fireballImage, fireballAnimation, fireballW, fireballH = loadFireball("sprites/fireball.png", 0.1)
     arrowImage, arrowAnimation, arrowW, arrowH = loadFireball("sprites/arrow.png", 0.1)
@@ -3022,8 +3024,8 @@ function love.load(args)
     Brawler.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
     Bow.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
     sim.traps.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
-    Staff.setup({ damageEnemy = damageEnemy, getDamage = getDamage,
-                  reloadTime = function() return C.BASE_SHOOT_RATE / Stats.attackSpeed(player) end })
+    Spells.setup({ damageEnemy = damageEnemy, getDamage = getDamage,
+                   attackAnim = function() Anim.attack(player) end })
     Cyber.setup({ damageEnemy = damageEnemy, getDamage = getDamage, mark = Gun.mark, lob = Gun.lobTurret })
     Sorcery.setup({ damageEnemy = damageEnemy, getDamage = getDamage })
     Gun.setup({ damageEnemy = damageEnemy, getDamage = getDamage, shoot = gunShot })
@@ -3041,14 +3043,14 @@ function love.load(args)
     sim.horde = require 'horde'
     sim.warden = require 'warden'
     sim.warden.setup({ spawnEnemy = Enemies.spawn, room = Enemies.room, hurt = hurtPlayer,
-        hush = function() Heroes.standing(function() Bow.cancel() Staff.cancel() end) end })
+        hush = function() Heroes.standing(function() Bow.cancel() Spells.cancel() end) end })
     sim.twins = require 'twins'
     sim.stalker = require 'stalker'
     sim.stalker.setup({ spawnEnemy = Enemies.spawn, hurt = hurtPlayer,
-        hush = function() Heroes.standing(function() Bow.cancel() Staff.cancel() end) end })
+        hush = function() Heroes.standing(function() Bow.cancel() Spells.cancel() end) end })
     sim.hurtPlayer = hurtPlayer
     sim.twins.setup({ spawnEnemy = Enemies.spawn, hurt = hurtPlayer,
-        hush = function() Heroes.standing(function() Bow.cancel() Staff.cancel() end) end })
+        hush = function() Heroes.standing(function() Bow.cancel() Spells.cancel() end) end })
     Boss.setup({ spawnEnemy = Enemies.spawn, throwBoulder = Enemies.throwBoulder, room = Enemies.room })
     Desert.setup({ hurtPlayer = hurtPlayer })
     Foes.setup({ hurtPlayer = hurtPlayer })
@@ -3105,7 +3107,7 @@ end
  
 --Resets everything that changes during a run
 -- The parts that keep something about each hero (see heroes.lua)
-for _, part in ipairs({ Warrior, Brawler, Bow, sim.traps, Staff, Gun, Cyber, Golems, Sorcery, Priest, Dwarf, sim.guardian, Arenas, Foes }) do
+for _, part in ipairs({ Warrior, Brawler, Bow, sim.traps, Spells, Gun, Cyber, Golems, Sorcery, Priest, Dwarf, sim.guardian, Arenas, Foes }) do
     Heroes.register(part)
 end
 Heroes.register({
@@ -3263,6 +3265,7 @@ function sim.newPlayer()
         barriers = {},          -- layers of barrier, which take damage before health (see barrier.lua)
         blockChance = 0,        -- chance a hit on you is blocked, taken with 150% armor (see Stats.blockChance)
         gold = 0,               -- scrap from slain monsters, spent in the shop
+        slime = 0,              -- from the forest's slimes, spent on spells (see spellbook.lua)
         rageCharge = 0,         -- Warrior's Rage (see warrior.lua)
         rageTime = 0,
         rageDuration = 0,
@@ -3325,6 +3328,7 @@ function resetGame()
     Golems.reset()
     Priest.reset()
     Gold.reset()
+    sim.slimes.reset()
     Cyber.reset()
     Gun.reset()
     Sorcery.reset()
@@ -3517,9 +3521,11 @@ end
 function sim.applyEvent(name, number)
     if name == "slots" then
         sim.setSlots(number)
+    elseif name == "spellbook" then         -- crafting or levelling a spell (a repeat costs nothing)
+        Spells.applyCode(number)
     elseif name == "cancel" then            -- pausing lets go of a drawn string or held trigger
         Bow.cancel()
-        Staff.cancel()
+        Spells.cancel()
         Gun.cancel()
     elseif name == "resume" then
         ignoreDash = true
@@ -3545,7 +3551,7 @@ function sim.applyEvent(name, number)
         if leftShoots() then            -- left shoots, right casts the first skill
             if number == 1 then
                 if Bow.equipped() then Bow.press() elseif Gun.equipped() then Gun.press("gun")
-                else Warrior.press() Brawler.queue() Staff.press() Dwarf.press() sim.guardian.press() end    -- each takes its own
+                else Warrior.press() Brawler.queue() Spells.press() Dwarf.press() sim.guardian.press() end    -- each takes its own
             elseif number == 2 then
                 if Gun.equipped() then Gun.press("launcher") else castSlot(1) end   -- the Gunslinger's launcher
             end
@@ -3621,7 +3627,7 @@ function sim.updateSkillEffects(dt)
     updateArrowPatches(dt)
     Bow.updateRain(dt)
     sim.traps.update(dt)
-    Staff.updateSlam(dt)
+    Spells.updateShown(dt)
     Warrior.update(dt)
     Dwarf.update(dt)
     sim.guardian.update(dt)
@@ -3710,7 +3716,7 @@ function sim.heroMove(dt)
     end
     if not Controls.down("dash") then
         ignoreDash = false
-    elseif Staff.charging() then
+    elseif Spells.charging() then
         ignoreDash = true       -- no dashing mid-charge, nor straight after with the key still down
     end
  
@@ -3781,7 +3787,7 @@ function sim.heroAttacks(dt)
     shootTimer = shootTimer + dt
     local interval = C.BASE_SHOOT_RATE / Stats.attackSpeed(player)
     Bow.update(dt, looseArrows)            -- the bow looses its own arrows, on clicks
-    Staff.update(dt, sim.throwOrb, Sorcery.rooted())    -- ...and the Wizard's staff
+    Spells.update(dt, Sorcery.rooted())    -- ...and the Wizard's drawn spells
     Gun.update(dt, mouseX, mouseY)         -- ...and so do the Gunslinger's weapons
     if Warrior.equipped()                  -- ...and the sword swings on left click
         and Warrior.attack(Controls.down("fire"), math.atan2(mouseY - player.y, mouseX - player.x), Sorcery.rooted()) then
@@ -3895,7 +3901,7 @@ function sim.stepGame(dt, frames)
     end
     if toSpawn > 0 and spawnQueue[#spawnQueue] == "boss" and not BossEntrance.active() then
         BossEntrance.start(levelQueue[#levelQueue])
-        Heroes.standing(function() Bow.cancel() Staff.cancel() end)
+        Heroes.standing(function() Bow.cancel() Spells.cancel() end)
     end
     if BossEntrance.active() then
         watchEntrance(dt)
@@ -3974,6 +3980,7 @@ function sim.stepGame(dt, frames)
             speedMult = e.slowMult
         end
 
+        if sim.slimes.is(e) then speedMult = speedMult * sim.slimes.hopSpeed(e, dt) end    -- they hop, so move in bursts
         e.lure = Cyber.lure(e)         -- the Gunslinger's turret draws monsters near it
         if e.lure then e.asleep = false end
         if e.twin then e.knock = nil end       -- nothing shoves the Storm Twins about
@@ -4064,6 +4071,7 @@ function sim.stepGame(dt, frames)
     Foes.update(dt)
     Enemies.updateBoulders(dt)
     Gold.update(dt)
+    sim.slimes.update(dt)
     Heroes.standing(function() sim.heroAttacks(dt) end)
 
     -- Movement of bullets + enemy collision
@@ -4148,7 +4156,6 @@ function sim.stepGame(dt, frames)
                         and not (b.hitEnemies and b.hitEnemies[e])
                         and getDistance(b.x, b.y, e.x, e.y) < b.radius + e.radius then
                         -- Pulse Cannon: bullets split into 2 fireballs on impact
-                        if b.kind == "wizard_orb" then Staff.orbHit() end      -- the screen shakes
                         if ARROW_KINDS[b.kind] then Bow.hit(b) end             -- ...for arrows too
                         if b.kind == "bullet" then Gun.mark(e) end     -- for a grenade to detonate
                         if b.kind == "bullet" and Skills.on(player, "pulse_cannon") then
@@ -4351,9 +4358,9 @@ local function drawTutorial()
  
     heading("CONTROLS")
     entry("Move", "WASD.")
-    entry("Aim and attack", "Aim with the mouse. Most attack toward your cursor automatically. Wizard: click to throw an orb, hold to raise the staff and let go to slam. Ranger: click to shoot, hold to charge a shot. Brawler, Warrior and Dwarf: click for one blow, hold for a combo. Guardian: click or hold to bash. Gunslinger: left click or hold fires the gun, right click or hold the grenade launcher, and grenades detonate bullet marks; skills are on Q, R, F. Skills for the others: right click, Q, R, F.")
+    entry("Aim and attack", "Aim with the mouse. Most attack toward your cursor automatically. Wizard: hold the left button and draw a spell on the ground, then let go to cast it (a straight line is a slash). Ranger: click to shoot, hold to charge a shot. Brawler, Warrior and Dwarf: click for one blow, hold for a combo. Guardian: click or hold to bash. Gunslinger: left click or hold fires the gun, right click or hold the grenade launcher, and grenades detonate bullet marks; skills are on Q, R, F. Skills for the others: right click, Q, R, F.")
     entry("Dash", "Space dashes to your cursor. Brawler: hold Shift for Final Smash. Warrior: Shift for Rage.")
-    entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: mana, no cooldowns.")
+    entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: draws spells instead.")
     entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
     entry("Choices", "Walk up to a character to pick it. Click a reward tile, or use A and D then Enter.")
     entry("Music", "M mutes. The - and = keys change the volume.")
@@ -4381,18 +4388,28 @@ local function drawTutorial()
     love.graphics.setColor(1, 1, 1, 1)
 end
  
+-- The pause screens this hero has: the Spells tab is the Wizard's, and not online yet
+function sim.pauseTabs()
+    local tabs = {}
+    for _, tab in ipairs(C.PAUSE_TABS) do
+        if tab.id ~= "spells" or (Spells.equipped() and not sim.coop) then table.insert(tabs, tab) end
+    end
+    return tabs
+end
+
 -- The next pause screen along, or the one before with -1
 function switchPauseTab(step)
-    for i, tab in ipairs(C.PAUSE_TABS) do
+    local tabs = sim.pauseTabs()
+    for i, tab in ipairs(tabs) do
         if tab.id == pauseTab then
-            pauseTab = C.PAUSE_TABS[(i - 1 + step) % #C.PAUSE_TABS + 1].id
+            pauseTab = tabs[(i - 1 + step) % #tabs + 1].id
             return
         end
     end
 end
  
 function clickPauseTab(x, y)
-    for _, tab in ipairs(C.PAUSE_TABS) do
+    for _, tab in ipairs(sim.pauseTabs()) do
         if x >= tab.x and x <= tab.x + tab.w and y >= C.PAUSE_TAB_Y and y <= C.PAUSE_TAB_Y + C.PAUSE_TAB_H then
             pauseTab = tab.id
         end
@@ -4668,7 +4685,7 @@ function drawPauseMenu()
     love.graphics.printf("PAUSED", boxX, boxY + 10, boxW, "center")
     love.graphics.setFont(defaultFont)
  
-    for _, tab in ipairs(C.PAUSE_TABS) do
+    for _, tab in ipairs(sim.pauseTabs()) do
         local selected = tab.id == pauseTab
         love.graphics.setColor(0.25, 0.55, 0.9, selected and 0.9 or 0.15)
         love.graphics.rectangle("fill", tab.x, C.PAUSE_TAB_Y, tab.w, C.PAUSE_TAB_H, 5, 5)
@@ -4686,6 +4703,12 @@ function drawPauseMenu()
         return
     end
  
+    if pauseTab == "spells" then
+        sim.spellbook.draw(player, boxX, boxY + 62, boxW, defaultFont)
+        love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
+        return
+    end
+
     if pauseTab == "controls" then
         Loadout.draw(activeSkills(), castLabels(), boxX, boxY + 60, boxW)
         love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
@@ -4913,7 +4936,7 @@ function sim.drawHero()
     Wading.body(player, World.heroRadius(player), 12, 17, 0, player.dashing or Dwarf.leaping(), figure)
     Bow.draw()
     Bow.drawRain()
-    Staff.draw()
+    Spells.draw()
     Warrior.draw()
     Dwarf.draw()            -- the hammer and what it struck
     sim.guardian.draw()         -- the shield
@@ -5108,6 +5131,8 @@ function sim.drawBody(e, flash)
         Desert.drawEnemy(e, r, g, b, flash)
     elseif e.kind == "darkmage" or e.kind == "mechamage" or e.kind == "sludge" then
         Foes.drawEnemy(e, r, g, b, flash)
+    elseif sim.slimes.is(e) then            -- the forest's grunts, shooters and tanks
+        sim.slimes.draw(e, r, g, b, flash)
     else
         local enemyType = C.ENEMY_TYPES[e.kind]
         -- the boss's designs have their own colors; shooters and tanks tint the grunt's
@@ -5208,7 +5233,7 @@ local function drawScreen()
     Heroes.each(function()
         Brawler.drawGround()
         Sorcery.drawGround()
-        Staff.drawGround()
+        Spells.drawGround()
     end)
  
     -- Boulder landing spots, filling in as the rock comes down
@@ -5266,6 +5291,7 @@ local function drawScreen()
     Heroes.each(function() Sorcery.draw() end)
     Effects.draw()
     Gold.draw()
+    sim.slimes.drawGlobs()
     sim.stalker.drawAir()
     sim.twins.drawAir()
     Heroes.each(sim.drawNameTag)
@@ -5329,8 +5355,6 @@ local function drawScreen()
             end
             arrowAnimation:draw(arrowImage, b.x, b.y, b.angle, s, s, arrowW / 2, arrowH / 2)
             love.graphics.setColor(1, 1, 1, 1)
-        elseif b.kind == "wizard_orb" then
-            Staff.drawOrb(b)
         elseif b.kind == "orb" then
             orbAnimation:draw(orbImage, b.x, b.y, 0, 1, 1, orbW / 2, orbH / 2)
         else
@@ -5449,6 +5473,16 @@ local function drawScreen()
         love.graphics.setColor(0.85, 0.9, 1, 1)
         love.graphics.print(text, tx, 74)
         love.graphics.setColor(1, 1, 1, 1)
+        if (player.slime or 0) > 0 or player.weapon == "wand" then      -- slime, under the scrap
+            local slime = tostring(player.slime or 0)
+            local sx = screenWidth - 10 - hudFont:getWidth(slime)
+            sim.slimes.drawGlob(sx - 16, 100 + hudFont:getHeight() / 2, 20)
+            love.graphics.setColor(0, 0, 0, 1)
+            love.graphics.print(slime, sx + 1, 101)
+            love.graphics.setColor(0.7, 1, 0.55, 1)
+            love.graphics.print(slime, sx, 100)
+            love.graphics.setColor(1, 1, 1, 1)
+        end
     end
     Boss.draw(hudFont)
     sim.warden.drawTitle()
