@@ -105,11 +105,18 @@ function Bot.frame(n)
     frame.aimY = math.floor(target and target.y or World.height / 2)
     -- bows and guns shoot with the left button: hold it, letting go now and then
     frame.fire = target ~= nil and steps % 40 < 30
-    -- the Wizard taps for orbs, and now and then holds long enough to slam when crowded
+    -- the Wizard draws a line across its target, a quick stroke every second
     if me.weapon == "wand" then
-        frame.fire = target ~= nil and (distance < 90 and steps % 120 < 80 or steps % 40 < 4)
+        local phase = steps % 60
+        frame.fire = target ~= nil and phase < 14
+        if frame.fire then
+            local sweep = (phase - 7) * 12
+            frame.aimX = math.floor(frame.aimX + sweep)
+            frame.aimY = math.floor(frame.aimY + sweep * 0.3)
+        end
+        if target and phase == 0 then table.insert(frame.events, { "click", 1 }) end
     end
-    if target and steps % 40 == 1 then table.insert(frame.events, { "click", 1 }) end
+    if target and me.weapon ~= "wand" and steps % 40 == 1 then table.insert(frame.events, { "click", 1 }) end
     if target and random() < 0.03 then table.insert(frame.events, { "cast", random(1, 4) }) end
     if random() < 0.002 then table.insert(frame.events, { "shift" }) end
     frame.dash = target ~= nil and distance < 50 and random() < 0.04

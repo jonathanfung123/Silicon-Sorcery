@@ -7,7 +7,7 @@ and each of its two forms (the stick, then the staff once a skill is learned).
 See charsheet.py for the layout every character's sheet shares. The front view is cut
 from the skin's stick picture (sprites/starter_wizard*.png) without the stick or arms;
 the back and turned views are worked out from it. The arms and staff are drawn in 3D.
-staff.lua plays the frames: casting an orb, raising the staff and slamming it down.
+spells.lua plays the frames: drawing a spell, and casting it.
 """
 
 import math

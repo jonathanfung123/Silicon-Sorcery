@@ -29,7 +29,7 @@ local CHARACTERS = {
     {
         id = "wizard", name = "Wizard", skin = "Wizard", color = { 0.45, 0.6, 1 },
         shot = "sprites/orb.png", weapon = "Staff",
-        weaponText = "Click to throw an orb; hold to raise the staff and slam a shockwave. Magic.",
+        weaponText = "Hold click and draw a spell on the ground; let go to cast it. Starts with a line that slashes everything along it. Magic.",
         classText = "You trust the old magic. Upgrades boost magic, not physical.",
     },
     {
@@ -931,7 +931,7 @@ local function drawPopup()
     section(c.weapon, c.weaponText)
     section("Class", c.classText)
     section("Stats", stats(c))
-    section("Active skills", skillNames(c))
+    if skillNames(c) ~= "" then section("Active skills", skillNames(c)) end
 
     button(CONFIRM, "Confirm  (Enter)")
     button(CANCEL, "Cancel  (Esc)")
