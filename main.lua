@@ -54,6 +54,17 @@ local Gold = require 'gold'
 local Loot = require 'loot'
 local Bag = require 'bag'
 sim.slimes = require 'slimes'
+sim.rpg = true                  -- no rounds: one world to roam, monsters that keep coming (see LOOT.md)
+-- The starting level: who stands where, as shares of the area's width from the way in
+sim.rpgLevel = {
+    { from = 0.12, to = 0.30, kind = "grunt", n = 1 },      -- one on its own, to meet first
+    { from = 0.30, to = 0.50, kind = "grunt", n = 2 },
+    { from = 0.50, to = 0.70, kind = "grunt", n = 2 },
+    { from = 0.50, to = 0.70, kind = "shooter", n = 1 },
+    { from = 0.70, to = 0.88, kind = "grunt", n = 2 },
+    { from = 0.70, to = 0.88, kind = "shooter", n = 1 },
+    { from = 0.88, to = 1.00, kind = "tank", n = 1 },       -- a king by the way out
+}
 sim.spellbook = require 'spellbook'
 local Shop = require 'shop'
 local Melee = require 'melee'
@@ -1852,6 +1863,10 @@ local function startRound()
         player.rootTime = 0
         player.wet, player.plunge, player.climb, player.hop, player.lastX = nil, nil, nil, nil, nil    -- a new place to stand
     end)
+    if sim.rpg then
+        -- nothing comes later: the level's monsters are put in place below
+        spawnQueue, levelQueue, waveSize = {}, {}, 0
+    end
     bossSlain = false
     toSpawn = waveSize
     BossEntrance.reset()
@@ -1877,6 +1892,9 @@ local function startRound()
     enemySpawnTimer = math.huge   -- the first enemy appears right away
     Enemies.resetCrowd()
     sim.horde.reset()
+    if sim.rpg then
+        waveSize = sim.horde.populate(sim.rpgLevel)
+    end
     Heroes.each(function()
         shootTimer = 0
         Warrior.reset()
@@ -4242,6 +4260,10 @@ function sim.stepGame(dt, frames)
         Heroes.standing(function() arrived = arrived or player.x > left + 90 end)
         if arrived then startRound() end
 
+    -- With no rounds there is nothing to clear: the level's monsters are all there from the start
+    elseif sim.rpg then
+        -- (nothing)
+
     -- Wave cleared (a player who died on this frame gets the game over screen instead)
     elseif Heroes.anyStanding() and toSpawn == 0 and #enemies == 0 and Desert.pending() == 0
         and sim.twins.pending() == 0 then
@@ -4373,7 +4395,7 @@ local function drawTutorial()
  
     y = y + 8
     heading("UPGRADES")
-    entry("Rounds", "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Potions sometimes drop and soon vanish. Each map ends in a boss: kill it to win, then choose a mastery.")
+    entry("The world", sim.rpg and "There are no rounds. The slimes are already out there; they drop materials, which you pick up by walking over them (see the Bag tab). Potions sometimes drop and soon vanish." or "Defeat every enemy to clear the round and choose 1 of 3 upgrades. Potions sometimes drop and soon vanish. Each map ends in a boss: kill it to win, then choose a mastery.")
     entry("Skills", "Choose a first skill as you start. Bosses reward a mastery or an active. Actives are cast by you; passives are always on.")
     entry("Relics", "Clearing a round sometimes offers a relic, which boosts every skill with a matching tag.")
     entry("Monster levels", "Each new map is tougher: yellow (shock), green (poison), red (burn) and ice (freeze). Vampires leech: damage heals them. Mages heal or buff; Sludges spill pools.")
@@ -4767,7 +4789,7 @@ function drawPauseMenu()
         "Crit chance: " .. pct(math.min(1, player.critChance + Golems.critBonus())),
         "Crit damage: +" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " more",
     }
-    local run = { "Kills: " .. score, "Scrap: " .. player.gold, "Round: " .. round }
+    local run = { "Kills: " .. score, "Scrap: " .. player.gold, not sim.rpg and ("Round: " .. round) or nil }
 
     local lineH = 16
     local left, right = boxX + 24, boxX + boxW - 24
@@ -5472,7 +5494,7 @@ local function drawScreen()
     local barHeight = Buffs.draw(player, 10, 10, defaultFont)
     Golems.drawHud(defaultFont, 14, 10 + barHeight + (barHeight > 0 and 2 or 4))
     love.graphics.setFont(hudFont)
-    if round > 0 then
+    if round > 0 and not sim.rpg then
         hudText("Round " .. round, 10, "right")
         hudText("Enemies left: " .. (toSpawn + #enemies + Desert.pending()), 42, "right")
     end
@@ -5507,7 +5529,7 @@ local function drawScreen()
     love.graphics.setFont(defaultFont)
  
     -- Round progress bar along the bottom of the screen (fills as the wave is defeated)
-    do
+    if not sim.rpg then
         local barX, barH = C.HEALTH_GLOBE_X + C.HEALTH_GLOBE_RADIUS + 14, 18     -- right of the health globe
         local barW = screenWidth - 10 - barX
         local barY = screenHeight - barH - 10

@@ -202,6 +202,61 @@ local function summonWave()
 end
 
 --
+-- A level made once
+--
+
+-- Monsters put where a level wants them, standing about asleep until one is seen or hurt,
+-- with nothing summoned later. `plan` is a list of { from, to, kind, n }: n monsters of a
+-- kind placed between those shares of the area's width, left to right, none near where the
+-- heroes start. Returns how many were placed.
+function Horde.populate(plan)
+    local all = places()
+    local lead = leader()
+    local chosen, placed = {}, 0
+    local function apart(p)
+        for _, q in ipairs(chosen) do
+            if (p.x - q.x) ^ 2 + (p.y - q.y) ^ 2 < 110 ^ 2 then return false end
+        end
+        return true
+    end
+    for _, group in ipairs(plan) do
+        for _ = 1, group.n do
+            local before = #enemies
+            Enemies.spawn(group.kind, 0, 0, group.level or 1)
+            if #enemies > before then
+                local e = table.remove(enemies)
+                local room = math.min(e.radius, 40)
+                local found
+                -- wider and wider looks, should the stretch be crowded
+                for _, slack in ipairs({ 0, 0.08, 0.2, 1 }) do
+                    local lo = World.left + (World.right - World.left) * (group.from - slack)
+                    local hi = World.left + (World.right - World.left) * (group.to + slack)
+                    local fit = {}
+                    for _, p in ipairs(all) do
+                        if p.x >= lo and p.x <= hi and p.far >= 260 and apart(p) and Collide.free(p.x, p.y, room) then
+                            fit[#fit + 1] = p
+                        end
+                    end
+                    if #fit > 0 then found = fit[math.random(#fit)] break end
+                end
+                if found then
+                    chosen[#chosen + 1] = found
+                    e.x, e.y = found.x, found.y
+                    e.settledX, e.settledY = e.x, e.y
+                    e.asleep, e.huntAfter = true, math.huge
+                    e.homeX, e.homeY = e.x, e.y
+                    e.rest = math.random() * 1.5
+                    Anim.update(e, 0, lead.x)
+                    table.insert(enemies, e)
+                    placed = placed + 1
+                end
+            end
+        end
+    end
+    return placed
+end
+
+--
 -- Each step of a fight
 --
 
@@ -275,6 +330,11 @@ local function cleared()
         if e.kind ~= "boss" and not e.fixed and not e.fromBoss then return false end
     end
     return Desert.burrowed() == 0
+end
+
+-- Whether nothing is still rising from the ground
+function Horde.settled()
+    return #rising == 0
 end
 
 function Horde.update(dt)
