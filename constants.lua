@@ -720,11 +720,12 @@ C.INTRO_SEEN_FILE = "intro_seen"
  
 -- The pause screens and where their tab buttons sit
 C.PAUSE_TABS = {
-    { id = "stats", name = "Stats", x = 36, w = 80 },
-    { id = "tree", name = "Skill tree", x = 122, w = 100 },
-    { id = "controls", name = "Controls", x = 228, w = 90 },
-    { id = "options", name = "Options", x = 324, w = 84 },
-    { id = "spells", name = "Spells", x = 414, w = 70 },     -- the Wizard's only
+    { id = "stats", name = "Stats", x = 36, w = 70 },
+    { id = "tree", name = "Skill tree", x = 110, w = 88 },
+    { id = "controls", name = "Controls", x = 202, w = 80 },
+    { id = "options", name = "Options", x = 286, w = 74 },
+    { id = "spells", name = "Spells", x = 364, w = 64 },     -- the Wizard's only
+    { id = "bag", name = "Bag", x = 432, w = 48 },
 }
 C.PAUSE_TAB_Y, C.PAUSE_TAB_H = 20, 24
  
