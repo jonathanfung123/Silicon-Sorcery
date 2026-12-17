@@ -77,9 +77,11 @@ def figure(im, box, backdrop=BACKDROP, tol=40, height=None):
                     blob.append(n)
         if 2 <= len(blob) <= 200:
             blobs.append((sum(x for x, _ in blob) / len(blob), sum(y for _, y in blob) / len(blob)))
+    eyes_at = None
     pairs = [(b[0] - a[0], a, b) for a in blobs for b in blobs if 6 < b[0] - a[0] < 45 and abs(a[1] - b[1]) < 5]
     if pairs:
         _, a, b = min(pairs)
+        eyes_at = (a[0] + b[0]) / 2
         for x in range(int(a[0]) - FACE_SIDE, int(b[0]) + FACE_SIDE + 1):
             for y in range(int(min(a[1], b[1])) - FACE_UP, int(max(a[1], b[1])) + FACE_DOWN + 1):
                 gone.discard((x, y))
@@ -111,6 +113,8 @@ def figure(im, box, backdrop=BACKDROP, tol=40, height=None):
                 votes.pop(None, None)
                 k = max(votes, key=votes.get)
             out.putpixel((i, j), (*rgb(PALETTE[k]), 255))
+    if eyes_at is not None:
+        out.info["anchor"] = (eyes_at - bb[0]) * scale
     return out
 
 
@@ -168,7 +172,8 @@ def stepped(art, side):
 
 def place(art, bob=0, dx=0):
     cell = Image.new("RGBA", (CELL, CELL))
-    cell.alpha_composite(art, (round(FEET[0] - centred(art)) + dx, FEET[1] - art.size[1] - bob))
+    across = art.info.get("anchor", centred(art))        # the eyes, or else the middle of the body
+    cell.alpha_composite(art, (round(FEET[0] - across) + dx, FEET[1] - art.size[1] - bob))
     return cell
 
 
@@ -187,6 +192,16 @@ def main():
     for i, cx in enumerate((135, 350, 565, 780, 995, 1200)):
         steps.append(figure(walking, (int((cx - 106) * w), int(215 * w), int((cx + 106) * w), int(535 * w)),
                             pink, 150, front.size[1] * 1.0 if i == 0 else None))
+    for art in steps:                   # the hands differ from frame to frame and flicker: sleeve ends
+        px = art.load()
+        for y in range(art.size[1]):
+            for x in range(art.size[0]):
+                if px[x, y][:3] == rgb(PALETTE["W"]):
+                    px[x, y] = (*rgb(PALETTE["D"]), 255)
+    for art in steps:                   # one anchor for every frame: the middle of the dark face
+        px = art.load()
+        dark = [x for y in range(art.size[1] // 2) for x in range(art.size[0]) if px[x, y][:3] == rgb(PALETTE["K"])]
+        art.info["anchor"] = sum(dark) / len(dark) + 0.5
     front = steps[0]
     three = [at(0, 1), at(1, 1), at(2, 1)]          # facing right, torch ahead
     behind = at(4, 1)
