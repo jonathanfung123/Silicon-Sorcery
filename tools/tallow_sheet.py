@@ -157,6 +157,29 @@ def centred(art):
     return sum(teal) / len(teal)
 
 
+def even_eyes(art):
+    """Mirror the right eye onto the left: the sheet's pixel grid can split one eye across two
+    columns of the shrunk picture and leave the other a single column."""
+    px, (w, h) = art.load(), art.size
+    spans = {}                           # the dark face in each row, where it has eyes
+    for y in range(h // 2):
+        dark = [x for x in range(w) if px[x, y][3] and is_dark(px[x, y])]
+        eyes = [x for x in range(w) if px[x, y][3] and is_glow(px[x, y]) and dark and min(dark) < x < max(dark)]
+        if len(dark) >= 4 and eyes:
+            spans[y] = (min(dark), max(dark))
+    mid = sum(lo + hi + 1 for lo, hi in spans.values()) / (2 * len(spans))
+    colour = px[next(iter(spans.values()))[0], next(iter(spans))]
+    for y, (lo, hi) in spans.items():
+        glow = [(x, px[x, y]) for x in range(lo, hi + 1) if is_glow(px[x, y])]
+        for x, _ in glow:
+            px[x, y] = colour
+        for x, c in glow:
+            if x + 0.5 > mid:
+                px[x, y] = c
+                px[round(2 * mid - 1 - x), y] = c
+    return art
+
+
 def flip(art):
     return art.transpose(Image.FLIP_LEFT_RIGHT)
 
@@ -248,6 +271,7 @@ def main():
     cx = 135                            # the first of the six front views: standing
     front = figure(walking, (int((cx - 106) * w), int(215 * w), int((cx + 106) * w), int(535 * w)),
                    pink, 150, auto=True)
+    even_eyes(front)
     px = front.load()                   # the anchor for every walking picture: the middle of the dark face
     dark = [x for y in range(front.size[1] // 2) for x in range(front.size[0]) if px[x, y][3] and is_dark(px[x, y])]
     front.info["anchor"] = sum(dark) / len(dark) + 0.5
