@@ -36,6 +36,7 @@ def snap(p):
 
 SCALE = 0.27                # the sheet's art pixels are about 3.7 wide; the game's are 1
 BACKDROP = (18, 20, 32)
+FACE_SIDE, FACE_UP, FACE_DOWN = 11, 18, 22      # how far the dark face reaches past the eyes, in sheet pixels
 
 
 def figure(im, box):
@@ -55,6 +56,29 @@ def figure(im, box):
             continue
         gone.add((x, y))
         q.extend(((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
+    # The face is as dark as the backdrop and open at the side in a three-quarter view, so the
+    # flood took it too: put back the patch around the two glowing eyes
+    glow = {(x, y) for x in range(w) for y in range(h)
+            if px[x, y][0] > 170 and px[x, y][1] > 100 and px[x, y][2] < 130 and (x, y) not in gone}
+    blobs = []
+    while glow:
+        seed = glow.pop()
+        todo, blob = [seed], [seed]
+        while todo:
+            bx, by = todo.pop()
+            for n in ((bx + 1, by), (bx - 1, by), (bx, by + 1), (bx, by - 1)):
+                if n in glow:
+                    glow.discard(n)
+                    todo.append(n)
+                    blob.append(n)
+        if 2 <= len(blob) <= 200:
+            blobs.append((sum(x for x, _ in blob) / len(blob), sum(y for _, y in blob) / len(blob)))
+    pairs = [(b[0] - a[0], a, b) for a in blobs for b in blobs if 6 < b[0] - a[0] < 45 and abs(a[1] - b[1]) < 5]
+    if pairs:
+        _, a, b = min(pairs)
+        for x in range(int(a[0]) - FACE_SIDE, int(b[0]) + FACE_SIDE + 1):
+            for y in range(int(min(a[1], b[1])) - FACE_UP, int(max(a[1], b[1])) + FACE_DOWN + 1):
+                gone.discard((x, y))
     alpha = Image.new("L", (w, h), 255)
     for x, y in gone:
         alpha.putpixel((x, y), 0)
@@ -106,6 +130,24 @@ def spark(cell):
     return cell
 
 
+def stepped(art, side):
+    """The figure with one foot lifted (side 0 the left, 1 the right): for a view with a single
+    picture. The hem and boots of that half rise two pixels."""
+    out = art.copy()
+    px, w, h = art.load(), *art.size
+    mid = round(centred(art))
+    for y in range(h - 4, h):
+        for x in range(w):
+            if (x < mid) == (side == 0) and px[x, y][3]:
+                out.putpixel((x, y), (0, 0, 0, 0))
+    for y in range(h - 4, h):
+        for x in range(w):
+            if (x < mid) == (side == 0) and px[x, y][3]:
+                if y - 2 >= 0:
+                    out.putpixel((x, y - 2), px[x, y])
+    return out
+
+
 def place(art, bob=0, dx=0):
     cell = Image.new("RGBA", (CELL, CELL))
     cell.alpha_composite(art, (round(FEET[0] - centred(art)) + dx, FEET[1] - art.size[1] - bob))
@@ -121,13 +163,14 @@ def main():
                                         int((cols[col] + 60) * s), int((tops[row] + 122) * s)))
     front = at(0, 0)
     three = [at(0, 1), at(1, 1), at(2, 1)]          # facing right, torch ahead
-    back = [at(4, 1), flip(at(4, 0)), flip(at(4, 2))]
+    behind = at(4, 1)
+    back = [behind, stepped(behind, 0), stepped(behind, 1)]
     views = {
-        "S": [(front, 0), (front, 2), (front, 2)],
+        "S": [(front, 0), (stepped(front, 0), 1), (stepped(front, 1), 1)],
         "SE": [(a, 0) for a in three],
         "E": [(a, 0) for a in three],
-        "NE": [(a, 0) for a in back],
-        "N": [(a, 0) for a in back],
+        "NE": [(back[0], 0), (back[1], 1), (back[2], 1)],
+        "N": [(back[0], 0), (back[1], 1), (back[2], 1)],
     }
     sheet = Image.new("RGBA", (CELL * len(FRAMES), CELL * len(ROWS)))
     for r, row in enumerate(ROWS):
