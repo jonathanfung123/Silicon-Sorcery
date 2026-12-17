@@ -1,0 +1,164 @@
+"""Tallow's sheets, cut straight from the generated pose sheet instead of derived from a front view.
+
+    python3 tools/tallow_sheet.py [--preview FILE]
+
+Every view is a figure from tools/reference/wizard_teal_sheet.jpeg (front, three-quarter and
+back), cut from its backdrop, shrunk to the game's pixel size and set to the 8 colors of the
+16x16 walk sheet beside it. They are set into the layout charsheet.lua reads for every sheet. The
+sheet has no cast poses: a cast is a flash on the torch. Also writes the class-tile pictures.
+"""
+import os
+import sys
+from collections import deque
+from PIL import Image
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REF = os.path.join(ROOT, "tools", "reference")
+WALK_SHEET = os.path.join(REF, "wizard_tallow_sheet.jpeg")
+POSE_SHEET = os.path.join(REF, "wizard_teal_sheet.jpeg")
+PALETTE = {"K": "12101B", "D": "25464D", "T": "3D7D85", "C": "6CE0CF",
+           "O": "FF9B1A", "Y": "FFD75E", "B": "56311D", "W": "EFE3C3"}
+CELL, FEET = 160, (80, 104)
+ROWS = ["S", "SE", "E", "NE", "N"]
+FRAMES = ["idle", "walk1", "walk2", "cast1a", "cast1c", "raise2a", "raise2b", "raise2c", "slam3a", "slam3b"]
+FRAMES += [f + "_walk1" for f in FRAMES[3:]] + [f + "_walk2" for f in FRAMES[3:10]]
+
+
+def rgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def snap(p):
+    if p[0] > 105 and p[0] - p[2] > 75 and p[1] > 55:        # glowing: never the brown
+        return "Y" if p[1] > 150 else "O"
+    return min(PALETTE, key=lambda k: sum((a - b) ** 2 for a, b in zip(rgb(PALETTE[k]), p)))
+
+
+SCALE = 0.27                # the sheet's art pixels are about 3.7 wide; the game's are 1
+BACKDROP = (18, 20, 32)
+
+
+def figure(im, box):
+    """The figure in `box` of the generated pose sheet, as an RGBA picture at the game's scale,
+    cut from its flat backdrop and set to the palette."""
+    crop = im.crop(box)
+    w, h = crop.size
+    px = crop.load()
+    gone = set()
+    q = deque((x, y) for x in range(w) for y in (0, h - 1))
+    q.extend((x, y) for y in range(h) for x in (0, w - 1))
+    while q:
+        x, y = q.popleft()
+        if (x, y) in gone or not (0 <= x < w and 0 <= y < h):
+            continue
+        if sum(abs(a - b) for a, b in zip(px[x, y], BACKDROP)) > 40:
+            continue
+        gone.add((x, y))
+        q.extend(((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
+    alpha = Image.new("L", (w, h), 255)
+    for x, y in gone:
+        alpha.putpixel((x, y), 0)
+    xs = [x for x in range(w) for y in range(h) if (x, y) not in gone]
+    ys = [y for x in range(w) for y in range(h) if (x, y) not in gone]
+    bb = (min(xs), min(ys), max(xs) + 1, max(ys) + 1)
+    size = (max(1, round((bb[2] - bb[0]) * SCALE)), max(1, round((bb[3] - bb[1]) * SCALE)))
+    color = crop.crop(bb).resize(size, Image.BOX)
+    cover = alpha.crop(bb).resize(size, Image.BOX)
+    out = Image.new("RGBA", size)
+    for y in range(size[1]):
+        for x in range(size[0]):
+            if cover.getpixel((x, y)) > 120:
+                out.putpixel((x, y), (*rgb(PALETTE[snap(color.getpixel((x, y)))]), 255))
+    return out
+
+
+def centred(art):
+    """The picture's body in the middle: the average of its teal pixels, not the staff's."""
+    px = art.load()
+    teal = [x for y in range(art.size[1]) for x in range(art.size[0]) if px[x, y][:3] in (rgb("3D7D85"), rgb("25464D"))]
+    return sum(teal) / len(teal)
+
+
+def flip(art):
+    return art.transpose(Image.FLIP_LEFT_RIGHT)
+
+
+def px_alpha(cell):
+    px = cell.load()
+    return [(x, y) for y in range(CELL) for x in range(CELL) if px[x, y][3]]
+
+
+def spark(cell):
+    """A flash on the torch, for a cast: the highest bright pixel on the right."""
+    px = cell.load()
+    lit = [(x, y) for y in range(CELL) for x in range(CELL) if px[x, y][3] and px[x, y][:3] in (rgb("FFD75E"), rgb("FF9B1A"))]
+    if not lit:
+        return cell
+    reach = max(x for x, _ in lit)                          # the torch is the farthest out
+    x, y = min(((x, y) for x, y in lit if x >= reach - 2), key=lambda p: p[1])
+    glow = rgb("FFD75E")
+    for dx, dy, a in ((0, -5, 255), (0, -7, 200), (-3, -3, 220), (3, -3, 220), (-5, 0, 150), (5, 0, 150),
+                      (0, -3, 255), (-1, -3, 255), (1, -3, 255), (0, -4, 255), (-6, -6, 130), (6, -6, 130)):
+        for ox in (0, 1):
+            for oy in (0, 1):
+                if 0 <= x + dx + ox < CELL and 0 <= y + dy + oy < CELL and not px[x + dx + ox, y + dy + oy][3]:
+                    px[x + dx + ox, y + dy + oy] = (*glow, a)
+    return cell
+
+
+def place(art, bob=0, dx=0):
+    cell = Image.new("RGBA", (CELL, CELL))
+    cell.alpha_composite(art, (round(FEET[0] - centred(art)) + dx, FEET[1] - art.size[1] - bob))
+    return cell
+
+
+def main():
+    pose = Image.open(POSE_SHEET).convert("RGB")
+    s = pose.size[0] / 1344
+    cols = (450, 598, 745, 895)             # the middle of each column of the sheet
+    tops = (22, 142, 262, 382, 500)         # and where each row starts; a figure is up to 120 tall
+    at = lambda row, col: figure(pose, (int((cols[col] - 60) * s), int(tops[row] * s),
+                                        int((cols[col] + 60) * s), int((tops[row] + 122) * s)))
+    front = at(0, 0)
+    three = [at(0, 1), at(1, 1), at(2, 1)]          # facing right, torch ahead
+    back = [at(4, 1), flip(at(4, 0)), flip(at(4, 2))]
+    views = {
+        "S": [(front, 0), (front, 2), (front, 2)],
+        "SE": [(a, 0) for a in three],
+        "E": [(a, 0) for a in three],
+        "NE": [(a, 0) for a in back],
+        "N": [(a, 0) for a in back],
+    }
+    sheet = Image.new("RGBA", (CELL * len(FRAMES), CELL * len(ROWS)))
+    for r, row in enumerate(ROWS):
+        for i, name in enumerate(FRAMES):
+            step = 1 if name.endswith("walk1") or name == "walk1" else 2 if name.endswith("walk2") or name == "walk2" else 0
+            art, bob = views[row][step]
+            cell = place(art, bob)
+            if name.startswith(("cast", "raise", "slam")):
+                cell = spark(cell)
+            sheet.alpha_composite(cell, (i * CELL, r * CELL))
+    layout = ("-- Made by tools/tallow_sheet.py; the layout of the sheet beside it, for charsheet.lua\n"
+              "return { cell = 160, origin = { 80, 90 }, body = { 64, 74 }, rows = { %s },\n"
+              "         frames = { %s },\n         eyes = {  }, hits = {  }, shows = {  }, holds = {  } }\n"
+              % (", ".join('"%s"' % r for r in ROWS), ", ".join('"%s"' % n for n in FRAMES))).replace("\\n", "\n")
+    for name in ("starter_wizard_teal", "wizard_teal"):
+        sheet.save(os.path.join(ROOT, "sprites", name + "_sheet.png"))
+        open(os.path.join(ROOT, "sprites", name + "_sheet.lua"), "w").write(layout)
+    tile = Image.new("RGBA", (64, 64))
+    tp = Image.new("RGBA", (32, 32))
+    tp.alpha_composite(front, (16 - front.size[0] // 2, 31 - front.size[1]))
+    for qx, qy in ((0, 0), (32, 0), (0, 32), (32, 32)):
+        tile.alpha_composite(tp, (qx, qy))
+    for name in ("starter_wizard_teal", "wizard_teal"):
+        tile.save(os.path.join(ROOT, "sprites", name + ".png"))
+    if "--preview" in sys.argv:
+        out = Image.new("RGBA", (5 * 80, 5 * 80), (70, 95, 70, 255))
+        for r in range(5):
+            for c, name in enumerate(("idle", "walk1", "walk2", "cast1a", "cast1a")):
+                i = FRAMES.index(name)
+                out.alpha_composite(sheet.crop((i * CELL + 40, r * CELL + 40, i * CELL + 120, r * CELL + 120)), (c * 80, r * 80))
+        out.resize((1600, 1600), Image.NEAREST).save(sys.argv[sys.argv.index("--preview") + 1])
+
+
+main()

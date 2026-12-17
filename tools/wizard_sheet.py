@@ -42,11 +42,6 @@ SKINS = {
         head=("8a8a8a", "5b5b5b", "444444"), robe=("6a60e0", "554bcb", "3d359c"),
         stick=("7b552f", "4f3419", "knob", ("a77a48", "7b552f")),
         staff=("6b571f", "473a17", "crook", ("cdebfa", "57b8e9"))),
-    "teal": dict(
-        suffix="_teal", sleeve=("3d7d85", "25464d"), hand="efe3c3",
-        head=("3d7d85", "25464d", "12101b"), robe=("3d7d85", "2f6168", "25464d"),
-        stick=("7a5230", "56311d", "knob", ("ffd75e", "ff9b1a")),
-        staff=("7a5230", "56311d", "knob", ("ffd75e", "ff9b1a"))),
     "druid": dict(
         suffix="_druid", sleeve=("4a7a30", "34561f"), hand="c8a074",
         head=("8c6540", "6b4a2c", "4a321d"), robe=("628c3c", "4a7230", "34561f"),
@@ -148,12 +143,12 @@ class Wizard(Character):
                 else:           # symmetric but for the stick: the left half and its mirror
                     if x > 14:
                         continue
-                    if p and 17 <= y <= 24 and x < 9 and skin["skin"] != "teal":
+                    if p and 17 <= y <= 24 and x < 9:
                         if skin["skin"] != "battle_mage":
                             continue        # the arm
                         if x >= 4:          # the cape shows where the arm was
                             p = opaque("a8262c")
-                    if p and 18 <= y <= 24 and x == 9 and skin["skin"] != "teal":
+                    if p and 18 <= y <= 24 and x == 9:
                         p = ink
                     grid[y][x + 1] = p
                     grid[y][30 - x] = p
