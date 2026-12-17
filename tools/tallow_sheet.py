@@ -31,10 +31,40 @@ def rgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def snap(p):
-    if p[0] > 190 and p[0] - p[2] > 110 and p[1] > 90:        # glowing: never the brown
-        return "Y" if p[1] > 150 else "O"
-    return min(PALETTE, key=lambda k: sum((a - b) ** 2 for a, b in zip(rgb(PALETTE[k]), p)))
+def is_pink(p):                  # the magenta backdrop, or edges blended with it
+    return p[0] - p[1] > 50 and p[2] - p[1] > 40
+
+
+def is_glow(p):
+    return p[0] > 200 and p[0] - p[2] > 100 and p[1] > 90
+
+
+def is_teal(p):
+    return p[2] > p[0] + 20 and p[1] > p[0] + 15
+
+
+def is_dark(p):
+    return sum(p[:3]) < 80
+
+
+def is_boot(p):
+    return p[0] > p[2] + 25 and p[0] < 170 and p[1] < 110
+
+
+def grid_scale(crop, bb):
+    """How much to shrink a figure so each of the art's own pixels becomes one: the row count
+    where the sheet's pixel edges line up best."""
+    g = crop.convert("L").load()
+    top, bottom, left, right = bb[1], bb[3], bb[0], bb[2]
+    best = (0, 0)
+    for rows in range(22, 42):
+        step = (bottom - top) / rows
+        edges = 0
+        for k in range(1, rows):
+            y = int(top + k * step)
+            edges += sum(abs(g[x, y] - g[x, y - 1]) for x in range(left, right)) / (right - left)
+        best = max(best, (edges / (rows - 1), rows))
+    return best[1] / (bottom - top)
 
 
 last_scale = None
@@ -43,10 +73,12 @@ BACKDROP = (18, 20, 32)
 FACE_SIDE, FACE_UP, FACE_DOWN = 11, 18, 22      # how far the dark face reaches past the eyes, in sheet pixels
 
 
-def figure(im, box, backdrop=BACKDROP, tol=40, height=None):
+def figure(im, box, backdrop=BACKDROP, tol=40, height=None, auto=False):
     """The figure in `box` of the generated pose sheet, as an RGBA picture at the game's scale,
-    cut from its flat backdrop and set to the palette."""
+    cut from its flat backdrop. Its colors are the sheet's own, merged to 160 shades."""
     crop = im.crop(box)
+    quantized = crop.quantize(160, method=Image.MEDIANCUT, dither=Image.NONE).convert("RGB")
+    shade = quantized.load()
     w, h = crop.size
     px = crop.load()
     gone = set()
@@ -92,7 +124,7 @@ def figure(im, box, backdrop=BACKDROP, tol=40, height=None):
     ys = [y for x in range(w) for y in range(h) if (x, y) not in gone]
     bb = (min(xs), min(ys), max(xs) + 1, max(ys) + 1)
     global last_scale
-    scale = height / (bb[3] - bb[1]) if height else last_scale if backdrop != BACKDROP and last_scale else SCALE
+    scale = grid_scale(crop, bb) if auto else height / (bb[3] - bb[1]) if height else last_scale if backdrop != BACKDROP and last_scale else SCALE
     last_scale = scale
     size = (max(1, round((bb[2] - bb[0]) * scale)), max(1, round((bb[3] - bb[1]) * scale)))
     out = Image.new("RGBA", size)
@@ -102,17 +134,17 @@ def figure(im, box, backdrop=BACKDROP, tol=40, height=None):
             for y in range(int(bb[1] + j / scale), max(int(bb[1] + j / scale) + 1, int(bb[1] + (j + 1) / scale))):
                 for x in range(int(bb[0] + i / scale), max(int(bb[0] + i / scale) + 1, int(bb[0] + (i + 1) / scale))):
                     area += 1
-                    k = None if (x, y) in gone or x >= w or y >= h else snap(crop.getpixel((x, y)))
+                    k = None if (x, y) in gone or x >= w or y >= h or is_pink(shade[x, y]) else shade[x, y]
                     votes[k] = votes.get(k, 0) + 1
             if votes.get(None, 0) * 2 > area:
                 continue
-            lit = votes.get("O", 0) + votes.get("Y", 0)
-            if lit * 4 >= area:
-                k = "Y" if votes.get("Y", 0) >= votes.get("O", 0) else "O"
+            votes.pop(None, None)
+            glow = {k: n for k, n in votes.items() if is_glow(k)}
+            if sum(glow.values()) * 4 >= area:          # a thin glowing eye beats the dark around it
+                k = max(glow, key=glow.get)
             else:
-                votes.pop(None, None)
                 k = max(votes, key=votes.get)
-            out.putpixel((i, j), (*rgb(PALETTE[k]), 255))
+            out.putpixel((i, j), (*k, 255))
     if eyes_at is not None:
         out.info["anchor"] = (eyes_at - bb[0]) * scale
     return out
@@ -121,7 +153,7 @@ def figure(im, box, backdrop=BACKDROP, tol=40, height=None):
 def centred(art):
     """The picture's body in the middle: the average of its teal pixels, not the staff's."""
     px = art.load()
-    teal = [x for y in range(art.size[1]) for x in range(art.size[0]) if px[x, y][:3] in (rgb("3D7D85"), rgb("25464D"))]
+    teal = [x for y in range(art.size[1]) for x in range(art.size[0]) if px[x, y][3] and is_teal(px[x, y])]
     return sum(teal) / len(teal)
 
 
@@ -137,7 +169,7 @@ def px_alpha(cell):
 def spark(cell):
     """A flash on the torch, for a cast: the highest bright pixel on the right."""
     px = cell.load()
-    lit = [(x, y) for y in range(CELL) for x in range(CELL) if px[x, y][3] and px[x, y][:3] in (rgb("FFD75E"), rgb("FF9B1A"))]
+    lit = [(x, y) for y in range(CELL) for x in range(CELL) if px[x, y][3] and is_glow(px[x, y])]
     if not lit:
         return cell
     reach = max(x for x, _ in lit)                          # the torch is the farthest out
@@ -177,14 +209,14 @@ def lifted(art, side, rise):
     mid = art.info["anchor"]
     out = art.copy()
     boots = [(x, y) for y in range(h - 4, h) for x in range(w)
-             if px[x, y][:3] == rgb(PALETTE["B"]) and (x + 0.5 < mid) == (side == 0)]
+             if px[x, y][3] and is_boot(px[x, y]) and abs(x + 0.5 - mid) < 9 and (x + 0.5 < mid) == (side == 0)]
     top = min(y for _, y in boots)
     for x, y in boots:
         out.putpixel((x, y), (0, 0, 0, 0))
     for x, y in boots:
         if y - rise >= 0 and (y - rise) >= top - 1:
             under = px[x, y - rise]
-            if not under[3] or under[:3] == rgb(PALETTE["B"]):
+            if not under[3] or is_boot(under):
                 out.putpixel((x, y - rise), px[x, y])
     out.info["anchor"] = mid
     return out
@@ -210,25 +242,15 @@ def main():
     tops = (22, 142, 262, 382, 500)         # and where each row starts; a figure is up to 120 tall
     at = lambda row, col: figure(pose, (int((cols[col] - 60) * s), int(tops[row] * s),
                                         int((cols[col] + 60) * s), int((tops[row] + 122) * s)))
-    front = at(0, 0)
     walking = Image.open(FRONT_WALK).convert("RGB")
     w = walking.size[0] / 1344
     pink = (255, 0, 255)
-    steps = []
-    for i, cx in enumerate((135, 350, 565, 780, 995, 1200)):
-        steps.append(figure(walking, (int((cx - 106) * w), int(215 * w), int((cx + 106) * w), int(535 * w)),
-                            pink, 150, front.size[1] * 1.0 if i == 0 else None))
-    for art in steps:                   # the hands differ from frame to frame and flicker: sleeve ends
-        px = art.load()
-        for y in range(art.size[1]):
-            for x in range(art.size[0]):
-                if px[x, y][:3] == rgb(PALETTE["W"]):
-                    px[x, y] = (*rgb(PALETTE["D"]), 255)
-    for art in steps:                   # one anchor for every frame: the middle of the dark face
-        px = art.load()
-        dark = [x for y in range(art.size[1] // 2) for x in range(art.size[0]) if px[x, y][:3] == rgb(PALETTE["K"])]
-        art.info["anchor"] = sum(dark) / len(dark) + 0.5
-    front = steps[0]
+    cx = 135                            # the first of the six front views: standing
+    front = figure(walking, (int((cx - 106) * w), int(215 * w), int((cx + 106) * w), int(535 * w)),
+                   pink, 150, auto=True)
+    px = front.load()                   # the anchor for every walking picture: the middle of the dark face
+    dark = [x for y in range(front.size[1] // 2) for x in range(front.size[0]) if px[x, y][3] and is_dark(px[x, y])]
+    front.info["anchor"] = sum(dark) / len(dark) + 0.5
     stride = walk(front)
     three = [at(0, 1), at(1, 1), at(2, 1)]          # facing right, torch ahead
     behind = at(4, 1)
