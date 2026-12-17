@@ -16,12 +16,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REF = os.path.join(ROOT, "tools", "reference")
 WALK_SHEET = os.path.join(REF, "wizard_tallow_sheet.jpeg")
 POSE_SHEET = os.path.join(REF, "wizard_teal_sheet.jpeg")
+FRONT_WALK = os.path.join(REF, "wizard_front_walk.jpeg")       # six front views on magenta
 PALETTE = {"K": "12101B", "D": "25464D", "T": "3D7D85", "C": "6CE0CF",
            "O": "FF9B1A", "Y": "FFD75E", "B": "56311D", "W": "EFE3C3"}
 CELL, FEET = 160, (80, 104)
 ROWS = ["S", "SE", "E", "NE", "N"]
 FRAMES = ["idle", "walk1", "walk2", "cast1a", "cast1c", "raise2a", "raise2b", "raise2c", "slam3a", "slam3b"]
 FRAMES += [f + "_walk1" for f in FRAMES[3:]] + [f + "_walk2" for f in FRAMES[3:10]]
+STEPS = ["step%d" % i for i in range(1, 7)]       # facing down walks through six pictures
+FRAMES += STEPS
 
 
 def rgb(h):
@@ -29,17 +32,18 @@ def rgb(h):
 
 
 def snap(p):
-    if p[0] > 105 and p[0] - p[2] > 75 and p[1] > 55:        # glowing: never the brown
+    if p[0] > 190 and p[0] - p[2] > 110 and p[1] > 90:        # glowing: never the brown
         return "Y" if p[1] > 150 else "O"
     return min(PALETTE, key=lambda k: sum((a - b) ** 2 for a, b in zip(rgb(PALETTE[k]), p)))
 
 
+last_scale = None
 SCALE = 0.27                # the sheet's art pixels are about 3.7 wide; the game's are 1
 BACKDROP = (18, 20, 32)
 FACE_SIDE, FACE_UP, FACE_DOWN = 11, 18, 22      # how far the dark face reaches past the eyes, in sheet pixels
 
 
-def figure(im, box):
+def figure(im, box, backdrop=BACKDROP, tol=40, height=None):
     """The figure in `box` of the generated pose sheet, as an RGBA picture at the game's scale,
     cut from its flat backdrop and set to the palette."""
     crop = im.crop(box)
@@ -52,7 +56,7 @@ def figure(im, box):
         x, y = q.popleft()
         if (x, y) in gone or not (0 <= x < w and 0 <= y < h):
             continue
-        if sum(abs(a - b) for a, b in zip(px[x, y], BACKDROP)) > 40:
+        if sum(abs(a - b) for a, b in zip(px[x, y], backdrop)) > tol:
             continue
         gone.add((x, y))
         q.extend(((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
@@ -85,14 +89,28 @@ def figure(im, box):
     xs = [x for x in range(w) for y in range(h) if (x, y) not in gone]
     ys = [y for x in range(w) for y in range(h) if (x, y) not in gone]
     bb = (min(xs), min(ys), max(xs) + 1, max(ys) + 1)
-    size = (max(1, round((bb[2] - bb[0]) * SCALE)), max(1, round((bb[3] - bb[1]) * SCALE)))
-    color = crop.crop(bb).resize(size, Image.BOX)
-    cover = alpha.crop(bb).resize(size, Image.BOX)
+    global last_scale
+    scale = height / (bb[3] - bb[1]) if height else last_scale if backdrop != BACKDROP and last_scale else SCALE
+    last_scale = scale
+    size = (max(1, round((bb[2] - bb[0]) * scale)), max(1, round((bb[3] - bb[1]) * scale)))
     out = Image.new("RGBA", size)
-    for y in range(size[1]):
-        for x in range(size[0]):
-            if cover.getpixel((x, y)) > 120:
-                out.putpixel((x, y), (*rgb(PALETTE[snap(color.getpixel((x, y)))]), 255))
+    for j in range(size[1]):
+        for i in range(size[0]):
+            votes, area = {}, 0
+            for y in range(int(bb[1] + j / scale), max(int(bb[1] + j / scale) + 1, int(bb[1] + (j + 1) / scale))):
+                for x in range(int(bb[0] + i / scale), max(int(bb[0] + i / scale) + 1, int(bb[0] + (i + 1) / scale))):
+                    area += 1
+                    k = None if (x, y) in gone or x >= w or y >= h else snap(crop.getpixel((x, y)))
+                    votes[k] = votes.get(k, 0) + 1
+            if votes.get(None, 0) * 2 > area:
+                continue
+            lit = votes.get("O", 0) + votes.get("Y", 0)
+            if lit * 4 >= area:
+                k = "Y" if votes.get("Y", 0) >= votes.get("O", 0) else "O"
+            else:
+                votes.pop(None, None)
+                k = max(votes, key=votes.get)
+            out.putpixel((i, j), (*rgb(PALETTE[k]), 255))
     return out
 
 
@@ -162,11 +180,19 @@ def main():
     at = lambda row, col: figure(pose, (int((cols[col] - 60) * s), int(tops[row] * s),
                                         int((cols[col] + 60) * s), int((tops[row] + 122) * s)))
     front = at(0, 0)
+    walking = Image.open(FRONT_WALK).convert("RGB")
+    w = walking.size[0] / 1344
+    pink = (255, 0, 255)
+    steps = []
+    for i, cx in enumerate((135, 350, 565, 780, 995, 1200)):
+        steps.append(figure(walking, (int((cx - 106) * w), int(215 * w), int((cx + 106) * w), int(535 * w)),
+                            pink, 150, front.size[1] * 1.0 if i == 0 else None))
+    front = steps[0]
     three = [at(0, 1), at(1, 1), at(2, 1)]          # facing right, torch ahead
     behind = at(4, 1)
     back = [behind, stepped(behind, 0), stepped(behind, 1)]
     views = {
-        "S": [(front, 0), (stepped(front, 0), 1), (stepped(front, 1), 1)],
+        "S": [(steps[0], 0), (steps[2], 0), (steps[4], 0)],     # (the game walks through all six)
         "SE": [(a, 0) for a in three],
         "E": [(a, 0) for a in three],
         "NE": [(back[0], 0), (back[1], 1), (back[2], 1)],
@@ -176,15 +202,19 @@ def main():
     for r, row in enumerate(ROWS):
         for i, name in enumerate(FRAMES):
             step = 1 if name.endswith("walk1") or name == "walk1" else 2 if name.endswith("walk2") or name == "walk2" else 0
-            art, bob = views[row][step]
+            if name in STEPS:
+                art, bob = (steps[STEPS.index(name)], 0) if row == "S" else views[row][0]
+            else:
+                art, bob = views[row][step]
             cell = place(art, bob)
             if name.startswith(("cast", "raise", "slam")):
                 cell = spark(cell)
             sheet.alpha_composite(cell, (i * CELL, r * CELL))
     layout = ("-- Made by tools/tallow_sheet.py; the layout of the sheet beside it, for charsheet.lua\n"
               "return { cell = 160, origin = { 80, 90 }, body = { 64, 74 }, rows = { %s },\n"
-              "         frames = { %s },\n         eyes = {  }, hits = {  }, shows = {  }, holds = {  } }\n"
-              % (", ".join('"%s"' % r for r in ROWS), ", ".join('"%s"' % n for n in FRAMES))).replace("\\n", "\n")
+              "         frames = { %s },\n         cycle = { S = { %s } },\n         eyes = {  }, hits = {  }, shows = {  }, holds = {  } }\n"
+              % (", ".join('"%s"' % r for r in ROWS), ", ".join('"%s"' % n for n in FRAMES),
+                 ", ".join('"%s"' % n for n in STEPS))).replace("\\n", "\n")
     for name in ("starter_wizard_teal", "wizard_teal"):
         sheet.save(os.path.join(ROOT, "sprites", name + "_sheet.png"))
         open(os.path.join(ROOT, "sprites", name + "_sheet.lua"), "w").write(layout)

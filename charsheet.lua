@@ -47,6 +47,7 @@ local function load(path)
     end
     return { image = image, quads = quads, originX = layout.origin[1], originY = layout.origin[2],
              bodyX = layout.body[1], bodyY = layout.body[2], eyes = layout.eyes or {},
+             cycle = layout.cycle or {},
              ways = #layout.rows > 5 and 16 or 8 }
 end
 
@@ -112,6 +113,11 @@ function CharSheet.drawHero(sprite)
     angle = angle or player.rotation or 0
     if sheet.ways > 8 then angle = steady(angle, sheet.ways) end
     local row, mirror, faced = CharSheet.facing(angle, sheet.ways)
+    local cycle = sheet.cycle[row]          -- a row may walk through a longer cycle than two steps
+    if cycle and not frame then
+        local through, amount = Anim.walkPhase(player)
+        if amount > 0.25 then frame = cycle[math.floor(through * #cycle) % #cycle + 1] end
+    end
     if not frame then
         frame = move
     elseif not planted and move ~= "idle" and sheet.quads[row][frame .. "_" .. move] then

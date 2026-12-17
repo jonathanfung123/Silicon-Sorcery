@@ -197,6 +197,12 @@ function Anim.pose(actor)
     return math.sin(a.phase) * a.walk, a.face
 end
 
+-- How far through its walk cycle the actor is (0 to 1, two steps) and how much it is walking (0 to 1)
+function Anim.walkPhase(actor)
+    local a = state(actor)
+    return a.phase / (2 * math.pi), a.walk
+end
+
 -- Runs `draw` in the pixel coordinates of the actor's sprite, following its movement
 function Anim.inSpriteSpace(actor, scale, draw)
     local _, face = Anim.pose(actor)
