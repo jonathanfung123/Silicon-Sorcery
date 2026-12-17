@@ -23,7 +23,7 @@ CELL, FEET = 160, (80, 104)
 ROWS = ["S", "SE", "E", "NE", "N"]
 FRAMES = ["idle", "walk1", "walk2", "cast1a", "cast1c", "raise2a", "raise2b", "raise2c", "slam3a", "slam3b"]
 FRAMES += [f + "_walk1" for f in FRAMES[3:]] + [f + "_walk2" for f in FRAMES[3:10]]
-STEPS = ["step%d" % i for i in range(1, 7)]       # facing down walks through six pictures
+STEPS = ["step%d" % i for i in range(1, 5)]       # facing down walks through four pictures
 FRAMES += STEPS
 
 
@@ -170,6 +170,32 @@ def stepped(art, side):
     return out
 
 
+def lifted(art, side, rise):
+    """The figure with one boot raised `rise` pixels, tucked behind the hem (side 0: the left).
+    Only the boot moves; the robe stays, so the foot reads as stepping."""
+    px, (w, h) = art.load(), art.size
+    mid = art.info["anchor"]
+    out = art.copy()
+    boots = [(x, y) for y in range(h - 4, h) for x in range(w)
+             if px[x, y][:3] == rgb(PALETTE["B"]) and (x + 0.5 < mid) == (side == 0)]
+    top = min(y for _, y in boots)
+    for x, y in boots:
+        out.putpixel((x, y), (0, 0, 0, 0))
+    for x, y in boots:
+        if y - rise >= 0 and (y - rise) >= top - 1:
+            under = px[x, y - rise]
+            if not under[3] or under[:3] == rgb(PALETTE["B"]):
+                out.putpixel((x, y - rise), px[x, y])
+    out.info["anchor"] = mid
+    return out
+
+
+def walk(stand):
+    """A four picture walk made from one standing figure: contact (one foot forward, the
+    other lifted behind), passing (body up a pixel as the legs cross), the other contact, passing."""
+    return [(lifted(stand, 1, 2), 0), (lifted(stand, 1, 1), 1), (lifted(stand, 0, 2), 0), (lifted(stand, 0, 1), 1)]
+
+
 def place(art, bob=0, dx=0):
     cell = Image.new("RGBA", (CELL, CELL))
     across = art.info.get("anchor", centred(art))        # the eyes, or else the middle of the body
@@ -203,11 +229,12 @@ def main():
         dark = [x for y in range(art.size[1] // 2) for x in range(art.size[0]) if px[x, y][:3] == rgb(PALETTE["K"])]
         art.info["anchor"] = sum(dark) / len(dark) + 0.5
     front = steps[0]
+    stride = walk(front)
     three = [at(0, 1), at(1, 1), at(2, 1)]          # facing right, torch ahead
     behind = at(4, 1)
     back = [behind, stepped(behind, 0), stepped(behind, 1)]
     views = {
-        "S": [(steps[0], 0), (steps[2], 0), (steps[4], 0)],     # (the game walks through all six)
+        "S": [(front, 0), stride[0], stride[2]],          # (the game walks through all four)
         "SE": [(a, 0) for a in three],
         "E": [(a, 0) for a in three],
         "NE": [(back[0], 0), (back[1], 1), (back[2], 1)],
@@ -218,7 +245,7 @@ def main():
         for i, name in enumerate(FRAMES):
             step = 1 if name.endswith("walk1") or name == "walk1" else 2 if name.endswith("walk2") or name == "walk2" else 0
             if name in STEPS:
-                art, bob = (steps[STEPS.index(name)], 0) if row == "S" else views[row][0]
+                art, bob = stride[STEPS.index(name)] if row == "S" else views[row][0]
             else:
                 art, bob = views[row][step]
             cell = place(art, bob)

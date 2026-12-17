@@ -27,7 +27,7 @@ local sheets = {}               -- a skin's picture path -> its sheet, or false 
 local effects = {}              -- "<picture path>:<effect>" -> its effect sheet, or false
 local poses = {}                -- weapon -> the class's pose function (see CharSheet.pose)
 local cycleAt = setmetatable({}, { __mode = "k" })     -- hero -> how far through a long walk cycle
-local CYCLE_SPEED = 0.4         -- a long cycle runs at this share of the stride's pace
+local CYCLE_SPEED = 0.5         -- a long cycle runs at this share of the stride's pace
 local drawn = nil               -- how the hero being drawn was drawn: { sheet, row, mirror }
 
 local function load(path)
