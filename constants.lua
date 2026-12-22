@@ -719,14 +719,18 @@ C.BIG_HEART_HP = 50
 C.INTRO_SEEN_FILE = "intro_seen"
  
 -- The pause screens and where their tab buttons sit
+-- Laid out left to right from x = 36, 4 apart, skipping those a hero doesn't have
+-- (see sim.pauseTabs in main.lua); they must end before the buttons at 492
 C.PAUSE_TABS = {
-    { id = "stats", name = "Stats", x = 36, w = 70 },
-    { id = "tree", name = "Skill tree", x = 110, w = 88 },
-    { id = "controls", name = "Controls", x = 202, w = 80 },
-    { id = "options", name = "Options", x = 286, w = 74 },
-    { id = "spells", name = "Spells", x = 364, w = 64 },     -- the Wizard's only
-    { id = "bag", name = "Bag", x = 432, w = 48 },
+    { id = "stats", name = "Stats", w = 54 },
+    { id = "tree", name = "Skill tree", w = 72 },
+    { id = "controls", name = "Controls", w = 70 },
+    { id = "options", name = "Options", w = 64 },
+    { id = "spells", name = "Spells", w = 56 },     -- the Wizard's only
+    { id = "inventory", name = "Inventory", w = 68 },
+    { id = "bag", name = "Bag", w = 42 },
 }
+C.PAUSE_TAB_X, C.PAUSE_TAB_GAP = 36, 4
 C.PAUSE_TAB_Y, C.PAUSE_TAB_H = 20, 24
  
 -- The buttons at the top right of every pause screen

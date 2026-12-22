@@ -27,3 +27,44 @@ Monsters a tank calls up drop nothing. The chances are in `loot.lua`, which hold
 system; `bag.lua` draws the tab. Drops are rolled in the kill with `math.random`, and ground
 items move and are taken by where the heroes stand, so replays and online play agree. The
 counts are part of the state check partners compare.
+
+## Gear
+
+Each hero has four gear slots: a weapon, a helmet, a chest piece and leggings, and a pack of
+16 for what they carry. Both are on the pause screen's **Inventory** tab: click a packed item to
+equip it (what was in its slot goes into the pack), or a worn one to take it off. Hover an item
+for its affixes. A hero starts with their class's basic weapon (the Wizard's Apprentice's Wand,
+the Warrior's Iron Sword, and so on), which has no affixes, and nothing else. A weapon can only
+be wielded by its class. `gear.lua` holds the system; `inventory.lua` draws the tab.
+
+**Tiers** set an item's frame color and how many affixes it rolls:
+
+| Tier | Frame | Affixes |
+| --- | --- | --- |
+| Normal | grey | 1 |
+| Uncommon | green | 2 |
+| Rare | blue | 3 |
+| Epic | purple | 4 |
+| Legendary | orange | its own powers (none drop yet) |
+
+An item never rolls the same affix twice, so one whose kind has fewer affixes than its tier
+gets them all (an epic helmet has 2 for now).
+
+**Affixes** each kind can roll (`Gear.BASES`, `Gear.AFFIXES`):
+
+| Kind | Affixes |
+| --- | --- |
+| Wand (the only weapon that drops) | +3-5 Magic Power, +5-10% Attack Speed |
+| Helmet, chest | +10-15 Maximum Life, +10-15 Defense |
+| Leggings | +10-15 Maximum Life, +10-15 Defense, +5-10% Movement Speed |
+
+Equipped affixes are added to the hero's stats (`Gear.refresh`); more max life raises the cap
+without healing.
+
+**Drops** (`Gear.dropsFor`, `Gear.chestDrops`), only in the forest (act 1) so far: each monster
+has an 8% chance of a normal item and 1.5% of an uncommon one. The king slime always leaves a
+normal item, and every chest holds one; each also has a 12% chance of an uncommon item besides.
+Gear lies on the ground in a square framed in its tier's color. Walking over it puts a copy in
+every hero's pack; a hero whose pack is full goes without, and if every pack is full it stays
+on the ground. Equipping and taking off are noted with the controls (as `gear` events), so
+replays and online play see them.

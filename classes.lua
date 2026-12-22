@@ -9,6 +9,8 @@
 --            one branch straight from the tree's start node.
 -- fixedAttackSpeed: attack speed upgrades and relics are never offered
  
+local Gear = require 'gear'
+
 local Classes = {}
  
 -- What each weapon fires and which damage type it counts as.
@@ -198,6 +200,7 @@ function Classes.apply(player, id)
     player.class = class
     player.weapon = class.weapon
     player.startWeapon = class.weapon
+    Gear.start(player, class.weapon)      -- the basic weapon, and no armor
     player.spriteKey = class.sprite
     for stat, value in pairs(class.stats or {}) do player[stat] = value end
     player.hp = player.maxHp

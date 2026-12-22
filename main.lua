@@ -2632,6 +2632,12 @@ function love.mousepressed(x, y, button)
                 local code = sim.spellbook.click(player, x, y)
                 if code then Controls.press("spellbook", code) end
             end
+            if pauseTab == "inventory" then
+                -- equipped now, and noted with the controls so a replay does it too
+                local boxX, boxY = (screenWidth - 760) / 2, (screenHeight - 580) / 2
+                local code = require('inventory').click(player, boxX, boxY + 62, x, y)
+                if code then Controls.press("gear", code) end
+            end
             if wasOptions and pauseTab == "options" then Menu.options.mousepressed(x, y) end
             runPauseAction(pauseButtonAt(x, y))
         end
@@ -3008,6 +3014,11 @@ function sim.coopClick(x, y, button)
             local wasOptions = pauseTab == "options"
             clickPauseTab(x, y)
             if pauseTab == "controls" then coopSlots(function() Loadout.click(activeSkills(), x, y) end) end
+            if pauseTab == "inventory" then     -- done in the next step, on both computers
+                local boxX, boxY = (screenWidth - 760) / 2, (screenHeight - 580) / 2
+                local code = require('inventory').click(player, boxX, boxY + 62, x, y, true)
+                if code then Controls.press("gear", code) end
+            end
             if wasOptions and pauseTab == "options" then Menu.options.mousepressed(x, y) end
             runPauseAction(pauseButtonAt(x, y))
         end
@@ -3581,6 +3592,10 @@ function sim.applyEvent(name, number)
         sim.setSlots(number)
     elseif name == "spellbook" then         -- crafting or levelling a spell (a repeat costs nothing)
         Spells.applyCode(number)
+    elseif name == "gear" then              -- equipping or taking off
+        -- played alone it was done at the click, while paused; a replay and a game
+        -- online do it here
+        if sim.coop or Replay.playing then require('gear').applyCode(player, number) end
     elseif name == "cancel" then            -- pausing lets go of a drawn string or held trigger
         Bow.cancel()
         Spells.cancel()
@@ -4457,9 +4472,12 @@ end
  
 -- The pause screens this hero has: the Spells tab is the Wizard's, and not online yet
 function sim.pauseTabs()
-    local tabs = {}
+    local tabs, x = {}, C.PAUSE_TAB_X
     for _, tab in ipairs(C.PAUSE_TABS) do
-        if tab.id ~= "spells" or (Spells.equipped() and not sim.coop) then table.insert(tabs, tab) end
+        if tab.id ~= "spells" or (Spells.equipped() and not sim.coop) then
+            table.insert(tabs, { id = tab.id, name = tab.name, x = x, w = tab.w })
+            x = x + tab.w + C.PAUSE_TAB_GAP
+        end
     end
     return tabs
 end
@@ -4770,6 +4788,13 @@ function drawPauseMenu()
         return
     end
  
+    if pauseTab == "inventory" then
+        -- required here: main.lua's chunk is already at Lua's limit of 200 locals
+        require('inventory').draw(player, boxX, boxY + 62, boxW, boxH - 62 - 30, defaultFont)
+        love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
+        return
+    end
+
     if pauseTab == "bag" then
         Bag.draw(player, boxX, boxY + 62, boxW, boxH - 62 - 30, defaultFont)
         love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")

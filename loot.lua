@@ -6,6 +6,7 @@
 -- Only the bobbing and the toasts are looks.
 -- Uses the global `round` from main.lua.
 
+local Gear = require 'gear'
 local Heroes = require 'heroes'
 local Levels = require 'levels'
 local Slimes = require 'slimes'
@@ -102,8 +103,8 @@ local function table_for(e)
     return OTHERS[e.kind] or MACHINES[e.kind]
 end
 
--- What a slain monster leaves, as { { id, n }, ... }. The extras a tank calls up and the
--- like leave nothing.
+-- What a slain monster leaves, as { { id, n }, ... }, with any gear as { gear = item }.
+-- The extras a tank calls up and the like leave nothing.
 function Loot.roll(e)
     if e.summoned then return {} end
     local drops = {}
@@ -112,6 +113,9 @@ function Loot.roll(e)
             local n = row[3] == row[4] and row[3] or math.random(row[3], row[4])
             table.insert(drops, { row[1], n })
         end
+    end
+    for _, item in ipairs(Gear.dropsFor(e, Levels.act(round))) do
+        table.insert(drops, { gear = item })
     end
     return drops
 end
@@ -142,14 +146,6 @@ function Loot.take(hero, id, n)
     return true
 end
 
--- Every count in order, for the state check partners compare
-function Loot.signature(hero)
-    local parts = {}
-    for _, id in ipairs(Loot.order) do parts[#parts + 1] = Loot.count(hero, id) end
-    parts[#parts + 1] = opened
-    return table.concat(parts, ",")
-end
-
 --
 -- On the ground
 --
@@ -157,15 +153,25 @@ end
 local PICK_UP = 26          -- how close, in pixels, a hero takes one
 local MAGNET = 80           -- how close before it is drawn in
 local LIFETIME = 120        -- seconds before it is gone
-local items = {}            -- { x, y, vx, vy, id, n, age }
-local toasts = {}           -- the newest first: { id, n, age }; only looks
+local items = {}            -- { x, y, vx, vy, id, n, age }, or for gear { ..., gear = item }
+local toasts = {}           -- the newest first: { id, n, age } or { gear = item, age }; only looks
 
 local opened = 0          -- chests opened this run
+
+-- Every count in order, and the hero's gear, for the state check partners compare
+function Loot.signature(hero)
+    local parts = {}
+    for _, id in ipairs(Loot.order) do parts[#parts + 1] = Loot.count(hero, id) end
+    parts[#parts + 1] = opened
+    parts[#parts + 1] = Gear.signature(hero)
+    return table.concat(parts, ",")
+end
 
 function Loot.reset()
     items = {}
     toasts = {}
     opened = 0
+    Gear.reset()
 end
 
 -- Leaves drops where a monster fell, scattered a little
@@ -174,7 +180,7 @@ function Loot.drop(x, y, drops)
         local a = math.random() * 2 * math.pi
         local speed = 60 + math.random() * 50
         table.insert(items, { x = x, y = y, vx = math.cos(a) * speed, vy = math.sin(a) * speed,
-                              id = drop[1], n = drop[2], age = 0, bob = math.random() * 6.3 })
+                              id = drop[1], n = drop[2], gear = drop.gear, age = 0, bob = math.random() * 6.3 })
     end
 end
 
@@ -197,6 +203,7 @@ function Loot.openChests(chests)
                             table.insert(drops, { row[1], math.random(row[2], row[3]) })
                         end
                     end
+                    for _, item in ipairs(Gear.chestDrops()) do table.insert(drops, { gear = item }) end
                     Loot.drop(chest.x, chest.y + 12, drops)
                     break
                 end
@@ -205,15 +212,27 @@ function Loot.openChests(chests)
     end
 end
 
+-- Takes what lies there, for every hero. Gear goes into each hero's pack (a copy each);
+-- a hero whose pack is full goes without. False if nobody could take it.
 local function take(item)
-    for n = 1, Heroes.count() do Loot.give(Heroes.get(n), item.id, item.n) end
-    table.insert(toasts, 1, { id = item.id, n = item.n, age = 0 })
+    if item.gear then
+        local any = false
+        for n = 1, Heroes.count() do
+            if Gear.give(Heroes.get(n), n == 1 and item.gear or Gear.copy(item.gear)) then any = true end
+        end
+        if not any then return false end
+        table.insert(toasts, 1, { gear = item.gear, age = 0 })
+    else
+        for n = 1, Heroes.count() do Loot.give(Heroes.get(n), item.id, item.n) end
+        table.insert(toasts, 1, { id = item.id, n = item.n, age = 0 })
+    end
     if #toasts > 6 then table.remove(toasts) end
+    return true
 end
 
 -- At the start of a round what is still lying about is taken, as the map changes under it
 function Loot.sweep()
-    for _, item in ipairs(items) do take(item) end
+    for _, item in ipairs(items) do take(item) end      -- gear that doesn't fit is lost
     items = {}
 end
 
@@ -239,8 +258,7 @@ function Loot.update(dt)
             it.vy = it.vy + (best.y - it.y) / math.max(1, bestD) * pull * dt * 6
         end
         it.x, it.y = it.x + it.vx * dt, it.y + it.vy * dt
-        if (best and bestD < PICK_UP and it.age > 0.25) then
-            take(it)
+        if best and bestD < PICK_UP and it.age > 0.25 and take(it) then
             table.remove(items, i)
         elseif it.age > LIFETIME then
             table.remove(items, i)
@@ -268,11 +286,12 @@ local SHAPES = {
 }
 local pictures
 
-local function paint(shape, color)
-    local data = love.image.newImageData(8, 8)
-    for y = 1, 8 do
-        for x = 1, 8 do
-            local ch = SHAPES[shape][y]:sub(x, x)
+-- Paints a picture from rows of letters (see above) in `color`. Gear uses it too.
+local function paint(rows, color)
+    local data = love.image.newImageData(#rows[1], #rows)
+    for y = 1, #rows do
+        for x = 1, #rows[1] do
+            local ch = rows[y]:sub(x, x)
             if ch == "#" then data:setPixel(x - 1, y - 1, color[1], color[2], color[3], 1)
             elseif ch == "+" then data:setPixel(x - 1, y - 1, math.min(1, color[1] * 1.3 + 0.15), math.min(1, color[2] * 1.3 + 0.15), math.min(1, color[3] * 1.3 + 0.15), 1)
             elseif ch == "o" then data:setPixel(x - 1, y - 1, color[1] * 0.3, color[2] * 0.3, color[3] * 0.3, 1) end
@@ -283,11 +302,13 @@ local function paint(shape, color)
     return image
 end
 
+Loot.paint = paint
+
 function Loot.picture(id)
     if not pictures then pictures = {} end
     if not pictures[id] then
         local def = Loot.defs[id]
-        pictures[id] = paint(def.shape, def.color)
+        pictures[id] = paint(SHAPES[def.shape], def.color)
     end
     return pictures[id]
 end
@@ -299,25 +320,52 @@ function Loot.drawIcon(id, x, y, size)
     love.graphics.draw(Loot.picture(id), x, y, 0, s, s, 4, 4)
 end
 
+-- An item of gear lying on the ground: its picture in a small square framed in its
+-- tier's color, with a glow of the same color beneath it
+local function drawGearItem(it, lift, fade, time)
+    local c = Gear.color(it.gear)
+    local size = 22
+    love.graphics.setColor(c[1], c[2], c[3], (0.22 + 0.1 * math.sin(time * 4 + it.bob)) * fade)
+    love.graphics.circle("fill", it.x, it.y + lift, 19)
+    love.graphics.setColor(0.12, 0.13, 0.2, 0.85 * fade)
+    love.graphics.rectangle("fill", it.x - size / 2, it.y + lift - size / 2, size, size, 3, 3)
+    love.graphics.setLineWidth(2)
+    love.graphics.setColor(c[1], c[2], c[3], fade)
+    love.graphics.rectangle("line", it.x - size / 2, it.y + lift - size / 2, size, size, 3, 3)
+    love.graphics.setLineWidth(1)
+    Gear.drawIcon(it.gear, it.x, it.y + lift, 16, fade)
+end
+
+-- What lies there's name and color, for the label over it
+local function label(it)
+    if it.gear then return Gear.name(it.gear), Gear.color(it.gear) end
+    local def = Loot.defs[it.id]
+    return def.name, RARITY[def.rarity].color
+end
+
 function Loot.draw(font)
     local time = love.timer.getTime()
     for _, it in ipairs(items) do
-        local def = Loot.defs[it.id]
-        local rarity = RARITY[def.rarity]
         local fade = it.age > LIFETIME - 10 and (math.floor(time * 6) % 2 == 0 and 0.35 or 1) or 1
         local lift = math.sin(time * 3 + it.bob) * 2
         love.graphics.setColor(0, 0, 0, 0.3 * fade)
-        love.graphics.ellipse("fill", it.x, it.y + 9, 8, 3)
-        if def.rarity ~= "common" then       -- a glow in its rarity's color
-            love.graphics.setColor(rarity.color[1], rarity.color[2], rarity.color[3], (0.18 + 0.08 * math.sin(time * 4 + it.bob)) * fade)
-            love.graphics.circle("fill", it.x, it.y + lift, 15)
-        end
-        love.graphics.setColor(1, 1, 1, fade)
-        local s = 2.5
-        love.graphics.draw(Loot.picture(it.id), it.x, it.y + lift, 0, s, s, 4, 4)
-        if it.n > 1 then
+        love.graphics.ellipse("fill", it.x, it.y + (it.gear and 14 or 9), it.gear and 11 or 8, 3)
+        if it.gear then
+            drawGearItem(it, lift, fade, time)
+        else
+            local def = Loot.defs[it.id]
+            local rarity = RARITY[def.rarity]
+            if def.rarity ~= "common" then       -- a glow in its rarity's color
+                love.graphics.setColor(rarity.color[1], rarity.color[2], rarity.color[3], (0.18 + 0.08 * math.sin(time * 4 + it.bob)) * fade)
+                love.graphics.circle("fill", it.x, it.y + lift, 15)
+            end
             love.graphics.setColor(1, 1, 1, fade)
-            love.graphics.print("x" .. it.n, it.x + 9, it.y + lift + 2)
+            local s = 2.5
+            love.graphics.draw(Loot.picture(it.id), it.x, it.y + lift, 0, s, s, 4, 4)
+            if it.n > 1 then
+                love.graphics.setColor(1, 1, 1, fade)
+                love.graphics.print("x" .. it.n, it.x + 9, it.y + lift + 2)
+            end
         end
     end
     -- the names of those near a hero
@@ -327,14 +375,13 @@ function Loot.draw(font)
             for n = 1, Heroes.count() do
                 local hero = Heroes.get(n)
                 if math.abs(hero.x - it.x) < 110 and math.abs(hero.y - it.y) < 110 then
-                    local def = Loot.defs[it.id]
-                    local c = RARITY[def.rarity].color
-                    local text = def.name
+                    local text, c = label(it)
                     local w = font:getWidth(text)
+                    local ty = it.y - (it.gear and 34 or 29)
                     love.graphics.setColor(0, 0, 0, 0.7)
-                    love.graphics.print(text, it.x - w / 2 + 1, it.y - 28)
+                    love.graphics.print(text, it.x - w / 2 + 1, ty + 1)
                     love.graphics.setColor(c[1], c[2], c[3], 1)
-                    love.graphics.print(text, it.x - w / 2, it.y - 29)
+                    love.graphics.print(text, it.x - w / 2, ty)
                     break
                 end
             end
@@ -347,13 +394,21 @@ end
 function Loot.drawToasts(font, right, top)
     love.graphics.setFont(font)
     for i, t in ipairs(toasts) do
-        local def = Loot.defs[t.id]
-        local c = RARITY[def.rarity].color
         local alpha = math.min(1, (3 - t.age) * 2) * math.min(1, t.age * 8)
-        local text = "+" .. t.n .. " " .. def.name
+        local text, c
+        if t.gear then
+            text, c = Gear.name(t.gear), Gear.color(t.gear)
+        else
+            local def = Loot.defs[t.id]
+            text, c = "+" .. t.n .. " " .. def.name, RARITY[def.rarity].color
+        end
         local w = font:getWidth(text)
         local y = top + (i - 1) * 24
-        Loot.drawIcon(t.id, right - w - 22, y + font:getHeight() / 2, 16)
+        if t.gear then
+            Gear.drawIcon(t.gear, right - w - 22, y + font:getHeight() / 2, 16, alpha)
+        else
+            Loot.drawIcon(t.id, right - w - 22, y + font:getHeight() / 2, 16)
+        end
         love.graphics.setColor(0, 0, 0, alpha)
         love.graphics.print(text, right - w + 1, y + 1)
         love.graphics.setColor(c[1], c[2], c[3], alpha)
