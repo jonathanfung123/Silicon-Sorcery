@@ -1,0 +1,2 @@
+hut.png: "Straw hut" (hut_CC0.png) by prushik, from the Top Down 2D JRPG 32x32 Art Collection,
+https://opengameart.org/content/straw-hut, CC0 (public domain).

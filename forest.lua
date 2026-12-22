@@ -14,6 +14,8 @@ local Generate = require 'generate'
 local Forest = {}
 
 local CELL, ROWS = Generate.CELL, Generate.ROWS
+local HUT_SCALE = 2.4                   -- sprites/hut.png is 69 x 65: the door fits a hero
+local HUT_W = 69 * HUT_SCALE
 local TRUNK_RADIUS = 12
 local TAP_RADIUS = 26           -- the grove's root taps (see grove.lua)
 local PERCH_RADIUS = 13         -- the crossing's crossbow perches (see crossing.lua)
@@ -171,6 +173,9 @@ function Forest.start(round)
     local a = ensureLand().areas[index]
     local x = a.left + 150
     local y = a.gates[1] * CELL
+    if a.start then                 -- a hand-laid map says exactly where
+        x, y = a.left + (a.start[1] + 0.5) * CELL, (a.start[2] + 0.5) * CELL
+    end
     -- open ground near there
     for ring = 0, 14 do
         for i = 0, 15 do
@@ -183,7 +188,7 @@ function Forest.start(round)
                     if kind ~= "ground" or high > 0 then ok = false end
                 end
             end
-            if ok and px > a.left + 80 then return px, py end
+            if ok and px > a.left + (a.start and 0 or 80) then return px, py end
         end
     end
     return x, y
@@ -256,8 +261,21 @@ end
 
 local function arrange(L)
     local t = { walls = {}, vines = {}, trees = {}, gates = {}, taps = {}, perches = {}, cages = {},
-                snares = {} }
+                snares = {}, spawns = {}, chests = {}, fires = {}, huts = {} }
     for _, a in ipairs(L.areas) do
+        -- the first level's slimes, chests and campfire (see startlevel.lua)
+        for _, s in ipairs(a.spawns or {}) do
+            t.spawns[#t.spawns + 1] = { x = a.left + s[1] * CELL, y = s[2] * CELL, kind = s[3] }
+        end
+        for _, chest in ipairs(a.chests or {}) do
+            t.chests[#t.chests + 1] = { x = a.left + chest[1] * CELL, y = chest[2] * CELL, id = chest[3] }
+        end
+        for _, hut in ipairs(a.huts or {}) do
+            t.huts[#t.huts + 1] = { x = a.left + hut[1] * CELL, y = hut[2] * CELL }
+        end
+        for _, fire in ipairs(a.fires or {}) do
+            t.fires[#t.fires + 1] = { x = a.left + fire[1] * CELL, y = fire[2] * CELL }
+        end
         for _, perch in ipairs(a.perches or {}) do
             t.perches[#t.perches + 1] = { x = a.left + perch[1] * CELL, y = perch[2] * CELL }
         end
@@ -440,6 +458,9 @@ function Forest.build()
     for _, t in ipairs(things.trees) do
         if t.solid then Collide.add({ class = "trunk", x = t.x, y = t.y - 8, r = TRUNK_RADIUS }) end
     end
+    for _, hut in ipairs(things.huts) do        -- only the foot of a hut is solid; the roof is walked behind
+        Collide.add({ class = "wall", x = hut.x - HUT_W / 2 + 8, y = hut.y - 56, w = HUT_W - 16, h = 56 })
+    end
     for _, tap in ipairs(things.taps) do
         tap.broken = nil
         Collide.add({ class = "tap", low = true, x = tap.x, y = tap.y, r = TAP_RADIUS })
@@ -449,6 +470,7 @@ function Forest.build()
         if snare.dropped then table.remove(things.snares, i) else snare.broken = nil end
     end
     for _, cage in ipairs(things.cages) do cage.open = nil end
+    for _, chest in ipairs(things.chests) do chest.opened = nil end
     for _, perch in ipairs(things.perches) do
         perch.broken, perch.armed = nil, nil
         Collide.add({ class = "perch", low = true, x = perch.x, y = perch.y, r = PERCH_RADIUS })
@@ -504,6 +526,9 @@ end
 
 -- The crossbow perches and snares of a round's area; allSnares is every one on the map
 function Forest.perches(round) return within(round, things and things.perches) end
+-- The first level's monsters to stand about, its chests (each { x, y, id, opened }) and fires
+function Forest.spawns(round) return within(round, things and things.spawns) end
+function Forest.chests(round) return within(round, things and things.chests) end
 function Forest.snares(round) return within(round, things and things.snares) end
 function Forest.allSnares() return things and things.snares or {} end
 
@@ -1982,6 +2007,68 @@ local function drawTap(t)
     love.graphics.setColor(1, 1, 1, 1)
 end
 
+-- A treasure chest: shut, or with its lid thrown back
+local chestImage, chestBase, chestLid
+local function drawChest(c)
+    if not chestImage then
+        chestImage = love.graphics.newImage("sprites/chest.png")
+        chestImage:setFilter("nearest", "nearest")
+        chestBase = love.graphics.newQuad(0, 14, 32, 18, chestImage:getDimensions())
+        chestLid = love.graphics.newQuad(0, 0, 32, 14, chestImage:getDimensions())
+    end
+    local x, y = math.floor(c.x), math.floor(c.y)
+    local s = 1.6
+    love.graphics.setColor(0, 0.12, 0.08, 0.3)
+    love.graphics.ellipse("fill", x, y + 10, 20, 7)
+    love.graphics.setColor(1, 1, 1, 1)
+    if not c.opened then
+        local glow = 0.14 + 0.08 * math.sin(love.timer.getTime() * 3 + c.x)
+        love.graphics.setColor(1, 0.85, 0.3, glow)
+        love.graphics.circle("fill", x, y - 6, 26)
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.draw(chestImage, x, y, 0, s, s, 16, 28)
+        return
+    end
+    rgb(30, 18, 12) love.graphics.rectangle("fill", x - 18, y - 12, 36, 9)           -- the dark inside
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.draw(chestImage, chestBase, x, y, 0, s, s, 16, 28 - 14)
+    love.graphics.draw(chestImage, chestLid, x, y - 16, 0, s, s * 0.7, 16, 14, 0)
+end
+
+-- A hut: a picture from sprites/hut.png (see hut_credit.txt), its foot on the ground
+local hutImage
+local function drawHut(h)
+    if not hutImage then
+        hutImage = love.graphics.newImage("sprites/hut.png")
+        hutImage:setFilter("nearest", "nearest")
+    end
+    love.graphics.setColor(0, 0.12, 0.08, 0.3)
+    love.graphics.ellipse("fill", h.x, h.y - 2, HUT_W / 2, 14)
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.draw(hutImage, math.floor(h.x), math.floor(h.y), 0, HUT_SCALE, HUT_SCALE, hutImage:getWidth() / 2, hutImage:getHeight())
+end
+
+-- A campfire: logs and a flame that never keeps still (only how it looks)
+local function drawFire(f)
+    local x, y, t = math.floor(f.x), math.floor(f.y), love.timer.getTime()
+    love.graphics.setColor(1, 0.55, 0.15, 0.1 + 0.04 * math.sin(t * 7))
+    love.graphics.circle("fill", x, y, 78)
+    love.graphics.setColor(1, 0.6, 0.2, 0.12)
+    love.graphics.circle("fill", x, y, 46)
+    love.graphics.setColor(0, 0.12, 0.08, 0.3)
+    love.graphics.ellipse("fill", x, y + 8, 24, 8)
+    rgb(86, 56, 34) love.graphics.rectangle("fill", x - 18, y + 2, 36, 7)
+    rgb(60, 38, 24) love.graphics.rectangle("fill", x - 14, y - 2, 28, 6)
+    rgb(40, 40, 46) for i = 0, 6 do love.graphics.circle("fill", x + math.cos(i * 0.9) * 22, y + 8 + math.sin(i * 0.9) * 6, 4) end
+    for i = 1, 3 do
+        local flick = math.sin(t * (9 + i * 2) + i * 2) * 3
+        local h = 22 - i * 4 + math.sin(t * (6 + i)) * 4
+        rgb(i == 1 and 230 or i == 2 and 255 or 255, i == 1 and 70 or i == 2 and 160 or 230, i == 3 and 140 or 30)
+        love.graphics.polygon("fill", x - 9 + i * 3, y + 2, x + 9 - i * 3, y + 2, x + flick, y + 2 - h - 12)
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
 -- A crossbow on a post, steel like the machine that works it
 local function drawPerch(p)
     local x, y = math.floor(p.x), math.floor(p.y)
@@ -2098,6 +2185,21 @@ function Forest.standing(list, left, top, w, h)
     for _, perch in ipairs(things.perches) do
         if seen(perch.x - 32, perch.y - 40, perch.x + 32, perch.y + 18) then
             list[#list + 1] = { y = perch.y + 12, draw = drawPerch, what = perch }
+        end
+    end
+    for _, chest in ipairs(things.chests) do
+        if seen(chest.x - 32, chest.y - 40, chest.x + 32, chest.y + 18) then
+            list[#list + 1] = { y = chest.y + 10, draw = drawChest, what = chest }
+        end
+    end
+    for _, hut in ipairs(things.huts) do
+        if seen(hut.x - HUT_W / 2 - 10, hut.y - 170, hut.x + HUT_W / 2 + 10, hut.y + 20) then
+            list[#list + 1] = { y = hut.y, draw = drawHut, what = hut }
+        end
+    end
+    for _, fire in ipairs(things.fires) do
+        if seen(fire.x - 90, fire.y - 90, fire.x + 90, fire.y + 90) then
+            list[#list + 1] = { y = fire.y + 8, draw = drawFire, what = fire }
         end
     end
     for _, cage in ipairs(things.cages) do

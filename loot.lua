@@ -9,6 +9,7 @@
 local Heroes = require 'heroes'
 local Levels = require 'levels'
 local Slimes = require 'slimes'
+local StartLevel = require 'startlevel'
 
 local Loot = {}
 
@@ -145,6 +146,7 @@ end
 function Loot.signature(hero)
     local parts = {}
     for _, id in ipairs(Loot.order) do parts[#parts + 1] = Loot.count(hero, id) end
+    parts[#parts + 1] = opened
     return table.concat(parts, ",")
 end
 
@@ -158,9 +160,12 @@ local LIFETIME = 120        -- seconds before it is gone
 local items = {}            -- { x, y, vx, vy, id, n, age }
 local toasts = {}           -- the newest first: { id, n, age }; only looks
 
+local opened = 0          -- chests opened this run
+
 function Loot.reset()
     items = {}
     toasts = {}
+    opened = 0
 end
 
 -- Leaves drops where a monster fell, scattered a little
@@ -170,6 +175,33 @@ function Loot.drop(x, y, drops)
         local speed = 60 + math.random() * 50
         table.insert(items, { x = x, y = y, vx = math.cos(a) * speed, vy = math.sin(a) * speed,
                               id = drop[1], n = drop[2], age = 0, bob = math.random() * 6.3 })
+    end
+end
+
+-- Opens any shut chest a standing hero has walked up to, leaving what it holds on the
+-- ground. `chests` is the map's list, each { x, y, id, opened }; what each holds is in
+-- startlevel.lua.
+local CHEST_REACH = 36
+
+function Loot.openChests(chests)
+    for _, chest in ipairs(chests) do
+        if not chest.opened then
+            for n = 1, Heroes.count() do
+                local hero = Heroes.get(n)
+                if not hero.down and (hero.x - chest.x) ^ 2 + (hero.y - chest.y) ^ 2 < CHEST_REACH ^ 2 then
+                    chest.opened = true
+                    opened = opened + 1
+                    local drops = {}
+                    for _, row in ipairs(StartLevel.CHESTS[chest.id] or StartLevel.CHEST_DEFAULT) do
+                        if row[4] >= 1 or math.random() < row[4] then
+                            table.insert(drops, { row[1], math.random(row[2], row[3]) })
+                        end
+                    end
+                    Loot.drop(chest.x, chest.y + 12, drops)
+                    break
+                end
+            end
+        end
     end
 end
 

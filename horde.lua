@@ -210,6 +210,28 @@ end
 -- kind placed between those shares of the area's width, left to right, none near where the
 -- heroes start. Returns how many were placed.
 function Horde.populate(plan)
+    -- a hand-laid level says exactly where each one stands
+    local map = World.map()
+    local fixed = map and map.spawns and map.spawns(round)
+    if fixed and #fixed > 0 then
+        local lead, placed = leader(), 0
+        for _, spot in ipairs(fixed) do
+            local before = #enemies
+            Enemies.spawn(spot.kind, 0, 0, 1)
+            if #enemies > before then
+                local e = table.remove(enemies)
+                e.x, e.y = spot.x, spot.y
+                e.settledX, e.settledY = e.x, e.y
+                e.asleep, e.huntAfter = true, math.huge
+                e.homeX, e.homeY = e.x, e.y
+                e.rest = math.random() * 1.5
+                Anim.update(e, 0, lead.x)
+                table.insert(enemies, e)
+                placed = placed + 1
+            end
+        end
+        return placed
+    end
     local all = places()
     local lead = leader()
     local chosen, placed = {}, 0

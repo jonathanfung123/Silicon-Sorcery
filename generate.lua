@@ -9,6 +9,7 @@
 local Pieces = require 'pieces'
 local Grove = require 'grove'
 local Crossing = require 'crossing'
+local StartLevel = require 'startlevel'
 
 local Generate = {}
 
@@ -509,6 +510,7 @@ function Generate.land(seed)
     local gates = {}
     for i = 0, AREAS do gates[i] = rng:random(15, ROWS - 16) end
     gates[0] = START_ROW                -- every run begins at the same spot on the left
+    gates[1] = StartLevel.GATE          -- the first level is laid out by hand (see startlevel.lua)
     gates[AREAS - 1] = Grove.GATE      -- the last passage leads into the grove's way in
     gates[CROSSING - 1], gates[CROSSING] = Crossing.GATE, Crossing.GATE
     -- the second and fifth areas have the river, and one of the first and third gets a
@@ -522,7 +524,8 @@ function Generate.land(seed)
         local shape = index == AREAS and "clearing" or order[index]
         local pair = { gates[index - 1], gates[index] }
         -- the boss's area and the mini boss's are laid out by hand (see grove.lua, crossing.lua)
-        local area = index == AREAS and Grove.area() or index == CROSSING and Crossing.area() or nil
+        local area = index == AREAS and Grove.area() or index == CROSSING and Crossing.area()
+                    or index == 1 and StartLevel.area() or nil
         for attempt = 1, area and 0 or 60 do
             local plain = { attempt = attempt, fewer = attempt > 40 and 1 or 0 }
             local features = { river = rivers[index], lake = lakes[index] }

@@ -270,6 +270,8 @@ function Dev.keypressed(key)
     elseif key == "return" or key == "kpenter" or key == "space" then
         if not row.change then return "start" end
         row.change(1)
+    elseif key == "e" then
+        return "editor"
     elseif key == "escape" then
         return "back"
     end
@@ -319,7 +321,7 @@ function Dev.drawMenu(titleFont, textFont)
 
     love.graphics.setFont(textFont)
     love.graphics.setColor(1, 1, 1, 0.75)
-    love.graphics.printf("W / S row, A / D change (Shift: by 10), Enter start, Escape back", 0, screenHeight - 90, screenWidth, "center")
+    love.graphics.printf("W / S row, A / D change (Shift: by 10), Enter start, E map editor, Escape back", 0, screenHeight - 90, screenWidth, "center")
     love.graphics.printf("Nothing is recorded while the game runs with --dev", 0, screenHeight - 68, screenWidth, "center")
     love.graphics.setColor(1, 1, 1, 1)
 end

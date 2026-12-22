@@ -72,6 +72,8 @@ local Sfx = require 'sfx'
 local Effects = require 'effects'
 local Skins = require 'skins'
 local Dev = require 'devtools'
+local MapEditor = require 'mapeditor'
+local StartLevel = require 'startlevel'
 local RelicPanel = require 'relicpanel'
 local RewardPick = require 'rewardpick'
 local MasteryTree = require 'masterytree'
@@ -2293,8 +2295,23 @@ local function runDevAction(action)
     if action == "start" then
         Dev.start()
         ignoreDash = true
+    elseif action == "editor" then
+        MapEditor.open()
+        love.update = love.mapeditor
     elseif action == "back" then
         love.update = love.menu
+    end
+end
+
+-- What the map editor asked for: "back" or "play" (a normal run on the map just saved)
+local function runEditorAction(action)
+    if action == "play" then
+        StartLevel.reload()                 -- the map just saved
+        startGame()
+        ignoreDash = true
+    elseif action == "back" then
+        Dev.openMenu()
+        love.update = love.devmenu
     end
 end
  
@@ -2455,6 +2472,10 @@ function love.keypressed(key)
         runDevAction(Dev.keypressed(key))
         return
     end
+    if love.update == love.mapeditor then
+        runEditorAction(MapEditor.keypressed(key))
+        return
+    end
 
     if love.update == love.skins then
         runSkinAction(Skins.keypressed(key))
@@ -2554,10 +2575,11 @@ function love.keypressed(key)
 end
  
  
-function love.mousemoved(x, y)
+function love.mousemoved(x, y, dx, dy)
     if Replay.playing then return end
     if love.update == love.menu then Menu.mousemoved(x, y) end
     if love.update == love.devmenu then Dev.mousemoved(x, y) end
+    if love.update == love.mapeditor then MapEditor.mousemoved(x, y, dx or 0, dy or 0) end
     if love.update == love.skins then Skins.mousemoved(x, y) end
     if love.update == love.paused then
         pauseButtonHover(x, y)
@@ -2571,6 +2593,7 @@ end
  
 function love.mousepressed(x, y, button)
     if Replay.playing then return end
+    if love.update == love.mapeditor then MapEditor.mousepressed(x, y, button); return end
     if love.update == love.online then
         Online.mousepressed(x, y, button)
         return
@@ -3401,6 +3424,18 @@ function love.menu(dt)
     -- Menu input is handled in love.keypressed
 end
  
+function love.mapeditor(dt)
+    -- Map editor input is handled in love.keypressed and the mouse callbacks
+end
+
+function love.mousereleased(x, y, button)
+    if love.update == love.mapeditor then MapEditor.mousereleased(x, y, button) end
+end
+
+function love.wheelmoved(x, y)
+    if love.update == love.mapeditor then MapEditor.wheelmoved(x, y) end
+end
+
 function love.devmenu(dt)
     -- Dev menu input is handled in love.keypressed
 end
@@ -4096,6 +4131,10 @@ function sim.stepGame(dt, frames)
     Gold.update(dt)
     sim.slimes.update(dt)
     Loot.update(dt)
+    do
+        local map = World.map()
+        if sim.rpg and map and map.chests then Loot.openChests(map.chests(round)) end
+    end
     Heroes.standing(function() sim.heroAttacks(dt) end)
 
     -- Movement of bullets + enemy collision
@@ -5213,6 +5252,10 @@ local function drawScreen()
         drawMenu()
         return
     end
+    if love.update == love.mapeditor then
+        MapEditor.draw(tutorialFont)
+        return
+    end
     if love.update == love.devmenu then
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.draw(background, 0, 0, 0,
@@ -5603,7 +5646,7 @@ function love.draw()
         Music.set("play")
     elseif love.update == love.menu or love.update == love.records or love.update == love.tutorial
         or love.update == love.skins or love.update == love.online
-        or love.update == love.devmenu or love.update == love.introDialogue then
+        or love.update == love.devmenu or love.update == love.mapeditor or love.update == love.introDialogue then
         Music.set("menu", runPaused)    -- the story and class choice before a run count too
     elseif love.update == love.gameover then
         Music.set("stop")

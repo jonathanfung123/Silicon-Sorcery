@@ -1,0 +1,36 @@
+# The Home field (left) and the Mossy Trail. Edit in the map editor (Dev tools, press E), or by hand.
+# gate: the layout row the hero enters on at the left edge. exit: the row of the way out at the
+# right edge. start (optional): c,r where the hero stands. The layout sits in the middle of the
+# 38 rows of the world (so at most 38 rows).
+# path: the worn trail, as col,row points in layout rows.
+gate 13
+exit 13
+start 16,18
+path 16,17 22,15 28,13 31,13 32,13 44,13 52,14 60,12 68,13 76,13 84,13 92,13 96,13 99,15 104,15 108,13 116,13 127,13
+layout
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+FF..F.F..F.F..FFF..F.F..F.F..FFFFFFFFFFFFFFFFFFFFFFFFFFFFFF........FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF......FFFFFFFFFFFFFFFFFF
+FF..F.....................F...FFFFFFFFFFFFFFFFFFFFFFFFFFFFF...C....FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF...C..FVVFFFFFFFFFFFFFFF
+FFF..........................FFFFFFFFFFFFFFFFFFFFFFFFFFFFFF........FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF......FVVFFFF.T....FFFFF
+FF...T.......................FFFFFFFF........FFFFFFFFFFFFFF........FFFFFFFFFFFFFFFF........FFFFFFFFFFFFFT.....FVVFF..........FFF
+FFF.....................T.....FFFFF........T...FFFFFFFFFFFF........FFFFFFFFFFFFFFFF.........FFFFFFFFFFFF......FVVF.T..........FF
+FF............................FFFF..T............FF..FFFFFFFFFVVFFFFFFFFFFFFFFFFFFF..T......FFFFFFFFFFFFFFFVVFFVV.........T...FF
+FF............................FFF.............T.......T.FFFF..VV..FFFFF........FFF~.....s........WWWW..WWWWVV..VV..............F
+FF............................FF..T.....W.W...............F..T...T..FFF..T.....FF~~.........T....W........W..........s..........
+FF.....................................W...W.........................FF........FF~~............a.W........W..T..................
+FFF................................T..W.....W...a.......a............F.........====..a...............WW...W.....................
+FF....................................W..f..........F................T.........====.......T..........WW....a.....a..............
+FFF.............H.....................W.....W.......FFFF...........a...........====..........T...W......................K.......
+FF.....................................W...W........FFFFFF.T...................FF~~.......a......W...s....W.....................
+FF............................FF.T.......W..........FFFFFFFF.......T........T..FF~~..............W........W...T................F
+FF...........................FFF...................FFFFFFFFFF.........F........FF~~.............aW.WW..WWWW...FVV............C.F
+FF...........................FFFF....T...........FFFFFFFFFFFFFFF...FFFFFFFFFFFFFF~~.T...~~~~~~~...............FVV..........T...F
+FFF...........................FFFF.............FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF~...~~~~~~~~~~~............FFVVF..T.........FF
+FF........................T...FFFFFFF.......FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF~..~~~~....~~~~~..........FFFVVFF..........FFF
+FFF........F..................FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF..====.C..~~~~~.T......FFFFFVVFFFFF.....FFFFF
+FFF.F..F...F..F...F.FF...F..FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF.====...T~~~~~FFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF.~~~~~~~~~~~FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF..~~~~~~~FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
