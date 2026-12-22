@@ -14,3 +14,9 @@
 - **Author:** crocdent
 - **Licence:** CC0 (public domain)
 - **Original page:** https://opengameart.org/content/last-journey
+
+## forest_theme.wav
+
+- **Title:** Forest Theme
+- **Author:** composed and synthesised for this game by `tools/forest_music.py`
+- **Licence:** made for this project, with no third-party material to credit

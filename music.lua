@@ -8,11 +8,13 @@ local Options = require 'options'
 local Music = {}
 
 local TRACK = "music/battle_theme.ogg"     -- swap the file or this path to change the music
+local FOREST_TRACK = "music/forest_theme.wav"   -- the forest's own: made by tools/forest_music.py
 local MENU_TRACK = "music/menu_theme.mp3"
 local VOLUME_STEP = 10
 local NOTICE_TIME = 1.5                    -- seconds the on-screen volume message stays up
 
-local source = nil
+local source = nil                  -- what plays during a fight: the forest's track or the battle theme
+local battleSource, forestSource = nil, nil
 local menuSource = nil
 local chime = nil
 local grunt = nil
@@ -23,7 +25,8 @@ local noticeUntil = 0
 local function applyVolume()
     local music = Options.muted and 0 or Options.music / 100
     local sfx = Options.muted and 0 or Options.sfx / 100
-    if source then source:setVolume(music) end
+    if battleSource then battleSource:setVolume(music) end
+    if forestSource then forestSource:setVolume(music) end
     if menuSource then menuSource:setVolume(music) end
     if chime then chime:setVolume(sfx) end
     if grunt then grunt:setVolume(sfx) end
@@ -117,7 +120,9 @@ end
 -- Call after the save folder has been named
 function Music.load()
     Options.load()
-    source = loadTrack(TRACK)
+    battleSource = loadTrack(TRACK)
+    forestSource = loadTrack(FOREST_TRACK)
+    source = forestSource or battleSource
     menuSource = loadTrack(MENU_TRACK)
     local made, sound = pcall(buildChime)
     chime = made and sound or nil
@@ -153,7 +158,17 @@ end
 
 -- A new run starts the combat track from the beginning
 function Music.rewind()
+    if battleSource then battleSource:stop() end
+    if forestSource then forestSource:stop() end
+end
+
+-- Call every frame: the forest has its own peaceful music; every other place keeps the battle
+-- theme. Changing over starts the new one from the beginning.
+function Music.area(inForest)
+    local wanted = (inForest and forestSource) or battleSource or forestSource
+    if wanted == source then return end
     if source then source:stop() end
+    source = wanted
 end
 
 -- Played when a reward menu opens; restarts if it is already sounding

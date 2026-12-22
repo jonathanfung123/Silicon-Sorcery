@@ -41,6 +41,7 @@ end
 
 local CLASSES = {
     { name = "Wizard", skins = {
+        wizardSkin("teal", "Tallow", "_teal"),
         wizardSkin("original", "Wizardo", ""),
         wizardSkin("druid", "Druid", "_druid"),
         wizardSkin("desert_mystic", "Desert Mystic", "_desert_mystic"),

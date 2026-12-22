@@ -26,6 +26,8 @@ local STICK = math.rad(3)       -- how far past a boundary before a sixteen way 
 local sheets = {}               -- a skin's picture path -> its sheet, or false for none
 local effects = {}              -- "<picture path>:<effect>" -> its effect sheet, or false
 local poses = {}                -- weapon -> the class's pose function (see CharSheet.pose)
+local cycleAt = setmetatable({}, { __mode = "k" })     -- hero -> how far through a long walk cycle
+local CYCLE_SPEED = 0.5         -- a long cycle runs at this share of the stride's pace
 local drawn = nil               -- how the hero being drawn was drawn: { sheet, row, mirror }
 
 local function load(path)
@@ -47,6 +49,7 @@ local function load(path)
     end
     return { image = image, quads = quads, originX = layout.origin[1], originY = layout.origin[2],
              bodyX = layout.body[1], bodyY = layout.body[2], eyes = layout.eyes or {},
+             cycle = layout.cycle or {},
              ways = #layout.rows > 5 and 16 or 8 }
 end
 
@@ -112,6 +115,15 @@ function CharSheet.drawHero(sprite)
     angle = angle or player.rotation or 0
     if sheet.ways > 8 then angle = steady(angle, sheet.ways) end
     local row, mirror, faced = CharSheet.facing(angle, sheet.ways)
+    local cycle = sheet.cycle[row]          -- a row may walk through a longer cycle than two steps
+    if cycle and not frame then
+        local through, amount = Anim.walkPhase(player)
+        local walk = cycleAt[player] or { at = 0, last = through }
+        cycleAt[player] = walk
+        walk.at = (walk.at + (through - walk.last) % 1 * CYCLE_SPEED) % 1
+        walk.last = through
+        if amount > 0.25 then frame = cycle[math.floor(walk.at * #cycle) + 1] end
+    end
     if not frame then
         frame = move
     elseif not planted and move ~= "idle" and sheet.quads[row][frame .. "_" .. move] then

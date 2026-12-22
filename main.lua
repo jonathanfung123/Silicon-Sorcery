@@ -5642,6 +5642,7 @@ end
  
 -- love.update is swapped to change screens, so draw is the one place that runs every frame
 function love.draw()
+    Music.area(Levels.act(round or 0) == 1)      -- the forest has its own, peaceful music
     if love.update == love.gameplay then
         Music.set("play")
     elseif love.update == love.menu or love.update == love.records or love.update == love.tutorial
