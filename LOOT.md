@@ -30,10 +30,13 @@ counts are part of the state check partners compare.
 
 ## Gear
 
-Each hero has four gear slots: a weapon, a helmet, a chest piece and leggings, and a pack of
-16 for what they carry. Both are on the pause screen's **Inventory** tab: click a packed item to
-equip it (what was in its slot goes into the pack), or a worn one to take it off. Hover an item
-for its affixes. A hero starts with their class's basic weapon (the Wizard's Apprentice's Wand,
+Each hero has eight gear slots: a weapon, a trinket (in the other hand), a helmet, a chest piece,
+leggings, boots and two rings, and a pack of
+16 for what they carry. Both are on the pause screen's **Inventory** tab. Drag an item onto its
+slot to equip it (what was there goes into the pack in its place), drag a worn one into the pack
+to take it off (dropped on a packed item of the same kind, the two swap), or drag within the
+pack to rearrange it. A click without dragging picks an item up, and the next click puts it
+down. Hover an item for its affixes. A hero starts with their class's basic weapon (the Wizard's Apprentice's Wand,
 the Warrior's Iron Sword, and so on), which has no affixes, and nothing else. A weapon can only
 be wielded by its class. `gear.lua` holds the system; `inventory.lua` draws the tab.
 
@@ -48,18 +51,29 @@ be wielded by its class. `gear.lua` holds the system; `inventory.lua` draws the 
 | Legendary | orange | its own powers (none drop yet) |
 
 An item never rolls the same affix twice, so one whose kind has fewer affixes than its tier
-gets them all (an epic helmet has 2 for now).
+gets them all.
 
 **Affixes** each kind can roll (`Gear.BASES`, `Gear.AFFIXES`):
 
 | Kind | Affixes |
 | --- | --- |
-| Wand (the only weapon that drops) | +3-5 Magic Power, +5-10% Attack Speed |
-| Helmet, chest | +10-15 Maximum Life, +10-15 Defense |
-| Leggings | +10-15 Maximum Life, +10-15 Defense, +5-10% Movement Speed |
+| Wand (the only weapon that drops) | +3-5 Magic Power, +5-10% Cast Speed, 20-25% increased Spell Damage |
+| Helmet, chest, leggings | +10-15 Maximum Life, +10-15 Armor, +5-8 Maximum Life and +5-8 Armor (a hybrid, each rolled on its own), 50-55% increased Armor, +5-8 Armor and 25-28% increased Armor (a hybrid), +1-2 Life Regen per second |
+| Boots | the same, and +5-10% Movement Speed |
+| Trinket (no base armor) | +10-15 Maximum Life, the Life and Armor hybrid, +1-2 Life Regen per second, +5-10% Movement Speed |
+| Ring | +5-7 Maximum Life, +1-4 Magic Power, +3-5% Cast Speed, +3-5% Attack Speed, 5-10% increased Spell Damage |
+
+A ring goes in either ring slot: double-clicked it fills the empty one (or the first, if both
+are full), and a worn ring dragged onto the other ring slot moves there, swapping if it is
+taken.
 
 Equipped affixes are added to the hero's stats (`Gear.refresh`); more max life raises the cap
 without healing.
+
+**Armor is local.** Every helmet, chest, pair of leggings and boots has a base armor of 5. Its
+flat armor affixes add to that, its increased armor multiplies the total (rounded down), and
+the result is the armor it gives the hero, shown on the item as "Armor: N". So boots with +15
+Armor, the hybrid's +8 and 55% increased give (5 + 15 + 8) x 1.55 = 43.
 
 **Drops** (`Gear.dropsFor`, `Gear.chestDrops`), only in the forest (act 1) so far: each monster
 has an 8% chance of a normal item and 1.5% of an uncommon one. The king slime always leaves a

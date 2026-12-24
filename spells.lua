@@ -10,6 +10,9 @@
 --
 -- Everything that matters is decided on the step the button is let go, from the stroke
 -- as recorded by Controls, so online play stays in step. Only the looks keep time.
+--
+-- Holding the right button opens the element wheel: point at lightning, ground, air, water,
+-- fire or ice and let go (player.element, an index into Spells.ELEMENTS). It changes nothing yet.
 
 local C = require 'constants'
 local Controls = require 'controls'
@@ -31,10 +34,13 @@ local CAST_TIME = 0.22              -- the sheet holds the cast pose this long
 local FADE_TIME = 0.35              -- the slash, from its flash to nothing
 local SWEEP_TIME = 0.07             -- the slash's bright head running its length
 local FIZZLE_TIME = 0.3             -- a stroke that was no spell, fading
+-- How long each element's slash shows (lightning's is FADE_TIME): rock and flame linger
+local SLASH_LIFE = { ground = 0.75, air = 0.45, water = 0.55, fire = 0.7, ice = 0.7 }
 
 local damageEnemy, getDamage, attackAnim    -- from main.lua
 local lightning                     -- draws a crackle (see below)
 local shown = {}                    -- what is on screen: slashes, and strokes that fizzled
+local drawElementName                -- the element just turned to, over the Wizard (see Elements)
 
 function Spells.setup(deps)
     damageEnemy, getDamage, attackAnim = deps.damageEnemy, deps.getDamage, deps.attackAnim
@@ -54,6 +60,7 @@ end
 function Spells.reset()
     Spells.cancel()
     player.spellLevel = player.spellLevel or { slash = 1 }      -- kept from round to round, new each run
+    player.element = player.element or 1                        -- lightning, to start
     player.spellReady = {}
     player.spellCast = CAST_TIME
     shown = {}
@@ -154,6 +161,7 @@ end
 local function slash(line, level)
     local mods = Skills.mods(player, "basic")
     local damage = getDamage(C.DAMAGE.wand) * 1.7 * (1 + 0.3 * (level - 1)) * mods.damage
+        * (1 + (player.spellDamage or 0))           -- increased spell damage, from gear
     local width = 13 * mods.area                 -- from the line, plus the enemy's own size
     local angle = math.atan2(line.y2 - line.y1, line.x2 - line.x1)
     local hit = false
@@ -175,7 +183,9 @@ local function slash(line, level)
     end
     if hit then Effects.hitShake(4) end
     Sfx.play("swoosh", 1.5)
-    table.insert(shown, { kind = "slash", age = 0, line = line, hit = hit })
+    local element = Spells.element().id         -- only how it looks, for now
+    table.insert(shown, { kind = "slash", age = 0, line = line, hit = hit, element = element,
+                          life = SLASH_LIFE[element] or FADE_TIME })
     player.spellAngle = angle
     return true
 end
@@ -210,6 +220,7 @@ end
 local function nova(circle, level)
     local mods = Skills.mods(player, "basic")
     local damage = getDamage(C.DAMAGE.wand) * 2.4 * (1 + 0.3 * (level - 1)) * mods.damage
+        * (1 + (player.spellDamage or 0))
     local radius = circle.radius * (1 + 0.1 * (level - 1)) * mods.area
     local hit = false
     for i = #enemies, 1, -1 do
@@ -317,10 +328,11 @@ end
 
 -- The slashes and fizzles fade out
 function Spells.updateShown(dt)
+    if (player.elementShown or 0) > 0 then player.elementShown = player.elementShown - dt end
     for i = #shown, 1, -1 do
         local s = shown[i]
         s.age = s.age + dt
-        local life = s.kind == "slash" and FADE_TIME or s.kind == "nova" and 0.5 or FIZZLE_TIME
+        local life = s.kind == "slash" and (s.life or FADE_TIME) or s.kind == "nova" and 0.5 or FIZZLE_TIME
         if s.age >= life then table.remove(shown, i) end
     end
 end
@@ -433,19 +445,285 @@ local function blade(line, from, to, width, r, g, b, a)
     love.graphics.polygon("fill", ax, ay, mx + nx, my + ny, bx, by, mx - nx, my - ny)
 end
 
+--
+-- The slash in each element. Lightning is the blade and crackles below; the others are
+-- drawn by SLASH_LOOKS. Each gets the slash, the line, how far its head has run (0 to 1),
+-- where its tail is, and how far through its life it is (0 to 1). Only looks.
+--
+
+-- Each element's colors, from its edge to near its heart (lightning's come from the skin)
+local ELEMENT_COLORS = {
+    ground = { { 0.32, 0.22, 0.12 }, { 0.66, 0.5, 0.3 }, { 0.9, 0.8, 0.58 } },
+    air    = { { 0.5, 0.72, 0.78 }, { 0.8, 0.95, 0.95 }, { 1, 1, 1 } },
+    water  = { { 0.06, 0.24, 0.66 }, { 0.24, 0.56, 1 }, { 0.78, 0.93, 1 } },
+    fire   = { { 0.68, 0.1, 0.03 }, { 1, 0.48, 0.1 }, { 1, 0.9, 0.45 } },
+    ice    = { { 0.3, 0.55, 0.8 }, { 0.62, 0.88, 1 }, { 0.92, 0.98, 1 } },
+}
+
+local function elementColors(id)
+    return ELEMENT_COLORS[id] or colors()
+end
+
+-- A point `t` (0 to 1) along a line, pushed `side` pixels to its left
+local function along(line, t, side)
+    local dx, dy = line.x2 - line.x1, line.y2 - line.y1
+    local length = math.max(0.001, math.sqrt(dx * dx + dy * dy))
+    return line.x1 + dx * t - dy / length * side, line.y1 + dy * t + dx / length * side, length
+end
+
+-- A number from 0 to 1 that is always the same for the same slash and `i`
+local function steady(s, i)
+    local seed = math.floor(s.line.x1 * 7 + s.line.y1 * 13 + i * 101)
+    return (math.sin(seed * 12.9898) * 43758.5453) % 1
+end
+
+local SLASH_LOOKS = {}
+
+-- Ground: the earth splits along the line and rock spikes burst up from it one after
+-- another, then sink back, throwing dust
+function SLASH_LOOKS.ground(s, line, head, from, life, c)
+    local _, _, length = along(line, 0, 0)
+    local fade = 1 - life
+    -- the crack: a tight zigzag along the line, as far as the head has gone
+    local flat = {}
+    local steps = math.max(2, math.floor(length * head / 9))
+    for i = 0, steps do
+        local x, y = along(line, head * i / steps, (i == 0 or i == steps) and 0 or (steady(s, i + 200) - 0.5) * 9)
+        flat[#flat + 1], flat[#flat + 2] = x, y
+    end
+    if #flat >= 4 then
+        love.graphics.setColor(0.12, 0.08, 0.05, 0.75 * fade)
+        love.graphics.setLineWidth(4)
+        love.graphics.line(flat)
+        love.graphics.setColor(c[1][1], c[1][2], c[1][3], 0.6 * fade)
+        love.graphics.setLineWidth(1.5)
+        love.graphics.line(flat)
+        love.graphics.setLineWidth(1)
+    end
+    -- the spikes, rising as the head passes them and sinking at the end
+    local count = math.max(3, math.floor(length / 20))
+    for k = 1, count do
+        local t = (k - 0.5) / count
+        if t <= head then
+            local since = s.age - t * SWEEP_TIME
+            local rise = math.min(1, since / 0.07)
+            local sink = math.max(0, (life - 0.6) / 0.4)
+            local tall = (16 + 12 * steady(s, k)) * rise * (1 - sink)
+            local wide = 6 + 4 * steady(s, k + 50)
+            local x, y = along(line, t, (steady(s, k + 20) - 0.5) * 12)
+            if tall > 0.5 then
+                love.graphics.setColor(0, 0, 0, 0.25 * fade)
+                love.graphics.ellipse("fill", x, y + 2, wide + 2, 3)
+                love.graphics.setColor(c[2][1], c[2][2], c[2][3], 1)
+                love.graphics.polygon("fill", x - wide, y, x + wide, y, x + wide * 0.2, y - tall)
+                love.graphics.setColor(c[3][1], c[3][2], c[3][3], 1)         -- its lit side
+                love.graphics.polygon("fill", x - wide, y, x - wide * 0.1, y, x + wide * 0.2, y - tall)
+                love.graphics.setColor(c[1][1], c[1][2], c[1][3], 1)
+                love.graphics.polygon("line", x - wide, y, x + wide, y, x + wide * 0.2, y - tall)
+            end
+            -- a puff of dust where it broke through
+            if since > 0 and since < 0.3 then
+                local puff = since / 0.3
+                love.graphics.setColor(c[3][1], c[3][2], c[3][3], 0.35 * (1 - puff))
+                love.graphics.circle("fill", x - 8 * puff, y - 2, 4 + 8 * puff)
+                love.graphics.circle("fill", x + 8 * puff, y - 1, 3 + 7 * puff)
+            end
+        end
+    end
+end
+
+-- Air: gusts sweeping along the line, each streak swaying as it goes, with curls of wind
+-- spinning off it
+function SLASH_LOOKS.air(s, line, head, from, life, c)
+    local fade = 1 - life
+    local _, _, length = along(line, 0, 0)
+    for j = 1, 4 do
+        local offset = (j - 2.5) * 7
+        local phase = s.age * 14 + j * 1.7
+        local flat = {}
+        local steps = 24
+        for i = 0, steps do
+            local t = from + (head - from) * i / steps
+            local x, y = along(line, t, offset + math.sin(t * length / 22 + phase) * 5)
+            flat[#flat + 1], flat[#flat + 2] = x, y
+        end
+        if #flat >= 4 then
+            local col = c[1 + j % 3]
+            love.graphics.setColor(col[1], col[2], col[3], (j % 2 == 0 and 0.9 or 0.6) * fade)
+            love.graphics.setLineWidth(j % 2 == 0 and 3 or 2)
+            love.graphics.line(flat)
+        end
+    end
+    -- curls
+    local curls = math.max(2, math.floor(length / 60))
+    for k = 1, curls do
+        local t = (k - 0.4) / curls
+        if t <= head and t >= from then
+            local x, y = along(line, t, (k % 2 == 0 and 1 or -1) * 10)
+            local spin = s.age * 18 * (k % 2 == 0 and 1 or -1)
+            local r = 5 + 5 * math.min(1, (s.age - t * SWEEP_TIME) * 6)
+            love.graphics.setColor(c[3][1], c[3][2], c[3][3], 0.8 * fade)
+            love.graphics.setLineWidth(2)
+            love.graphics.arc("line", "open", x, y, r, spin, spin + math.pi * 1.4)
+            love.graphics.arc("line", "open", x, y, r * 0.5, spin + math.pi, spin + math.pi * 2.2)
+        end
+    end
+    love.graphics.setLineWidth(1)
+end
+
+-- Water: a wave rolls along the line, a foamy crest riding its body, spraying droplets
+-- that arc and fall
+function SLASH_LOOKS.water(s, line, head, from, life, c)
+    local fade = 1 - life
+    local _, _, length = along(line, 0, 0)
+    blade(line, from, head, 14 * fade + 3, c[1][1], c[1][2], c[1][3], 0.45 * fade)
+    blade(line, from, head, 8 * fade + 2, c[2][1], c[2][2], c[2][3], 0.85 * fade)
+    -- the crest: a rippling white line on the body
+    local flat = {}
+    for i = 0, 30 do
+        local t = from + (head - from) * i / 30
+        local x, y = along(line, t, math.sin(t * length / 14 - s.age * 20) * 3)
+        flat[#flat + 1], flat[#flat + 2] = x, y
+    end
+    if #flat >= 4 then
+        love.graphics.setColor(c[3][1], c[3][2], c[3][3], 0.95 * fade)
+        love.graphics.setLineWidth(2)
+        love.graphics.line(flat)
+        love.graphics.setLineWidth(1)
+    end
+    -- droplets thrown up and falling, and bubbles of foam
+    for i = 1, 18 do
+        local t = steady(s, i) * head
+        local since = s.age - t * SWEEP_TIME
+        if since > 0 then
+            local side = (steady(s, i + 40) - 0.5) * 2
+            local x, y = along(line, t, side * (6 + since * 70))
+            y = y - since * 90 + since * since * 260       -- up, then down
+            love.graphics.setColor(c[3 - i % 2][1], c[3 - i % 2][2], c[3 - i % 2][3], 0.9 * fade)
+            love.graphics.circle("fill", x, y, 1.5 + steady(s, i + 80) * 1.5)
+        end
+    end
+end
+
+-- Fire: the line burns, a trail of flames licking up from it and flickering, with embers
+-- drifting up and away
+function SLASH_LOOKS.fire(s, line, head, from, life, c)
+    local fade = 1 - life
+    local _, _, length = along(line, 0, 0)
+    blade(line, from, head, 12 * fade + 3, c[1][1], c[1][2], c[1][3], 0.4 * fade)
+    blade(line, from, head, 5 * fade + 1, c[2][1], c[2][2], c[2][3], 0.8 * fade)
+    local count = math.max(4, math.floor(length / 12))
+    local flicker = math.floor(s.age * 30)
+    for k = 1, count do
+        local t = (k - 0.5) / count
+        if t <= head then
+            local since = s.age - t * SWEEP_TIME
+            local grow = math.min(1, since / 0.06)
+            local jitter = love.math.newRandomGenerator(flicker * 31 + k):random()
+            local tall = (16 + 12 * steady(s, k) + 5 * jitter) * grow * fade
+            local wide = 5 + 2 * steady(s, k + 30)
+            local x, y = along(line, t, (steady(s, k + 60) - 0.5) * 8)
+            if tall > 0.5 then
+                local lean = (jitter - 0.5) * 4
+                for layer = 1, 3 do         -- red outside, orange, a yellow heart
+                    local scale = 1 - (layer - 1) * 0.3
+                    local col = c[layer]
+                    love.graphics.setColor(col[1], col[2], col[3], (layer == 1 and 0.75 or 0.95) * math.min(1, fade * 1.6))
+                    love.graphics.ellipse("fill", x, y - 2, wide * scale, wide * 0.8 * scale)
+                    love.graphics.polygon("fill", x - wide * scale, y - 2, x + wide * scale, y - 2,
+                        x + lean, y - 2 - tall * scale)
+                end
+            end
+        end
+    end
+    -- embers
+    for i = 1, 16 do
+        local t = steady(s, i + 120) * head
+        local since = s.age - t * SWEEP_TIME
+        if since > 0 then
+            local x, y = along(line, t, (steady(s, i + 140) - 0.5) * 16)
+            x = x + math.sin(since * 9 + i) * 4
+            y = y - since * (40 + 40 * steady(s, i + 160))
+            local col = c[2 + i % 2]
+            love.graphics.setColor(col[1], col[2], col[3], fade)
+            love.graphics.rectangle("fill", x - 1.5, y - 1.5, 3, 3)
+        end
+    end
+end
+
+-- Ice: frost spreads along the line and shards of ice grow out of it at angles, glinting,
+-- then shatter into pieces that scatter and melt away
+function SLASH_LOOKS.ice(s, line, head, from, life, c)
+    local fade = 1 - life
+    local _, _, length = along(line, 0, 0)
+    -- the frost under it
+    blade(line, 0, head, 9 * math.min(1, fade * 1.5) + 2, c[1][1], c[1][2], c[1][3], 0.35 * fade)
+    blade(line, 0, head, 3 * fade + 1, c[3][1], c[3][2], c[3][3], 0.7 * fade)
+    local angle = math.atan2(line.y2 - line.y1, line.x2 - line.x1)
+    local count = math.max(4, math.floor(length / 16))
+    local shatter = math.max(0, (life - 0.62) / 0.38)       -- the last part of its life
+    for k = 1, count do
+        local t = (k - 0.5) / count
+        if t <= head then
+            local since = s.age - t * SWEEP_TIME
+            local grow = math.min(1, since / 0.09)
+            local x, y = along(line, t, (steady(s, k + 300) - 0.5) * 8)
+            local a = angle + (k % 2 == 0 and 1 or -1) * (0.6 + 0.5 * steady(s, k + 320)) - math.pi / 2 * 0.3
+            local long = (16 + 14 * steady(s, k + 340)) * grow
+            local wide = 4 + 2 * steady(s, k + 360)
+            if shatter == 0 then
+                -- a shard: a long thin diamond from the line outward, lit on one side
+                local tx, ty = x + math.cos(a) * long, y + math.sin(a) * long
+                local mx, my = x + math.cos(a) * long * 0.35, y + math.sin(a) * long * 0.35
+                local nx, ny = -math.sin(a) * wide, math.cos(a) * wide
+                love.graphics.setColor(c[2][1], c[2][2], c[2][3], 0.9)
+                love.graphics.polygon("fill", x, y, mx + nx, my + ny, tx, ty, mx - nx, my - ny)
+                love.graphics.setColor(c[3][1], c[3][2], c[3][3], 0.95)
+                love.graphics.polygon("fill", x, y, mx + nx, my + ny, tx, ty)
+                love.graphics.setColor(c[1][1], c[1][2], c[1][3], 1)
+                love.graphics.polygon("line", x, y, mx + nx, my + ny, tx, ty, mx - nx, my - ny)
+                -- a glint running up it
+                local glint = (s.age * 3 + steady(s, k + 380)) % 1
+                love.graphics.setColor(1, 1, 1, 0.9 * (1 - glint))
+                love.graphics.circle("fill", x + (tx - x) * glint, y + (ty - y) * glint, 1.5)
+            else
+                -- shattered: pieces flying out from where it stood, falling and fading
+                for piece = 1, 3 do
+                    local pa = a + (piece - 2) * 0.9 + steady(s, k * 3 + piece) * 0.6
+                    local out = long * 0.4 + shatter * (30 + 25 * steady(s, k * 5 + piece))
+                    local px = x + math.cos(pa) * out
+                    local py = y + math.sin(pa) * out + shatter * shatter * 20
+                    local size = (2 + 2 * steady(s, k * 7 + piece)) * (1 - shatter * 0.5)
+                    local col = c[1 + piece % 3]
+                    love.graphics.setColor(col[1], col[2], col[3], 1 - shatter)
+                    love.graphics.polygon("fill", px, py - size, px + size * 0.7, py, px, py + size, px - size * 0.7, py)
+                end
+            end
+        end
+    end
+    -- a cold mist hanging over it
+    for i = 1, 6 do
+        local t = steady(s, i + 400) * head
+        local x, y = along(line, t, (steady(s, i + 420) - 0.5) * 20)
+        love.graphics.setColor(c[3][1], c[3][2], c[3][3], 0.06 * fade)
+        love.graphics.circle("fill", x, y - s.age * 10, 8 + s.age * 20)
+    end
+end
+
 -- Under everyone: the stroke being drawn, the slashes and the failed strokes
 function Spells.drawGround()
     local palette = colors()
     local stroke = Spells.equipped() and player.draw
     if stroke then
+        local tint = elementColors(Spells.element().id)       -- the stroke takes the element's colors
         local ready = Spells.recognize(stroke.points) ~= nil
-        local glow = palette[ready and 2 or 1]
+        local glow = tint[ready and 2 or 1]
         local pulse = 0.75 + 0.25 * math.sin(love.timer.getTime() * 16)
         trace(stroke.points, 9, glow[1], glow[2], glow[3], ready and 0.28 or 0.16)     -- a glow
         trace(stroke.points, 3.5, glow[1], glow[2], glow[3], 0.9 * pulse)
         trace(stroke.points, 1.5, 1, 1, 1, ready and 0.95 or 0.45)
         local tip = stroke.points[#stroke.points]
-        love.graphics.setColor(palette[3][1], palette[3][2], palette[3][3], 0.9)
+        love.graphics.setColor(tint[3][1], tint[3][2], tint[3][3], 0.9)
         love.graphics.circle("fill", tip[1], tip[2], 4, 10)
     end
     for _, s in ipairs(shown) do
@@ -472,6 +750,11 @@ function Spells.drawGround()
                 local a = i * 2 * math.pi / 7 + random:random() * 0.5
                 lightning(random, s.x, s.y, s.x + math.cos(a) * r, s.y + math.sin(a) * r, 0.5, fade * 0.8, palette, 0)
             end
+        elseif SLASH_LOOKS[s.element] then
+            local life = math.min(1, s.age / s.life)
+            local head = math.min(1, s.age / SWEEP_TIME)
+            local from = math.max(0, (life - 0.45) / 0.55) * head   -- the tail follows late
+            SLASH_LOOKS[s.element](s, s.line, head, from, life, elementColors(s.element))
         else
             local line = s.line
             local head = math.min(1, s.age / SWEEP_TIME)          -- the bright head runs out first
@@ -507,9 +790,10 @@ function Spells.drawGround()
     love.graphics.setColor(1, 1, 1, 1)
 end
 
--- Over the Wizard: a bar for each spell still recharging
-function Spells.draw()
+-- Over the Wizard: a bar for each spell still recharging, and the element just turned to
+function Spells.draw(font)
     if not Spells.equipped() then return end
+    drawElementName(font)
     local row = 0
     for _, id in ipairs(Spells.order) do
         local left = (player.spellReady or {})[id] or 0
@@ -524,6 +808,212 @@ function Spells.draw()
             row = row + 1
         end
     end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+--
+-- Elements
+--
+
+-- Clockwise round the wheel from the top. Lightning first: the slash is a bolt.
+Spells.ELEMENTS = {
+    { id = "lightning", name = "Lightning", color = { 0.55, 0.82, 1 } },
+    { id = "ground",    name = "Ground",    color = { 0.78, 0.6, 0.36 } },
+    { id = "air",       name = "Air",       color = { 0.82, 0.95, 0.9 } },
+    { id = "water",     name = "Water",     color = { 0.3, 0.55, 1 } },
+    { id = "fire",      name = "Fire",      color = { 1, 0.5, 0.2 } },
+    { id = "ice",       name = "Ice",       color = { 0.65, 0.92, 1 } },
+}
+local NAME_TIME = 1.2               -- the new element's name shows over the Wizard this long
+
+-- The Wizard's element right now, an entry of Spells.ELEMENTS
+function Spells.element()
+    return Spells.ELEMENTS[player.element or 1]
+end
+
+-- Turning to element `index` (the step after the wheel let it go)
+function Spells.setElement(index)
+    if not Spells.ELEMENTS[index] or index == player.element then return end
+    player.element = index
+    player.elementShown = NAME_TIME     -- only looks
+end
+
+-- The element wheel. Hold the right button and it opens around the Wizard, the elements in
+-- a ring; point the mouse toward one and let go to take it. The fight goes on meanwhile.
+-- It is this computer's alone: only the element chosen is noted with the controls.
+local WHEEL_RADIUS = 78             -- out to the middle of each element's place
+local WHEEL_DEAD = 24               -- the mouse this near the middle chooses nothing
+local WHEEL_OPENING = 0.12          -- seconds to grow to its size
+local wheel                         -- { x, y, opened } while it is held
+
+function Spells.wheelOpen()
+    return wheel ~= nil
+end
+
+-- Opens the wheel centred near (x, y), kept on the screen
+function Spells.openWheel(x, y)
+    local room, w, h = WHEEL_RADIUS + 36, love.graphics.getDimensions()
+    wheel = {
+        x = math.max(room, math.min(w - room, x)),
+        y = math.max(room, math.min(h - room - 30, y)),        -- the name goes beneath
+        opened = love.timer.getTime(),
+    }
+end
+
+-- The element the mouse at (mx, my) points to, or nil inside the middle. The first is at
+-- the top, the rest clockwise.
+local function wheelChoice(mx, my)
+    local dx, dy = mx - wheel.x, my - wheel.y
+    if dx * dx + dy * dy < WHEEL_DEAD * WHEEL_DEAD then return nil end
+    local n, step = #Spells.ELEMENTS, 2 * math.pi / #Spells.ELEMENTS
+    local turn = (math.atan2(dy, dx) + math.pi / 2 + step / 2) % (2 * math.pi)
+    return math.floor(turn / step) % n + 1
+end
+
+-- Lets go of the wheel. Returns the element chosen, if it is not the one held already.
+function Spells.closeWheel(mx, my)
+    if not wheel then return nil end
+    local index = mx and wheelChoice(mx, my)
+    wheel = nil
+    if index and index ~= (player.element or 1) then return index end
+end
+
+local function wheelPlace(index, grow)
+    local a = -math.pi / 2 + (index - 1) * 2 * math.pi / #Spells.ELEMENTS
+    return wheel.x + math.cos(a) * WHEEL_RADIUS * grow, wheel.y + math.sin(a) * WHEEL_RADIUS * grow
+end
+
+-- Draws the wheel, if it is open, over the fight
+function Spells.drawWheel(font)
+    if not wheel then return end
+    local g = love.graphics
+    local grow = math.min(1, (love.timer.getTime() - wheel.opened) / WHEEL_OPENING)
+    grow = 1 - (1 - grow) * (1 - grow)                  -- eases out
+    local mx, my = love.mouse.getPosition()
+    local hover, current = wheelChoice(mx, my), player.element or 1
+
+    g.setColor(0, 0, 0, 0.45 * grow)                    -- a dark disc, the fight showing through
+    g.circle("fill", wheel.x, wheel.y, (WHEEL_RADIUS + 34) * grow)
+    g.setColor(1, 1, 1, 0.18 * grow)
+    g.setLineWidth(2)
+    g.circle("line", wheel.x, wheel.y, WHEEL_RADIUS * grow)
+    if hover then                                       -- a pointer from the middle
+        local hx, hy = wheelPlace(hover, grow)
+        local c = Spells.ELEMENTS[hover].color
+        g.setColor(c[1], c[2], c[3], 0.5 * grow)
+        g.setLineWidth(3)
+        local dx, dy = hx - wheel.x, hy - wheel.y
+        local len = math.sqrt(dx * dx + dy * dy)
+        if len > 0 then
+            g.line(wheel.x + dx / len * 14, wheel.y + dy / len * 14, hx - dx / len * 30, hy - dy / len * 30)
+        end
+    end
+    g.setLineWidth(1)
+
+    for i, e in ipairs(Spells.ELEMENTS) do
+        local x, y = wheelPlace(i, grow)
+        local on = i == hover
+        local r = (on and 28 or 22) * grow
+        g.setColor(0.08, 0.08, 0.12, 0.9 * grow)
+        g.circle("fill", x, y, r)
+        local c = e.color
+        g.setColor(c[1], c[2], c[3], (on and 1 or 0.45) * grow)
+        g.setLineWidth(on and 3 or 2)
+        g.circle("line", x, y, r)
+        g.setLineWidth(1)
+        Spells.drawElementIcon(e, x, y, (on and 30 or 22) * grow, (on or i == current) and grow or 0.6 * grow)
+        if i == current then                            -- the one held now: a little mark beneath
+            g.setColor(1, 1, 1, 0.9 * grow)
+            g.circle("fill", x, y + r + 6, 3)
+        end
+    end
+
+    if font and grow >= 1 then                          -- the name beneath, the Wizard left clear
+        local e = Spells.ELEMENTS[hover or current]
+        local w = font:getWidth(e.name)
+        g.setFont(font)
+        local tx, ty = wheel.x - w / 2, wheel.y + WHEEL_RADIUS + 36
+        g.setColor(0, 0, 0, 1)
+        g.print(e.name, tx + 1, ty + 1)
+        local c = e.color
+        g.setColor(c[1], c[2], c[3], hover and 1 or 0.6)
+        g.print(e.name, tx, ty)
+    end
+    g.setColor(1, 1, 1, 1)
+end
+
+-- A little picture of an element, about `size` across, centred on (x, y)
+function Spells.drawElementIcon(element, x, y, size, alpha)
+    local c, s = element.color, size / 2
+    local g = love.graphics
+    g.setColor(0, 0, 0, 0.55 * (alpha or 1))
+    g.circle("fill", x, y, s + 2)
+    g.setColor(c[1], c[2], c[3], alpha or 1)
+    g.setLineWidth(math.max(1, size / 10))
+    if element.id == "lightning" then           -- a bolt
+        g.polygon("fill", x + 0.15 * s, y - 0.85 * s, x - 0.5 * s, y + 0.1 * s, x - 0.02 * s, y + 0.1 * s,
+            x - 0.2 * s, y + 0.85 * s, x + 0.5 * s, y - 0.15 * s, x + 0.02 * s, y - 0.15 * s)
+    elseif element.id == "ground" then          -- a rock on the ground
+        g.polygon("fill", x - 0.7 * s, y + 0.55 * s, x - 0.35 * s, y - 0.35 * s, x + 0.1 * s, y - 0.6 * s,
+            x + 0.6 * s, y - 0.1 * s, x + 0.7 * s, y + 0.55 * s)
+    elseif element.id == "air" then             -- gusts: one curling up, one down, a short one between
+        local r = 0.22 * s
+        g.line(x - 0.7 * s, y - 0.3 * s, x + 0.25 * s, y - 0.3 * s)
+        g.arc("line", "open", x + 0.25 * s, y - 0.3 * s - r, r, math.pi / 2, -math.pi)
+        g.line(x - 0.45 * s, y + 0.35 * s, x + 0.35 * s, y + 0.35 * s)
+        g.arc("line", "open", x + 0.35 * s, y + 0.35 * s + r, r, -math.pi / 2, math.pi)
+        g.line(x - 0.8 * s, y + 0.03 * s, x - 0.05 * s, y + 0.03 * s)
+    elseif element.id == "water" then           -- a drop
+        g.circle("fill", x, y + 0.25 * s, 0.5 * s)
+        g.polygon("fill", x, y - 0.85 * s, x - 0.46 * s, y + 0.1 * s, x + 0.46 * s, y + 0.1 * s)
+    elseif element.id == "fire" then            -- a flame, hotter at its heart
+        g.ellipse("fill", x, y + 0.3 * s, 0.5 * s, 0.45 * s)
+        g.polygon("fill", x, y - 0.85 * s, x - 0.48 * s, y + 0.2 * s, x + 0.48 * s, y + 0.2 * s)
+        g.setColor(1, 0.9, 0.4, alpha or 1)
+        g.ellipse("fill", x, y + 0.4 * s, 0.22 * s, 0.25 * s)
+    elseif element.id == "ice" then             -- a snowflake: six arms, each with a fork
+        for arm = 0, 5 do
+            local a = arm * math.pi / 3 - math.pi / 2
+            local ex, ey = x + math.cos(a) * 0.8 * s, y + math.sin(a) * 0.8 * s
+            g.line(x, y, ex, ey)
+            local mx, my = x + math.cos(a) * 0.5 * s, y + math.sin(a) * 0.5 * s
+            for side = -1, 1, 2 do
+                local b = a + side * 0.7
+                g.line(mx, my, mx + math.cos(b) * 0.25 * s, my + math.sin(b) * 0.25 * s)
+            end
+        end
+    end
+    g.setLineWidth(1)
+end
+
+-- The element on the HUD, its picture and name, right-aligned to `right` at `y`
+function Spells.drawElementHud(font, right, y)
+    if not Spells.equipped() then return end
+    local e = Spells.element()
+    local w = font:getWidth(e.name)
+    Spells.drawElementIcon(e, right - w - 14, y + font:getHeight() / 2, 16)
+    love.graphics.setFont(font)
+    love.graphics.setColor(0, 0, 0, 1)
+    love.graphics.print(e.name, right - w + 1, y + 1)
+    love.graphics.setColor(e.color[1], e.color[2], e.color[3], 1)
+    love.graphics.print(e.name, right - w, y)
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+-- Over the Wizard, just after turning: the new element's name, rising and fading
+function drawElementName(font)        -- declared at the top, as Spells.draw is above
+    local left = player.elementShown or 0
+    if left <= 0 or not font or wheel then return end
+    local e = Spells.element()
+    local alpha = math.min(1, left / 0.4)
+    local y = player.y - 52 - (NAME_TIME - left) * 12
+    local w = font:getWidth(e.name)
+    love.graphics.setFont(font)
+    Spells.drawElementIcon(e, player.x - w / 2 - 12, y + font:getHeight() / 2, 14, alpha)
+    love.graphics.setColor(0, 0, 0, alpha)
+    love.graphics.print(e.name, player.x - w / 2 + 1, y + 1)
+    love.graphics.setColor(e.color[1], e.color[2], e.color[3], alpha)
+    love.graphics.print(e.name, player.x - w / 2, y)
     love.graphics.setColor(1, 1, 1, 1)
 end
 

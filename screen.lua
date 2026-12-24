@@ -80,6 +80,7 @@ function Screen.setup()
 
     -- the game's own callbacks, now given its coordinates
     local draw, pressed, moved, key = love.draw, love.mousepressed, love.mousemoved, love.keypressed
+    local released = love.mousereleased
 
     love.draw = function()
         local scale, left, top = fit()
@@ -110,6 +111,10 @@ function Screen.setup()
     love.mousemoved = function(x, y, ...)
         x, y = Screen.toGame(x, y)
         return moved(x, y, ...)
+    end
+    love.mousereleased = function(x, y, ...)
+        x, y = Screen.toGame(x, y)
+        if released then return released(x, y, ...) end
     end
     love.keypressed = function(k, ...)
         -- F11 (taken by macOS unless Fn is held), or Cmd / Alt with Enter

@@ -2315,8 +2315,14 @@ local function runEditorAction(action)
     end
 end
  
--- What each pause screen button does
+-- What each button of the Escape menu does ("back" leaves its Controls or Options page)
 local function runPauseAction(action)
+    if action == "controls" or action == "options" or action == "back" then
+        sim.gameMenu = { page = action == "back" and "list" or action }
+        Loadout.reset()
+        Menu.options.reset()
+        return
+    end
     if sim.coop then            -- online there is no restart: leave, or play on
         if action == "resume" then sim.coopResume()
         elseif action == "mainmenu" then Online.leave()
@@ -2494,31 +2500,16 @@ function love.keypressed(key)
         return
     end
 
-    --Pause / resume 
+    -- Pausing: Escape opens the menu, E the character screen
+    if love.update == love.paused then
+        sim.pausedKey(key)
+        return
+    end
     if key == "escape" or key == "e" then
         if love.update == love.gameplay then
             Controls.press("cancel")
             love.update = love.paused
-            pauseTab = "stats"
-            pauseSelected = 1
-            Loadout.reset()
-        elseif love.update == love.paused then
-            love.update = love.gameplay
-        end
-        return
-    end
-    if love.update == love.paused then
-        local castKeys = sim.castKeys()
-        if pauseTab == "options" and key ~= "tab" then
-            Menu.options.keypressed(key)        -- A / D change a setting here; Tab moves on
-        elseif key == "tab" or key == "right" or key == "d" then
-            switchPauseTab(1)
-        elseif key == "left" or key == "a" then
-            switchPauseTab(-1)
-        elseif pauseTab == "controls" and castKeys[key] then
-            sim.changeSlots(function() Loadout.key(activeSkills(), castKeys[key]) end)
-        else
-            runPauseAction(pauseButtonKey(key))
+            sim.openPause(key == "escape" and "menu" or "character")
         end
         return
     end
@@ -2581,9 +2572,9 @@ function love.mousemoved(x, y, dx, dy)
     if love.update == love.devmenu then Dev.mousemoved(x, y) end
     if love.update == love.mapeditor then MapEditor.mousemoved(x, y, dx or 0, dy or 0) end
     if love.update == love.skins then Skins.mousemoved(x, y) end
-    if love.update == love.paused then
-        pauseButtonHover(x, y)
-        if pauseTab == "options" then Menu.options.mousemoved(x, y) end
+    if love.update == love.paused and sim.gameMenu then
+        if sim.gameMenu.page == "list" then pauseButtonHover(x, y) end
+        if sim.gameMenu.page == "options" then Menu.options.mousemoved(x, y) end
     end
     if love.update == love.introDialogue and pickingClass then Castle.mousemoved(x, y) end
     if love.update == love.online then Online.mousemoved(x, y) end
@@ -2621,28 +2612,9 @@ function love.mousepressed(x, y, button)
     elseif storyAwaitsClass() then
         if button == 1 then openClassTiles() end
     elseif love.update == love.paused then
-        if button == 1 then
-            local wasOptions = pauseTab == "options"
-            clickPauseTab(x, y)
-            if pauseTab == "controls" then
-                sim.changeSlots(function() Loadout.click(activeSkills(), x, y) end)
-            end
-            if pauseTab == "spells" then
-                -- paid for now, and noted with the controls so a replay pays too
-                local code = sim.spellbook.click(player, x, y)
-                if code then Controls.press("spellbook", code) end
-            end
-            if pauseTab == "inventory" then
-                -- equipped now, and noted with the controls so a replay does it too
-                local boxX, boxY = (screenWidth - 760) / 2, (screenHeight - 580) / 2
-                local code = require('inventory').click(player, boxX, boxY + 62, x, y)
-                if code then Controls.press("gear", code) end
-            end
-            if wasOptions and pauseTab == "options" then Menu.options.mousepressed(x, y) end
-            runPauseAction(pauseButtonAt(x, y))
-        end
+        if button == 1 then sim.pausedClick(x, y) end
     elseif love.update == love.gameplay then
-        Controls.press("click", button)
+        if not sim.openWheel(button) then Controls.press("click", button) end
     elseif button == 1 and (love.update == love.introDialogue or love.update == love.upgrade)
         and narrator:isOpen() and narrator:onClick(x, y) then
         love.keypressed("space")   -- confirm exactly as the keyboard does
@@ -2839,8 +2811,8 @@ function sim.coopStep(frames)
     -- pausing happens at the same step for both, so what is changed while paused is too
     if pause and coop.phase == "fight" then
         coop.paused, coop.pausedAt = true, Lockstep.step()
-        pauseTab, pauseSelected = "stats", 1
-        Loadout.reset()
+        sim.openPause(sim.pauseKind or "menu")      -- the menu, if it was the partner who paused
+        sim.pauseKind = nil
         for _, message in ipairs(coop.pending) do sim.coopMessage(message) end
         coop.pending = {}
         if coop.resumed == coop.pausedAt then coop.paused = false end
@@ -2967,6 +2939,57 @@ local function buy(action)
     end
 end
 
+-- A key while paused: on the Escape menu, its Controls or Options page, or the character
+-- screen E opens. Escape steps back (a page to the menu, the menu to the game).
+function sim.pausedKey(key)
+    local menu = sim.gameMenu
+    if menu and menu.page ~= "list" then
+        local castKeys = sim.castKeys()
+        if key == "escape" then
+            runPauseAction("back")
+        elseif menu.page == "options" then
+            Menu.options.keypressed(key)
+        elseif castKeys[key] then           -- Controls: a skill picked, then the key to put it on
+            local change = function() Loadout.key(activeSkills(), castKeys[key]) end
+            if sim.coop then coopSlots(change) else sim.changeSlots(change) end
+        end
+    elseif menu then
+        if key == "escape" then runPauseAction("resume") else runPauseAction(pauseButtonKey(key)) end
+    elseif key == "escape" or key == "e" then
+        runPauseAction("resume")
+    elseif key == "tab" or key == "right" or key == "d" then
+        switchPauseTab(1)
+    elseif key == "left" or key == "a" then
+        switchPauseTab(-1)
+    end
+end
+
+-- A left click while paused, as pausedKey
+function sim.pausedClick(x, y)
+    local menu = sim.gameMenu
+    if menu then
+        local bx, by, bw, bh = sim.backRect()
+        if menu.page ~= "list" and x >= bx and x <= bx + bw and y >= by and y <= by + bh then
+            runPauseAction("back")
+        elseif menu.page == "controls" then
+            local change = function() Loadout.click(activeSkills(), x, y) end
+            if sim.coop then coopSlots(change) else sim.changeSlots(change) end
+        elseif menu.page == "options" then
+            Menu.options.mousepressed(x, y)
+        else
+            runPauseAction(pauseButtonAt(x, y))
+        end
+        return
+    end
+    clickPauseTab(x, y)
+    if pauseTab == "spells" and not sim.coop then
+        -- paid for now, and noted with the controls so a replay pays too
+        local code = sim.spellbook.click(player, x, y)
+        if code then Controls.press("spellbook", code) end
+    end
+    sim.inventoryMouse(true, x, y)
+end
+
 function sim.coopKey(key)
     local coop = sim.coop
     if love.update == love.gameover then
@@ -2977,15 +3000,7 @@ function sim.coopKey(key)
             Online.leave()
         end
     elseif love.update == love.paused then
-        local castKeys = sim.castKeys()
-        if key == "escape" or key == "e" then sim.coopResume()
-        elseif pauseTab == "options" and key ~= "tab" then Menu.options.keypressed(key)
-        elseif key == "tab" or key == "right" or key == "d" then switchPauseTab(1)
-        elseif key == "left" or key == "a" then switchPauseTab(-1)
-        elseif pauseTab == "controls" and castKeys[key] then
-            coopSlots(function() Loadout.key(activeSkills(), castKeys[key]) end)
-        else runPauseAction(pauseButtonKey(key))
-        end
+        sim.pausedKey(key)
     elseif love.update == love.upgrade then
         if coop.shown and not coop.sent then choose(rewardPicker.keypressed(key)) end
     elseif love.update == love.shop then
@@ -2995,6 +3010,7 @@ function sim.coopKey(key)
             if key == "space" or key == "return" or key == "kpenter" then Controls.press("skip") end
         elseif key == "escape" or key == "e" then
             Controls.press("pause")
+            sim.pauseKind = key == "escape" and "menu" or "character"   -- which screen to open
         else
             local castKeys = sim.castKeys()
             if castKeys[key] then Controls.press("cast", castKeys[key]) end
@@ -3010,21 +3026,28 @@ function sim.coopClick(x, y, button)
     elseif love.update == love.shop then
         if not coop.sent then buy(Shop.mousepressed(x, y, button)) end
     elseif love.update == love.paused then
-        if button == 1 then
-            local wasOptions = pauseTab == "options"
-            clickPauseTab(x, y)
-            if pauseTab == "controls" then coopSlots(function() Loadout.click(activeSkills(), x, y) end) end
-            if pauseTab == "inventory" then     -- done in the next step, on both computers
-                local boxX, boxY = (screenWidth - 760) / 2, (screenHeight - 580) / 2
-                local code = require('inventory').click(player, boxX, boxY + 62, x, y, true)
-                if code then Controls.press("gear", code) end
-            end
-            if wasOptions and pauseTab == "options" then Menu.options.mousepressed(x, y) end
-            runPauseAction(pauseButtonAt(x, y))
-        end
+        if button == 1 then sim.pausedClick(x, y) end
     elseif love.update == love.gameplay then
-        Controls.press("click", button)
+        if not sim.openWheel(button) then Controls.press("click", button) end
     end
+end
+
+-- The Wizard's right button opens the element wheel around them (spells.lua). Returns
+-- whether it did.
+function sim.openWheel(button)
+    if button ~= 2 or not Spells.equipped() then return false end
+    local left, top = World.camera()
+    Spells.openWheel(player.x - left, player.y - top)
+    return true
+end
+
+-- Lets go of the element wheel: the element pointed to is taken in the next step, or with
+-- `cancel` (the fight stopped) nothing is
+function sim.closeWheel(cancel)
+    if not Spells.wheelOpen() then return end
+    local mx, my = love.mouse.getPosition()
+    local index = Spells.closeWheel(not cancel and mx, my)
+    if index and not Replay.playing then Controls.press("element", index) end
 end
 
 function love.load(args)
@@ -3260,6 +3283,7 @@ function sim.newPlayer()
         damageReduction = 0,        -- 0 = 0% damage reduction
         attackSpeed = 1.0,          -- 1 plus increased attack speed from boons and relics (see Stats.attackSpeed)
         castSpeed = 1.0,             -- 1.0 = 100% cast speed; 2.0 casts spells twice as often
+        spellDamage = 0,            -- increased damage of the Wizard's drawn spells, from gear (0.2 = 20%)
  
         hitFlashTimer = 0,          -- Time left for hit flash effect
         invulnTimer = 0,            -- Time left before player can be hit again (after taking damage)
@@ -3441,6 +3465,29 @@ end
 
 function love.mousereleased(x, y, button)
     if love.update == love.mapeditor then MapEditor.mousereleased(x, y, button) end
+    if button == 2 and Spells.wheelOpen() then
+        if sim.coop then sim.asLocal(sim.closeWheel) else sim.closeWheel() end
+    end
+    if love.update == love.paused and button == 1 and not Replay.playing then
+        if sim.coop then sim.asLocal(sim.inventoryMouse, false, x, y) else sim.inventoryMouse(false, x, y) end
+    end
+end
+
+-- The mouse pressed (or let go, `pressed` false) on the pause screen: picks up, drags and
+-- drops gear on the Inventory tab. Played alone a move is made at once, while paused, and
+-- noted with the controls so a replay makes it too; online it is made in the next step,
+-- on both computers.
+function sim.inventoryMouse(pressed, x, y)
+    local Inventory = require('inventory')
+    if sim.gameMenu or pauseTab ~= "inventory" then
+        Inventory.cancel()
+        return
+    end
+    local boxX, boxY = (screenWidth - 760) / 2, (screenHeight - 580) / 2
+    local act = pressed and Inventory.press or Inventory.release
+    for _, code in ipairs(act(player, boxX, boxY + 62, x, y, sim.coop ~= nil) or {}) do
+        Controls.press("gear", code)
+    end
 end
 
 function love.wheelmoved(x, y)
@@ -3592,6 +3639,8 @@ function sim.applyEvent(name, number)
         sim.setSlots(number)
     elseif name == "spellbook" then         -- crafting or levelling a spell (a repeat costs nothing)
         Spells.applyCode(number)
+    elseif name == "element" then           -- the Wizard's element, from the wheel
+        Spells.setElement(number)
     elseif name == "gear" then              -- equipping or taking off
         -- played alone it was done at the click, while paused; a replay and a game
         -- online do it here
@@ -3626,7 +3675,9 @@ function sim.applyEvent(name, number)
                 if Bow.equipped() then Bow.press() elseif Gun.equipped() then Gun.press("gun")
                 else Warrior.press() Brawler.queue() Spells.press() Dwarf.press() sim.guardian.press() end    -- each takes its own
             elseif number == 2 then
-                if Gun.equipped() then Gun.press("launcher") else castSlot(1) end   -- the Gunslinger's launcher
+                if Gun.equipped() then Gun.press("launcher")        -- the Gunslinger's launcher
+                elseif Spells.equipped() then   -- the Wizard's right button is the element wheel
+                else castSlot(1) end
             end
         elseif number == 1 or number == 2 then
             castSlot(number)
@@ -4440,10 +4491,10 @@ local function drawTutorial()
  
     heading("CONTROLS")
     entry("Move", "WASD.")
-    entry("Aim and attack", "Aim with the mouse. Most attack toward your cursor automatically. Wizard: hold the left button and draw a spell on the ground, then let go to cast it (a straight line is a slash). Ranger: click to shoot, hold to charge a shot. Brawler, Warrior and Dwarf: click for one blow, hold for a combo. Guardian: click or hold to bash. Gunslinger: left click or hold fires the gun, right click or hold the grenade launcher, and grenades detonate bullet marks; skills are on Q, R, F. Skills for the others: right click, Q, R, F.")
+    entry("Aim and attack", "Aim with the mouse. Most attack toward your cursor automatically. Wizard: hold the left button and draw a spell on the ground, then let go to cast it (a straight line is a slash); hold the right button for the element wheel, point at lightning, ground, air, water, fire or ice and let go. Ranger: click to shoot, hold to charge a shot. Brawler, Warrior and Dwarf: click for one blow, hold for a combo. Guardian: click or hold to bash. Gunslinger: left click or hold fires the gun, right click or hold the grenade launcher, and grenades detonate bullet marks; skills are on Q, R, F. Skills for the others: right click, Q, R, F.")
     entry("Dash", "Space dashes to your cursor. Brawler: hold Shift for Final Smash. Warrior: Shift for Rage.")
     entry("Cast skills", "Left or right click, Q, R, F or 1-5 cast skills at the cursor. Wizard: draws spells instead.")
-    entry("Pause", "Escape or E pauses and shows your stats and skill tree. Tab switches between them.")
+    entry("Pause", "Escape opens the menu: resume, controls, options, restart and the main menu. E opens your character: stats, skill tree, inventory and bag; Tab switches between them.")
     entry("Choices", "Walk up to a character to pick it. Click a reward tile, or use A and D then Enter.")
     entry("Music", "M mutes. The - and = keys change the volume.")
  
@@ -4482,6 +4533,30 @@ function sim.pauseTabs()
     return tabs
 end
 
+-- Pausing: "menu" opens the Escape menu, "character" the character screen (stats, skill
+-- tree, inventory and the rest)
+function sim.openPause(kind)
+    sim.closeWheel(true)
+    if kind == "menu" then
+        sim.gameMenu = { page = "list" }
+        pauseSelected = 1
+    else
+        sim.gameMenu = nil
+        sim.reopenPauseTab()
+    end
+    Loadout.reset()
+    require('inventory').cancel()
+end
+
+-- Opens the pause screen on the page it was last left on, or Stats if this hero hasn't got
+-- that page; nothing is still held from the Inventory
+function sim.reopenPauseTab()
+    local found = false
+    for _, tab in ipairs(sim.pauseTabs()) do found = found or tab.id == pauseTab end
+    if not found then pauseTab = "stats" end
+    require('inventory').cancel()
+end
+
 -- The next pause screen along, or the one before with -1
 function switchPauseTab(step)
     local tabs = sim.pauseTabs()
@@ -4506,11 +4581,28 @@ function sim.pauseHidden(i)
     return sim.coop ~= nil and C.PAUSE_BUTTONS[i].id == "restart"
 end
 
-local function pauseButtonIndex(x, y)
+-- The Escape menu's buttons, down the middle of the screen: { i, id, name, x, y, w, h }
+function sim.menuButtons()
+    local list = {}
     for i, b in ipairs(C.PAUSE_BUTTONS) do
-        if not sim.pauseHidden(i) and x >= b.x and x <= b.x + b.w and y >= C.PAUSE_TAB_Y and y <= C.PAUSE_TAB_Y + C.PAUSE_TAB_H then
-            return i
-        end
+        if not sim.pauseHidden(i) then list[#list + 1] = { i = i, id = b.id, name = b.name } end
+    end
+    local w, h, gap = 240, 40, 12
+    local top = (screenHeight - (#list * h + (#list - 1) * gap)) / 2 + 20
+    for n, b in ipairs(list) do
+        b.x, b.y, b.w, b.h = (screenWidth - w) / 2, top + (n - 1) * (h + gap), w, h
+    end
+    return list
+end
+
+-- The Back button on the menu's Controls and Options pages
+function sim.backRect()
+    return (screenWidth - 760) / 2 + 16, (screenHeight - 580) / 2 + 14, 80, 28
+end
+
+local function pauseButtonIndex(x, y)
+    for _, b in ipairs(sim.menuButtons()) do
+        if x >= b.x and x <= b.x + b.w and y >= b.y and y <= b.y + b.h then return b.i end
     end
 end
  
@@ -4523,11 +4615,12 @@ function pauseButtonHover(x, y)
     pauseSelected = pauseButtonIndex(x, y) or pauseSelected
 end
  
--- W / S move the highlight; returns the button's id when it is confirmed
+-- W / S (or the arrows) move the highlight; returns the button's id when it is confirmed
 function pauseButtonKey(key)
-    if key == "w" or key == "s" then
+    if key == "w" or key == "s" or key == "up" or key == "down" then
+        local up = key == "w" or key == "up"
         repeat
-            pauseSelected = (pauseSelected - 1 + (key == "w" and -1 or 1)) % #C.PAUSE_BUTTONS + 1
+            pauseSelected = (pauseSelected - 1 + (up and -1 or 1)) % #C.PAUSE_BUTTONS + 1
         until not sim.pauseHidden(pauseSelected)
     elseif key == "return" or key == "kpenter" or key == "space" then
         return C.PAUSE_BUTTONS[pauseSelected].id
@@ -4535,20 +4628,74 @@ function pauseButtonKey(key)
 end
  
 local function drawPauseButtons()
-    for i, b in ipairs(C.PAUSE_BUTTONS) do
-      if not sim.pauseHidden(i) then
-        local chosen = i == pauseSelected
-        love.graphics.setColor(0.32, 0.25, 0.08, chosen and 1 or 0)
-        love.graphics.rectangle("fill", b.x, C.PAUSE_TAB_Y, b.w, C.PAUSE_TAB_H, 5, 5)
+    love.graphics.setFont(menuFont)
+    for _, b in ipairs(sim.menuButtons()) do
+        local chosen = b.i == pauseSelected
+        love.graphics.setColor(0.32, 0.25, 0.08, chosen and 1 or 0.35)
+        love.graphics.rectangle("fill", b.x, b.y, b.w, b.h, 6, 6)
         if chosen then
             love.graphics.setColor(1, 0.82, 0.25, 1)
         else
             love.graphics.setColor(1, 1, 1, 0.6)
         end
-        love.graphics.rectangle("line", b.x, C.PAUSE_TAB_Y, b.w, C.PAUSE_TAB_H, 5, 5)
+        love.graphics.rectangle("line", b.x, b.y, b.w, b.h, 6, 6)
         love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.printf(b.name, b.x, C.PAUSE_TAB_Y + 5, b.w, "center")
-      end
+        love.graphics.printf(b.name, b.x, b.y + (b.h - menuFont:getHeight()) / 2, b.w, "center")
+    end
+    love.graphics.setFont(defaultFont)
+end
+
+-- The menu Escape opens: its buttons, or its Controls or Options page
+function sim.drawGameMenu()
+    local page = sim.gameMenu.page
+    if page == "list" then
+        local buttons = sim.menuButtons()
+        local w = 320
+        local top = buttons[1].y - 70
+        local bottom = buttons[#buttons].y + buttons[#buttons].h + 24
+        local x = (screenWidth - w) / 2
+        love.graphics.setColor(0.1, 0.1, 0.15, 0.95)
+        love.graphics.rectangle("fill", x, top, w, bottom - top, 8, 8)
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.rectangle("line", x, top, w, bottom - top, 8, 8)
+        love.graphics.setFont(menuFont)
+        love.graphics.printf("PAUSED", x, top + 18, w, "center")
+        drawPauseButtons()
+        love.graphics.setColor(1, 1, 1, 0.6)
+        love.graphics.printf("W / S and Enter choose  -  Escape resumes  -  E opens your character",
+            0, bottom + 10, screenWidth, "center")
+        love.graphics.setColor(1, 1, 1, 1)
+        return
+    end
+    local boxW, boxH = 760, 580
+    local boxX, boxY = (screenWidth - boxW) / 2, (screenHeight - boxH) / 2
+    love.graphics.setColor(0.1, 0.1, 0.15, 0.95)
+    love.graphics.rectangle("fill", boxX, boxY, boxW, boxH, 8, 8)
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.rectangle("line", boxX, boxY, boxW, boxH, 8, 8)
+    love.graphics.setFont(menuFont)
+    love.graphics.printf(page == "controls" and "CONTROLS" or "OPTIONS", boxX, boxY + 14, boxW, "center")
+    love.graphics.setFont(defaultFont)
+    local bx, by, bw, bh = sim.backRect()
+    local mx, my = love.mouse.getPosition()
+    local over = mx >= bx and mx <= bx + bw and my >= by and my <= by + bh
+    love.graphics.setColor(0.25, 0.55, 0.9, over and 0.9 or 0.3)
+    love.graphics.rectangle("fill", bx, by, bw, bh, 5, 5)
+    love.graphics.setColor(1, 1, 1, over and 1 or 0.7)
+    love.graphics.rectangle("line", bx, by, bw, bh, 5, 5)
+    love.graphics.printf("< Back", bx, by + (bh - defaultFont:getHeight()) / 2, bw, "center")
+    love.graphics.setColor(1, 1, 1, 1)
+    if page == "controls" then
+        Loadout.draw(activeSkills(), castLabels(), boxX, boxY + 60, boxW)
+        love.graphics.setFont(defaultFont)
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.printf("Escape goes back", boxX, boxY + boxH - 22, boxW, "center")
+    else
+        local w = 480
+        Menu.options.draw(boxX + (boxW - w) / 2, boxY + 90, w, defaultFont)
+        love.graphics.setFont(defaultFont)
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.printf("W / S choose  -  A / D change  -  Escape goes back", boxX, boxY + boxH - 22, boxW, "center")
     end
 end
  
@@ -4757,6 +4904,10 @@ function drawPauseMenu()
     -- Dim the frozen game underneath
     love.graphics.setColor(0, 0, 0, 0.6)
     love.graphics.rectangle("fill", 0, 0, screenWidth, screenHeight)
+    if sim.gameMenu then
+        sim.drawGameMenu()
+        return
+    end
  
     local boxW, boxH = 760, 580
     local boxX = (screenWidth - boxW) / 2
@@ -4767,7 +4918,7 @@ function drawPauseMenu()
     love.graphics.rectangle("line", boxX, boxY, boxW, boxH, 8, 8)
  
     love.graphics.setFont(menuFont)
-    love.graphics.printf("PAUSED", boxX, boxY + 10, boxW, "center")
+    love.graphics.printf("CHARACTER", boxX, boxY + 10, boxW - 24, "right")     -- clear of the tabs
     love.graphics.setFont(defaultFont)
  
     for _, tab in ipairs(sim.pauseTabs()) do
@@ -4779,9 +4930,8 @@ function drawPauseMenu()
         love.graphics.printf(tab.name, tab.x, C.PAUSE_TAB_Y + 5, tab.w, "center")
     end
     love.graphics.setColor(1, 1, 1, 1)
-    drawPauseButtons()
  
-    local footer = "Tab or A / D switches screens  -  W / S and Enter for buttons  -  Escape or E resumes"
+    local footer = "Tab or A / D switches screens  -  E or Escape resumes"
     if pauseTab == "tree" then
         Progression.draw(player, boxX, boxY + 52, boxW, boxH - 52 - 30)
         love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
@@ -4804,22 +4954,6 @@ function drawPauseMenu()
     if pauseTab == "spells" then
         sim.spellbook.draw(player, boxX, boxY + 62, boxW, defaultFont)
         love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
-        return
-    end
-
-    if pauseTab == "controls" then
-        Loadout.draw(activeSkills(), castLabels(), boxX, boxY + 60, boxW)
-        love.graphics.printf(footer, boxX, boxY + boxH - 22, boxW, "center")
-        return
-    end
-
-    if pauseTab == "options" then
-        local w = 480
-        Menu.options.draw(boxX + (boxW - w) / 2, boxY + 90, w, defaultFont)
-        love.graphics.setFont(defaultFont)
-        love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.printf("Tab switches screens  -  W / S choose  -  A / D change  -  Escape or E resumes",
-            boxX, boxY + boxH - 22, boxW, "center")
         return
     end
 
@@ -4850,6 +4984,7 @@ function drawPauseMenu()
         player.class.fixedAttackSpeed and "Attack speed: never changes"
             or "Attack speed: " .. pct(Stats.attackSpeed(player)),
         "Cast speed: " .. pct(player.castSpeed),
+        (player.spellDamage or 0) > 0 and ("Spell damage: +" .. pct(player.spellDamage)) or nil,
         "Crit chance: " .. pct(math.min(1, player.critChance + Golems.critBonus())),
         "Crit damage: +" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " more",
     }
@@ -5034,7 +5169,7 @@ function sim.drawHero()
     Wading.body(player, World.heroRadius(player), 12, 17, 0, player.dashing or Dwarf.leaping(), figure)
     Bow.draw()
     Bow.drawRain()
-    Spells.draw()
+    Spells.draw(defaultFont)
     Warrior.draw()
     Dwarf.draw()            -- the hammer and what it struck
     sim.guardian.draw()         -- the shield
@@ -5586,7 +5721,8 @@ local function drawScreen()
             love.graphics.print(slime, sx, 100)
             love.graphics.setColor(1, 1, 1, 1)
         end
-        Loot.drawToasts(hudFont, screenWidth - 10, 128)      -- what was just picked up
+        Spells.drawElementHud(hudFont, screenWidth - 10, 126)    -- the Wizard's element, under the slime
+        Loot.drawToasts(hudFont, screenWidth - 10, Spells.equipped() and 154 or 128)   -- what was just picked up
     end
     Boss.draw(hudFont)
     sim.warden.drawTitle()
@@ -5657,6 +5793,14 @@ local function drawScreen()
         rewardPicker.draw()
     else
         narrator:draw()
+    end
+
+    -- The element wheel, while the right button is held in a fight; let go unseen (the
+    -- window lost the mouse) it takes what it points to, and the fight ending shuts it
+    if Spells.wheelOpen() then
+        if love.update ~= love.gameplay then sim.closeWheel(true)
+        elseif not love.mouse.isDown(2) then sim.closeWheel() end
+        Spells.drawWheel(hudFont)
     end
 
     --Draw pause menu if game is paused
