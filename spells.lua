@@ -12,7 +12,9 @@
 -- as recorded by Controls, so online play stays in step. Only the looks keep time.
 --
 -- Holding the right button opens the element wheel: point at lightning, ground, air, water,
--- fire or ice and let go (player.element, an index into Spells.ELEMENTS). It changes nothing yet.
+-- fire or ice and let go (player.element, an index into Spells.ELEMENTS). The slash takes the
+-- element's tag ("spell" and "fire", say), so bonuses to that tag raise it; otherwise it looks
+-- different and does the same.
 
 local C = require 'constants'
 local Controls = require 'controls'
@@ -40,6 +42,7 @@ local SLASH_LIFE = { ground = 0.75, air = 0.45, water = 0.55, fire = 0.7, ice = 
 local damageEnemy, getDamage, attackAnim    -- from main.lua
 local lightning                     -- draws a crackle (see below)
 local shown = {}                    -- what is on screen: slashes, and strokes that fizzled
+local icicles = {}                  -- shards flying from frozen monsters (see Freeze)
 local drawElementName                -- the element just turned to, over the Wizard (see Elements)
 
 function Spells.setup(deps)
@@ -64,6 +67,7 @@ function Spells.reset()
     player.spellReady = {}
     player.spellCast = CAST_TIME
     shown = {}
+    icicles = {}
 end
 
 function Spells.level(id)
@@ -158,13 +162,169 @@ end
 -- and `cast` does it, returning false if nothing happened (so no recharge is spent).
 --
 
+-- A drawn spell's tags, for tag bonuses: the wand's, and "spell", and for a slash its element
+-- ("lightning", "ground", "air", "water", "fire" or "ice"), or a reaction's two elements
+local tagged = {}
+local function spellTags(element, also)
+    local key = (element or "none") .. "+" .. (also or "")
+    if not tagged[key] then
+        local tags = { "spell" }
+        if element then tags[#tags + 1] = element end
+        if also then tags[#tags + 1] = also end
+        for _, tag in ipairs(Skills.basic.wand.tags) do tags[#tags + 1] = tag end
+        tagged[key] = Skills.tagged(tags)
+    end
+    return tagged[key]
+end
+
+function Spells.tags(id, element)
+    return spellTags(id == "slash" and (element or Spells.element().id) or nil).tags
+end
+
+-- Elements on monsters. A slash leaves its element on each monster it hits, for
+-- AFFLICT_TIME seconds (a fresh hit starts it again): e.elements maps an element's id to the
+-- seconds left. A monster can have several at once. It changes nothing yet.
+local AFFLICT_TIME = 3
+local REACTION_TIME = 0.8           -- how long a reaction's steam and name show
+
+function Spells.afflict(e, element)
+    e.elements = e.elements or {}
+    e.elements[element] = AFFLICT_TIME
+end
+
+-- Each step, for monster `index`: its elements wear off, and a freezeburn burns. Go through
+-- the monsters backwards: a burn can kill.
+function Spells.updateAfflictions(index, dt)
+    local e = enemies[index]
+    if e.elements then
+        local any = false
+        for id, left in pairs(e.elements) do
+            left = left - dt
+            if left <= 0 then e.elements[id] = nil else e.elements[id] = left; any = true end
+        end
+        if not any then e.elements = nil end
+    end
+    if e.frozen then
+        e.frozen.left = e.frozen.left - dt
+        if e.frozen.left <= 0 then e.frozen = nil end
+    end
+    local burn = e.burning
+    if burn then
+        burn.clock = burn.clock + dt
+        if burn.clock >= 1 then             -- a second gone: one burn, unboosted (no crit, no armor)
+            burn.clock = burn.clock - 1
+            burn.ticks = burn.ticks - 1
+            if burn.ticks <= 0 then e.burning = nil end
+            damageEnemy(index, burn.damage, "magic", true, e.x, e.y)
+        end
+    end
+end
+
+-- Whether element `id` is on monster e
+function Spells.afflicted(e, id)
+    return e.elements ~= nil and e.elements[id] ~= nil
+end
+
+-- Reactions. A hit of one of a reaction's elements on a monster that has the other takes
+-- both off it instead of leaving its own, and counts as both elements (bonuses to either
+-- tag raise it). Then each does its own:
+--   more:  the hit deals this much more damage
+--   burst: { share, radius }: the hit's damage times share to every other monster within radius
+--   burn:  { share, time }: the monster takes the hit's damage times share every second, for time seconds
+--   freeze: { time, slow, share }: the monster is slowed to `slow` of its speed for time seconds,
+--          and every hit on it meanwhile throws 3 icicles out behind it, each dealing the hit's
+--          damage times share (see Spells.onHit)
+-- text is the color of its name as it goes off.
+Spells.REACTIONS = {
+    { id = "boil", name = "Boil", elements = { "fire", "water" }, more = 0.5, text = { 1, 0.75, 0.45 } },
+    { id = "combustion", name = "Combustion", elements = { "fire", "lightning" },
+      burst = { share = 0.5, radius = 80 }, text = { 1, 0.85, 0.35 } },
+    { id = "freezeburn", name = "Freezeburn", elements = { "fire", "ice" },
+      burn = { share = 0.2, time = 5 }, text = { 0.75, 0.9, 1 } },
+    { id = "freeze", name = "Freeze", elements = { "water", "ice" },
+      freeze = { time = 4, slow = 0.5, share = 0.5 }, text = { 0.6, 0.9, 1 } },
+}
+
+-- Icicles
+local ICICLES = 3                   -- thrown from a frozen monster at each hit
+local ICICLE_CONE = 0.35            -- radians between them
+local ICICLE_SPEED = 520
+local ICICLE_RANGE = 230
+local throwing = false              -- an icicle's own hit throws no more
+
+-- Any hit on monster e (from damageEnemy, before its armor), coming from (fromX, fromY): one
+-- that is frozen throws icicles out of its far side
+function Spells.onHit(e, amount, fromX, fromY)
+    if throwing or not e.frozen or e.frozen.left <= 0 then return end
+    local way = math.atan2(e.y - fromY, e.x - fromX)
+    if fromX == e.x and fromY == e.y then way = math.atan2(e.y - player.y, e.x - player.x) end
+    for k = 1, ICICLES do
+        local a = way + (k - (ICICLES + 1) / 2) * ICICLE_CONE
+        icicles[#icicles + 1] = {
+            x = e.x + math.cos(a) * e.radius, y = e.y + math.sin(a) * e.radius,
+            vx = math.cos(a) * ICICLE_SPEED, vy = math.sin(a) * ICICLE_SPEED,
+            left = ICICLE_RANGE, damage = amount * e.frozen.share, from = e, height = e,
+        }
+    end
+end
+
+-- Each step: icicles fly, each striking the first monster it meets (not the one it came from)
+function Spells.updateIcicles(dt)
+    for k = #icicles, 1, -1 do
+        local c = icicles[k]
+        c.x, c.y = c.x + c.vx * dt, c.y + c.vy * dt
+        c.left = c.left - ICICLE_SPEED * dt
+        local struck = false
+        for j = #enemies, 1, -1 do
+            local o = enemies[j]
+            if o and o ~= c.from and dist(c.x, c.y, o.x, o.y) < o.radius + 4 and World.sameHeight(c.height, o) then
+                throwing = true
+                damageEnemy(j, c.damage, "magic", false, c.x - c.vx * 0.05, c.y - c.vy * 0.05)
+                throwing = false
+                struck = true
+                break
+            end
+        end
+        if struck or c.left <= 0 then table.remove(icicles, k) end
+    end
+end
+
+-- Draws the icicles in flight
+function Spells.drawIcicles()
+    for _, c in ipairs(icicles) do
+        local a = math.atan2(c.vy, c.vx)
+        local ca, sa = math.cos(a), math.sin(a)
+        local len, half = 14, 3.5
+        local fade = math.min(1, c.left / 40)
+        love.graphics.setColor(0.75, 0.95, 1, 0.95 * fade)
+        love.graphics.polygon("fill", c.x + ca * len * 0.5, c.y + sa * len * 0.5,
+            c.x - ca * len * 0.5 - sa * half, c.y - sa * len * 0.5 + ca * half,
+            c.x - ca * len * 0.5 + sa * half, c.y - sa * len * 0.5 - ca * half)
+        love.graphics.setColor(1, 1, 1, 0.9 * fade)
+        love.graphics.line(c.x + ca * len * 0.5, c.y + sa * len * 0.5, c.x - ca * len * 0.3, c.y - sa * len * 0.3)
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+-- The reaction a hit of `element` sets off on monster e, and the element it meets there; or nil
+local function reactionOn(e, element)
+    if not e.elements then return nil end
+    for _, r in ipairs(Spells.REACTIONS) do
+        local a, b = r.elements[1], r.elements[2]
+        if element == a and e.elements[b] then return r, b end
+        if element == b and e.elements[a] then return r, a end
+    end
+end
+
 local function slash(line, level)
-    local mods = Skills.mods(player, "basic")
-    local damage = getDamage(C.DAMAGE.wand) * 1.7 * (1 + 0.3 * (level - 1)) * mods.damage
-        * (1 + (player.spellDamage or 0))           -- increased spell damage, from gear
+    local element = Spells.element().id
+    local mods = Skills.mods(player, spellTags(element))
+    local base = getDamage(C.DAMAGE.wand) * 1.7 * (1 + 0.3 * (level - 1))
+    local damage = base * mods.damage
     local width = 13 * mods.area                 -- from the line, plus the enemy's own size
     local angle = math.atan2(line.y2 - line.y1, line.x2 - line.x1)
     local hit = false
+    local bursts = {}                   -- dealt once the slash is through, as kills move the list
     -- backwards, since a kill removes the enemy
     for i = #enemies, 1, -1 do
         local e = enemies[i]
@@ -172,9 +332,43 @@ local function slash(line, level)
             local _, d = nearest(line.x1, line.y1, line.x2, line.y2, e.x, e.y)
             if d < width + e.radius and World.sameHeight(player, e) then     -- nothing reaches across a cliff
                 hit = true
-                damageEnemy(i, damage, "magic", false, line.x1, line.y1)
+                local reaction, met = reactionOn(e, element)
+                if reaction then        -- both elements come off, and the hit counts as both
+                    e.elements[met] = nil
+                    if not next(e.elements) then e.elements = nil end
+                    local both = Skills.mods(player, spellTags(element, met)).damage
+                    local dealt = base * both * (1 + (reaction.more or 0))
+                    if reaction.burn then
+                        e.burning = { damage = dealt * reaction.burn.share, ticks = reaction.burn.time, clock = 0 }
+                    end
+                    if reaction.burst then
+                        bursts[#bursts + 1] = { x = e.x, y = e.y, target = e, damage = dealt * reaction.burst.share,
+                                                radius = reaction.burst.radius }
+                    end
+                    table.insert(shown, { kind = "reaction", age = 0, x = e.x, y = e.y - e.radius, reaction = reaction })
+                    damageEnemy(i, dealt, "magic", false, line.x1, line.y1)
+                    if reaction.freeze then     -- after its own hit, which throws nothing
+                        local f = reaction.freeze
+                        e.frozen = { left = f.time, share = f.share }
+                        e.slowTimer = math.max(e.slowTimer or 0, f.time)
+                        e.slowMult = f.slow
+                    end
+                else
+                    Spells.afflict(e, element)
+                    damageEnemy(i, damage, "magic", false, line.x1, line.y1)
+                end
             end
         end
+    end
+    -- the explosions: every other monster near the one that went off (which had the hit)
+    for _, b in ipairs(bursts) do
+        for j = #enemies, 1, -1 do
+            local o = enemies[j]
+            if o and o ~= b.target and dist(b.x, b.y, o.x, o.y) < b.radius + o.radius and World.sameHeight(player, o) then
+                damageEnemy(j, b.damage, "magic", false, b.x, b.y)
+            end
+        end
+        Effects.hitShake(6)
     end
     -- thorns along the line are cut
     local length = dist(line.x1, line.y1, line.x2, line.y2)
@@ -183,7 +377,6 @@ local function slash(line, level)
     end
     if hit then Effects.hitShake(4) end
     Sfx.play("swoosh", 1.5)
-    local element = Spells.element().id         -- only how it looks, for now
     table.insert(shown, { kind = "slash", age = 0, line = line, hit = hit, element = element,
                           life = SLASH_LIFE[element] or FADE_TIME })
     player.spellAngle = angle
@@ -218,9 +411,8 @@ local function readCircle(points)
 end
 
 local function nova(circle, level)
-    local mods = Skills.mods(player, "basic")
+    local mods = Skills.mods(player, spellTags(nil))
     local damage = getDamage(C.DAMAGE.wand) * 2.4 * (1 + 0.3 * (level - 1)) * mods.damage
-        * (1 + (player.spellDamage or 0))
     local radius = circle.radius * (1 + 0.1 * (level - 1)) * mods.area
     local hit = false
     for i = #enemies, 1, -1 do
@@ -332,7 +524,8 @@ function Spells.updateShown(dt)
     for i = #shown, 1, -1 do
         local s = shown[i]
         s.age = s.age + dt
-        local life = s.kind == "slash" and (s.life or FADE_TIME) or s.kind == "nova" and 0.5 or FIZZLE_TIME
+        local life = s.kind == "slash" and (s.life or FADE_TIME) or s.kind == "nova" and 0.5
+            or s.kind == "reaction" and REACTION_TIME or FIZZLE_TIME
         if s.age >= life then table.remove(shown, i) end
     end
 end
@@ -727,7 +920,9 @@ function Spells.drawGround()
         love.graphics.circle("fill", tip[1], tip[2], 4, 10)
     end
     for _, s in ipairs(shown) do
-        if s.kind == "fizzle" then
+        if s.kind == "reaction" then
+            -- drawn over the monsters, in Spells.drawReactions
+        elseif s.kind == "fizzle" then
             local fade = 1 - s.age / FIZZLE_TIME
             trace(s.points, 2, 0.7, 0.7, 0.75, 0.5 * fade)
         elseif s.kind == "nova" then
@@ -824,6 +1019,9 @@ Spells.ELEMENTS = {
     { id = "fire",      name = "Fire",      color = { 1, 0.5, 0.2 } },
     { id = "ice",       name = "Ice",       color = { 0.65, 0.92, 1 } },
 }
+-- Not an element, but drawn over a monster as one while a freezeburn burns it
+local FREEZEBURN = { id = "freezeburn", name = "Freezeburn", color = { 0.85, 0.7, 0.9 } }
+local FROZEN = { id = "frozen", name = "Frozen", color = { 0.6, 0.9, 1 } }       -- likewise, while frozen
 local NAME_TIME = 1.2               -- the new element's name shows over the Wizard this long
 
 -- The Wizard's element right now, an entry of Spells.ELEMENTS
@@ -838,11 +1036,13 @@ function Spells.setElement(index)
     player.elementShown = NAME_TIME     -- only looks
 end
 
--- The element wheel. Hold the right button and it opens around the Wizard, the elements in
--- a ring; point the mouse toward one and let go to take it. The fight goes on meanwhile.
+-- The element wheel. Hold the right button and it opens at the mouse, the elements in a
+-- ring; move the mouse toward one and let go to take it. Nothing is chosen until the mouse
+-- has moved WHEEL_DEAD from where it opened, so a stray click changes nothing. The fight
+-- goes on meanwhile.
 -- It is this computer's alone: only the element chosen is noted with the controls.
 local WHEEL_RADIUS = 78             -- out to the middle of each element's place
-local WHEEL_DEAD = 24               -- the mouse this near the middle chooses nothing
+local WHEEL_DEAD = 40               -- the mouse must move this far from the middle to choose
 local WHEEL_OPENING = 0.12          -- seconds to grow to its size
 local wheel                         -- { x, y, opened } while it is held
 
@@ -897,6 +1097,9 @@ function Spells.drawWheel(font)
     g.setColor(1, 1, 1, 0.18 * grow)
     g.setLineWidth(2)
     g.circle("line", wheel.x, wheel.y, WHEEL_RADIUS * grow)
+    g.setColor(1, 1, 1, (hover and 0.12 or 0.3) * grow)    -- how far to move before choosing
+    g.setLineWidth(1)
+    g.circle("line", wheel.x, wheel.y, WHEEL_DEAD * grow)
     if hover then                                       -- a pointer from the middle
         local hx, hy = wheelPlace(hover, grow)
         local c = Spells.ELEMENTS[hover].color
@@ -971,6 +1174,18 @@ function Spells.drawElementIcon(element, x, y, size, alpha)
         g.polygon("fill", x, y - 0.85 * s, x - 0.48 * s, y + 0.2 * s, x + 0.48 * s, y + 0.2 * s)
         g.setColor(1, 0.9, 0.4, alpha or 1)
         g.ellipse("fill", x, y + 0.4 * s, 0.22 * s, 0.25 * s)
+    elseif element.id == "frozen" then          -- a block of ice, with a glint
+        g.rectangle("fill", x - 0.7 * s, y - 0.7 * s, 1.4 * s, 1.4 * s, 0.2 * s)
+        g.setColor(1, 1, 1, alpha or 1)
+        g.line(x - 0.4 * s, y - 0.1 * s, x - 0.1 * s, y - 0.4 * s)
+        g.line(x - 0.35 * s, y + 0.3 * s, x + 0.3 * s, y - 0.35 * s)
+    elseif element.id == "freezeburn" then      -- a flame on one side, frost on the other
+        g.setColor(1, 0.5, 0.2, alpha or 1)
+        g.arc("fill", x, y, 0.8 * s, math.pi / 2, 3 * math.pi / 2)
+        g.setColor(0.65, 0.92, 1, alpha or 1)
+        g.arc("fill", x, y, 0.8 * s, -math.pi / 2, math.pi / 2)
+        g.setColor(1, 1, 1, alpha or 1)
+        g.line(x, y - 0.8 * s, x, y + 0.8 * s)
     elseif element.id == "ice" then             -- a snowflake: six arms, each with a fork
         for arm = 0, 5 do
             local a = arm * math.pi / 3 - math.pi / 2
@@ -997,6 +1212,99 @@ function Spells.drawElementHud(font, right, y)
     love.graphics.print(e.name, right - w + 1, y + 1)
     love.graphics.setColor(e.color[1], e.color[2], e.color[3], 1)
     love.graphics.print(e.name, right - w, y)
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+-- The elements on monster e, as small pictures in a row centred over its health bar at
+-- (x, bottom). One about to wear off blinks.
+function Spells.drawAfflictions(e, x, bottom)
+    if not e.elements and not e.burning and not e.frozen then return end
+    local list = {}
+    for _, element in ipairs(Spells.ELEMENTS) do       -- always in the wheel's order
+        if e.elements and e.elements[element.id] then list[#list + 1] = element end
+    end
+    if e.burning then list[#list + 1] = FREEZEBURN end
+    if e.frozen then list[#list + 1] = FROZEN end
+    local size, gap = 10, 3
+    local left = x - (#list * (size + 4) + (#list - 1) * gap) / 2 + (size + 4) / 2
+    for i, element in ipairs(list) do
+        local remaining = element == FREEZEBURN and (e.burning.ticks - e.burning.clock)
+            or element == FROZEN and e.frozen.left or e.elements[element.id]
+        local alpha = 1
+        if remaining < 0.6 then alpha = 0.35 + 0.65 * math.abs(math.sin(remaining * 14)) end
+        Spells.drawElementIcon(element, left + (i - 1) * (size + 4 + gap), bottom - size / 2 - 3, size, alpha)
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+-- A reaction going off: a puff of steam, for a boil, and its name rising over the monster
+function Spells.drawReactions(font)
+    for _, s in ipairs(shown) do
+        if s.kind == "reaction" then
+            local t = s.age / REACTION_TIME
+            local fade = 1 - t
+            local id = s.reaction.id
+            if id == "boil" then            -- steam: puffs swelling as they rise and drift apart
+                for i = 1, 7 do
+                    local random = love.math.newRandomGenerator(i * 31 + math.floor(s.x))
+                    local a = (i / 7) * 2 * math.pi + random:random()
+                    local spread = 6 + 22 * t
+                    local px = s.x + math.cos(a) * spread
+                    local py = s.y + 6 + math.sin(a) * spread * 0.5 - 26 * t * (0.6 + random:random() * 0.6)
+                    love.graphics.setColor(0.92, 0.95, 1, 0.55 * fade)
+                    love.graphics.circle("fill", px, py, (5 + 7 * t) * (0.7 + random:random() * 0.5))
+                end
+            elseif id == "combustion" then  -- a flash, and a ring out to the edge of the blast
+                local r = s.reaction.burst.radius
+                local grown = 1 - (1 - math.min(1, t * 4)) ^ 2
+                local cy = s.y + 10
+                love.graphics.setColor(1, 0.85, 0.4, 0.45 * math.max(0, 1 - t * 3))
+                love.graphics.circle("fill", s.x, cy, r * grown)
+                love.graphics.setLineWidth(6 * fade + 1)
+                love.graphics.setColor(1, 0.55, 0.15, 0.9 * fade)
+                love.graphics.circle("line", s.x, cy, r * grown)
+                love.graphics.setLineWidth(2)
+                love.graphics.setColor(0.7, 0.88, 1, fade)
+                for i = 1, 6 do             -- sparks of lightning thrown out
+                    local random = love.math.newRandomGenerator(i * 17 + math.floor(s.x))
+                    local a = i * math.pi / 3 + random:random()
+                    local r1, r2 = r * grown * 0.4, r * grown * (0.8 + random:random() * 0.3)
+                    love.graphics.line(s.x + math.cos(a) * r1, cy + math.sin(a) * r1,
+                        s.x + math.cos(a + 0.2) * (r1 + r2) / 2, cy + math.sin(a + 0.2) * (r1 + r2) / 2,
+                        s.x + math.cos(a) * r2, cy + math.sin(a) * r2)
+                end
+                love.graphics.setLineWidth(1)
+            elseif id == "freeze" then      -- shards of frost bursting out
+                love.graphics.setColor(0.75, 0.95, 1, fade)
+                for i = 1, 8 do
+                    local a = i * math.pi / 4
+                    local r1, r2 = 6 + 20 * t, 14 + 26 * t
+                    love.graphics.polygon("fill", s.x + math.cos(a) * r2, s.y + 10 + math.sin(a) * r2 * 0.7,
+                        s.x + math.cos(a + 0.15) * r1, s.y + 10 + math.sin(a + 0.15) * r1 * 0.7,
+                        s.x + math.cos(a - 0.15) * r1, s.y + 10 + math.sin(a - 0.15) * r1 * 0.7)
+                end
+            elseif id == "freezeburn" then  -- frost and embers swirling round it
+                for i = 1, 10 do
+                    local a = i * math.pi / 5 + t * 5
+                    local r = 10 + 14 * t
+                    if i % 2 == 0 then love.graphics.setColor(1, 0.55, 0.2, fade)
+                    else love.graphics.setColor(0.7, 0.93, 1, fade) end
+                    love.graphics.circle("fill", s.x + math.cos(a) * r, s.y + 10 + math.sin(a) * r * 0.6, 2.5)
+                end
+            end
+            if font then
+                love.graphics.setFont(font)
+                local name = s.reaction.name
+                local w = font:getWidth(name)
+                local y = s.y - 24 - 18 * t
+                local c = s.reaction.text
+                love.graphics.setColor(0, 0, 0, fade)
+                love.graphics.print(name, s.x - w / 2 + 1, y + 1)
+                love.graphics.setColor(c[1], c[2], c[3], fade)
+                love.graphics.print(name, s.x - w / 2, y)
+            end
+        end
+    end
     love.graphics.setColor(1, 1, 1, 1)
 end
 

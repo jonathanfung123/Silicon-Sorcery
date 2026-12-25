@@ -74,8 +74,79 @@ Gear.AFFIXES = {
     attack_speed = { min = 5, max = 10, stat = "attackSpeed", scale = 0.01, text = "+%d%% Attack Speed" },
     cast_speed   = { min = 5, max = 10, stat = "castSpeed", scale = 0.01, text = "+%d%% Cast Speed" },
     spell_damage = { min = 20, max = 25, stat = "spellDamage", scale = 0.01, text = "%d%% increased Spell Damage" },
+    physical_power = { min = 3, max = 5, stat = "attackPower", scale = 1, text = "+%d Physical Power" },
+    physical_damage = { min = 20, max = 25, stat = "increasedDamage.physical", scale = 0.01,
+                        text = "%d%% increased Physical Damage" },
+    crit_chance  = { min = 3, max = 5, stat = "critChance", scale = 0.01, text = "+%d%% Critical Strike Chance" },
+    crit_damage  = { min = 5, max = 8, stat = "critDamage", scale = 0.01, text = "+%d%% Critical Strike Damage" },
 }
-local STATS = { "maxHp", "defense", "increasedMoveSpeed", "magicPower", "attackSpeed", "castSpeed", "spellDamage", "regen" }
+-- Increased damage of each element's tag (spells.lua: the slash held in that element), as
+-- "increasedDamage.fire" and so on. A base lists them together as Gear.ELEMENT_DAMAGE, one
+-- choice: an item rolls at most one, and they are no likelier together than any one affix.
+Gear.ELEMENT_DAMAGE = { oneOf = {} }
+for _, e in ipairs({ { "lightning", "Lightning" }, { "ground", "Ground" }, { "air", "Air" },
+                     { "water", "Water" }, { "fire", "Fire" }, { "ice", "Ice" } }) do
+    local id = e[1] .. "_damage"
+    Gear.AFFIXES[id] = { min = 20, max = 25, stat = "increasedDamage." .. e[1], scale = 0.01,
+                         text = "%d%% increased " .. e[2] .. " Damage" }
+    table.insert(Gear.ELEMENT_DAMAGE.oneOf, id)
+end
+
+-- The same one choice, rolled from min to max instead, with any more affixes given (by id)
+-- among its choices
+function Gear.elementDamage(min, max, ...)
+    local ids = { unpack(Gear.ELEMENT_DAMAGE.oneOf) }
+    for _, id in ipairs({ ... }) do ids[#ids + 1] = id end
+    return { oneOf = ids, min = min, max = max }
+end
+
+-- Every stat gear can give, in the order "From your gear" lists them, and how: a number
+-- (percent shows it times 100 with %)
+Gear.STAT_TEXT = {
+    { "maxHp", "+%d Maximum Life" }, { "defense", "+%d Armor" }, { "regen", "+%d Life Regen per second" },
+    { "increasedMoveSpeed", "+%d%% Movement Speed", percent = true },
+    { "magicPower", "+%d Magic Power" }, { "attackPower", "+%d Physical Power" },
+    { "attackSpeed", "+%d%% Attack Speed", percent = true }, { "castSpeed", "+%d%% Cast Speed", percent = true },
+    { "critChance", "+%d%% Critical Strike Chance", percent = true },
+    { "critDamage", "+%d%% Critical Strike Damage", percent = true },
+    { "spellDamage", "%d%% increased Spell Damage", percent = true },
+    { "increasedDamage.physical", "%d%% increased Physical Damage", percent = true },
+}
+for _, id in ipairs(Gear.ELEMENT_DAMAGE.oneOf) do
+    local def = Gear.AFFIXES[id]
+    table.insert(Gear.STAT_TEXT, { def.stat, def.text, percent = true })
+end
+local STATS = {}
+for _, s in ipairs(Gear.STAT_TEXT) do STATS[#STATS + 1] = s[1] end
+
+-- A hero's stat by name; a dotted name is a field of a table ("increasedDamage.fire")
+local function getStat(hero, stat)
+    local t, k = stat:match("^(%w+)%.(%w+)$")
+    if t then return (hero[t] or {})[k] or 0 end
+    return hero[stat] or 0
+end
+
+local function setStat(hero, stat, value)
+    local t, k = stat:match("^(%w+)%.(%w+)$")
+    if t then
+        hero[t] = hero[t] or {}
+        hero[t][k] = value
+    else
+        hero[stat] = value
+    end
+end
+
+-- The lines "From your gear" shows for what a hero's gear gives now
+function Gear.bonusLines(hero)
+    local lines, bonus = {}, hero.gearBonus or {}
+    for _, s in ipairs(Gear.STAT_TEXT) do
+        local v = bonus[s[1]] or 0
+        if v ~= 0 then
+            lines[#lines + 1] = string.format(s[2], s.percent and math.floor(v * 100 + 0.5) or v)
+        end
+    end
+    return lines
+end
 
 -- Pictures, 8 by 8, one letter a pixel: # is the item's color, o its dark edge, + its
 -- light (as loot.lua's)
@@ -100,12 +171,15 @@ Gear.SHAPES = SHAPES
 
 -- Every kind of item. slot is where it goes; weapon, for a weapon, is the class weapon
 -- (Classes.weapons) that may wield it; armor is its base armor; affixes are those it can roll, each an
--- affix's id or { id, min = n, max = n } to roll it in a range of its own on this base. Bases in DROPS can
+-- affix's id, { id, min = n, max = n } to roll it in a range of its own on this base, or { oneOf = ids }
+-- for one place in the pool that rolls one of them (Gear.ELEMENT_DAMAGE), with min and max for a range of
+-- its own (Gear.elementDamage(min, max)). Bases in DROPS can
 -- drop; the starters are only ever given.
 Gear.BASES = {
     -- found
     wand    = { slot = "weapon", weapon = "wand", name = "Oak Wand", shape = "wand", color = { 0.62, 0.45, 0.3 },
-                affixes = { "magic_power", "cast_speed", "spell_damage" } },
+                affixes = { "magic_power", "cast_speed", "spell_damage", "crit_chance", "crit_damage",
+                            Gear.ELEMENT_DAMAGE } },
     helmet  = { slot = "helmet", name = "Leather Cap", shape = "helmet", color = { 0.62, 0.48, 0.34 },
                 armor = 5, affixes = { "max_life", "defense", "life_defense", "local_armor", "armor_hybrid", "regen" } },
     chest   = { slot = "chest", name = "Padded Vest", shape = "chest", color = { 0.58, 0.5, 0.4 },
@@ -117,9 +191,12 @@ Gear.BASES = {
     trinket = { slot = "trinket", name = "Bone Charm", shape = "trinket", color = { 0.9, 0.85, 0.7 },
                 affixes = { "max_life", "life_defense", "regen", "move_speed" } },
     ring    = { slot = "ring", name = "Iron Ring", shape = "ring", color = { 0.78, 0.8, 0.86 },
-                affixes = { { "max_life", min = 5, max = 7 }, { "magic_power", min = 1, max = 4 },
+                affixes = { { "max_life", min = 5, max = 7 },
+                            { oneOf = { "magic_power", "physical_power" }, min = 1, max = 4 },     -- one or the other
                             { "cast_speed", min = 3, max = 5 }, { "attack_speed", min = 3, max = 5 },
-                            { "spell_damage", min = 5, max = 10 } } },
+                            { "spell_damage", min = 5, max = 10 }, { "crit_chance", min = 1, max = 3 },
+                            { "crit_damage", min = 3, max = 5 },
+                            Gear.elementDamage(5, 7, "physical_damage") } },        -- one element, or physical
     -- the classes' starting weapons
     starter_wand    = { slot = "weapon", weapon = "wand", name = "Apprentice's Wand", shape = "wand",
                         color = { 0.62, 0.45, 0.3 }, text = "Every wizard's first." },
@@ -166,9 +243,17 @@ function Gear.make(base, tier)
     for _, entry in ipairs(Gear.BASES[base].affixes or {}) do pool[#pool + 1] = entry end
     for _ = 1, math.min(Gear.TIERS[tier].affixes, #pool) do
         local entry = table.remove(pool, math.random(#pool))
-        local id = type(entry) == "table" and entry[1] or entry
+        local id, range
+        if type(entry) == "table" and entry.oneOf then
+            id = entry.oneOf[math.random(#entry.oneOf)]
+            range = entry.min and entry                             -- its own range for all of them, if given
+        elseif type(entry) == "table" then
+            id, range = entry[1], entry                             -- the base's own range
+        else
+            id = entry
+        end
         local def = Gear.AFFIXES[id]
-        local range = type(entry) == "table" and entry or def      -- the base's own range, if it has one
+        range = range or def
         local affix = { id = id, value = math.random(range.min, range.max) }
         if def.second then affix.value2 = math.random(def.second.min, def.second.max) end
         table.insert(item.affixes, affix)
@@ -312,7 +397,7 @@ function Gear.refresh(hero)
     for _, stat in ipairs(STATS) do
         local change = (total[stat] or 0) - (hero.gearBonus[stat] or 0)
         if change ~= 0 then
-            hero[stat] = (hero[stat] or 0) + change
+            setStat(hero, stat, getStat(hero, stat) + change)
             -- more max life doesn't heal (or taking it off and on again would); less can't
             -- leave you above it
             if stat == "maxHp" then hero.hp = math.min(hero.hp, hero.maxHp) end

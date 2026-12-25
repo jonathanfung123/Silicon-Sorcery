@@ -149,14 +149,7 @@ function Inventory.draw(player, x, y, w, h, font)
     end
 
     -- what the gear gives, under the pack
-    local bonus = player.gearBonus or {}
-    local given = {}
-    if (bonus.maxHp or 0) ~= 0 then given[#given + 1] = "+" .. bonus.maxHp .. " Maximum Life" end
-    if (bonus.defense or 0) ~= 0 then given[#given + 1] = "+" .. bonus.defense .. " Armor" end
-    if (bonus.regen or 0) ~= 0 then given[#given + 1] = "+" .. bonus.regen .. " Life Regen per second" end
-    if (bonus.magicPower or 0) ~= 0 then given[#given + 1] = "+" .. bonus.magicPower .. " Magic Power" end
-    if (bonus.attackSpeed or 0) ~= 0 then given[#given + 1] = string.format("+%d%% Attack Speed", math.floor(bonus.attackSpeed * 100 + 0.5)) end
-    if (bonus.increasedMoveSpeed or 0) ~= 0 then given[#given + 1] = string.format("+%d%% Movement Speed", math.floor(bonus.increasedMoveSpeed * 100 + 0.5)) end
+    local given = Gear.bonusLines(player)
     local gy = l.packY + 22 + 4 * (CELL + CELL_GAP) + 14
     love.graphics.setColor(1, 1, 1, 0.45)
     love.graphics.print("From your gear", l.packX, gy)

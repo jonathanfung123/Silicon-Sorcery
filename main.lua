@@ -173,6 +173,7 @@ end
 -- out of the far side. Returns the health the hit took off.
 local function damageEnemy(index, amount, stat, raw, fromX, fromY)
     local e = enemies[index]
+    if not raw then Spells.onHit(e, amount, fromX or player.x, fromY or player.y) end   -- a frozen one throws icicles
     if not raw then
         amount = amount * Stats.more("damage", player)          -- Rage, Last Stand, burning, shocked...
         amount = amount * Warrior.moreAgainst(e)                -- Executioner
@@ -192,7 +193,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
     -- critical strike: a chance for more damage (chance past 100% does nothing)
     local crit = not raw and math.random() < player.critChance + Golems.critBonus()   -- Gold Golem
     if crit then
-        amount = amount * (1 + (Skills.find(player, "precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS))
+        amount = amount * (1 + sim.critBonus())
     end
     local removed = math.min(amount, math.max(0, e.enemy_hp))
     startLeech(removed)
@@ -322,6 +323,12 @@ local function getDamageReduction()
 end
 
  
+-- How much more a critical strike deals: half again (Precision: three quarters), plus gear's
+-- critical strike damage
+function sim.critBonus()
+    return (Skills.find(player, "precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) + (player.critDamage or 0)
+end
+
 -- The player's armor right now
 function sim.armor()
     local armor = player.defense + Golems.armorBonus()      -- Stone Golem
@@ -3032,12 +3039,11 @@ function sim.coopClick(x, y, button)
     end
 end
 
--- The Wizard's right button opens the element wheel around them (spells.lua). Returns
+-- The Wizard's right button opens the element wheel at the mouse (spells.lua). Returns
 -- whether it did.
 function sim.openWheel(button)
     if button ~= 2 or not Spells.equipped() then return false end
-    local left, top = World.camera()
-    Spells.openWheel(player.x - left, player.y - top)
+    Spells.openWheel(love.mouse.getPosition())
     return true
 end
 
@@ -3283,7 +3289,7 @@ function sim.newPlayer()
         damageReduction = 0,        -- 0 = 0% damage reduction
         attackSpeed = 1.0,          -- 1 plus increased attack speed from boons and relics (see Stats.attackSpeed)
         castSpeed = 1.0,             -- 1.0 = 100% cast speed; 2.0 casts spells twice as often
-        spellDamage = 0,            -- increased damage of the Wizard's drawn spells, from gear (0.2 = 20%)
+        spellDamage = 0,            -- increased damage of "spell" tagged hits (the drawn spells), from gear (0.2 = 20%)
  
         hitFlashTimer = 0,          -- Time left for hit flash effect
         invulnTimer = 0,            -- Time left before player can be hit again (after taking damage)
@@ -3339,6 +3345,7 @@ function sim.newPlayer()
         killHeal = 0,           -- Bloodthirst
         lifesteal = 0,          -- share of damage dealt leeched back as health
         critChance = 0,         -- chance a hit is a critical strike; past 1 does nothing
+        critDamage = 0,         -- added to the crit bonus, from gear (0.05: a crit deals 5% more again)
         recovering = {},        -- Second Wind: { left, rate } heals still coming (see guardian.lua)
         deferred = {},          -- Shrug It Off: { left, rate } damage still to be taken
         barriers = {},          -- layers of barrier, which take damage before health (see barrier.lua)
@@ -4085,6 +4092,10 @@ function sim.stepGame(dt, frames)
         Enemies.spawn(kind, spawnX, spawnY, table.remove(levelQueue))
     end
  
+    -- the Wizard's elements on monsters wear off, and freezeburns burn (backwards: a burn can kill)
+    for i = #enemies, 1, -1 do Spells.updateAfflictions(i, dt) end
+    Spells.updateIcicles(dt)
+
     -- Enemy movement
     for i = #enemies, 1, -1 do
         local e = enemies[i]
@@ -4986,7 +4997,7 @@ function drawPauseMenu()
         "Cast speed: " .. pct(player.castSpeed),
         (player.spellDamage or 0) > 0 and ("Spell damage: +" .. pct(player.spellDamage)) or nil,
         "Crit chance: " .. pct(math.min(1, player.critChance + Golems.critBonus())),
-        "Crit damage: +" .. pct(hasSkill("precision") and C.PRECISION_CRIT_BONUS or C.CRIT_BONUS) .. " more",
+        "Crit damage: +" .. pct(sim.critBonus()) .. " more",
     }
     local run = { "Kills: " .. score, "Scrap: " .. player.gold, not sim.rpg and ("Round: " .. round) or nil }
 
@@ -5326,8 +5337,13 @@ function sim.drawHealthBars()
             love.graphics.rectangle("fill", x - 1, y - 1, w + 2, h + 2)
             love.graphics.setColor(0.88, 0.12, 0.14, 1)
             love.graphics.rectangle("fill", x, y, w * math.max(0, math.min(1, e.enemy_hp / e.maxHp)), h)
+            Spells.drawAfflictions(e, e.x, y - 1)       -- the elements on it, just above
+        else
+            Spells.drawAfflictions(e, e.x, e.y - e.radius * 1.2)
         end
     end
+    Spells.drawIcicles()
+    Spells.drawReactions(defaultFont)               -- a boil's steam and name
     love.graphics.setColor(1, 1, 1, 1)
 end
 

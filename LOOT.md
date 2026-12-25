@@ -57,11 +57,11 @@ gets them all.
 
 | Kind | Affixes |
 | --- | --- |
-| Wand (the only weapon that drops) | +3-5 Magic Power, +5-10% Cast Speed, 20-25% increased Spell Damage |
+| Wand (the only weapon that drops) | +3-5 Magic Power, +5-10% Cast Speed, 20-25% increased Spell Damage, +3-5% Critical Strike Chance, +5-8% Critical Strike Damage, and one of 20-25% increased Lightning / Ground / Air / Water / Fire / Ice Damage |
 | Helmet, chest, leggings | +10-15 Maximum Life, +10-15 Armor, +5-8 Maximum Life and +5-8 Armor (a hybrid, each rolled on its own), 50-55% increased Armor, +5-8 Armor and 25-28% increased Armor (a hybrid), +1-2 Life Regen per second |
 | Boots | the same, and +5-10% Movement Speed |
 | Trinket (no base armor) | +10-15 Maximum Life, the Life and Armor hybrid, +1-2 Life Regen per second, +5-10% Movement Speed |
-| Ring | +5-7 Maximum Life, +1-4 Magic Power, +3-5% Cast Speed, +3-5% Attack Speed, 5-10% increased Spell Damage |
+| Ring | +5-7 Maximum Life, one of +1-4 Magic Power / Physical Power, +3-5% Cast Speed, +3-5% Attack Speed, 5-10% increased Spell Damage, +1-3% Critical Strike Chance, +3-5% Critical Strike Damage, one of 5-7% increased Lightning / Ground / Air / Water / Fire / Ice / Physical Damage |
 
 A ring goes in either ring slot: double-clicked it fills the empty one (or the first, if both
 are full), and a worn ring dragged onto the other ring slot moves there, swapping if it is

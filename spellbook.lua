@@ -56,7 +56,11 @@ function Spellbook.draw(player, x, y, w, font)
 
         glyph(id, x + 82, ry + ROW_H / 2, 46)
         love.graphics.setColor(1, 1, 1, level > 0 and 1 or 0.6)
-        love.graphics.print(def.name .. (level > 0 and "" or "  (not crafted)"), x + 130, ry + 10)
+        local title = def.name .. (level > 0 and "" or "  (not crafted)")
+        love.graphics.print(title, x + 130, ry + 10)
+        -- its tags; a slash's follow the element now held
+        love.graphics.setColor(0.95, 0.8, 0.4, level > 0 and 0.8 or 0.4)
+        love.graphics.print(table.concat(Spells.tags(id), ", "), x + 130 + font:getWidth(title) + 14, ry + 10)
         love.graphics.setColor(1, 1, 1, 0.75)
         love.graphics.printf(def.text, x + 130, ry + 32, w - 340, "left")
         pips(x + 130, ry + 62, level)

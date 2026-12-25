@@ -552,6 +552,12 @@ for _, def in ipairs(Skills.shelved) do
 end
 for _, def in pairs(Skills.basic) do def.has = tagSet(def.tags) end
 
+-- Something that isn't a skill but takes tag bonuses like one (the Wizard's drawn spells):
+-- pass what this returns to Skills.mods in place of an id
+function Skills.tagged(tags)
+    return { tags = tags, has = tagSet(tags) }
+end
+
 -- Masteries are marked from each class's list. Only that class is offered them, at the mastery rounds.
 for _, class in pairs(Classes.byId) do
     for _, id in ipairs(class.masteries or {}) do
@@ -699,6 +705,7 @@ local function cooldownMult(relicReduced)
 end
 
 local function defFor(player, id)
+    if type(id) == "table" then return id end       -- from Skills.tagged
     return id == "basic" and Skills.basic[player.weapon] or Skills.byId[id]
 end
 
@@ -709,9 +716,11 @@ end
 function Skills.increasedDamage(player, id, extra)
     local inc = player.increasedDamage.all + Stats.increased("damage", player) + (extra or 0)
     if id then
-        for _, tag in ipairs(defFor(player, id).tags) do
+        local def = defFor(player, id)
+        for _, tag in ipairs(def.tags) do
             inc = inc + (player.increasedDamage[tag] or 0)
         end
+        if def.has.spell then inc = inc + (player.spellDamage or 0) end    -- gear's increased Spell Damage
     end
     return inc
 end
