@@ -183,7 +183,7 @@ local function damageEnemy(index, amount, stat, raw, fromX, fromY)
         amount = amount * sim.warden.damageTakenMult(e)         -- the Warden: asleep, or exposed
         amount = amount * sim.stalker.damageTakenMult(e)        -- the Stalker: during its scene
         amount = amount * sim.twins.damageTakenMult(e)          -- the Storm Twins: aloft, or open
-        amount = amount * C.ARMOR_SCALE / (C.ARMOR_SCALE + (e.armor or 0))     -- its armor
+        amount = amount * C.ARMOR_SCALE / (C.ARMOR_SCALE + (e.armor or 0) * Spells.armorMult(e))   -- its armor, less for ground
         -- a block readies the next attack: every enemy it strikes this step takes more
         if player.blockReady then
             amount = amount * C.BLOCK_EMPOWER

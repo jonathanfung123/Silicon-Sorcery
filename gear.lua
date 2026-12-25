@@ -79,6 +79,8 @@ Gear.AFFIXES = {
                         text = "%d%% increased Physical Damage" },
     crit_chance  = { min = 3, max = 5, stat = "critChance", scale = 0.01, text = "+%d%% Critical Strike Chance" },
     crit_damage  = { min = 5, max = 8, stat = "critDamage", scale = 0.01, text = "+%d%% Critical Strike Damage" },
+    -- increased amplification: reactions' damage (spells.lua)
+    amplification = { min = 3, max = 5, stat = "amplification", scale = 0.01, text = "%d%% increased Amplification" },
 }
 -- Increased damage of each element's tag (spells.lua: the slash held in that element), as
 -- "increasedDamage.fire" and so on. A base lists them together as Gear.ELEMENT_DAMAGE, one
@@ -111,6 +113,7 @@ Gear.STAT_TEXT = {
     { "critDamage", "+%d%% Critical Strike Damage", percent = true },
     { "spellDamage", "%d%% increased Spell Damage", percent = true },
     { "increasedDamage.physical", "%d%% increased Physical Damage", percent = true },
+    { "amplification", "%d%% increased Amplification", percent = true },
 }
 for _, id in ipairs(Gear.ELEMENT_DAMAGE.oneOf) do
     local def = Gear.AFFIXES[id]
@@ -179,7 +182,7 @@ Gear.BASES = {
     -- found
     wand    = { slot = "weapon", weapon = "wand", name = "Oak Wand", shape = "wand", color = { 0.62, 0.45, 0.3 },
                 affixes = { "magic_power", "cast_speed", "spell_damage", "crit_chance", "crit_damage",
-                            Gear.ELEMENT_DAMAGE } },
+                            "amplification", Gear.ELEMENT_DAMAGE } },
     helmet  = { slot = "helmet", name = "Leather Cap", shape = "helmet", color = { 0.62, 0.48, 0.34 },
                 armor = 5, affixes = { "max_life", "defense", "life_defense", "local_armor", "armor_hybrid", "regen" } },
     chest   = { slot = "chest", name = "Padded Vest", shape = "chest", color = { 0.58, 0.5, 0.4 },

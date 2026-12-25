@@ -183,13 +183,26 @@ end
 
 -- Elements on monsters. A slash leaves its element on each monster it hits, for
 -- AFFLICT_TIME seconds (a fresh hit starts it again): e.elements maps an element's id to the
--- seconds left. A monster can have several at once. It changes nothing yet.
-local AFFLICT_TIME = 3
+-- seconds left. A monster can have several at once, and two of them can react (see below).
+-- Ground reacts with nothing: each ground hit adds a stack (e.groundStacks), up to
+-- GROUND_MAX_STACKS, each taking GROUND_SHRED of the monster's armor off; they all go when its
+-- ground wears off.
+local AFFLICT_TIME = 10
 local REACTION_TIME = 0.8           -- how long a reaction's steam and name show
+local GROUND_SHRED = 0.05
+local GROUND_MAX_STACKS = 6         -- 30% of its armor
 
 function Spells.afflict(e, element)
     e.elements = e.elements or {}
     e.elements[element] = AFFLICT_TIME
+    if element == "ground" then e.groundStacks = math.min(GROUND_MAX_STACKS, (e.groundStacks or 0) + 1) end
+end
+
+-- What monster e's armor is multiplied by: less for its ground stacks, and none at all
+-- during a hit that ignores armor (a shatter, which sets e.ignoringArmor while it lands)
+function Spells.armorMult(e)
+    if e.ignoringArmor then return 0 end
+    return 1 - GROUND_SHRED * (e.groundStacks or 0)
 end
 
 -- Each step, for monster `index`: its elements wear off, and a freezeburn burns. Go through
@@ -204,6 +217,7 @@ function Spells.updateAfflictions(index, dt)
         end
         if not any then e.elements = nil end
     end
+    if not Spells.afflicted(e, "ground") then e.groundStacks = nil end
     if e.frozen then
         e.frozen.left = e.frozen.left - dt
         if e.frozen.left <= 0 then e.frozen = nil end
@@ -234,7 +248,21 @@ end
 --   freeze: { time, slow, share }: the monster is slowed to `slow` of its speed for time seconds,
 --          and every hit on it meanwhile throws 3 icicles out behind it, each dealing the hit's
 --          damage times share (see Spells.onHit)
+--   chain: { jumps, share, range }: the hit arcs on to the nearest other monster within range,
+--          and from that one to the next, `jumps` times, each dealing the hit's damage times
+--          share, and leaving on each the element the reaction met there (water, if lightning
+--          struck a wet one; lightning, if water struck a charged one). An arc that reaches a
+--          monster holding the reaction's other element takes that off it instead of leaving
+--          both, and costs no jump: the chain goes on as far again from there.
+--   pierce: the hit ignores the monster's armor. With more = 0.2 that makes it weaker than a
+--          boil (50% more, through armor) on monsters under 25 armor, and stronger above: on a
+--          boss with 150 armor it does 2.5 times what a boil would.
 -- text is the color of its name as it goes off.
+-- A reaction's damage (its hit, and so its burst, burn and icicles) is multiplied by its
+-- amplification: 1 plus its increases, added together: the hero's (stat amplification, from
+-- gear), and AIR_AMPLIFICATION if the monster has air, which the reaction uses up. Air
+-- reacts with nothing itself.
+local AIR_AMPLIFICATION = 0.5
 Spells.REACTIONS = {
     { id = "boil", name = "Boil", elements = { "fire", "water" }, more = 0.5, text = { 1, 0.75, 0.45 } },
     { id = "combustion", name = "Combustion", elements = { "fire", "lightning" },
@@ -243,6 +271,10 @@ Spells.REACTIONS = {
       burn = { share = 0.2, time = 5 }, text = { 0.75, 0.9, 1 } },
     { id = "freeze", name = "Freeze", elements = { "water", "ice" },
       freeze = { time = 4, slow = 0.5, share = 0.5 }, text = { 0.6, 0.9, 1 } },
+    { id = "electrocute", name = "Electrocute", elements = { "water", "lightning" },
+      chain = { jumps = 4, share = 0.4, range = 150 }, text = { 0.55, 0.8, 1 } },
+    { id = "shatter", name = "Shatter", elements = { "ice", "lightning" },
+      more = 0.2, pierce = true, text = { 0.85, 0.95, 1 } },
 }
 
 -- Icicles
@@ -316,15 +348,18 @@ local function reactionOn(e, element)
     end
 end
 
+local SLASH_BASE = 10               -- the slash's own base damage, in place of the wand's (the fireball's)
+
 local function slash(line, level)
     local element = Spells.element().id
     local mods = Skills.mods(player, spellTags(element))
-    local base = getDamage(C.DAMAGE.wand) * 1.7 * (1 + 0.3 * (level - 1))
+    local base = getDamage(C.DAMAGE.wand, SLASH_BASE) * 1.7 * (1 + 0.3 * (level - 1))
     local damage = base * mods.damage
     local width = 13 * mods.area                 -- from the line, plus the enemy's own size
     local angle = math.atan2(line.y2 - line.y1, line.x2 - line.x1)
     local hit = false
     local bursts = {}                   -- dealt once the slash is through, as kills move the list
+    local chains = {}                   -- likewise
     -- backwards, since a kill removes the enemy
     for i = #enemies, 1, -1 do
         local e = enemies[i]
@@ -337,7 +372,13 @@ local function slash(line, level)
                     e.elements[met] = nil
                     if not next(e.elements) then e.elements = nil end
                     local both = Skills.mods(player, spellTags(element, met)).damage
-                    local dealt = base * both * (1 + (reaction.more or 0))
+                    local amplified = player.amplification or 0     -- increases, added together
+                    if e.elements and e.elements.air then      -- air feeds the reaction, and is used up
+                        amplified = amplified + AIR_AMPLIFICATION
+                        e.elements.air = nil
+                    end
+                    if e.elements and not next(e.elements) then e.elements = nil end
+                    local dealt = base * both * (1 + (reaction.more or 0)) * (1 + amplified)
                     if reaction.burn then
                         e.burning = { damage = dealt * reaction.burn.share, ticks = reaction.burn.time, clock = 0 }
                     end
@@ -345,8 +386,16 @@ local function slash(line, level)
                         bursts[#bursts + 1] = { x = e.x, y = e.y, target = e, damage = dealt * reaction.burst.share,
                                                 radius = reaction.burst.radius }
                     end
-                    table.insert(shown, { kind = "reaction", age = 0, x = e.x, y = e.y - e.radius, reaction = reaction })
+                    local went = { kind = "reaction", age = 0, x = e.x, y = e.y - e.radius, reaction = reaction }
+                    table.insert(shown, went)
+                    if reaction.chain then
+                        chains[#chains + 1] = { x = e.x, y = e.y, target = e, damage = dealt * reaction.chain.share,
+                                                chain = reaction.chain, element = met, other = element,
+                                                shown = went }
+                    end
+                    if reaction.pierce then e.ignoringArmor = true end
                     damageEnemy(i, dealt, "magic", false, line.x1, line.y1)
+                    e.ignoringArmor = nil
                     if reaction.freeze then     -- after its own hit, which throws nothing
                         local f = reaction.freeze
                         e.frozen = { left = f.time, share = f.share }
@@ -369,6 +418,35 @@ local function slash(line, level)
             end
         end
         Effects.hitShake(6)
+    end
+    -- the arcs: from the monster that went off to the nearest one it hasn't struck, and on
+    for _, c in ipairs(chains) do
+        local struck = { [c.target] = true }
+        local x, y = c.x, c.y
+        c.shown.chain = { { x, y } }
+        local left = c.chain.jumps
+        while left > 0 do
+            local best, bestD
+            for j = #enemies, 1, -1 do
+                local o = enemies[j]
+                if o and not struck[o] and World.sameHeight(player, o) then
+                    local d = dist(x, y, o.x, o.y)
+                    if d < c.chain.range + o.radius and (not bestD or d < bestD) then best, bestD = j, d end
+                end
+            end
+            if not best then break end
+            local o = enemies[best]
+            struck[o] = true
+            table.insert(c.shown.chain, { o.x, o.y })
+            if Spells.afflicted(o, c.other) then    -- its own charge (or wet) is used up: a free jump
+                o.elements[c.other] = nil
+            else
+                left = left - 1
+            end
+            Spells.afflict(o, c.element)            -- before the hit, which may kill it
+            damageEnemy(best, c.damage, "magic", false, x, y)
+            x, y = o.x, o.y
+        end
     end
     -- thorns along the line are cut
     local length = dist(line.x1, line.y1, line.x2, line.y2)
@@ -1232,7 +1310,19 @@ function Spells.drawAfflictions(e, x, bottom)
             or element == FROZEN and e.frozen.left or e.elements[element.id]
         local alpha = 1
         if remaining < 0.6 then alpha = 0.35 + 0.65 * math.abs(math.sin(remaining * 14)) end
-        Spells.drawElementIcon(element, left + (i - 1) * (size + 4 + gap), bottom - size / 2 - 3, size, alpha)
+        local ix, iy = left + (i - 1) * (size + 4 + gap), bottom - size / 2 - 3
+        Spells.drawElementIcon(element, ix, iy, size, alpha)
+        if element.id == "ground" and (e.groundStacks or 0) > 1 then     -- its stacks, small, at its corner
+            local font = love.graphics.getFont()
+            local text = tostring(e.groundStacks)
+            local scale = 0.6
+            local tx = ix + size / 2 + 1 - font:getWidth(text) * scale / 2
+            local ty = iy + size / 2 - font:getHeight() * scale + 2
+            love.graphics.setColor(0, 0, 0, alpha)
+            love.graphics.print(text, tx + 1, ty + 1, 0, scale)
+            love.graphics.setColor(1, 1, 1, alpha)
+            love.graphics.print(text, tx, ty, 0, scale)
+        end
     end
     love.graphics.setColor(1, 1, 1, 1)
 end
@@ -1282,6 +1372,45 @@ function Spells.drawReactions(font)
                     love.graphics.polygon("fill", s.x + math.cos(a) * r2, s.y + 10 + math.sin(a) * r2 * 0.7,
                         s.x + math.cos(a + 0.15) * r1, s.y + 10 + math.sin(a + 0.15) * r1 * 0.7,
                         s.x + math.cos(a - 0.15) * r1, s.y + 10 + math.sin(a - 0.15) * r1 * 0.7)
+                end
+            elseif id == "electrocute" then     -- a jagged bolt along the chain, flickering
+                local points = s.chain or {}
+                for k = 2, #points do
+                    local ax, ay, bx, by = points[k - 1][1], points[k - 1][2], points[k][1], points[k][2]
+                    local random = love.math.newRandomGenerator(k * 13 + math.floor(s.age * 30))
+                    local zig = { ax, ay }
+                    local nx, ny = -(by - ay), bx - ax
+                    local len = math.max(1, math.sqrt(nx * nx + ny * ny))
+                    for step = 1, 4 do
+                        local f = step / 5
+                        local off = (random:random() - 0.5) * 18
+                        zig[#zig + 1] = ax + (bx - ax) * f + nx / len * off
+                        zig[#zig + 1] = ay + (by - ay) * f + ny / len * off
+                    end
+                    zig[#zig + 1], zig[#zig + 2] = bx, by
+                    love.graphics.setLineWidth(5)
+                    love.graphics.setColor(0.35, 0.6, 1, 0.45 * fade)
+                    love.graphics.line(zig)
+                    love.graphics.setLineWidth(2)
+                    love.graphics.setColor(0.85, 0.95, 1, fade)
+                    love.graphics.line(zig)
+                end
+                love.graphics.setLineWidth(1)
+                love.graphics.setColor(0.6, 0.85, 1, 0.5 * fade)       -- a crackle round the one that went off
+                love.graphics.circle("line", s.x, s.y + 10, 10 + 12 * t)
+            elseif id == "shatter" then     -- jagged shards flying apart, with a flash
+                love.graphics.setColor(1, 1, 1, 0.6 * math.max(0, 1 - t * 4))
+                love.graphics.circle("fill", s.x, s.y + 10, 16)
+                for i = 1, 10 do
+                    local random = love.math.newRandomGenerator(i * 23 + math.floor(s.x))
+                    local a = i * math.pi / 5 + random:random() * 0.4
+                    local r = 4 + (30 + random:random() * 16) * (1 - (1 - t) ^ 2)
+                    local px, py = s.x + math.cos(a) * r, s.y + 10 + math.sin(a) * r * 0.7 + 18 * t * t
+                    local sz = 3 + random:random() * 3
+                    love.graphics.setColor(0.8, 0.95, 1, fade)
+                    love.graphics.polygon("fill", px + math.cos(a) * sz * 1.6, py + math.sin(a) * sz * 1.6,
+                        px + math.cos(a + 2.2) * sz, py + math.sin(a + 2.2) * sz,
+                        px + math.cos(a - 2.2) * sz, py + math.sin(a - 2.2) * sz)
                 end
             elseif id == "freezeburn" then  -- frost and embers swirling round it
                 for i = 1, 10 do
